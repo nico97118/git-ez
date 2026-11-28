@@ -264,7 +264,7 @@ func (j *Journal) Save() error {
 		return j.JSON("run.json", j.View)
 	}
 	// Persist only the intervention view. Orchestration diagnostics stay transient.
-	keep := []string{"id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "conflicts", "reviews", "sessions", "validation", "audit_errors"}
+	keep := []string{"id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "conflicts", "reviews", "sessions", "validation", "audit_errors", "execution_summary"}
 	view := map[string]any{"audit_scope": "llm_resolution"}
 	for _, key := range keep {
 		if value, ok := j.View[key]; ok {

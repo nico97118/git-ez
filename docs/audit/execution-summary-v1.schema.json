@@ -1,0 +1,470 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:git-ez:execution-summary:1",
+  "$ref": "#/$defs/Summary",
+  "$defs": {
+    "ConflictSummary": {
+      "properties": {
+        "encountered": {
+          "type": "integer"
+        },
+        "files": {
+          "type": "integer"
+        },
+        "resolved_by_llm": {
+          "type": "integer"
+        },
+        "unresolved": {
+          "type": "integer"
+        },
+        "resolved_by_rerere": {
+          "$ref": "#/$defs/Metric"
+        },
+        "resolved_by_other": {
+          "$ref": "#/$defs/Metric"
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "encountered",
+        "files",
+        "resolved_by_llm",
+        "unresolved",
+        "resolved_by_rerere",
+        "resolved_by_other"
+      ]
+    },
+    "CostSummary": {
+      "properties": {
+        "status": {
+          "type": "string"
+        },
+        "amount": {
+          "oneOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "currency": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "source": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "status",
+        "amount",
+        "currency",
+        "source"
+      ]
+    },
+    "Failure": {
+      "properties": {
+        "category": {
+          "type": "string"
+        },
+        "code": {
+          "type": "string"
+        },
+        "stage": {
+          "type": "string"
+        },
+        "retryable": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "category",
+        "code",
+        "stage",
+        "retryable"
+      ]
+    },
+    "LLMSummary": {
+      "properties": {
+        "generation_calls": {
+          "type": "integer"
+        },
+        "model_calls": {
+          "type": "integer"
+        },
+        "failed_model_calls": {
+          "type": "integer"
+        },
+        "duration_ms": {
+          "type": "integer"
+        },
+        "models": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "usage": {
+          "additionalProperties": {
+            "$ref": "#/$defs/Metric"
+          },
+          "type": "object"
+        },
+        "cost": {
+          "$ref": "#/$defs/CostSummary"
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "generation_calls",
+        "model_calls",
+        "failed_model_calls",
+        "duration_ms",
+        "models",
+        "usage",
+        "cost"
+      ]
+    },
+    "Metric": {
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "complete",
+            "partial",
+            "unavailable",
+            "not_applicable"
+          ]
+        },
+        "value": {
+          "oneOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "calls": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "status",
+        "value",
+        "calls"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "status": {
+                "enum": [
+                  "unavailable",
+                  "not_applicable"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "value": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "value": {
+                "type": "integer",
+                "minimum": 0
+              }
+            }
+          }
+        }
+      ]
+    },
+    "ModelSummary": {
+      "properties": {
+        "provider": {
+          "type": "string"
+        },
+        "configured_model": {
+          "type": "string"
+        },
+        "configured_context_capacity": {
+          "type": "integer"
+        },
+        "configured_max_output_tokens": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "provider",
+        "configured_model",
+        "configured_context_capacity",
+        "configured_max_output_tokens"
+      ]
+    },
+    "OperationSummary": {
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "merge",
+            "rebase",
+            "cherry-pick"
+          ]
+        },
+        "continuation": {
+          "type": "boolean"
+        },
+        "interactive": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "type",
+        "continuation",
+        "interactive"
+      ]
+    },
+    "OutcomeSummary": {
+      "properties": {
+        "status": {
+          "type": "string",
+          "enum": [
+            "success",
+            "failed",
+            "interrupted"
+          ]
+        },
+        "integration_completed": {
+          "type": "boolean"
+        },
+        "exit_code": {
+          "type": "integer"
+        },
+        "failure": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Failure"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "status",
+        "integration_completed",
+        "exit_code",
+        "failure"
+      ]
+    },
+    "ResolutionSummary": {
+      "properties": {
+        "attempts": {
+          "type": "integer"
+        },
+        "initial_attempts": {
+          "type": "integer"
+        },
+        "automatic_retries": {
+          "type": "integer"
+        },
+        "user_requested_revisions": {
+          "type": "integer"
+        },
+        "validation_driven_revisions": {
+          "type": "integer"
+        },
+        "accepted_proposals": {
+          "type": "integer"
+        },
+        "rejected_proposals": {
+          "type": "integer"
+        },
+        "invalid_proposals": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "attempts",
+        "initial_attempts",
+        "automatic_retries",
+        "user_requested_revisions",
+        "validation_driven_revisions",
+        "accepted_proposals",
+        "rejected_proposals",
+        "invalid_proposals"
+      ]
+    },
+    "Summary": {
+      "properties": {
+        "schema_version": {
+          "type": "integer",
+          "const": 1
+        },
+        "execution_id": {
+          "type": "string"
+        },
+        "git_ez_version": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "git_version": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "operation": {
+          "$ref": "#/$defs/OperationSummary"
+        },
+        "model": {
+          "$ref": "#/$defs/ModelSummary"
+        },
+        "timing": {
+          "$ref": "#/$defs/TimingSummary"
+        },
+        "outcome": {
+          "$ref": "#/$defs/OutcomeSummary"
+        },
+        "conflicts": {
+          "$ref": "#/$defs/ConflictSummary"
+        },
+        "resolution": {
+          "$ref": "#/$defs/ResolutionSummary"
+        },
+        "validation": {
+          "$ref": "#/$defs/ValidationSummary"
+        },
+        "decision_validation": {
+          "$ref": "#/$defs/ValidationSummary"
+        },
+        "llm": {
+          "$ref": "#/$defs/LLMSummary"
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "schema_version",
+        "execution_id",
+        "git_ez_version",
+        "git_version",
+        "operation",
+        "model",
+        "timing",
+        "outcome",
+        "conflicts",
+        "resolution",
+        "validation",
+        "decision_validation",
+        "llm"
+      ]
+    },
+    "TimingSummary": {
+      "properties": {
+        "started_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "finished_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "duration_ms": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "started_at",
+        "finished_at",
+        "duration_ms"
+      ]
+    },
+    "ValidationSummary": {
+      "properties": {
+        "executions": {
+          "type": "integer"
+        },
+        "passed": {
+          "type": "integer"
+        },
+        "failed": {
+          "type": "integer"
+        },
+        "interrupted": {
+          "type": "integer"
+        },
+        "timed_out": {
+          "type": "integer"
+        }
+      },
+      "additionalProperties": true,
+      "type": "object",
+      "required": [
+        "executions",
+        "passed",
+        "failed",
+        "interrupted",
+        "timed_out"
+      ]
+    }
+  }
+}

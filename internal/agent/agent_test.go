@@ -355,6 +355,10 @@ func TestCompressionRetainsMissionAndCountsNestedRequests(t *testing.T) {
 			f.mu.Lock()
 			defer f.mu.Unlock()
 			t.Logf("actual_model_calls=%d nested_summary_calls=%d scripted_tool_turns=%d", len(f.requests), f.summaries, len(steps))
+			metrics := executionSummary(t, r.Directory)
+			if metrics.LLM.ModelCalls != len(f.requests) || metrics.LLM.GenerationCalls != 1 || *metrics.LLM.Usage["input_tokens"].Value != int64(len(f.requests)*f.tokenInput) {
+				t.Fatal("auxiliary usage missing or counted twice", metrics.LLM)
+			}
 			if f.summaries == 0 || len(f.requests) <= len(steps) {
 				t.Fatal("nested summarization absent", f.summaries, len(f.requests))
 			}

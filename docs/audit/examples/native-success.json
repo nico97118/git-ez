@@ -1,0 +1,113 @@
+{
+  "schema_version": 1,
+  "execution_id": "0123456789abcdef0123456789abcdef",
+  "git_ez_version": "0.1.0-dev",
+  "git_version": "2.38.0",
+  "operation": {
+    "type": "merge",
+    "continuation": false,
+    "interactive": false
+  },
+  "model": {
+    "provider": "openai",
+    "configured_model": "example",
+    "configured_context_capacity": 32768,
+    "configured_max_output_tokens": 8192
+  },
+  "timing": {
+    "started_at": "2026-11-28T12:00:00Z",
+    "finished_at": "2026-11-28T12:00:01Z",
+    "duration_ms": 1000
+  },
+  "outcome": {
+    "status": "success",
+    "integration_completed": true,
+    "exit_code": 0,
+    "failure": null
+  },
+  "conflicts": {
+    "encountered": 0,
+    "files": 0,
+    "resolved_by_llm": 0,
+    "unresolved": 0,
+    "resolved_by_rerere": {
+      "status": "unavailable",
+      "value": null,
+      "calls": 0
+    },
+    "resolved_by_other": {
+      "status": "unavailable",
+      "value": null,
+      "calls": 0
+    }
+  },
+  "resolution": {
+    "attempts": 0,
+    "initial_attempts": 0,
+    "automatic_retries": 0,
+    "user_requested_revisions": 0,
+    "validation_driven_revisions": 0,
+    "accepted_proposals": 0,
+    "rejected_proposals": 0,
+    "invalid_proposals": 0
+  },
+  "validation": {
+    "executions": 0,
+    "passed": 0,
+    "failed": 0,
+    "interrupted": 0,
+    "timed_out": 0
+  },
+  "llm": {
+    "generation_calls": 0,
+    "model_calls": 0,
+    "failed_model_calls": 0,
+    "duration_ms": 0,
+    "models": [],
+    "usage": {
+      "input_tokens": {
+        "status": "complete",
+        "value": 0,
+        "calls": 0
+      },
+      "output_tokens": {
+        "status": "complete",
+        "value": 0,
+        "calls": 0
+      },
+      "total_tokens": {
+        "status": "complete",
+        "value": 0,
+        "calls": 0
+      },
+      "reasoning_tokens": {
+        "status": "complete",
+        "value": 0,
+        "calls": 0
+      },
+      "cached_input_tokens": {
+        "status": "complete",
+        "value": 0,
+        "calls": 0
+      },
+      "cache_write_tokens": {
+        "status": "complete",
+        "value": 0,
+        "calls": 0
+      }
+    },
+    "cost": {
+      "status": "unavailable",
+      "amount": null,
+      "currency": null,
+      "source": null
+    }
+  },
+  "decision_validation": {
+    "executions": 0,
+    "passed": 0,
+    "failed": 0,
+    "interrupted": 0,
+    "timed_out": 0
+  }
+}

@@ -181,7 +181,6 @@ func (s *session) continueNative() (Result, error) {
 		}
 		s.journal.View["continuation"] = true
 		if e = s.completed(); e != nil {
-			_ = s.journal.Close()
 			return s.result, e
 		}
 		return s.execute(false)

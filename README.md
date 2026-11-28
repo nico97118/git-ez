@@ -69,7 +69,8 @@ git config ez.apiKeyEnv MY_MODEL_TOKEN
 git ez probe
 ```
 
-`probe` invokes the configured model and can incur provider charges. The Responses
+`probe` displays a readable compatibility report; use `git ez probe --format=json`
+for structured output. It invokes the configured model and can incur provider charges. The Responses
 API is not supported. Both providers support explicit CA bundles and intentional
 transport settings; see the [configuration reference](docs/configuration.md).
 
@@ -99,6 +100,12 @@ git rebase --continue
 # Or let git-ez delegate continuation and handle new eligible stops:
 git ez rebase --continue
 ```
+
+Assistance reports progress and concise results on stderr. Native-only success adds
+no git-ez summary. Use `--quiet` to suppress assistance progress and request native quiet mode where
+supported, or `--verbose`
+for bounded execution metadata. Interactive reviews and failures remain visible.
+See [terminal behavior and output conventions](docs/terminal.md) for examples.
 
 `git-ez --help` and each command's help show supported options. Arbitrary Git option
 forwarding, automatic fetch/push/stash and automatic worktree creation are not provided.

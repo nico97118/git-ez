@@ -43,6 +43,49 @@ arguments belong to the validation command.
 .B --continue
 Continue an existing native operation. Assistance eligibility follows the current
 Git operation state; unrelated native failures remain manual recovery tasks.
+.TP
+.B --quiet, -q
+Suppress git-ez progress and successful assisted summaries. Also request native
+quiet mode for initial merge/rebase and direct assisted commit calls. Native
+cherry-pick and --continue output remain under Git control: cherry-pick has no
+documented quiet option and native --continue rejects --quiet. Interactive review,
+errors and warnings remain visible.
+.TP
+.B --verbose, -v
+Include model request, tool-name and reported-token metadata. Integration
+verbosity options use the last one specified. Verbose is not forwarded to Git.
+Audit show retains its existing verbose evidence behavior.
+.SH TERMINAL OUTPUT
+Native Git stdout and stderr retain their routing. Native-only success adds no
+git-ez summary. Progress, assisted summaries, reviews and recovery advice use
+stderr. Help, version, audit results and probe reports use stdout.
+.PP
+Capable stderr terminals receive elapsed-time spinners; pipes and dumb terminals
+receive stage lines without animation. No colors are used, including when
+NO_COLOR is set. Model tokens, reasoning and tool payloads are not streamed.
+.PP
+Review separates captured diffs and model-reported rationale from git-ez content
+checks and user check results. Numerical model confidence remains in the audit.
+Check output is captured; failure shows bounded excerpts and retained diagnostic
+locations when available. A final check failure does not undo completed Git
+integration and never recommends continuing an already completed operation.
+.PP
+The former Status/Git integration completed/Journal stdout block is replaced by
+human summaries on stderr. Scripts parsing those strings must adapt; exit-code,
+explicit probe JSON and offline audit contracts are unchanged.
+See docs/terminal.md for examples and statistics definitions.
+.SH PROBE
+.B git ez probe
+prints a readable provider/model and compatibility-check report. Checks not reached
+are marked NOT RUN. Compatibility does not establish conflict-resolution quality.
+The command invokes the configured model and can incur provider charges.
+.PP
+Use
+.B --format=json
+for the original structured JSON report, including on protocol failure.
+.B --format=text
+explicitly selects the default human format. Reports use stdout; diagnostics use
+stderr. Configuration errors may prevent any report. Exit codes remain unchanged.
 .SH CONFIGURATION
 Use native Git configuration under
 .BR ez.* .

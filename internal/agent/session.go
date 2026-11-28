@@ -230,6 +230,9 @@ func (a *Adapter) Resolve(ctx context.Context, stop resolver.Stop) (decision res
 	}
 	s.bytes += written
 
+	if metrics := journal.ExecutionFrom(ctx); metrics != nil {
+		ctx = tracing.WithInstrumentation(ctx, executionInstrumentation{metrics})
+	}
 	ctx = tracing.WithInstrumentation(ctx, aix.Observer{ModelDone: func(_ context.Context, c *aix.ModelCall) {
 		if c.Err != nil {
 			_ = s.record("model_result", map[string]any{"model": c.Model, "failed": true, "error_type": fmt.Sprintf("%T", c.Err)})
@@ -268,6 +271,7 @@ func (a *Adapter) Resolve(ctx context.Context, stop resolver.Stop) (decision res
 	execute := genkit.DefineTool(g, "execute", "Run a diagnostic shell command at the worktree root. No Git lifecycle changes. This is a policy-controlled host process, not an OS sandbox.", func(tc *ai.ToolContext, in shellInput) (shellResult, error) { return s.shell(tc, in) })
 	artifact := genkit.DefineTool(g, "read_artifact", "Read a bounded byte window of retained local agent evidence by artifact name and offset.", func(tc *ai.ToolContext, in artifactInput) (string, error) { return s.readArtifact(in) })
 	opts := []ai.GenerateOption{ai.WithModel(ref), ai.WithSystem(s.permanent), ai.WithPrompt(string(b)), ai.WithTools(finish, execute, artifact), ai.WithMaxTurns(a.Config.AgentMaxTurns + 1), ai.WithUse(&middleware.Filesystem{RootDir: stop.Worktree, AllowWriteAccess: true}, s.compression(ref), s)}
+	journal.ExecutionFrom(ctx).Generation()
 	response, e := genkit.Generate(ctx, g, opts...)
 	if response != nil {
 		for i, message := range response.History() {
@@ -279,13 +283,13 @@ func (a *Adapter) Resolve(ctx context.Context, stop resolver.Stop) (decision res
 		}
 	}
 	if e != nil {
-		return decision, e
+		return decision, providerFailure(e)
 	}
 	if err = s.failure(); err != nil {
 		return decision, err
 	}
 	if s.finish == nil {
-		return decision, fail("Model stopped without a verified finish call")
+		return decision, journal.Attribute(fail("Model stopped without a verified finish call"), "resolution", "no_verified_proposal", "resolution")
 	}
 	if err = s.verifyProposal(ctx); err != nil {
 		return decision, err

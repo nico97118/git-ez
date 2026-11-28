@@ -82,3 +82,16 @@ failures, and shared audits carry no authenticity guarantee against other writer
 Regression coverage includes existing 0755 parents, writable shared run directories,
 restrictive new artifacts, rejection of unsafe/unwritable storage, unchanged Git
 HEAD/index/worktree on admission failure, and ancestor replacement during a run.
+
+## Execution observability
+
+The [public execution summary](audit/execution-summary.md) is versioned separately
+inside the existing schema-4 journal. Acceptance uses deterministic temporary Git
+repositories, scripted local provider fixtures and synthetic Genkit models. Tests
+must establish per-model-action counting across tool loops and context compression,
+field-specific missing/partial usage, streaming without double counting, preserved
+exit codes, separate integration completion, proposal revisions, check retries,
+interruption and transient native-only persistence. The public JSON Schema and
+all examples are validated using the existing test dependency graph. No real or
+paid model is required. Unsupported paths must remain explicit in the
+[availability matrix](audit/implementation-report.md).

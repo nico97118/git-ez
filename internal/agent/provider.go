@@ -189,7 +189,7 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 		if r.Context().Err() != nil {
 			return nil, r.Context().Err()
 		}
-		return nil, fail("Model HTTP transport failed")
+		return nil, transportFailure(failure.Wrap(failure.Execution, "Model HTTP transport failed", e))
 	}
 	s.lastStatus = response.StatusCode
 	if response.StatusCode < 200 || response.StatusCode >= 300 {

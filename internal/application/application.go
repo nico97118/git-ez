@@ -21,10 +21,14 @@ import (
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
-type Application struct{ Resolver resolver.Resolver }
+type Application struct {
+	Resolver resolver.Resolver
+	Version  string
+}
 
 func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Streams) (int, error) {
 	if q.Command == "audit" {
@@ -50,6 +54,7 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 		}
 		return 0, nil
 	}
+	ctx, _ = journal.WithExecution(ctx, a.Version)
 	g, e := git.New(q.Repo)
 	if e != nil {
 		return 2, failure.Wrap(failure.Precondition, "Cannot open repository directory", e)

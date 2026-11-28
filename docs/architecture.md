@@ -41,3 +41,8 @@ Audit reports stream offline through native Git pager conventions. No database,
 external observability platform, repository instruction loader, persistent agent
 recovery or OS sandbox is provided. The approved lexical/no-follow Git metadata
 admission remains deliberate, including legitimate linked-worktree handling.
+
+The existing schema-4 `run.json` includes a versioned, metadata-only
+[`execution_summary`](audit/execution-summary.md) when a retained intervention
+reaches controlled finalization. It uses the same journal and publication policy;
+native-only runs remain transient. Detailed events are not the public metrics API.

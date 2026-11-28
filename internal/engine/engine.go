@@ -74,6 +74,38 @@ func New(ctx context.Context, g git.Client, c config.Config, r resolver.Resolver
 func bad(message string) error     { return failure.New(failure.Precondition, message) }
 func stopped(message string) error { return failure.New(failure.Execution, message) }
 func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) {
+	var s *session
+	var executionLock *locking.Lock
+	defer func() {
+		if x := recover(); x != nil {
+			if s != nil && s.journal != nil {
+				_ = s.journal.Close()
+			}
+			if executionLock != nil {
+				_ = executionLock.Close()
+			}
+			panic(x)
+		}
+		if s != nil && s.journal != nil {
+			defer s.journal.Close()
+			s.finalizeSummary(result, err)
+			if finishErr := s.journal.Finish(err); finishErr != nil {
+				err = errors.Join(err, finishErr)
+				s.finalizeSummary(result, err)
+				_ = s.journal.Finish(err)
+				result.Status = "failed"
+			}
+		}
+		if executionLock != nil {
+			if closeErr := executionLock.Close(); closeErr != nil && err == nil {
+				err = closeErr
+				if s != nil && s.journal != nil {
+					s.finalizeSummary(result, err)
+					_ = s.journal.Finish(err)
+				}
+			}
+		}
+	}()
 	defer func() {
 		if err != nil && result.Status == "" && !result.Integrated {
 			var domain *failure.Error
@@ -85,19 +117,22 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 	if er := validateRequest(q); er != nil {
 		return result, er
 	}
-	if er := e.Git.RequireSupported(ctx); er != nil {
-		return result, er
+	gitVersion, versionErr := e.Git.SupportedVersion(ctx)
+	if versionErr != nil {
+		return result, versionErr
 	}
 	lock, er := locking.Acquire(ctx, e.Git)
 	if er != nil {
 		return result, er
 	}
-	defer func() {
-		if closeErr := lock.Close(); err == nil {
-			err = closeErr
-		}
-	}()
-	s := &session{engine: e, request: q, ctx: ctx}
+	executionLock = lock
+	if journal.ExecutionFrom(ctx) == nil {
+		ctx, _ = journal.WithExecution(ctx, "")
+	}
+	metrics := journal.ExecutionFrom(ctx)
+	metrics.Summary.GitVersion = &gitVersion
+	metrics.Summary.Operation = journal.OperationSummary{Type: q.Operation, Continuation: q.Continue, Interactive: q.Interactive}
+	s = &session{engine: e, request: q, ctx: ctx}
 	if q.Continue {
 		return s.continueNative()
 	}
@@ -286,6 +321,10 @@ func (s *session) startJournal() error {
 		return e
 	}
 	s.journal = j
+	metrics := journal.ExecutionFrom(s.ctx)
+	if metrics != nil {
+		metrics.Summary.Model = journal.ModelSummary{Provider: s.engine.Config.Provider, ConfiguredModel: s.engine.Config.Model, ContextCapacity: s.engine.Config.ModelContextTokens, MaxOutputTokens: s.engine.Config.ModelMaxOutputTokens}
+	}
 	s.result = Result{Status: "running", BeforeOID: s.before}
 	return nil
 }
@@ -302,7 +341,6 @@ func (s *session) lookupEnv(key string) (string, bool) {
 	return "", false
 }
 func (s *session) execute(resumed bool) (result Result, err error) {
-	defer s.journal.Close()
 	defer func() {
 		if x := recover(); x != nil {
 			_ = s.journal.Finish(stopped("Unexpected engine failure"))
@@ -316,13 +354,7 @@ func (s *session) execute(resumed bool) (result Result, err error) {
 		if errors.Is(err, context.Canceled) {
 			s.journal.View["status"] = "interrupted"
 		}
-		if e := s.journal.Finish(err); e != nil {
-			err = errors.Join(err, e)
-			// A rename may have succeeded before a directory sync failed.
-			// Best effort must revoke any visible success claim; the original
-			// required-publication error still fails the operation.
-			_ = s.journal.Finish(err)
-		}
+
 		if err != nil {
 			s.result.Status = "failed"
 			if errors.Is(err, context.Canceled) {
@@ -429,6 +461,20 @@ func (s *session) validate() error {
 	stdout := newDiagnostic(s.journal, "validation.stdout")
 	stderr := newDiagnostic(s.journal, "validation.stderr")
 	r, e := runValidation(s.ctx, s.engine.Git, s.request.Validation, s.engine.Config.TimeoutDuration(), stdout, stderr)
+	if metrics := journal.ExecutionFrom(s.ctx); metrics != nil && r.Started {
+		v := &metrics.Summary.Validation
+		v.Executions++
+		switch {
+		case errors.Is(e, context.Canceled):
+			v.Interrupted++
+		case r.TimedOut:
+			v.TimedOut++
+		case e != nil || r.ExitCode != 0:
+			v.Failed++
+		default:
+			v.Passed++
+		}
+	}
 	for _, stream := range []string{"stdout", "stderr"} {
 		d := stdout
 		if stream == "stderr" {
@@ -481,10 +527,14 @@ func (s *session) validate() error {
 		return errors.Join(e, saveErr)
 	}
 	if e != nil {
-		return e
+		code := "check_execution_failed"
+		if r.TimedOut {
+			code = "check_timeout"
+		}
+		return journal.Attribute(e, "validation", code, "validation")
 	}
 	if r.ExitCode != 0 {
-		return stopped(fmt.Sprintf("Validation failed with code %d", r.ExitCode))
+		return journal.Attribute(stopped(fmt.Sprintf("Validation failed with code %d", r.ExitCode)), "validation", "check_failed", "validation")
 	}
 	return nil
 }

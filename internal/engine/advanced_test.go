@@ -212,6 +212,10 @@ func TestNativeContinuationOwnershipAndTransfer(t *testing.T) {
 					t.Fatal(done, e)
 				}
 				if second {
+					metrics := summary(t, done)
+					if !metrics.Operation.Continuation || metrics.Conflicts.Encountered != 1 || metrics.Conflicts.ResolvedByLLM != 1 {
+						t.Fatal(metrics)
+					}
 					if !done.Integrated || len(f.Calls) != 1 || *f.Calls[0].Conflicts[0].Theirs != "second\n" {
 						t.Fatal("new stop not adopted", done, f.Calls)
 					}

@@ -251,6 +251,12 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return s.journal.Save()
 			}
 			s.result.ResolverCalls++
+			if m := journal.ExecutionFrom(s.ctx); m != nil {
+				m.Summary.Resolution.Attempts++
+				if len(previous) == 0 {
+					m.Summary.Resolution.InitialAttempts++
+				}
+			}
 			decision, resolveErr := s.engine.Resolver.Resolve(s.ctx, current)
 			record["resolution"] = decision
 			if cleanupUncertain(resolveErr) {
@@ -287,7 +293,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				}
 				return failure.Wrap(failure.Execution, "Resolver failed; proposal retained before restoration", resolveErr)
 			}
-			if e = decision.Validate(); e != nil {
+			if e = s.validateDecision(decision); e != nil {
 				return e
 			}
 			if e = s.guard(head, branch, index, identity); e != nil {
@@ -366,6 +372,11 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if failed && automatic < s.engine.Config.ValidationAttempts {
 				record["status"] = "check_failed"
 				record["decision"] = "automatic_retry"
+				if m := journal.ExecutionFrom(s.ctx); m != nil {
+					m.Summary.Resolution.AutomaticRetries++
+					m.Summary.Resolution.ValidationDrivenRevisions++
+					m.Summary.Resolution.RejectedProposals++
+				}
 				feedback = "Previous check failed. Correct the resolution:\n" + diagnostic
 				previous = append(previous, history)
 				return s.journal.Save()
@@ -391,7 +402,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return stopped("Cannot read review input; proposal and Git operation preserved")
 			}
 			if action == "stop" {
-				return stopped("Review stopped; original unresolved conflict restored")
+				return journal.Attribute(stopped("Review stopped; original unresolved conflict restored"), "interruption", "user_quit", "review")
 			}
 			if e = s.guard(head, branch, index, identity); e != nil {
 				return e
@@ -440,6 +451,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				if e = state.VerifyControl(); e != nil {
 					return e
 				}
+				if m := journal.ExecutionFrom(s.ctx); m != nil {
+					m.Summary.Resolution.AcceptedProposals++
+				}
 				record["status"] = "applied"
 				record["application"] = "staged"
 				for _, item := range records {
@@ -453,6 +467,10 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				}
 				feedback = ""
 				return nil
+			}
+			if m := journal.ExecutionFrom(s.ctx); m != nil {
+				m.Summary.Resolution.UserRequestedRevisions++
+				m.Summary.Resolution.RejectedProposals++
 			}
 			automatic = 0
 			feedback = string(s.journal.Redact([]byte(user)))

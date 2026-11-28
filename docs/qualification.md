@@ -107,3 +107,12 @@ animation with `NO_COLOR`, unchanged terminal attributes and interruption during
 a managed check. These checks use synthetic local providers/processes, not real
 models. Cross-compilation alone does not establish native terminal behavior on a
 target platform; run the native suites and installed checks on each release target.
+
+Native quiet forwarding must use documented flags without discarding stdout or
+stderr or changing continuation commands. `TestQuietUsesNativeFlagsOnSuccessfulMergeAndRebase`
+checks silent native success and unchanged default output in real repositories;
+`TestQuietNativeContinuationPreservesNativeGrammar` checks manual continuation for
+merge, rebase and cherry-pick without invoking a resolver. Assisted regressions
+also check direct commit quietness and signoff preservation. Native continuation
+messages and unsupported cherry-pick quiet behavior remain Git-owned limitations,
+as documented in [terminal behavior](terminal.md).

@@ -5,6 +5,7 @@ package application_test
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -38,6 +39,9 @@ func TestAssistedTerminalLevelsAndStreams(t *testing.T) {
 					t.Fatal(code, out.String(), diag.String())
 				}
 				s := diag.String()
+				if mode == "--quiet" && op == "cherry-pick" && strings.Contains(out.String(), "[main ") {
+					t.Fatal("commit summary escaped quiet mode", out.String())
+				}
 				if mode == "--quiet" && strings.Contains(s, "Retained diagnostics") {
 					t.Fatal(s)
 				}
@@ -184,6 +188,80 @@ func TestCheckCommandRedactsCredentialsBeforeQuoting(t *testing.T) {
 	var out, diag bytes.Buffer
 	code := cli.RunCLI(context.Background(), []string{"merge", "HEAD", "--repo", g.Dir, "--verbose", "--check", "sh", "-c", `printf '%s' "$1" >&2; exit 7`, "sh", secret}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
 	if code != 1 || strings.Contains(diag.String(), "credential") || !strings.Contains(diag.String(), "<redacted>") {
+		t.Fatal(code, out.String(), diag.String())
+	}
+}
+
+func TestQuietUsesNativeFlagsOnSuccessfulMergeAndRebase(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	for _, op := range []string{"merge", "rebase"} {
+		for _, quiet := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s/%t", op, quiet), func(t *testing.T) {
+				g := testutil.Repo(t)
+				testutil.Commit(t, g, "base", "base\n", "base")
+				testutil.Must(t, g, "checkout", "-b", "feature")
+				target := testutil.Commit(t, g, "new", "new\n", "new")
+				testutil.Must(t, g, "checkout", "main")
+				testutil.Must(t, g, "config", "ez.model", "unused")
+				args := []string{op, "feature", "--repo", g.Dir}
+				if quiet {
+					args = append(args, "--quiet")
+				}
+				var out, diag bytes.Buffer
+				f := &testutil.FakeResolver{}
+				code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
+				if code != 0 || len(f.Calls) != 0 || testutil.Must(t, g, "rev-parse", "HEAD") != target {
+					t.Fatal(code, out.String(), diag.String())
+				}
+				if quiet && (out.Len() != 0 || diag.Len() != 0) {
+					t.Fatal("native quiet not applied", out.String(), diag.String())
+				}
+				if !quiet && out.Len()+diag.Len() == 0 {
+					t.Fatal("default native output disappeared")
+				}
+			})
+		}
+	}
+}
+
+func TestQuietNativeContinuationPreservesNativeGrammar(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_EDITOR", "true")
+	for _, op := range []string{"merge", "rebase", "cherry-pick"} {
+		t.Run(op, func(t *testing.T) {
+			g := testutil.Conflicted(t)
+			if op != "merge" {
+				testutil.Must(t, g, "merge", "--abort")
+				r, err := g.Run(context.Background(), op, "feature")
+				if err != nil || r.ExitCode != 1 {
+					t.Fatal(r, err)
+				}
+			}
+			testutil.Write(t, g, "file.txt", "manual\n")
+			testutil.Must(t, g, "add", "file.txt")
+			var out, diag bytes.Buffer
+			f := &testutil.FakeResolver{}
+			code := cli.RunCLI(context.Background(), []string{op, "--continue", "--quiet", "--repo", g.Dir}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
+			if code != 0 || len(f.Calls) != 0 || testutil.Must(t, g, "status", "--porcelain") != "" {
+				t.Fatal(code, out.String(), diag.String())
+			}
+		})
+	}
+}
+
+func TestQuietAssistedMergeDirectCommitKeepsSignoff(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "merge", "--abort")
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	text := "combined\n"
+	f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Preserve both intentions", Confidence: .95}}
+	var out, diag bytes.Buffer
+	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--quiet", "--signoff", "--repo", g.Dir}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
+	if code != 0 || len(f.Calls) != 1 || strings.Contains(out.String(), "[main ") || !strings.Contains(testutil.Must(t, g, "log", "-1", "--format=%B"), "Signed-off-by:") {
 		t.Fatal(code, out.String(), diag.String())
 	}
 }

@@ -102,7 +102,7 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	if q.Target != nil {
 		target = *q.Target
 	}
-	r, e := en.Run(ctx, engine.Request{Operation: q.Command, Target: target, Onto: q.Onto, Rebase: q.Rebase, Commit: q.Commit, MergeFF: q.MergeFF, Rerere: q.RerereAutoupdate, Validation: q.Check, Continue: q.Continue, Interactive: q.Interactive})
+	r, e := en.Run(ctx, engine.Request{Operation: q.Command, Target: target, Onto: q.Onto, Rebase: q.Rebase, Commit: q.Commit, MergeFF: q.MergeFF, Rerere: q.RerereAutoupdate, Validation: q.Check, Continue: q.Continue, Interactive: q.Interactive, Quiet: q.Quiet})
 	report.Stop()
 	report.SetSecret(en.Config.ResolvedAPIKey(nil))
 	operationSummary(ctx, en, q, r, e, report, streams.Err)

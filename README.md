@@ -102,7 +102,8 @@ git ez rebase --continue
 ```
 
 Assistance reports progress and concise results on stderr. Native-only success adds
-no git-ez summary. Use `--quiet` to suppress assistance progress or `--verbose`
+no git-ez summary. Use `--quiet` to suppress assistance progress and request native quiet mode where
+supported, or `--verbose`
 for bounded execution metadata. Interactive reviews and failures remain visible.
 See [terminal behavior and output conventions](docs/terminal.md) for examples.
 

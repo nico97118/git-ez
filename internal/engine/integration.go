@@ -134,6 +134,7 @@ func (s *session) setupRerere() error {
 	return s.journal.Save()
 }
 func (s *session) step(editor string, files []*os.File, args ...string) (process.Result, error) {
+	args = s.request.quietArgs(args)
 	g := s.engine.Git
 	prior, e := g.Run(s.ctx, "rev-parse", "--verify", "AUTO_MERGE^{tree}")
 	if e != nil {

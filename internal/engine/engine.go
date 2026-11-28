@@ -35,6 +35,7 @@ type Request struct {
 	Rerere                options.Toggle
 	Validation            []string
 	Continue, Interactive bool
+	Quiet                 bool
 }
 type Result struct {
 	Directory, Status, BeforeOID, ResultOID string

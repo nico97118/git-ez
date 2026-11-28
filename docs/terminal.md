@@ -9,9 +9,9 @@ at a verified subsequent rebase conflict.
 ## Assistance and verbosity
 
 Integration commands (`merge`, `rebase`, `cherry-pick`, including `--continue`)
-accept `--quiet`/`-q` and `--verbose`/`-v`. These control git-ez reporting only;
-they do not change native Git output or get forwarded to Git. Previously these
-options were rejected. The last verbosity option wins. Options following
+accept `--quiet`/`-q` and `--verbose`/`-v`. Both control git-ez reporting. Quiet additionally passes native `--quiet` to
+initial merge/rebase commands and direct `commit` calls used by assisted
+resolution. Verbose is not forwarded to Git. The last verbosity option wins. Options following
 `--check` remain literal check arguments. `audit show --verbose` retains its
 existing evidence-expansion meaning. Probe uses `--format=text` (the default)
 or `--format=json` to select its stdout report.
@@ -27,7 +27,13 @@ local audit evidence remains the diagnostic source.
 
 Quiet suppresses assistance progress, timings and successful assisted summaries.
 Errors, warnings, recovery advice, check-failure diagnostics and interactive
-review remain visible. Git-ez never suppresses native Git messages.
+review remain visible. Git-ez does not discard native streams: Git decides which
+messages its own quiet mode suppresses. Cherry-pick has no documented quiet
+option, so its initial native output remains visible. Git rejects `--quiet` with
+`--continue`; continuation is invoked unchanged, preserving editors, errors and
+exit status. Rebase can retain quiet mode from its initial invocation; adding
+`--quiet` only when resuming cannot force an already active operation to be quiet.
+Native hooks and tools can still print their own messages.
 
 Example (native output abbreviated, durations illustrative):
 

@@ -209,7 +209,7 @@ contains exception text. The following are established classifications:
 | Cancellation via errors.Is | interruption | canceled |
 | Explicit review quit | interruption | user_quit |
 | Existing configuration kind | configuration | unknown |
-| Audit/cleanup kind | internal | unknown |
+| Unattributed audit/cleanup kind | internal | unknown |
 | Structured OpenAI SDK HTTP 401 / 403 | provider | authentication_failed / authorization_failed |
 | Structured SDK 404 | provider | resource_not_found |
 | Structured SDK 429 | provider | rate_or_quota_limited |
@@ -227,6 +227,9 @@ limits. No arbitrary text matching resolves that ambiguity. Ollama errors withou
 structured retained provenance may remain unknown. Retryability is always null:
 HTTP status alone does not establish whether retrying this integration is safe.
 Admission failures before the audit lifecycle have no retained summary.
+Cancellation takes precedence; otherwise explicit boundary attribution precedes
+configuration/audit/cleanup fallback. Joined errors can carry several causes; the
+summary retains the first attributed cause, not a list of diagnostic exceptions.
 
 ## Confidentiality and examples
 

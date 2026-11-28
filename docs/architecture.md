@@ -55,6 +55,7 @@ hashes; hiding raw evidence manifests/self-confidence from the terminal does not
 remove them from the journal. Native lifecycle commands mirror their original
 streams while preserving the captures used by the engine. See
 [terminal behavior](terminal.md) for output contracts and timing definitions.
+
 The existing schema-4 `run.json` includes a versioned, metadata-only
 [`execution_summary`](audit/execution-summary.md) when a retained intervention
 reaches controlled finalization. It uses the same journal and publication policy;

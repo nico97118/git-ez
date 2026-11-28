@@ -1,8 +1,9 @@
 # Audit observability implementation report
 
-Branch: `feature/audit-observability`, based on local `main` at
-`9ae15d5`. Implementation commit identifiers and final qualification results are
-reported with delivery. No merge, remote publication, benchmark changes or real
+Initial implementation on `feature/audit-observability`, based on local `main` at
+`9ae15d5`. Implementation commit: `4ef6097fb6d9c42686b30237b9726cf6e1b9a215`.
+Final qualification results are recorded below; the documentation-only follow-up
+commit is identified in the delivery message. No merge, remote publication, benchmark changes or real
 model calls are part of this change.
 
 ## Assessment and decisions
@@ -158,7 +159,34 @@ Git commands are added or changed to collect metrics. Error wrappers preserve
 original diagnostics and error identities. The only Git metadata refactor reuses
 the existing version command.
 
-Final command outcomes are recorded in the delivery report after completion.
+Qualification platform: native **darwin/arm64**, Go **1.27.4**, Git **2.51.0**.
+The implementation remains compatible with the documented Git 2.38 minimum;
+this task does not independently rerun every historical Git-version qualification.
+
+| Check | Result |
+| --- | --- |
+| gofmt on changed Go sources | PASS |
+| `go vet ./...` | PASS |
+| `go mod verify` | PASS |
+| `CGO_ENABLED=0 go test ./...` on implementation commit | PASS; 261.685 s |
+| `CGO_ENABLED=1 go test -race ./...` on implementation commit | PASS; 356.610 s; no race detected |
+| `scripts/build.py` all six supported targets | PASS; 31 linked external modules per target |
+| `scripts/check-audit.py` on native built CLI | PASS; 14 cases, zero failures |
+| `git diff --check` | PASS |
+
+Build results establish compilation for linux/freebsd/darwin on amd64/arm64;
+they do not establish native execution on all those systems. Build enumeration
+emitted a sandbox module-stat-cache write warning after successful compilation;
+the script still completed successfully. Its incidental go.sum graph-enumeration
+additions were removed, retaining the original dependency files.
+
+During development, the first full run exposed an overly strict equivalence test
+that compared Genkit's per-call latency. The comparison now excludes that timing
+field while retaining identical request, content, usage and invocation checks.
+Another run exposed the false assumption that a partial failed model response
+reaches Genkit's observer. The regression now verifies the observed upstream
+loss and unavailable accounting instead. Both corrected cases pass in isolation;
+the final complete runs in the table supersede those development failures.
 Initial sandbox runs could not write the default Go cache, then failed to bind
 local fixture ports. These were environment restrictions; subsequent qualification
 uses a temporary cache and authorized local test execution. They are not hidden
@@ -198,3 +226,27 @@ An external benchmark can follow the exact isolation/snapshot/import procedure i
 It must keep campaign statistics, functional scoring and cost analysis outside
 this repository. In particular it cannot treat lack of a native-only audit as
 zero model usage unless it has independent evidence for that conclusion.
+
+
+The original qualification ran against implementation commit `4ef6097`; the follow-up
+changes only these documentation files. No hosted CI result is claimed. All
+qualification model interactions were deterministic fixtures or synthetic Genkit
+models; real model requests and paid API requests were both **zero**.
+
+
+## Rebase qualification, 2026-11-29
+
+The branch was rebased onto `main` at `b5781da`. The implementation is now
+`98a9634`; references to `4ef6097` and the original base above describe the initial
+qualification before this rebase. Conflicts were resolved by preserving main's
+terminal reporting, progress shutdown and review assertions alongside the audit
+observations. The existing `resolveAttempt` reporting wrapper remains in use.
+
+Targeted engine/application/adapter regressions passed before the complete suites.
+`gofmt`, `go vet ./...`, `go mod verify`, all six builds and all 14 offline audit
+smoke cases passed. The full no-CGO suite passed in **362.683 s**.
+The full native race suite passed in **420.200 s**, with no race detected.
+
+The source implementation was unchanged during these qualification runs; the
+follow-up changes are documentation only. No real model, paid API or hosted CI
+qualification was invoked, and the rebased branch was not force-pushed.

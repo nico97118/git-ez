@@ -116,6 +116,7 @@ merge, rebase and cherry-pick without invoking a resolver. Assisted regressions
 also check direct commit quietness and signoff preservation. Native continuation
 messages and unsupported cherry-pick quiet behavior remain Git-owned limitations,
 as documented in [terminal behavior](terminal.md).
+
 ## Execution observability
 
 The [public execution summary](audit/execution-summary.md) is versioned separately

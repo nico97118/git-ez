@@ -92,7 +92,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --draft --notes "Complete Corresponding Source: git-ez_${RELEASE_TAG}_source.tar.gz in this release Assets, at no additional charge alongside all binaries. SOURCE.txt and BUILD.json in each binary archive identify its checksum. See README and provenance before installation." dist/*
+          set -- "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --draft --notes "Complete Corresponding Source: git-ez_${RELEASE_TAG}_source.tar.gz in this release Assets, at no additional charge alongside all binaries. SOURCE.txt and BUILD.json in each binary archive identify its checksum. See README and provenance before installation."
+          case "$RELEASE_TAG" in
+            *-*) set -- "$@" --prerelease --latest=false ;;
+          esac
+          gh release create "$@" dist/*
       - name: Verify uploaded assets before making release public
         env:
           GH_TOKEN: ${{ github.token }}

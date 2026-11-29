@@ -1,9 +1,8 @@
 # Release engineering
 
-No public release or remote repository has been created by the local preparation.
-The current module path `github.com/nico97118/git-ez-go` is retained. The maintainer
-must confirm the public repository name and module path before hosting; changing
-it requires updating imports and requalification, not merely adding a remote.
+The public repository and module path are `github.com/nico97118/git-ez-go`.
+Release preparation and public publication are separate operations. Changing the
+module path requires updating imports and requalification.
 
 ## Local packaging
 
@@ -105,31 +104,43 @@ release. The publication token is limited to those final upload/verification ste
 Artifacts from this workflow run are used; no arbitrary user artifact URL is accepted.
 
 These protections require remote settings: configure `release` required reviewers,
-prevent self-review, restrict deployment tags and withhold the enable variable until
+restrict deployment tags and withhold the enable variable until
 reviewed. Workflow YAML alone cannot enforce environment reviewers. Keep default
 workflow token permissions read-only, disable Actions creating/approving PRs, enable
 private vulnerability reporting if desired, and protect `main` with review and
 required status checks: all four `Native (...)` jobs, `Native (FreeBSD amd64 VM)`,
 plus `Code quality and workflow syntax`, `Dependency integrity and vulnerabilities`,
 and `Six production compilation targets (CGO disabled)`. Require review of workflow
-changes. Do not enable publication before these settings exist. No settings were
-changed remotely. See GitHub's [secure-use guidance](https://github.com/github/docs/blob/main/content/actions/reference/security/secure-use.md)
+changes. Do not enable publication before these settings exist. See GitHub's
+[secure-use guidance](https://github.com/github/docs/blob/main/content/actions/reference/security/secure-use.md)
 and [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).
 
-## Future hosting, only after maintainer authorization
+For this single-maintainer repository, `nico97118` approves the `release`
+environment and self-review is explicitly allowed. Otherwise a release triggered
+by that account could not be approved. Only `v*` tags may deploy to it. Main
+requires the native, compatibility, quality, dependency and compilation checks
+and one approving review; administrators retain their explicit bypass capability.
+Workflow tokens default to read-only and cannot create or approve pull requests.
+The publication enable variable remains false during preparation.
 
-1. Confirm the repository/module name, license/notice inventory, security reporting
-   channel and open acceptance gates in `docs/qualification.md`.
-2. Create an empty GitHub repository under the explicitly approved owner/name;
-   do not initialize a competing README/license/history remotely.
-3. Add the approved URL with `git remote add origin APPROVED_URL`, verify it using
-   `git remote -v`, then explicitly authorize `git push -u origin main`.
-4. Configure branch protection, Actions permissions and the protected environment
-   above. Review the first actual hosted CI run; local checks do not prove hosted CI.
-5. Run manual release engineering on the approved commit and inspect downloaded
-   archives on the intended platforms. Close material acceptance gates before release.
-6. Only with separate release authorization, create/review a version tag, enable
-   protected publication, and push that tag. No part of Phase 8 performs these steps.
+Tags with a prerelease suffix, including `v0.1.0-alpha.1` and `v0.1.0-rc.1`,
+create a GitHub prerelease and are explicitly excluded from the latest stable
+release. Stable tags retain GitHub's normal latest-release selection. Manual
+preparation of an untagged commit produces development-version artifacts; it
+does not create a version tag or publish a release.
+
+## Preparing a release
+
+1. Review the license/notice inventory, security reporting channel and applicable
+   acceptance gates in `docs/qualification.md`, including real-model evidence.
+2. Check branch protection, Actions permissions and the protected environment above.
+3. Run the manual release workflow with the exact approved commit as `revision`.
+   Inspect the workflow's native qualification and downloaded archives on the
+   intended platforms; ordinary CI does not validate the complete source bundle.
+4. With separate release authorization, create/review the version tag, enable
+   protected publication and push the tag. The tag workflow rebuilds and qualifies
+   the versioned assets before requesting environment approval. Manual preparation
+   never publishes development-version assets as a release.
 
 For local native archive qualification, run
 `python3 scripts/check-package.py /tmp/git-ez-release --evidence /tmp/package-check.json`.

@@ -17,8 +17,6 @@ for the executed version evidence and accepted native signoff limitation.
 * Real-model long-context/summarization quality when genuinely needed. Native
   framework compression and physical request accounting pass scripted regressions;
   token-anchor metadata is not evidence that a real compression occurred.
-* Native amd64 qualification on Linux, macOS and FreeBSD. Future CI jobs prepare
-  this evidence but workflow definitions and cross-builds are not executed qualification.
 * Material replay/continuation fault observations in the partial matrix: malformed
   or ambiguous replay identity, selection/topology races, and recovery under every
   relevant staging/restore fault. Existing safety tests are extensive; the entire
@@ -42,6 +40,46 @@ explicit engineering restrictions, not silently complete resource-limit parity.
 Do not claim full functional parity or unconditional production readiness. Repository
 hosting, deterministic CI and packaging preparation can proceed independently of
 the open real-model gate. No official release is authorized by these checks.
+
+## Native CI evidence (2026-11-29)
+
+[CI run 46220079605](https://github.com/nico97118/git-ez-go/actions/runs/46220079605)
+executed main commit `c96500756e4aa3454798c4fb6423c32593a80e52`.
+Linux amd64/arm64, macOS Intel/ARM, FreeBSD amd64 VM and the isolated Git 2.38.0
+Linux job passed. The Intel job used Git 2.55.0 and Go 1.27.4 `darwin/amd64`. The native jobs include complete ordinary and race suites,
+installed CLI interactive/audit/signal/path checks and installer/manual checks.
+All six production compilation targets passed. FreeBSD arm64 is compilation-only
+in this run; historical native arm64 evidence above is separate.
+
+The overall run failed only at `go mod tidy -diff`: the schema-4 audit regression
+imports `gojsonschema` directly but go.mod still classified it as indirect.
+Declaring the existing pinned dependency directly restores the module contract;
+it adds no dependency, changes no version and relaxes no CI check.
+The native results above apply to the recorded main SHA, not automatically to
+the branch correcting that declaration.
+
+Recent red Intel runs had distinct causes:
+
+* [45943105691](https://github.com/nico97118/git-ez-go/actions/runs/45943105691):
+  the 100 ms timeout fixture expected stdout before a loaded helper had started.
+  Commit `7ae3605` separates startup-inclusive timeout coverage from cancellation
+  after explicit helper/descendant readiness, retaining output and cleanup checks.
+* [46024239091](https://github.com/nico97118/git-ez-go/actions/runs/46024239091) and
+  [46033329657](https://github.com/nico97118/git-ez-go/actions/runs/46033329657):
+  the multi-stop rerere fixture encountered `MERGE_RR.lock` contention. Commit
+  `9ae15d5` isolates it from automatic maintenance as described below. Earlier
+  runs 45941304305 and 46005127942 failed in the same test with an incomplete
+  rebase state; their logs alone do not prove the same maintenance race.
+* [46132580600](https://github.com/nico97118/git-ez-go/actions/runs/46132580600):
+  ordinary and race suites passed on Intel, but `check-signal.py` rejected an
+  empty audit storage directory on all six native/compatibility environments.
+  Audit preflight may create that directory without creating an LLM run.
+  Commit `017bab8` verifies empty storage and the exact empty audit response,
+  while retaining cancellation, child cleanup and clean-worktree assertions.
+
+No tests or Intel target were removed. One green hosted run does not establish
+long-term flake freedom. Cross-compilation is not native execution, and scripted
+model fixtures do not qualify live-model semantic quality.
 
 ## Rerere fixture isolation
 

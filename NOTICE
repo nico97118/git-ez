@@ -15,4 +15,4 @@ Go's LICENSE, PATENTS and relevant bundled third-party terms are under third_par
 Release archives contain exact inventories and per-target SBOMs. The matching
 complete source archive is offered separately alongside all binary archives in
 the same release, including vendored dependencies and exact Go standard-library
-sources. SOURCE.txt and BUILD.json identify its exact filename and SHA-256. No model weights or Git executable are bundled.
+sources. source.txt and build.json identify its exact filename and SHA-256. No model weights or Git executable are bundled.

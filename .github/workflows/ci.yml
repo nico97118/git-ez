@@ -43,6 +43,11 @@ jobs:
         run: |
           sh -n scripts/ci.sh
           sh -n install.sh
+          sh -n scripts/packaging/install.sh
+          sh -n scripts/packaging/uninstall.sh
+          python3 scripts/test-native-integrity.py
+          python3 scripts/test-packaging.py
+          python3 scripts/test-homebrew.py
           python3 -m compileall -q scripts
   dependencies:
     name: Dependency integrity and vulnerabilities

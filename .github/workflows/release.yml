@@ -16,7 +16,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     outputs:
       commit: ${{ steps.source.outputs.commit }}
     steps:
@@ -31,17 +31,176 @@ jobs:
           cache: false
       - id: source
         run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Install pinned native packaging tool
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools
       - name: Package selected commit
         env:
           SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
         run: |
           python3 scripts/release.py --revision "$SOURCE_COMMIT" --output dist
       - name: Verify release assets and corresponding source
-        run: python3 scripts/verify-release.py dist
+        run: python3 scripts/verify-release.py dist --archives-only
       - name: Test release integrity rejection cases
         run: python3 scripts/test-release.py dist
       - name: Verify native offline installation and source rebuild
         run: python3 scripts/check-package.py dist --evidence "$RUNNER_TEMP/package-check.json"
+      - name: Package Linux binaries without recompilation
+        run: python3 scripts/package-native.py dist --format linux
+      - name: Prepare scripted native lifecycle fixtures
+        run: python3 scripts/package-fixtures.py dist --output fixtures --format linux
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-intermediate
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package-fixtures
+          path: fixtures/
+          if-no-files-found: error
+          retention-days: 1
+  freebsd-packages:
+    name: FreeBSD 15 package (${{ matrix.arch }})
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            vm_arch: x86_64
+          - arch: arm64
+            vm_arch: aarch64
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-intermediate
+          path: dist
+      - uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.5.9
+        with:
+          release: '15.1'
+          arch: ${{ matrix.vm_arch }}
+          prepare: pkg install -y git python3
+          run: |
+            python3 scripts/verify-release.py dist --archives-only
+            case $(uname -m) in amd64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; *) exit 1 ;; esac
+            python3 scripts/package-native.py dist --format freebsd --arch "$arch"
+            python3 scripts/package-fixtures.py dist --output fixtures --format freebsd --arch "$arch"
+            python3 scripts/check-package-lifecycle.py fixtures --format pkg --isolated
+            python3 scripts/test-packaging.py --native pkg
+            python3 scripts/check-native-package.py dist --format pkg --isolated --evidence evidence/freebsd.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: freebsd-package-${{ matrix.arch }}
+          path: dist/*.pkg
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package-evidence-freebsd-${{ matrix.arch }}
+          path: evidence/
+          if-no-files-found: error
+  linux-packages:
+    name: Linux packages (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-intermediate
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: package-fixtures
+          path: fixtures
+      - name: Qualify Debian package in disposable Debian container
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 sh -ec '
+            rm -f /etc/dpkg/dpkg.cfg.d/docker; apt-get update; apt-get install -y git python3 man-db
+            python3 scripts/check-package-lifecycle.py fixtures --format deb --isolated
+            python3 scripts/check-offline-system.py dist --isolated
+            python3 scripts/test-packaging.py --native deb
+            python3 scripts/check-native-package.py dist --format deb --isolated --evidence evidence/deb.json'
+      - name: Qualify RPM package in disposable Fedora container
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work fedora:43@sha256:f01112b9a1f1d0504ad962d9adfa401425033f8ab067e0a821904ebdde5b8ca5 sh -ec '
+            dnf install -y git python3 python3-rpm man-db
+            python3 scripts/check-package-lifecycle.py fixtures --format rpm --isolated
+            python3 scripts/test-packaging.py --native rpm
+            python3 scripts/check-native-package.py dist --format rpm --isolated --evidence evidence/rpm.json'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package-evidence-${{ matrix.os }}
+          path: evidence/
+          if-no-files-found: error
+  macos-archives:
+    name: Release archive (${{ matrix.os }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-26-intel]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: .go-version
+          cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-intermediate
+          path: dist
+      - run: python3 scripts/check-package.py dist --evidence evidence/archive.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package-evidence-${{ matrix.os }}
+          path: evidence/
+          if-no-files-found: error
+  assets:
+    name: Consolidate qualified release assets
+    needs: [build, freebsd-packages, linux-packages, macos-archives]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.build.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-intermediate
+          path: dist
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: freebsd-package-*
+          merge-multiple: true
+          path: dist
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools
+          python3 scripts/finalize-release.py dist
+          python3 scripts/verify-release.py dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: release-assets
@@ -56,7 +215,7 @@ jobs:
       revision: ${{ needs.build.outputs.commit }}
   publish:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.RELEASE_PUBLICATION_ENABLED == 'true'
-    needs: [build, qualification]
+    needs: [build, qualification, assets]
     runs-on: ubuntu-24.04
     environment: release
     permissions:
@@ -71,6 +230,7 @@ jobs:
         with:
           name: release-assets
           path: dist
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
       - name: Verify publication source and assets
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -79,7 +239,7 @@ jobs:
           python3 scripts/verify-release.py dist --publication
           python3 - <<'PYTHON'
           import json,os,subprocess
-          p=json.load(open('dist/PROVENANCE.json'))
+          p=json.load(open('dist/provenance.json'))
           tag=os.environ['RELEASE_TAG']
           commit=subprocess.check_output(['git','rev-parse','--verify','refs/tags/'+tag+'^{commit}'],text=True).strip()
           assert p['version']==tag and p['tag']==tag
@@ -92,7 +252,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          set -- "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --draft --notes "Complete Corresponding Source: git-ez_${RELEASE_TAG}_source.tar.gz in this release Assets, at no additional charge alongside all binaries. SOURCE.txt and BUILD.json in each binary archive identify its checksum. See README and provenance before installation."
+          python3 scripts/release-notes.py --tag "$RELEASE_TAG" --output "$RUNNER_TEMP/release-notes.md"
+          set -- "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --draft --notes-file "$RUNNER_TEMP/release-notes.md"
           case "$RELEASE_TAG" in
             *-*) set -- "$@" --prerelease --latest=false ;;
           esac
@@ -106,3 +267,12 @@ jobs:
           python3 scripts/verify-release.py "$RUNNER_TEMP/published-assets" --publication
           cmp dist/SHA256SUMS "$RUNNER_TEMP/published-assets/SHA256SUMS"
           gh release edit "$RELEASE_TAG" --draft=false
+
+  homebrew:
+    if: github.event_name == 'push' && !contains(github.ref_name, '-') && vars.RELEASE_PUBLICATION_ENABLED == 'true'
+    needs: publish
+    uses: ./.github/workflows/homebrew.yml
+    secrets:
+      HOMEBREW_APP_PRIVATE_KEY: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
+    with:
+      tag: ${{ github.ref_name }}

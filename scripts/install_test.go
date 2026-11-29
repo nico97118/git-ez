@@ -114,7 +114,10 @@ func put(t *testing.T, path string, data []byte, mode os.FileMode) {
 }
 func newInstaller(t *testing.T) *installerFixture {
 	t.Helper()
-	root := t.TempDir()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	f := &installerFixture{t: t, root: root, home: root + "/home with spaces", bin: root + "/tools", temporary: root + "/temporary", log: root + "/requests", system: "Linux", arch: "x86_64", git: "2.38.0"}
 	for _, p := range []string{f.home, f.bin, f.temporary} {
 		if err := os.Mkdir(p, 0700); err != nil {
@@ -147,7 +150,7 @@ func (f *installerFixture) add(tag string, pre, draft bool, date string) {
 	for _, target := range []string{"linux_amd64", "linux_arm64", "freebsd_amd64", "freebsd_arm64", "darwin_amd64", "darwin_arm64"} {
 		name := "git-ez_" + tag + "_" + target
 		filename := name + ".tar.gz"
-		files := map[string]string{"git-ez": "#!/bin/sh\nprintf '%s\\n' 'git-ez " + tag + "'\n", "docs/man/git-ez.1": ".TH GIT-EZ 1\n", "LICENSE": "GPL-3.0-only\n", "NOTICE": "fixture\n", "SOURCE.txt": "matching source in the same release\n", "BUILD.json": "{}\n", "SBOM.cdx.json": "{}\n", "DEPENDENCIES.json": "[]\n", "docs/installation.md": "fixture\n"}
+		files := map[string]string{"git-ez": "#!/bin/sh\nprintf '%s\\n' 'git-ez " + tag + "'\n", "docs/man/git-ez.1": ".TH GIT-EZ 1\n", "LICENSE": "GPL-3.0-only\n", "NOTICE": "fixture\n", "source.txt": "matching source in the same release\n", "build.json": "{}\n", "sbom.cdx.json": "{}\n", "dependencies.json": "[]\n", "docs/installation.md": "fixture\n"}
 		data := testArchive(f.t, name, files, nil)
 		put(f.t, dir+"/"+filename, data, 0600)
 		sum := sha256.Sum256(data)
@@ -173,12 +176,33 @@ func (f *installerFixture) metadata() {
 }
 func testArchive(t *testing.T, root string, files map[string]string, extra *tar.Header) []byte {
 	t.Helper()
+
+	installer, err := os.ReadFile("packaging/install.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	uninstaller, err := os.ReadFile("packaging/uninstall.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	parts := strings.Split(root, "_")
+	if len(parts) != 4 {
+		t.Fatal(root)
+	}
+	binaryHash := sha256.Sum256([]byte(files["git-ez"]))
+	manualHash := sha256.Sum256([]byte(files["docs/man/git-ez.1"]))
+	buildHash := sha256.Sum256([]byte(files["build.json"]))
+	if _, supplied := files["install.sh"]; !supplied {
+		files["install.sh"] = strings.NewReplacer("@VERSION@", parts[1], "@TARGET@", parts[2]+"/"+parts[3], "@BINARY_SHA256@", fmt.Sprintf("%x", binaryHash), "@MANUAL_SHA256@", fmt.Sprintf("%x", manualHash), "@BUILD_SHA256@", fmt.Sprintf("%x", buildHash)).Replace(string(installer))
+	}
+	files["uninstall.sh"] = string(uninstaller)
+	files["README.md"] = "fixture"
 	var b bytes.Buffer
 	gz := gzip.NewWriter(&b)
 	tw := tar.NewWriter(gz)
 	for name, content := range files {
 		mode := int64(0644)
-		if name == "git-ez" {
+		if name == "git-ez" || strings.HasSuffix(name, ".sh") {
 			mode = 0755
 		}
 		if err := tw.WriteHeader(&tar.Header{Name: root + "/" + name, Size: int64(len(content)), Mode: mode, Typeflag: tar.TypeReg}); err != nil {
@@ -399,7 +423,7 @@ func TestInstallerFailuresPreserveExistingInstallation(t *testing.T) {
 				}
 			default:
 				name := "git-ez_" + tag + "_linux_amd64"
-				files := map[string]string{"git-ez": "#!/bin/sh\nprintf '%s\\n' 'git-ez " + tag + "'\n", "docs/man/git-ez.1": "manual\n", "LICENSE": "license", "NOTICE": "notice", "SOURCE.txt": "source", "BUILD.json": "{}", "SBOM.cdx.json": "{}", "DEPENDENCIES.json": "[]", "docs/installation.md": "docs"}
+				files := map[string]string{"git-ez": "#!/bin/sh\nprintf '%s\\n' 'git-ez " + tag + "'\n", "docs/man/git-ez.1": ".TH GIT-EZ 1\n", "LICENSE": "license", "NOTICE": "notice", "source.txt": "source", "build.json": "{}", "sbom.cdx.json": "{}", "dependencies.json": "[]", "docs/installation.md": "docs"}
 				var extra *tar.Header
 				switch kind {
 				case "traversal":
@@ -522,8 +546,10 @@ func TestInstallerPrerequisitesAndArguments(t *testing.T) {
 				f.arch = "riscv64"
 			case "old-git":
 				f.git = "2.37.9"
+				f.add("v1.0.0", false, false, "2026-01-01T00:00:00Z")
 			case "invalid-git":
 				f.git = "invalid"
+				f.add("v1.0.0", false, false, "2026-01-01T00:00:00Z")
 			case "missing-version":
 				args = []string{"--version"}
 			case "missing-prefix":
@@ -539,7 +565,7 @@ func TestInstallerPrerequisitesAndArguments(t *testing.T) {
 			if (kind == "help") != (err == nil) {
 				t.Fatal(out, err)
 			}
-			if f.requests() != "" {
+			if kind != "old-git" && kind != "invalid-git" && f.requests() != "" {
 				t.Fatal("prerequisite failure contacted release API", f.requests())
 			}
 		})
@@ -610,7 +636,7 @@ func TestInstallerNativeBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files := map[string]string{"git-ez": string(raw), "docs/man/git-ez.1": string(manual), "LICENSE": "fixture GPL-3.0-only", "NOTICE": "fixture", "SOURCE.txt": "fixture corresponding source", "BUILD.json": "{}", "SBOM.cdx.json": "{}", "DEPENDENCIES.json": "[]", "docs/installation.md": "fixture"}
+	files := map[string]string{"git-ez": string(raw), "docs/man/git-ez.1": string(manual), "LICENSE": "fixture GPL-3.0-only", "NOTICE": "fixture", "source.txt": "fixture corresponding source", "build.json": "{}", "sbom.cdx.json": "{}", "dependencies.json": "[]", "docs/installation.md": "fixture"}
 	data := testArchive(t, name, files, nil)
 	put(t, f.root+"/"+tag+"/"+name+".tar.gz", data, 0600)
 	hash := sha256.Sum256(data)
@@ -639,5 +665,194 @@ func TestInstallerNativeBinary(t *testing.T) {
 	output, err = cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "AI-assisted native Git integration") {
 		t.Fatal(string(output), err)
+	}
+}
+
+func TestOfflineInstallAndUninstall(t *testing.T) {
+	for _, custom := range []bool{false, true} {
+		t.Run(fmt.Sprint(custom), func(t *testing.T) {
+			f := newInstaller(t)
+			prefix := f.home + "/.local"
+			args := []string{}
+			if custom {
+				prefix = f.root + "/custom prefix"
+				args = []string{"--prefix", prefix}
+			}
+			var packageDir string
+			for _, tag := range []string{"v1.0.0", "v2.0.0", "v1.0.0", "v1.0.0"} {
+				name := "git-ez_" + tag + "_linux_amd64"
+				files := map[string]string{"git-ez": "#!/bin/sh\nprintf '%s\\n' 'git-ez " + tag + "'\n", "docs/man/git-ez.1": ".TH GIT-EZ 1\n", "LICENSE": "license", "NOTICE": "notice", "source.txt": "source", "build.json": "{}", "sbom.cdx.json": "{}", "dependencies.json": "[]", "docs/installation.md": "docs"}
+				data := testArchive(t, name, files, nil)
+				reader, err := gzip.NewReader(bytes.NewReader(data))
+				if err != nil {
+					t.Fatal(err)
+				}
+				tarReader := tar.NewReader(reader)
+				for {
+					header, err := tarReader.Next()
+					if err == io.EOF {
+						break
+					}
+					if err != nil {
+						t.Fatal(err)
+					}
+					path := filepath.Join(f.root, header.Name)
+					if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+						t.Fatal(err)
+					}
+					content, err := io.ReadAll(tarReader)
+					if err != nil {
+						t.Fatal(err)
+					}
+					put(t, path, content, os.FileMode(header.Mode))
+				}
+				reader.Close()
+				packageDir = filepath.Join(f.root, name)
+				cmd := exec.Command(packageDir+"/install.sh", args...)
+				cmd.Env, cmd.Dir = f.env(), "/"
+				if output, err := cmd.CombinedOutput(); err != nil {
+					t.Fatal(string(output), err)
+				}
+				f.installed(prefix, tag)
+			}
+			sentinel := f.home + "/audit-and-config"
+			put(t, sentinel, []byte("keep"), 0600)
+			for range 2 {
+				cmd := exec.Command(packageDir+"/uninstall.sh", args...)
+				cmd.Env, cmd.Dir = f.env(), "/"
+				if output, err := cmd.CombinedOutput(); err != nil {
+					t.Fatal(string(output), err)
+				}
+			}
+			if _, err := os.Stat(prefix + "/bin/git-ez"); !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if _, err := os.Stat(prefix + "/share/man/man1/git-ez.1"); !os.IsNotExist(err) {
+				t.Fatal(err)
+			}
+			if data, _ := os.ReadFile(sentinel); string(data) != "keep" {
+				t.Fatal("user data modified")
+			}
+			if f.requests() != "" {
+				t.Fatal("offline scripts contacted network", f.requests())
+			}
+		})
+	}
+}
+
+func TestUninstallerRefusesAmbiguousFiles(t *testing.T) {
+	for _, kind := range []string{"binary-symlink", "manual-symlink", "unrelated-manual", "unrelated-binary", "directory-symlink"} {
+		t.Run(kind, func(t *testing.T) {
+			f := newInstaller(t)
+			f.add("v1.0.0", false, false, "2026-01-01T00:00:00Z")
+			if output, err := f.run(false); err != nil {
+				t.Fatal(output, err)
+			}
+			prefix := f.home + "/.local"
+			binary, manual := prefix+"/bin/git-ez", prefix+"/share/man/man1/git-ez.1"
+			sentinel := f.root + "/unrelated"
+			put(t, sentinel, []byte("untouched"), 0600)
+			switch kind {
+			case "binary-symlink", "manual-symlink":
+				path := binary
+				if kind == "manual-symlink" {
+					path = manual
+				}
+				if err := os.Remove(path); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(sentinel, path); err != nil {
+					t.Fatal(err)
+				}
+			case "unrelated-manual":
+				put(t, manual, []byte("unrelated"), 0644)
+			case "unrelated-binary":
+				put(t, binary, []byte("#!/bin/sh\necho unrelated\n"), 0755)
+			case "directory-symlink":
+				if err := os.Rename(prefix+"/bin", prefix+"/other-bin"); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(prefix+"/other-bin", prefix+"/bin"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			cmd := exec.Command("sh", "packaging/uninstall.sh", "--prefix", prefix)
+			cmd.Env = f.env()
+			if output, err := cmd.CombinedOutput(); err == nil {
+				t.Fatal("ambiguous uninstall accepted", string(output))
+			}
+			if _, err := os.Lstat(binary); err != nil {
+				t.Fatal("binary removed before admission", err)
+			}
+			if _, err := os.Lstat(manual); err != nil {
+				t.Fatal("manual removed before admission", err)
+			}
+			if data, _ := os.ReadFile(sentinel); string(data) != "untouched" {
+				t.Fatal("symlink followed")
+			}
+		})
+	}
+}
+
+func TestRemoteDelegatesOptionsAndExitCode(t *testing.T) {
+	f := newInstaller(t)
+	const tag = "v1.0.0"
+	f.add(tag, false, false, "2026-01-01T00:00:00Z")
+	files := map[string]string{"git-ez": "#!/bin/sh\necho 'git-ez v1.0.0'\n", "docs/man/git-ez.1": ".TH GIT-EZ 1\n", "LICENSE": "license", "NOTICE": "notice", "source.txt": "source", "build.json": "{}", "sbom.cdx.json": "{}", "dependencies.json": "[]", "docs/installation.md": "docs", "install.sh": "#!/bin/sh\n[ \"$#\" = 2 ] && [ \"$1\" = --prefix ] && [ \"$2\" = \"$HOME/custom prefix\" ] || exit 98\nexit 37\n"}
+	f.replaceArchive(tag, testArchive(t, "git-ez_"+tag+"_linux_amd64", files, nil))
+	output, err := f.run(true, "--prefix", f.home+"/custom prefix")
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 37 {
+		t.Fatal(output, err)
+	}
+	if _, err := os.Stat(f.home + "/custom prefix"); !os.IsNotExist(err) {
+		t.Fatal("remote installer wrote destination before delegation", err)
+	}
+}
+
+func TestRemoteRejectsIncompleteArchiveBeforeDelegation(t *testing.T) {
+	f := newInstaller(t)
+	const tag = "v1.0.0"
+	f.add(tag, false, false, "2026-01-01T00:00:00Z")
+	asset := f.root + "/" + tag + "/git-ez_" + tag + "_linux_amd64.tar.gz"
+	raw, err := os.ReadFile(asset)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader, err := gzip.NewReader(bytes.NewReader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer reader.Close()
+	var output bytes.Buffer
+	gz := gzip.NewWriter(&output)
+	writer := tar.NewWriter(gz)
+	input := tar.NewReader(reader)
+	for {
+		member, err := input.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(member.Name, "/install.sh") {
+			continue
+		}
+		if err := writer.WriteHeader(member); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.Copy(writer, input); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writer.Close()
+	gz.Close()
+	f.replaceArchive(tag, output.Bytes())
+	message, err := f.run(true)
+	if err == nil || !strings.Contains(message, "Required installation file missing: install.sh") {
+		t.Fatal(message, err)
+	}
+	if _, err := os.Stat(f.home + "/.local"); !os.IsNotExist(err) {
+		t.Fatal("incomplete archive modified destination", err)
 	}
 }

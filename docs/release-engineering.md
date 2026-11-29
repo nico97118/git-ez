@@ -11,6 +11,15 @@ Run from a committed checkout:
 
 ```sh
 python3 scripts/release.py --revision HEAD --output /tmp/git-ez-release
+python3 scripts/verify-release.py /tmp/git-ez-release --archives-only
+# Linux packages (nFPM must be installed separately):
+go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+python3 scripts/package-native.py /tmp/git-ez-release --format linux
+# On each native FreeBSD 15 architecture, using the same downloaded tarballs:
+python3 scripts/package-native.py /tmp/git-ez-release --format freebsd --arch amd64
+# Use --arch arm64 on FreeBSD arm64. Copy only the resulting .pkg back.
+# After collecting both FreeBSD packages:
+python3 scripts/finalize-release.py /tmp/git-ez-release
 python3 scripts/verify-release.py /tmp/git-ez-release
 ```
 
@@ -22,7 +31,8 @@ Go SDK, build flags, hashes and unsigned provenance are recorded. Checksums dete
 corruption, not authenticity; obtain them from a trusted channel.
 
 The stdlib Python scripts are preferred over GoReleaser: six archives, checksums,
-source bundling and inventories need no additional packaging dependency. Source
+source bundling and inventories remain in the existing scripts. nFPM adds only
+DEB/RPM serialization; native pkg creates FreeBSD packages. GoReleaser is not needed. Source
 selection uses `git archive`; unrelated working-tree changes are excluded.
 Production builds disable CGO and VCS auto-stamping, use trimpath, an empty build ID
 and linker `-s -w`. Development builds keep their default debug information.
@@ -38,7 +48,7 @@ a second independently built matching manifest is evidence, not a blanket promis
 
 Each of six archives contains the executable, documentation, complete GPL license,
 NOTICE, third-party license texts, per-target CycloneDX SBOM, exact dependency
-inventory, BUILD metadata and `SOURCE.txt` identifying the separate complete source
+inventory, `build.json` metadata and `source.txt` identifying the separate complete source
 archive by filename, SHA-256 and (for published tags) a direct release download URL.
 There is one complete source archive per release, the seventh archive overall. It includes the selected
 project tree, vendored modules, exact Go standard-library/runtime sources, upstream
@@ -68,11 +78,12 @@ FreeBSD options considered: Cirrus CI introduces another hosted service/account;
 a self-hosted runner requires maintenance and is unsuitable for untrusted PRs;
 a QEMU FreeBSD VM on a hosted Linux runner provides a native FreeBSD kernel without
 new paid infrastructure. The pinned MIT-licensed `vmactions/freebsd-vm` action is
-selected, with non-root tests and copyback disabled. Its VM image and pkg repository
+selected, with non-root tests and copyback disabled in ordinary CI. Release packaging enables copyback to
+retain newly generated pkg files and qualification evidence. Its VM image and pkg repository
 are not content-addressed here: OS/package supply-chain inputs remain mutable.
 A version guard fails if installed Git is below 2.38 or Go cannot build the module.
-This is qualification, not a hermetic build claim. FreeBSD arm64 is covered by the
-available maintainer VM, not this amd64 CI job. Race detection is unavailable there.
+This is qualification, not a hermetic build claim. Ordinary CI uses amd64;
+release packaging additionally requests aarch64 on a separate FreeBSD 15.1 VM. Race detection is unavailable there.
 Runner labels/platforms must be reviewed when GitHub retires images.
 See [runner inventory](https://github.com/actions/runner-images) and
 [FreeBSD action](https://github.com/vmactions/freebsd-vm).
@@ -90,7 +101,8 @@ results are dated observations of the Go database, not a guarantee of absence.
 `release.yml` supports manual packaging of a selected revision without publication.
 Tag pushes prepare artifacts in a read-only job. After packaging, the same CI
 workflow runs complete native qualification on the exact packaged commit; publication
-depends on both jobs succeeding. Manual release preparation also includes this
+depends on compilation, complete native CI, Linux package tests, both FreeBSD
+package jobs, both macOS archive tests, and consolidated asset verification succeeding. Manual release preparation also includes this
 complete native qualification. Publication requires all of:
 `RELEASE_PUBLICATION_ENABLED=true`, a `v*` tag event, and approval of the protected
 `release` environment. Only that separate job has `contents: write`. It checks out
@@ -144,6 +156,160 @@ does not create a version tag or publish a release.
 
 For local native archive qualification, run
 `python3 scripts/check-package.py /tmp/git-ez-release --evidence /tmp/package-check.json`.
-It verifies all assets, tests Git extension discovery, then rebuilds the native
+It verifies the intermediate archives, installs through their offline script,
+tests Git extension discovery, then rebuilds the native
 binary from the separate complete source archive with empty module/build caches and dependency
 network access disabled. The rebuilt binary must match byte for byte.
+
+## Package policy and build tools
+
+`scripts/packaging/nfpm.json` and `freebsd-manifest.json` hold declarative package
+metadata. `package-native.py` reads the already built tarballs; it never compiles,
+strips, edits, or executes their binaries during packaging. All documentation,
+third-party terms, inventories and source directions are retained under
+`share/doc/git-ez`; DEB installs the top-level LICENSE as `copyright` there,
+while RPM uses `/usr/share/licenses/git-ez/LICENSE` with the native license flag.
+Native executable/manual destinations are `/usr/bin` and `/usr/share/man/man1`
+for Linux, `/usr/local/bin` and `/usr/local/share/man/man1` for FreeBSD. Managers
+own the files; no lifecycle script calls the standalone installers.
+
+nFPM **2.49.0** is pinned by module version, downloaded through Go's checksum
+verification, and checked at execution (including Go module build information for
+source-installed tools reporting `dev`). Its [MIT license](https://github.com/goreleaser/nfpm/blob/v2.49.0/LICENSE.md)
+permits this release-tool use; it is neither linked into git-ez nor bundled in
+packages. It supports DEB and RPM directly, avoids rpmbuild strip macros and adds
+no dependency to go.mod. See its [configuration reference](https://nfpm.goreleaser.com/docs/configuration/).
+FreeBSD pkg is the platform tool (BSD-2-Clause); its version and OS inputs are
+provided by the selected native VM/package repository. Those inputs remain mutable,
+as with the existing FreeBSD qualification job; byte reproducibility of pkg across
+unrecorded tool updates is not claimed. `pkg create -t` uses the source epoch and
+normalized payload modes. The Linux qualification container bases are pinned by
+multiarchitecture image digest; apt/dnf test dependencies remain mutable.
+
+DEB/RPM use `0.1.0~alpha.1` (RPM release `1`), then `~alpha.2`, `~alpha.10`,
+`~beta.1`, `~rc.1`, stable `0.1.0`, and `0.1.1`. FreeBSD uses `0.1.0alpha1`,
+`0.1.0alpha2`, `0.1.0alpha10`, `0.1.0beta1`, `0.1.0rc1`, then stable `0.1.0`.
+`test-packaging.py --native deb|rpm|pkg` checks these comparisons with the actual
+manager (RPM uses its Python bindings). The publication vocabulary is stable tags
+and `alpha.N`, `beta.N`, `rc.N`; other SemVer prerelease vocabularies currently fail
+explicitly during native packaging rather than receiving an unverified ordering.
+Local dev/snapshot versions remain nonpublishable. This restriction is a known
+scope limitation for arbitrary SemVer tags.
+
+FreeBSD assets explicitly target **FreeBSD:15:amd64** or **FreeBSD:15:aarch64**.
+Different major ABIs need distinct packages even when their embedded Go executable
+is identical. No ABI override, wildcard ABI or dependency bypass is used. Native
+pkg manifests identify the installed Git dependency but do not express a DEB-style
+minimum constraint; Git 2.38+ remains a runtime prerequisite. See
+[pkg create](https://man.freebsd.org/cgi/man.cgi?query=pkg-create&sektion=8).
+FreeBSD 14/CURRENT pkg publication is outside the currently qualified matrix;
+tarballs remain available for separate OS/CPU qualification.
+
+## Integrity and qualification phases
+
+`release.py` builds the six executables once and generates seven tarballs plus
+`provenance.json`, `dependencies.json`, `sbom.cdx.json`, and initial checksums.
+`--archives-only` is an explicit intermediate verification phase, never eligible
+for publication. Native jobs consume those exact archives. The final job gathers
+six native packages and writes `distribution-inventory.json`, which hashes every
+other distributed file except SHA256SUMS. SHA256SUMS hashes that inventory and all
+other assets; it excludes itself. Per-target `build.json` associates the executable
+with source provenance; the release SBOM associates all six target binary hashes.
+No JSON schema migration or archive format version is introduced.
+
+Final verification requires the complete inventory, exact native package paths,
+permissions, documentation/licenses, byte-identical executable/manual payloads
+and matching source associations. Libarchive bsdtar and ar are needed for native
+payload inspection on the release verifier (not on the installing user's host).
+Generation, static verification, manager installation and native execution are
+separate results. A generated workflow is not evidence of a successful hosted run.
+
+Release-only jobs add two Linux native package runners, two FreeBSD VMs, two macOS
+archive/rebuild runners, and one lightweight consolidation job. Packaging uses no
+new product compilation. Native lifecycle tests use explicitly nonpublishable
+script fixtures for upgrade/downgrade/reinstall behavior, followed by execution of
+the actual distributed binary. Ordinary PRs add shell/Python/Ruby policy checks
+and installer fixtures; they do not generate native packages or start more VMs.
+CI wall time has not yet been measured on GitHub; VM startup, package downloads
+and cold offline rebuilds are expected to dominate the added release work.
+All existing draft-upload, remote verification, approval and publication controls
+remain in place. A failure in any package gate prevents final publication.
+
+## Homebrew handoff
+
+`homebrew-formula.py` accepts fully verified, publishable **stable** metadata and
+checksums; it emits a binary-only `git-ez.rb` for four OS/CPU combinations. The
+single stable formula never tracks alpha, beta or RC releases. A separate preview
+formula is not introduced: archives/native packages already cover opt-in releases.
+`homebrew.yml` runs only after successful stable publication (or a manual request
+for an already published stable tag), downloads and verifies remote assets, checks
+Ruby syntax, and runs brew install/test/uninstall on a disposable macOS runner.
+The resulting formula artifact is available without any tap credentials.
+
+The tap was not accessible with current credentials during local preparation.
+The maintainer must create/approve `nico97118/homebrew-tap` separately, include the project LICENSE for the generated GPL-3.0-only formula, choose its
+branch protections and add tap CI (`brew audit`, `brew install`, `brew test` on
+intended systems). No remote repository or formula is created by local scripts.
+For optional automated PRs, install a GitHub App on **only that tap**, grant
+Contents write and Pull requests write, set `HOMEBREW_APP_CLIENT_ID` and the secret
+`HOMEBREW_APP_PRIVATE_KEY`, then explicitly enable
+`HOMEBREW_TAP_UPDATES_ENABLED=true`. The existing protected `release` environment
+also guards that PR job. The MIT-licensed `actions/create-github-app-token` v3.3.0
+is SHA-pinned and requests a short-lived, tap-scoped token; no personal credential
+or broad workflow write token is required. `update-homebrew-tap.py` opens an
+idempotent PR and refuses to displace a newer stable formula. It never merges it.
+Without this configuration, download the formula artifact and submit a reviewed
+PR manually. Linux/Intel Homebrew native qualification remains to be completed
+in the tap; static branch tests alone do not qualify those installations.
+
+## Exact asset inventory
+
+Every format below belongs to the **same** release, together with Complete
+Corresponding Source. The formula is a post-publication workflow artifact destined
+for the tap, not a release asset. No already published alpha.1 asset is changed.
+
+Stable `v0.1.0` (18 assets):
+
+```text
+git-ez_v0.1.0_linux_amd64.tar.gz
+git-ez_v0.1.0_linux_arm64.tar.gz
+git-ez_v0.1.0_darwin_amd64.tar.gz
+git-ez_v0.1.0_darwin_arm64.tar.gz
+git-ez_v0.1.0_freebsd_amd64.tar.gz
+git-ez_v0.1.0_freebsd_arm64.tar.gz
+git-ez_0.1.0_amd64.deb
+git-ez_0.1.0_arm64.deb
+git-ez-0.1.0-1.x86_64.rpm
+git-ez-0.1.0-1.aarch64.rpm
+git-ez-0.1.0-freebsd15-amd64.pkg
+git-ez-0.1.0-freebsd15-arm64.pkg
+git-ez_v0.1.0_source.tar.gz
+SHA256SUMS
+provenance.json
+dependencies.json
+sbom.cdx.json
+distribution-inventory.json
+```
+
+Prerelease `v0.1.0-alpha.2` (18 assets; no tap update):
+
+```text
+git-ez_v0.1.0-alpha.2_linux_amd64.tar.gz
+git-ez_v0.1.0-alpha.2_linux_arm64.tar.gz
+git-ez_v0.1.0-alpha.2_darwin_amd64.tar.gz
+git-ez_v0.1.0-alpha.2_darwin_arm64.tar.gz
+git-ez_v0.1.0-alpha.2_freebsd_amd64.tar.gz
+git-ez_v0.1.0-alpha.2_freebsd_arm64.tar.gz
+git-ez_0.1.0~alpha.2_amd64.deb
+git-ez_0.1.0~alpha.2_arm64.deb
+git-ez-0.1.0~alpha.2-1.x86_64.rpm
+git-ez-0.1.0~alpha.2-1.aarch64.rpm
+git-ez-0.1.0alpha2-freebsd15-amd64.pkg
+git-ez-0.1.0alpha2-freebsd15-arm64.pkg
+git-ez_v0.1.0-alpha.2_source.tar.gz
+SHA256SUMS
+provenance.json
+dependencies.json
+sbom.cdx.json
+distribution-inventory.json
+```

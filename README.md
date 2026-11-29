@@ -13,12 +13,13 @@ requirement; complete Python parity and unconditional production readiness are n
 ## Install
 
 **Experimental:** semantic resolution quality and full production readiness remain
-open acceptance requirements. No official release has been published yet; the
-installer will report that no suitable release exists until one is available.
+open acceptance requirements. Alpha releases are published on
+[GitHub Releases](https://github.com/nico97118/git-ez-go/releases).
 
 Requires **Git 2.38+** and a [compatible platform](docs/platforms.md).
 A recent Git is recommended; see the [native rebase signoff limitation](docs/git-compatibility.md).
-Recommended installation (executable and manual under `~/.local`):
+Installation for releases adopting the new standalone archive format
+(executable and manual under `~/.local`):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/main/install.sh | sh
@@ -34,10 +35,13 @@ The installer selects the latest published stable release, or warns before using
 a pre-release if no stable release exists. It never changes shell or Git settings.
 Python, Go, Node.js and a separate agent-framework runtime are not required.
 
-**Manual/offline alternative:** download the matching OS/architecture archive and
+**Offline alternative:** download the matching OS/architecture archive and
 `SHA256SUMS` from [GitHub Releases](https://github.com/nico97118/git-ez-go/releases).
 See [installation, verification, upgrades and removal](docs/installation.md),
-including how to inspect the installer before running it.
+including offline `./install.sh`, removal, and prepared native package/Homebrew
+distribution. The new installer requires the next archive format; it cannot install
+`v0.1.0-alpha.1`. For that already published release, use its tagged installer.
+Native packages and the tap are available only after their separate publication.
 
 ## Quick start
 

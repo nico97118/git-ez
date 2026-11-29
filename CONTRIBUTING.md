@@ -85,3 +85,10 @@ cross-builds; CI runs them separately. No tracked development hooks are installe
 See [CI organization](docs/ci.md) for job/platform coverage and diagnostics, and
 [release engineering](docs/release-engineering.md) for packaging and the complete
 native qualification gate on the exact packaged commit before publication.
+
+Release packaging changes must also run the fast `scripts/test-packaging.py` and
+`scripts/test-homebrew.py` policy checks (Ruby is needed for the latter). Native
+DEB/RPM/pkg install tests are destructive and belong only in disposable containers
+or VMs; `--isolated` is an explicit acknowledgement, not OS sandboxing. See
+[release engineering](docs/release-engineering.md) for separate, nonpublishing
+asset generation and release qualification commands.

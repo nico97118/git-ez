@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Standalone offline installers and uninstallers in all six binary archives.
+- Release preparation for Debian, RPM and FreeBSD 15 packages using the same
+  precompiled binaries, with native installation qualification gates.
+- Stable-only binary Homebrew formula generation and an opt-in tap update PR workflow.
+
+### Changed
+
+- The online installer delegates installation to the downloaded archive installer.
+- Structured release metadata uses lowercase names: `source.txt`, `build.json`,
+  `dependencies.json`, `sbom.cdx.json`, `provenance.json`, `source-manifest.json`.
+  The new installer cannot install the old v0.1.0-alpha.1 archive format;
+  `--version` is supported starting with the first release adopting the new format.
+
 ## [0.1.0-alpha.1] - 2026-11-29
 
 First public prerelease of the standalone Go implementation of git-ez.

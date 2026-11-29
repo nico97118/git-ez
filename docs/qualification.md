@@ -167,3 +167,16 @@ interruption and transient native-only persistence. The public JSON Schema and
 all examples are validated using the existing test dependency graph. No real or
 paid model is required. Unsupported paths must remain explicit in the
 [availability matrix](audit/implementation-report.md).
+
+## Distribution acceptance
+
+Before publishing the new packaging format, require all six standalone archives,
+six native packages, Complete Corresponding Source and consolidated metadata in
+one release. Full verification must compare native executable/manual hashes with
+the corresponding tarballs and reject incomplete inventories. Keep generation,
+static inspection, native manager installation and native execution distinct.
+Release package gates include upgrades/downgrades with scripted fixtures and
+actual product version/help/manual checks. Never substitute cross-compilation for
+native evidence or publish an unqualified pkg ABI as supported. See
+[release packaging qualification](release-packaging-qualification.md) for the
+current evidence and unresolved gates. No real model call is needed for packaging.

@@ -81,3 +81,14 @@ No additional VM or older OS environment was created by this task.
 Real-model quality, full functional parity and complete native qualification remain
 open as recorded in [acceptance status](qualification.md). Installation readiness
 and successful deterministic tests do not close those gates.
+
+## Distribution qualification
+
+The packaging pipeline prepares Linux DEB/RPM packages and FreeBSD 15 ABI packages
+from the existing six binaries. Availability begins only when those assets appear
+in a published release. FreeBSD 14 and CURRENT do not receive pkg assets from this
+matrix; native ABI checks must never be disabled. Stable Homebrew distribution
+also requires maintainer setup/publication of the tap. See
+[installation](installation.md) and [release engineering](release-engineering.md)
+for exact naming, dependencies and native qualification gates. Local results and
+remaining limitations are recorded in [packaging qualification](release-packaging-qualification.md).

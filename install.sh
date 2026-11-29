@@ -35,13 +35,9 @@ install_main() {
     fi
     valid_tag() { printf '%s\n' "$1" | LC_ALL=C grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; }
     if [ -n "$requested" ]; then valid_tag "$requested" || fail 'Version must be an exact release tag such as v0.1.0-alpha.1.'; fi
-    for utility in git curl awk grep tar mktemp chmod mv cp mkdir uname; do
+    for utility in curl awk grep tar mktemp mkdir uname; do
         command -v "$utility" >/dev/null 2>&1 || fail "Required utility not found: $utility. Use manual installation."
     done
-    git_version=$(git --version) || fail 'Cannot execute Git.'
-    printf '%s\n' "$git_version" | awk '
-        $1=="git" && $2=="version" {split($3,v,"."); if(v[1]+0>2 || (v[1]+0==2 && v[2]+0>=38)) ok=1}
-        END {exit !ok}' || fail 'Git 2.38 or newer is required. Install or upgrade Git yourself, then retry.'
     case $(uname -s) in Linux) system=linux ;; FreeBSD) system=freebsd ;; Darwin) system=darwin ;; *) fail 'Unsupported operating system; supported: Linux, FreeBSD, macOS.' ;; esac
     case $(uname -m) in x86_64|amd64) architecture=amd64 ;; aarch64|arm64) architecture=arm64 ;; *) fail 'Unsupported architecture; supported: amd64 and arm64.' ;; esac
     if command -v sha256sum >/dev/null 2>&1; then
@@ -183,7 +179,7 @@ install_main() {
         index($0,root)!=1 || $0 ~ /[^A-Za-z0-9_.+\/-]/ {exit 1}
         {if(seen[$0]++)exit 1; n=split(substr($0,length(root)+1),parts,"/");for(i=1;i<=n;i++)if(parts[i]=="" || parts[i]=="." || parts[i]=="..")exit 1}
         END{if(NR==0)exit 1}' "$workspace/names" || fail 'Unsafe or duplicate paths in release archive.'
-    for required in git-ez docs/man/git-ez.1 LICENSE NOTICE SOURCE.txt BUILD.json SBOM.cdx.json DEPENDENCIES.json docs/installation.md; do
+    for required in install.sh uninstall.sh README.md git-ez docs/man/git-ez.1 LICENSE NOTICE source.txt build.json sbom.cdx.json dependencies.json docs/installation.md; do
         grep -Fx "$name/$required" "$workspace/names" >/dev/null || fail "Required installation file missing: $required."
     done
     mkdir "$workspace/unpacked"
@@ -191,27 +187,8 @@ install_main() {
     prepared=$workspace/unpacked/$name
     [ -f "$prepared/git-ez" ] && [ -x "$prepared/git-ez" ] && [ -s "$prepared/docs/man/git-ez.1" ] || fail 'Executable or manual is missing or invalid.'
     [ "$("$prepared/git-ez" --version)" = "git-ez $tag" ] || fail 'Downloaded executable version does not match the selected release or cannot run on this host.'
-    case $prefix in /*) ;; *) prefix=$(pwd)/$prefix ;; esac
-    destination=$prefix/bin/git-ez
-    if [ -e "$destination" ] || [ -L "$destination" ]; then
-        [ -f "$destination" ] && [ -x "$destination" ] && [ ! -L "$destination" ] || fail "Refusing to replace non-regular executable: $destination. Inspect it and install manually."
-        existing=$("$destination" --version 2>/dev/null) || fail 'Existing executable cannot identify itself; inspect it and install manually.'
-        case $existing in 'git-ez '*) ;; *) fail 'Refusing to overwrite an unrelated executable; inspect it and install manually.' ;; esac
-    fi
-    [ ! -d "$prefix/share/man/man1/git-ez.1" ] && [ ! -L "$prefix/share/man/man1/git-ez.1" ] || fail 'Manual destination must not be a directory or symlink; inspect it and install manually.'
-    (umask 022; mkdir -p "$prefix/bin" "$prefix/share/man/man1") || fail 'Cannot create installation directories. Choose a writable --prefix; sudo is never automatic.'
-    staged_binary=$(mktemp "$prefix/bin/.git-ez.XXXXXXXX") || fail 'Cannot prepare executable replacement.'
-    staged_manual=$(mktemp "$prefix/share/man/man1/.git-ez.XXXXXXXX") || fail 'Cannot prepare manual replacement.'
-    cp "$prepared/git-ez" "$staged_binary" && chmod 755 "$staged_binary" || fail 'Cannot prepare executable replacement.'
-    cp "$prepared/docs/man/git-ez.1" "$staged_manual" && chmod 644 "$staged_manual" || fail 'Cannot prepare manual replacement.'
-    [ "$("$staged_binary" --version)" = "git-ez $tag" ] || fail 'Prepared executable cannot run.'
-    # Each rename stays on its destination filesystem. Publish the binary last.
-    mv -f "$staged_manual" "$prefix/share/man/man1/git-ez.1" || fail 'Cannot install manual; existing executable preserved.'
-    staged_manual=
-    mv -f "$staged_binary" "$destination" || fail 'Cannot replace executable.'
-    staged_binary=
-    [ "$("$destination" --version)" = "git-ez $tag" ] || fail 'Installed executable verification failed.'
-    printf 'Installed git-ez %s: %s\nManual: %s/share/man/man1/git-ez.1\n' "$tag" "$destination" "$prefix"
-    case :${PATH:-}: in *:"$prefix/bin":*) ;; *) printf 'Add %s/bin to PATH, then run: git ez --version\n' "$prefix" ;; esac
+    [ -f "$prepared/install.sh" ] && [ -x "$prepared/install.sh" ] || fail 'Archive installer is missing or not executable.'
+    "$prepared/install.sh" --prefix "$prefix"
+
 }
 install_main "$@" '__git_ez_installer_complete_v1__'

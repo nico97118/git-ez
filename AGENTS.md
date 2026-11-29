@@ -8,6 +8,20 @@ The functional reference is Python git-ez commit
 69693f61ea5a1d668f103eb3dec0309efde08dbe. Keep any reference checkout read-only.
 Normal builds and tests must be autonomous; optional reference comparisons are separate.
 
+Maintain `CHANGELOG.md` in English. Every functional change must include a concise
+entry under `Unreleased` in the same commit: features, behavior changes, bug fixes,
+compatibility changes, configuration/default changes and provider changes. Describe
+the user-visible effect, not the implementation or a list of commits. Group entries
+under Added, Changed, Deprecated, Removed, Fixed or Security; omit empty categories.
+Pure refactoring, test-only changes and documentation-only edits need no entry
+unless they change documented behavior or compatibility guarantees.
+
+When preparing a release, move the applicable `Unreleased` entries into a section
+for the exact release version and publication date (YYYY-MM-DD), leave a fresh
+`Unreleased` section and update comparison/release links. Use that versioned section
+as the basis for the English GitHub release notes, retaining required source and
+license information. Preserve released history except for factual corrections.
+
 Keep native Git orchestration in the engine and Genkit in the agent adapter.
 The resolver investigates/proposes edits; the engine owns admission, immutable
 revisions, review, validation, staging, continuation and publication. Genkit owns

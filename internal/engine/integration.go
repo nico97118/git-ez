@@ -7,6 +7,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/options"
 	"github.com/nico97118/git-ez-go/internal/process"
 	"github.com/nico97118/git-ez-go/internal/sequence"
@@ -149,7 +150,7 @@ func (s *session) step(editor string, files []*os.File, args ...string) (process
 		// A failed commit cannot be an eligible replay stop, even if a failing
 		// hook manufactured unmerged index entries. Never retry such a hook.
 		if len(args) > 0 && (args[0] == "commit" || (args[0] == "merge" && len(args) > 1 && args[1] == "--continue")) {
-			return r, stopped("Native Git commit/continuation failed: " + strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�")))
+			return r, journal.Attribute(stopped("Native Git commit/continuation failed: "+strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�"))), "git", "command_failed", "integration")
 		}
 		stages, e := g.Conflicts(s.ctx)
 		if e != nil {
@@ -165,7 +166,7 @@ func (s *session) step(editor string, files []*os.File, args ...string) (process
 		}
 		s.autoResolved = s.rerere && len(current.Stdout) > 0 && string(current.Stdout) != string(prior.Stdout) && active
 		if (len(stages) == 0 || !active) && !s.autoResolved {
-			return r, stopped("Native Git command failed: " + strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�")))
+			return r, journal.Attribute(stopped("Native Git command failed: "+strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�"))), "git", "command_failed", "integration")
 		}
 	}
 	return r, nil
@@ -225,6 +226,16 @@ func (s *session) integrate(resumed bool) error {
 	}
 	rounds := 0
 	var lastStop *position
+	pendingLLM := false
+	confirm := func() {
+		if pendingLLM {
+			if m := journal.ExecutionFrom(s.ctx); m != nil {
+				m.Summary.Conflicts.ResolvedByLLM++
+				m.Summary.Conflicts.Unresolved--
+			}
+			pendingLLM = false
+		}
+	}
 	for r.ExitCode != 0 {
 		if q.Operation == "rebase" {
 			p := s.position()
@@ -234,6 +245,7 @@ func (s *session) integrate(resumed bool) error {
 			if lastStop != nil && (p.Backend != lastStop.Backend || p.Step <= lastStop.Step || p.OID == lastStop.OID) {
 				return stopped("Native rebase did not reach a genuinely new replay conflict")
 			}
+			confirm()
 			lastStop = p
 		}
 		stages, err := g.Conflicts(s.ctx)
@@ -249,6 +261,11 @@ func (s *session) integrate(resumed bool) error {
 				return stopped("Git stopped without resolvable conflicts; inspect Git state")
 			}
 		} else {
+			if m := journal.ExecutionFrom(s.ctx); m != nil {
+				m.Summary.Conflicts.Encountered++
+				m.Summary.Conflicts.Files += len(stages)
+				m.Summary.Conflicts.Unresolved++
+			}
 			rounds++
 			if rounds > s.engine.Config.MaxRounds {
 				return stopped("Maximum conflict rounds exceeded")
@@ -256,6 +273,7 @@ func (s *session) integrate(resumed bool) error {
 			if err = s.resolve(stages, rounds); err != nil {
 				return err
 			}
+			pendingLLM = true
 		}
 		remaining, err := g.Conflicts(s.ctx)
 		if err != nil {
@@ -347,6 +365,7 @@ func (s *session) integrate(resumed bool) error {
 	if active || len(stages) > 0 {
 		return stopped("Git integration did not complete")
 	}
+	confirm()
 	return s.completed()
 }
 func appendRecord(value any, r any) []any { a, _ := value.([]any); return append(a, r) }

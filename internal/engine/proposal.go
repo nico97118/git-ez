@@ -411,6 +411,10 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return s.journal.Save()
 	}
 	s.result.ResolverCalls++
+	if m := journal.ExecutionFrom(s.ctx); m != nil {
+		m.Summary.Resolution.Attempts++
+		m.Summary.Resolution.InitialAttempts++
+	}
 	decision, resolveErr := s.resolveAttempt(stop, 1)
 	review["resolution"] = decision
 	review["status"] = "proposed"
@@ -451,7 +455,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	s.engine.Report.Info("git-ez: Validating proposal...")
-	if e = decision.Validate(); e != nil {
+	if e = s.validateDecision(decision); e != nil {
 		return e
 	}
 	if decision.Confidence < s.engine.Config.MinConfidence {
@@ -490,6 +494,9 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	review["decision"] = "automatic_accept"
+	if m := journal.ExecutionFrom(s.ctx); m != nil {
+		m.Summary.Resolution.AcceptedProposals++
+	}
 	review["status"] = "applied"
 	review["application"] = "staged"
 	review["paths"] = selected

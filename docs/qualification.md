@@ -116,3 +116,16 @@ merge, rebase and cherry-pick without invoking a resolver. Assisted regressions
 also check direct commit quietness and signoff preservation. Native continuation
 messages and unsupported cherry-pick quiet behavior remain Git-owned limitations,
 as documented in [terminal behavior](terminal.md).
+
+## Execution observability
+
+The [public execution summary](audit/execution-summary.md) is versioned separately
+inside the existing schema-4 journal. Acceptance uses deterministic temporary Git
+repositories, scripted local provider fixtures and synthetic Genkit models. Tests
+must establish per-model-action counting across tool loops and context compression,
+field-specific missing/partial usage, streaming without double counting, preserved
+exit codes, separate integration completion, proposal revisions, check retries,
+interruption and transient native-only persistence. The public JSON Schema and
+all examples are validated using the existing test dependency graph. No real or
+paid model is required. Unsupported paths must remain explicit in the
+[availability matrix](audit/implementation-report.md).

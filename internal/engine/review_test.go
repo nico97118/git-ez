@@ -229,6 +229,10 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 			if !success && (strings.Contains(presentation.String(), "[a] Accept") || !strings.Contains(presentation.String(), "cannot be accepted")) {
 				t.Fatal(presentation.String())
 			}
+			metrics := summary(t, r)
+			if metrics.Validation.Executions != calls+map[bool]int{true: 1, false: 0}[success] || metrics.Resolution.AutomaticRetries != map[bool]int{true: 1, false: 2}[success] {
+				t.Fatal("validation/retry accounting", metrics.Validation, metrics.Resolution)
+			}
 			if !strings.Contains(feedback[1], "diagnostic <redacted>") || strings.Contains(strings.Join(feedback, ""), key) {
 				t.Fatal("lost or unfiltered validation feedback", feedback)
 			}
@@ -394,6 +398,14 @@ func TestInteractiveMultipleRebaseStopsAndGlobalFiles(t *testing.T) {
 			r, e := en.Run(context.Background(), q)
 			if e != nil || !r.Integrated {
 				t.Fatal(r, e)
+			}
+			metrics := summary(t, r)
+			expectedStops := 1
+			if kind == "multiple-stops" {
+				expectedStops = 2
+			}
+			if metrics.Conflicts.Encountered != expectedStops || metrics.Conflicts.ResolvedByLLM != expectedStops || metrics.Conflicts.Unresolved != 0 {
+				t.Fatal(metrics.Conflicts)
 			}
 			reviews := view(t, r)["reviews"].([]any)
 			if kind == "multiple-stops" {

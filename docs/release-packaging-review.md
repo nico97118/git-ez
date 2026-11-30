@@ -193,3 +193,27 @@ checks. Qualification must be repeated on the candidate containing this correcti
 no Homebrew or remaining arm64 result is inferred from partial successes above.
 Native package tests remain release-only; push/PR CI retains existing compilation
 checks and small policy/installer fixtures without building release packages.
+
+## Hosted candidate f3b84a3 and deferred Homebrew
+
+[Run 46385872297](https://github.com/nico97118/git-ez-go/actions/runs/46385872297)
+passed generation, archive/source integrity, the offline Linux amd64 rebuild,
+DEB/RPM native lifecycle qualification on both Linux architectures, all four
+FreeBSD 14.4/15.1 amd64/arm64 package qualifications, both macOS archive checks,
+and final consolidation/verification of the 20 assets. All four native Homebrew
+checks also passed before the maintainer deferred that integration. Publication
+and the remote tap update were skipped.
+
+The overall run failed in the unchanged general Go suite on macOS Intel:
+`internal/agent` exhausted its package-wide 15-minute timeout. The test active
+when the deadline expired had run for only 21 seconds. The subsequent race suite
+passed the same package in 888.552 seconds, close to the normal-suite limit.
+A failed-job-only retry was requested without changing engine code, assertions
+or timeouts; its outcome remains pending. The initial failure log is retained
+in ignored local qualification evidence. This is not a successful overall run.
+
+At the maintainer's request, Homebrew release checks and automatic formula
+preparation now require `HOMEBREW_ENABLED=true`. It is disabled by default while
+the tap is unprepared; its absence does not block archive/native-package releases.
+The stable-only generator, separate manual workflow and tap/App setup instructions
+remain preparatory. No additional formula or remote repository is created.

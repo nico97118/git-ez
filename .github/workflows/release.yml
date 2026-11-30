@@ -155,6 +155,7 @@ jobs:
             python3 scripts/test-packaging.py --native rpm
             python3 scripts/check-native-package.py dist --format rpm --isolated --evidence evidence/rpm.json'
       - name: Qualify Homebrew with local archives (no publication)
+        if: vars.HOMEBREW_ENABLED == 'true'
         run: |
           if [ "$(uname -s)" = Linux ]; then
             export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
@@ -189,6 +190,7 @@ jobs:
           path: dist
       - run: python3 scripts/check-package.py dist --evidence evidence/archive.json
       - name: Qualify Homebrew with local archives (no publication)
+        if: vars.HOMEBREW_ENABLED == 'true'
         run: |
           if [ "$(uname -s)" = Linux ]; then
             export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
@@ -290,7 +292,7 @@ jobs:
           gh release edit "$RELEASE_TAG" --draft=false
 
   homebrew:
-    if: github.event_name == 'push' && !contains(github.ref_name, '-') && vars.RELEASE_PUBLICATION_ENABLED == 'true'
+    if: github.event_name == 'push' && !contains(github.ref_name, '-') && vars.RELEASE_PUBLICATION_ENABLED == 'true' && vars.HOMEBREW_ENABLED == 'true'
     needs: publish
     uses: ./.github/workflows/homebrew.yml
     secrets:

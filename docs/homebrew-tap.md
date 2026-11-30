@@ -2,6 +2,10 @@
 
 Preparation only: no repository or formula has been published by this work.
 Maintainer approval is required before creating `nico97118/homebrew-tap`.
+Homebrew is currently deferred. Leave repository variable `HOMEBREW_ENABLED` unset
+or false: release qualification skips its four Homebrew checks and automatic
+post-publication formula preparation. Set it to `true` only when resuming this
+integration; `HOMEBREW_TAP_UPDATES_ENABLED` separately controls App-based tap PRs.
 
 ## Tap
 
@@ -12,7 +16,7 @@ Maintainer approval is required before creating `nico97118/homebrew-tap`.
    third-party terms, inventories and Complete Corresponding Source directions.
 3. Protect the default branch with reviewed PRs. Configure tap tests (`brew audit`,
    install, `brew test`, uninstall) for the intended Linux/macOS architectures.
-   The source release workflow tests local archives on four disposable runners;
+   When enabled, the source release workflow tests local archives on four disposable runners;
    the tap tests additionally exercise published URLs/checksums.
 4. Keep a single **stable-only** formula. Alpha, beta and RC releases use the
    official archives/native packages. There is no alpha or preview formula.

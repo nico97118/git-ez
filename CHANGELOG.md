@@ -13,6 +13,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Homebrew release qualification and formula preparation are opt-in while the tap
+  integration is deferred (`HOMEBREW_ENABLED=true`).
 - The online installer delegates installation to the downloaded archive installer.
 - Structured release metadata uses lowercase names: `source.txt`, `build.json`,
   `dependencies.json`, `sbom.cdx.json`, `provenance.json`, `source-manifest.json`.

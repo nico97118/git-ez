@@ -2,9 +2,39 @@
 
 Review date: 2026-11-30. Branch: `feature/release-packaging`. This follows the
 [initial qualification report](release-packaging-qualification.md), whose local
-asset sizes/results remain a historical snapshot. No release, tag, remote branch,
-tap repository or formula was created by this follow-up. No engine, resolver,
+asset sizes/results remain a historical snapshot. The branch was subsequently
+pushed with maintainer authorization. No release, tag, tap repository or published
+formula was created by this follow-up. No engine, resolver,
 provider, harness, runtime dependency or Go module file was changed.
+
+## Final hosted qualification: passed
+
+[Run 46396100335](https://github.com/nico97118/git-ez-go/actions/runs/46396100335)
+passed on its first attempt for commit
+`8759f1832d689395aaf806e6ca6810624dd7c251`, using `workflow_dispatch` on
+`feature/release-packaging`. This supersedes the pending hosted results and
+blockers recorded in the historical sections below.
+
+- All six production compilation targets and complete native normal/race suites
+  passed, including macOS Intel and Git 2.38 compatibility.
+- Archive/source generation, integrity/tamper checks, offline reconstruction,
+  Linux amd64/arm64 DEB/RPM qualification, macOS ARM/Intel archive qualification,
+  and FreeBSD 14.4/15.1 amd64/arm64 native package jobs passed.
+- Consolidation and verification of the complete 20-asset inventory passed.
+- The four Homebrew installation checks were explicitly skipped as requested;
+  Homebrew remains deferred, disabled by default and unavailable via a published tap.
+- Publication and tap-update jobs were skipped. No public tag or release was needed.
+
+Routine push/PR CI uses macOS ARM while retaining all six compilation targets.
+Release qualification additionally runs the complete macOS Intel suite with a
+20-minute normal-test per-package deadline. No engine or test assertion change
+was needed. The earlier timeout and packaging failures remain documented below;
+they are not counted as successful attempts.
+
+The archive/native-package scope has no remaining hosted qualification blocker
+for this commit. Publishing a release, merging the branch and activating Homebrew
+remain separate maintainer decisions. This hosted result does not establish
+compatibility with every older OS minor or change the documented OS support limits.
 
 ## Review findings and corrections
 

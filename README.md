@@ -38,10 +38,10 @@ Python, Go, Node.js and a separate agent-framework runtime are not required.
 **Offline alternative:** download the matching OS/architecture archive and
 `SHA256SUMS` from [GitHub Releases](https://github.com/nico97118/git-ez-go/releases).
 See [installation, verification, upgrades and removal](docs/installation.md),
-including offline `./install.sh`, removal, and prepared native package/Homebrew
-distribution. The new installer requires the next archive format; it cannot install
-`v0.1.0-alpha.1`. For that already published release, use its tagged installer.
-Native packages and the tap are available only after their separate publication.
+including the offline installer and native Debian, RPM and FreeBSD packages.
+Look for these package formats in the release assets starting with
+`v0.1.0-alpha.2`. To install `v0.1.0-alpha.1`, use its tagged installer.
+Homebrew distribution is reserved for stable releases.
 
 ## Quick start
 

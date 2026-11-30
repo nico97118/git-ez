@@ -1,10 +1,9 @@
 # Installation and upgrades
 
 Git-ez is experimental. Alpha releases are published at
-<https://github.com/nico97118/git-ez-go/releases>. This page describes the new
-standalone archive format prepared for the next release. DEB, RPM, FreeBSD pkg
-and Homebrew availability must be confirmed in the release assets/tap; preparing
-these files does not publish them.
+<https://github.com/nico97118/git-ez-go/releases>. Look for standalone archives and native
+DEB, RPM and FreeBSD pkg files in the release assets starting with
+`v0.1.0-alpha.2`. Homebrew distribution is reserved for stable releases.
 
 The new installer supports `--version` only for releases adopting this format.
 It rejects the old `v0.1.0-alpha.1` archives before changing installed files. To

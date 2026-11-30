@@ -21,6 +21,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Resolve macOS installation-prefix aliases only when the corresponding system
+  symlink actually exists and points to the expected private directory.
+
 - Refuse replacement or removal of unrelated manuals whose title merely starts
   with `GIT-EZ`.
 - Manual release qualification defaults to the selected workflow branch rather

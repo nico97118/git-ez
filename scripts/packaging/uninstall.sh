@@ -17,7 +17,12 @@ done
 case $prefix in /*) ;; *) prefix=$(pwd)/$prefix ;; esac
 # macOS system aliases are fixed OS paths, unlike user-controlled destination links.
 case $prefix in /tmp|/tmp/*|/var|/var/*|/etc|/etc/*)
-    if [ "$(uname -s)" = Darwin ]; then prefix=/private$prefix; fi ;;
+    system_alias=${prefix#/}
+    system_alias=/${system_alias%%/*}
+    if [ "$(uname -s)" = Darwin ] && [ -L "$system_alias" ]; then
+        [ "$(CDPATH= cd -P "$system_alias" && pwd -P)" = "/private$system_alias" ] || fail "Unexpected system alias: $system_alias"
+        prefix=/private$prefix
+    fi ;;
 esac
 case /$prefix/ in */../*|*/./*|*///*) fail 'Prefix must be a normalized directory path.' ;; esac
 for path in "$prefix/bin" "$prefix/share/man/man1"; do

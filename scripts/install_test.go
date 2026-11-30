@@ -861,3 +861,32 @@ func TestRemoteRejectsIncompleteArchiveBeforeDelegation(t *testing.T) {
 		t.Fatal("incomplete archive modified destination", err)
 	}
 }
+
+func TestInstallerAndUninstallerResolveNativeMacOSAlias(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("requires the native macOS system aliases")
+	}
+	f := newInstaller(t)
+	if !strings.HasPrefix(f.root, "/private/var/") && !strings.HasPrefix(f.root, "/private/tmp/") {
+		t.Skip("temporary directory is outside the native system aliases")
+	}
+	f.system, f.arch = "Darwin", runtime.GOARCH
+	f.add("v1.0.0", false, false, "2026-01-01T00:00:00Z")
+	physical := f.root + "/alias-prefix"
+	logical := strings.TrimPrefix(physical, "/private")
+	if output, err := f.run(true, "--prefix", logical); err != nil {
+		t.Fatal(output, err)
+	}
+	f.installed(physical, "v1.0.0")
+	cmd := exec.Command("sh", "packaging/uninstall.sh", "--prefix", logical)
+	cmd.Env = f.env()
+	if output, err := cmd.CombinedOutput(); err != nil {
+		t.Fatal(string(output), err)
+	}
+	if _, err := os.Stat(physical + "/bin/git-ez"); !os.IsNotExist(err) {
+		t.Fatal("aliased executable was not removed", err)
+	}
+	if _, err := os.Stat(physical + "/share/man/man1/git-ez.1"); !os.IsNotExist(err) {
+		t.Fatal("aliased manual was not removed", err)
+	}
+}

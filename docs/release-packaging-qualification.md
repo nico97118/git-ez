@@ -1,5 +1,10 @@
 # Release packaging qualification
 
+This is the initial 2026-11-29 evidence record. The current FreeBSD 14/15 matrix,
+20-asset inventory and follow-up results are in the
+[targeted review](release-packaging-review.md). Counts and limits below describe
+the original snapshot, not the current release policy.
+
 Status: implementation prepared on `feature/release-packaging`; **not yet fully
 qualified for publication**. No tag, remote branch, release, tap repository or
 formula was published by this work. No engine/resolver/LLM behavior was changed.

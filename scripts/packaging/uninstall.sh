@@ -37,7 +37,7 @@ if [ -e "$binary" ] || [ -L "$binary" ]; then
     case $version in 'git-ez '*) ;; *) fail 'Unrecognized executable.' ;; esac
 fi
 if [ -e "$manual" ] || [ -L "$manual" ]; then
-    [ -f "$manual" ] && [ ! -L "$manual" ] && grep -Eq '^\.TH ["]?GIT-EZ' "$manual" || fail 'Unrecognized manual.'
+    [ -f "$manual" ] && [ ! -L "$manual" ] && grep -Eq '^\.TH[[:space:]]+(GIT-EZ|"GIT-EZ")([[:space:]]|$)' "$manual" || fail 'Unrecognized manual.'
 fi
 rm -f "$binary" "$manual"
 printf 'Removed git-ez files under %s (if present).\n' "$prefix"

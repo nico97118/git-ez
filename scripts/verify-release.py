@@ -8,7 +8,7 @@ import json
 import pathlib
 import re
 import tarfile
-from packaging.packages import filename, payload
+from packaging.packages import FREEBSD_MAJORS, filename, payload, versions
 
 parser = argparse.ArgumentParser()
 parser.add_argument('directory', type=pathlib.Path)
@@ -157,42 +157,49 @@ combined = json.loads((root / 'sbom.cdx.json').read_text())
 properties = {p['name']: p['value'] for p in combined['metadata']['properties']}
 require(properties == {'binary.' + target.replace('/', '.') + '.sha256': value
                        for target, value in binary_hashes.items()}, 'Release SBOM mismatch')
-expected_packages = {filename(kind, provenance['version'], arch)
-                     for kind in ('deb', 'rpm', 'pkg') for arch in ('amd64', 'arm64')}
+package_specs = [(kind, arch, None) for kind in ('deb', 'rpm') for arch in ('amd64', 'arm64')]
+package_specs += [('pkg', arch, major) for major in FREEBSD_MAJORS for arch in ('amd64', 'arm64')]
+expected_packages = {filename(kind, provenance['version'], arch, major) for kind, arch, major in package_specs}
 present_packages = {f.name for f in root.iterdir() if f.suffix in ('.deb', '.rpm', '.pkg')}
 require(present_packages <= expected_packages, 'Unexpected native package filename')
 if not args.archives_only:
     require(present_packages == expected_packages, 'Incomplete native package inventory')
 if not args.archives_only:
     require(set(listed) == expected_packages | {f.name for f in archives} | {'provenance.json', 'dependencies.json', 'sbom.cdx.json', 'distribution-inventory.json'}, 'Unexpected release asset')
-for kind in ('deb', 'rpm', 'pkg'):
-    for arch in ('amd64', 'arm64'):
-        name = filename(kind, provenance['version'], arch)
-        if name not in present_packages:
-            continue
-        files = payload(root / name)
-        prefix = 'usr/local' if kind == 'pkg' else 'usr'
-        target = ('freebsd' if kind == 'pkg' else 'linux') + '/' + arch
-        binary = files.get(prefix + '/bin/git-ez')
-        require(binary and hashlib.sha256(binary[1]).hexdigest() == binary_hashes[target],
-                'Native binary differs from tarball: ' + name)
-        if binary[0] is not None:
-            require(binary[0] == 0o755, 'Native binary permissions mismatch')
-        manual = files.get(prefix + '/share/man/man1/git-ez.1')
-        require(manual and hashlib.sha256(manual[1]).hexdigest() == manual_hashes[target],
-                'Native manual differs from tarball: ' + name)
-        expected_paths = {prefix + '/bin/git-ez', prefix + '/share/man/man1/git-ez.1'}
-        for document, expected in archive_documents[target].items():
-            dest = prefix + '/share/doc/git-ez/' + document
-            if kind == 'rpm' and document == 'LICENSE':
-                dest = 'usr/share/licenses/git-ez/LICENSE'
-            if kind == 'deb' and document == 'LICENSE':
-                dest = 'usr/share/doc/git-ez/copyright'
-            expected_paths.add(dest)
-            require(dest in files and hashlib.sha256(files[dest][1]).hexdigest() == expected,
-                    'Native license/metadata/document mismatch: ' + name + ': ' + document)
-        require(set(files) == expected_paths | ({'+MANIFEST', '+COMPACT_MANIFEST'} if kind == 'pkg' else set()), 'Unexpected native package file')
-        require(all(mode == (0o755 if name.endswith('/bin/git-ez') else 0o644) for name, (mode, data) in files.items() if not name.startswith('+')), 'Unexpected native permissions')
+for kind, arch, major in package_specs:
+    name = filename(kind, provenance['version'], arch, major)
+    if name not in present_packages:
+        continue
+    files = payload(root / name)
+    prefix = 'usr/local' if kind == 'pkg' else 'usr'
+    target = ('freebsd' if kind == 'pkg' else 'linux') + '/' + arch
+    if kind == 'pkg':
+        expected_abi = f'FreeBSD:{major}:' + ('amd64' if arch == 'amd64' else 'aarch64')
+        for manifest_name in ('+MANIFEST', '+COMPACT_MANIFEST'):
+            require(manifest_name in files, 'Missing pkg manifest')
+            manifest = json.loads(files[manifest_name][1])
+            require(manifest.get('abi') == expected_abi, 'Wrong FreeBSD ABI')
+            require(manifest.get('name') == 'git-ez' and manifest.get('version') == versions(provenance['version'])['pkg'] and not manifest.get('scripts'), 'Unexpected pkg identity/scripts')
+    binary = files.get(prefix + '/bin/git-ez')
+    require(binary and hashlib.sha256(binary[1]).hexdigest() == binary_hashes[target],
+            'Native binary differs from tarball: ' + name)
+    if binary[0] is not None:
+        require(binary[0] == 0o755, 'Native binary permissions mismatch')
+    manual = files.get(prefix + '/share/man/man1/git-ez.1')
+    require(manual and hashlib.sha256(manual[1]).hexdigest() == manual_hashes[target],
+            'Native manual differs from tarball: ' + name)
+    expected_paths = {prefix + '/bin/git-ez', prefix + '/share/man/man1/git-ez.1'}
+    for document, expected in archive_documents[target].items():
+        dest = prefix + '/share/doc/git-ez/' + document
+        if kind == 'rpm' and document == 'LICENSE':
+            dest = 'usr/share/licenses/git-ez/LICENSE'
+        if kind == 'deb' and document == 'LICENSE':
+            dest = 'usr/share/doc/git-ez/copyright'
+        expected_paths.add(dest)
+        require(dest in files and hashlib.sha256(files[dest][1]).hexdigest() == expected,
+                'Native license/metadata/document mismatch: ' + name + ': ' + document)
+    require(set(files) == expected_paths | ({'+MANIFEST', '+COMPACT_MANIFEST'} if kind == 'pkg' else set()), 'Unexpected native package file')
+    require(all(mode == (0o755 if name.endswith('/bin/git-ez') else 0o644) for name, (mode, data) in files.items() if not name.startswith('+')), 'Unexpected native permissions')
 if not args.archives_only:
     require('distribution-inventory.json' in listed, 'Missing distribution inventory')
     inventory = json.loads((root / 'distribution-inventory.json').read_text())

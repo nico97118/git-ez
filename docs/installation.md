@@ -188,8 +188,11 @@ minimum range in its manifest: install Git 2.38+ yourself; git-ez also checks it
 runtime. Dependencies must already be available for fully offline package installs.
 Do not disable dependency or ABI checks.
 
-FreeBSD package assets currently target ABI major **15** only; select the explicit
-architecture. A package for major 15 is not a package for 14 or CURRENT. The six
+FreeBSD package preparation targets ABI majors **14 and 15**, on both architectures.
+Select the major matching your running system: a package for major 15 is not a
+package for 14. The current package qualification floors are 14.4 and 15.1; earlier minors are
+not certified, and CURRENT packages are not provided. Publication requires all four
+native package jobs to pass. The six
 tarballs remain OS/CPU assets; additional pkg ABIs require separate qualification.
 
 Installing a downloaded package does **not** configure an APT, RPM or pkg update
@@ -265,3 +268,27 @@ use its `uninstall.sh`; no matching executable version is required. Alternativel
 download `scripts/packaging/uninstall.sh` from a trusted tagged source, inspect it,
 and run `sh uninstall.sh --prefix PREFIX`. Remove any PATH/MANPATH settings you
 added yourself only if you no longer need them.
+
+### Removal after online installation, with no retained files
+
+The remote installer installs the same two files as the offline installer. It
+leaves no archive or installer behind; no package database or removal command is
+added. After the new format is published, download the standalone uninstaller
+from the trusted project source, then run it (no executable-bit change needed):
+
+```sh
+(
+  set -e
+  uninstall_script=$(mktemp)
+  trap 'rm -f "$uninstall_script"' 0
+  curl -fsSL --proto '=https' -o "$uninstall_script" https://raw.githubusercontent.com/nico97118/git-ez-go/main/scripts/packaging/uninstall.sh
+  sh "$uninstall_script" --prefix "$HOME/.local"
+)
+```
+
+For a custom installation, substitute its prefix. For `/usr/local`, run the final
+`sh` command with `sudo`; privilege escalation is never automatic. You may inspect
+the downloaded script before that command, or pin the URL to a trusted new-format
+release tag instead of `main`. A failed download stops before removal. No shell
+configuration, Git settings, credentials or audits are deleted. This procedure
+needs only the small script, not the original release archive or a language SDK.

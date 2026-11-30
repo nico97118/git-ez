@@ -7,7 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Standalone offline installers and uninstallers in all six binary archives.
-- Release preparation for Debian, RPM and FreeBSD 15 packages using the same
+- Release preparation for Debian, RPM and FreeBSD 14/15 packages using the same
   precompiled binaries, with native installation qualification gates.
 - Stable-only binary Homebrew formula generation and an opt-in tap update PR workflow.
 
@@ -18,6 +18,13 @@ All notable changes to this project will be documented in this file.
   `dependencies.json`, `sbom.cdx.json`, `provenance.json`, `source-manifest.json`.
   The new installer cannot install the old v0.1.0-alpha.1 archive format;
   `--version` is supported starting with the first release adopting the new format.
+
+### Fixed
+
+- Refuse replacement or removal of unrelated manuals whose title merely starts
+  with `GIT-EZ`.
+- Manual release qualification defaults to the selected workflow branch rather
+  than silently packaging `main`.
 
 ## [0.1.0-alpha.1] - 2026-11-29
 

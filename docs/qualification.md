@@ -171,7 +171,7 @@ paid model is required. Unsupported paths must remain explicit in the
 ## Distribution acceptance
 
 Before publishing the new packaging format, require all six standalone archives,
-six native packages, Complete Corresponding Source and consolidated metadata in
+eight native packages, Complete Corresponding Source and consolidated metadata in
 one release. Full verification must compare native executable/manual hashes with
 the corresponding tarballs and reject incomplete inventories. Keep generation,
 static inspection, native manager installation and native execution distinct.
@@ -180,3 +180,10 @@ actual product version/help/manual checks. Never substitute cross-compilation fo
 native evidence or publish an unqualified pkg ABI as supported. See
 [release packaging qualification](release-packaging-qualification.md) for the
 current evidence and unresolved gates. No real model call is needed for packaging.
+
+The release packaging matrix now requires four FreeBSD package results: major 14
+and 15, each on amd64/arm64. The same two tarball executables must be reused; all
+four manifests, native manager installs/removals and conflict-free Git smoke tests
+must pass. Homebrew is also exercised with local archives on the four Linux/macOS
+runners without publishing a release or formula. See the
+[targeted follow-up review](release-packaging-review.md) for current evidence.

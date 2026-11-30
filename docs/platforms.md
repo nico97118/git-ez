@@ -84,10 +84,11 @@ and successful deterministic tests do not close those gates.
 
 ## Distribution qualification
 
-The packaging pipeline prepares Linux DEB/RPM packages and FreeBSD 15 ABI packages
+The packaging pipeline prepares Linux DEB/RPM packages and FreeBSD 14/15 ABI packages
 from the existing six binaries. Availability begins only when those assets appear
-in a published release. FreeBSD 14 and CURRENT do not receive pkg assets from this
-matrix; native ABI checks must never be disabled. Stable Homebrew distribution
+in a published release. The release matrix includes 14.4 and 15.1 on amd64 and
+arm64; CURRENT does not receive pkg assets. A configured matrix is not evidence
+of completed native qualification; native ABI checks must never be disabled. Stable Homebrew distribution
 also requires maintainer setup/publication of the tap. See
 [installation](installation.md) and [release engineering](release-engineering.md)
 for exact naming, dependencies and native qualification gates. Local results and

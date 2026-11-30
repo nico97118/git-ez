@@ -12,7 +12,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
-from packaging.packages import NFPM_VERSION, FREEBSD_MAJOR, filename, versions, checksums, sha
+from packaging.packages import NFPM_VERSION, native_freebsd_major, filename, versions, checksums, sha
 
 p = argparse.ArgumentParser()
 p.add_argument('directory', type=pathlib.Path)
@@ -31,8 +31,10 @@ if a.format == 'linux':
         if '\tmod\tgithub.com/goreleaser/nfpm/v2\tv' + NFPM_VERSION + '\t' not in build:
             raise SystemExit('Use pinned nFPM ' + NFPM_VERSION)
 else:
-    if platform.system() != 'FreeBSD' or int(platform.release().split('.')[0]) != FREEBSD_MAJOR:
-        raise SystemExit(f'Use a native FreeBSD {FREEBSD_MAJOR} packaging host (no ABI override)')
+    try:
+        major = native_freebsd_major()
+    except ValueError as error:
+        raise SystemExit(str(error))
     if not a.arch:
         raise SystemExit('Select the native --arch')
     native = {'amd64': 'amd64', 'arm64': 'arm64', 'aarch64': 'arm64'}[platform.machine()]
@@ -96,8 +98,8 @@ for arch in ([a.arch] if a.arch else ['amd64', 'arm64']):
             if len(dependency) != 3:
                 raise SystemExit('Install the native git package before packaging')
             manifest = json.loads((pathlib.Path(__file__).parent / 'packaging/freebsd-manifest.json').read_text())
-            manifest.update(version=v['pkg'], abi=f'FreeBSD:{FREEBSD_MAJOR}:' + ('amd64' if arch == 'amd64' else 'aarch64'),
-                            arch=f'FreeBSD:{FREEBSD_MAJOR}:' + ('amd64' if arch == 'amd64' else 'aarch64'),
+            manifest.update(version=v['pkg'], abi=f'FreeBSD:{major}:' + ('amd64' if arch == 'amd64' else 'aarch64'),
+                            arch=f'FreeBSD:{major}:' + ('amd64' if arch == 'amd64' else 'aarch64'),
                             deps={dependency[0]: {'version': dependency[1], 'origin': dependency[2]}},
                             files={dest: sha(path) for dest, path in files.items()})
             manifest_path = root / '+MANIFEST'
@@ -111,5 +113,5 @@ for arch in ([a.arch] if a.arch else ['amd64', 'arm64']):
                             '-r', str(staging), '-m', str(root), '-p', str(plist), '-o', str(generated)], check=True,
                            env=dict(os.environ, SOURCE_DATE_EPOCH=str(metadata['source_date_epoch'])))
             package, = generated.glob('*.pkg')
-            shutil.copyfile(package, assets / filename('pkg', tag, arch))
+            shutil.copyfile(package, assets / filename('pkg', tag, arch, major))
 checksums(assets)

@@ -2,13 +2,14 @@
 """Release package policy shared by generation and verification (no compilation)."""
 import hashlib
 import pathlib
+import platform
 import re
 import shutil
 import subprocess
 import tarfile
 
 NFPM_VERSION = '2.49.0'
-FREEBSD_MAJOR = 15
+FREEBSD_MAJORS = (14, 15)
 
 
 def versions(tag):
@@ -22,14 +23,24 @@ def versions(tag):
             'pkg': base + (pre.replace('.', '', 1) if pre else '')}
 
 
-def filename(kind, tag, arch):
+def native_freebsd_major():
+    """Use the running released/stable kernel, never an ABI environment override."""
+    match = re.fullmatch(r'(14|15)\.\d+-(?:RELEASE|STABLE)(?:[-+].*)?', platform.release())
+    if platform.system() != 'FreeBSD' or not match:
+        raise ValueError('Use a native FreeBSD 14/15 RELEASE or STABLE host; CURRENT is not supported')
+    return int(match[1])
+
+
+def filename(kind, tag, arch, freebsd_major=None):
     version = versions(tag)[kind]
     if kind == 'deb':
         return f'git-ez_{version}_{arch}.deb'
     if kind == 'rpm':
         cpu = {'amd64': 'x86_64', 'arm64': 'aarch64'}[arch]
         return f'git-ez-{version}-1.{cpu}.rpm'
-    return f'git-ez-{version}-freebsd{FREEBSD_MAJOR}-{arch}.pkg'
+    if kind != 'pkg' or freebsd_major not in FREEBSD_MAJORS:
+        raise ValueError('Select an explicit supported FreeBSD major ABI for pkg')
+    return f'git-ez-{version}-freebsd{freebsd_major}-{arch}.pkg'
 
 
 def sha(path):

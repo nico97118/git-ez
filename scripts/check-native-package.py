@@ -9,7 +9,7 @@ import os
 import pathlib
 import platform
 import subprocess
-from packaging.packages import filename, versions
+from packaging.packages import filename, native_freebsd_major, versions
 
 p = argparse.ArgumentParser()
 p.add_argument('directory', type=pathlib.Path)
@@ -19,9 +19,10 @@ p.add_argument('--evidence', required=True, type=pathlib.Path)
 a = p.parse_args()
 if os.geteuid() != 0:
     raise SystemExit('Run only as root inside a disposable container/VM')
+major = native_freebsd_major() if a.format == 'pkg' else None
 arch = {'x86_64': 'amd64', 'amd64': 'amd64', 'aarch64': 'arm64', 'arm64': 'arm64'}[platform.machine()]
 metadata = json.loads((a.directory / 'provenance.json').read_text())
-package = (a.directory / filename(a.format, metadata['version'], arch)).resolve()
+package = (a.directory / filename(a.format, metadata['version'], arch, major)).resolve()
 def run(*args):
     return subprocess.check_output(args, text=True).strip()
 if a.format == 'deb':
@@ -51,7 +52,7 @@ else:
     assert manifest['version'] == versions(metadata['version'])['pkg']
     assert not manifest.get('scripts')
     assert 'git' in manifest['deps']
-    expected = 'FreeBSD:15:' + ('amd64' if arch == 'amd64' else 'aarch64')
+    expected = f'FreeBSD:{major}:' + ('amd64' if arch == 'amd64' else 'aarch64')
     assert manifest['abi'] == expected
     install = ['pkg', 'add', str(package)]
     remove = ['pkg', 'delete', '-y', 'git-ez']
@@ -74,6 +75,38 @@ with tempfile.TemporaryDirectory(prefix='git-ez-user-') as temporary:
     subprocess.run(['git', 'ez', '--help'], check=True, stdout=subprocess.DEVNULL,
                    env=dict(os.environ, MANPAGER='cat', PAGER='cat'))
     assert 'git-ez.1' in run('man', '-w', 'git-ez')
+    repo = pathlib.Path(temporary) / 'repo'
+    env = {key: value for key, value in os.environ.items() if not key.startswith('GIT_')}
+    env.update(GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1')
+    def git(*arguments):
+        return subprocess.check_output(['git', *arguments], cwd=repo, env=env, text=True).strip()
+    repo.mkdir()
+    git('init', '-b', 'main')
+    git('config', 'user.name', 'Package qualification')
+    git('config', 'user.email', 'qualification@example.invalid')
+    # Required configuration is local and deliberately unreachable. All operations
+    # are conflict-free; an unexpected assistance attempt must fail, not reach a model.
+    git('config', 'ez.provider', 'ollama')
+    git('config', 'ez.model', 'qualification-fixture')
+    git('config', 'ez.endpoint', 'http://127.0.0.1:1')
+    git('config', 'ez.modelContextTokens', '32768')
+    (repo / 'base').write_text('base\n')
+    git('add', '.'); git('commit', '-m', 'base')
+    git('checkout', '-b', 'topic')
+    (repo / 'topic').write_text('topic\n')
+    git('add', '.'); git('commit', '-m', 'topic')
+    git('checkout', 'main')
+    git('ez', 'merge', 'topic')
+    git('ez', 'rebase', 'topic')
+    git('checkout', '-b', 'pick')
+    (repo / 'picked').write_text('picked\n')
+    git('add', '.'); git('commit', '-m', 'pick')
+    picked = git('rev-parse', 'HEAD')
+    git('checkout', 'main')
+    git('ez', 'cherry-pick', picked)
+    assert (repo / 'picked').read_text() == 'picked\n'
+    assert git('status', '--porcelain') == ''
+
     subprocess.run(remove, check=True)
     assert not pathlib.Path(prefix + '/bin/git-ez').exists()
     assert not pathlib.Path(prefix + '/share/man/man1/git-ez.1').exists()
@@ -83,5 +116,6 @@ a.evidence.parent.mkdir(parents=True, exist_ok=True)
 a.evidence.write_text(json.dumps({'format': a.format, 'arch': arch, 'version': metadata['version'],
     'host_os': platform.platform(), 'git_version': run('git', '--version'),
     'package_manager': run(*({'deb': ['dpkg', '--version'], 'rpm': ['rpm', '--version'], 'pkg': ['pkg', '--version']}[a.format])),
+    'freebsd_major': major, 'native_git_smoke': True,
     'native_install': True, 'native_execution': True, 'native_remove': True,
     'lifecycle_fixture_qualification': 'separate check-package-lifecycle.py', 'package_files': paths.splitlines(), 'real_model_requests': 0}, indent=2) + '\n')

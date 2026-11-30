@@ -73,7 +73,7 @@ if [ -e "$destination" ] || [ -L "$destination" ]; then
     existing=$("$destination" --version 2>/dev/null) || fail 'Existing executable cannot identify itself; inspect it and install manually.'
     case $existing in 'git-ez '*) ;; *) fail 'Refusing to overwrite an unrelated executable; inspect it and install manually.' ;; esac
 fi
-[ ! -e "$prefix/share/man/man1/git-ez.1" ] || { [ -f "$prefix/share/man/man1/git-ez.1" ] && grep -Eq '^\.TH ["]?GIT-EZ' "$prefix/share/man/man1/git-ez.1"; } || fail 'Unrecognized manual destination.'
+[ ! -e "$prefix/share/man/man1/git-ez.1" ] || { [ -f "$prefix/share/man/man1/git-ez.1" ] && grep -Eq '^\.TH[[:space:]]+(GIT-EZ|"GIT-EZ")([[:space:]]|$)' "$prefix/share/man/man1/git-ez.1"; } || fail 'Unrecognized manual destination.'
 [ ! -d "$prefix/share/man/man1/git-ez.1" ] && [ ! -L "$prefix/share/man/man1/git-ez.1" ] || fail 'Manual destination must not be a directory or symlink; inspect it and install manually.'
 (umask 022; mkdir -p "$prefix/bin" "$prefix/share/man/man1") || fail 'Cannot create installation directories. Choose a writable --prefix; sudo is never automatic.'
 staged_binary=$(mktemp "$prefix/bin/.git-ez.XXXXXXXX") || fail 'Cannot prepare executable replacement.'

@@ -6,7 +6,7 @@ import os
 import pathlib
 import platform
 import subprocess
-from packaging.packages import filename
+from packaging.packages import filename, native_freebsd_major
 
 p = argparse.ArgumentParser()
 p.add_argument('fixtures', type=pathlib.Path)
@@ -14,10 +14,11 @@ p.add_argument('--format', choices=['deb', 'rpm', 'pkg'], required=True)
 p.add_argument('--isolated', action='store_true', required=True)
 a = p.parse_args()
 assert os.geteuid() == 0, 'Disposable root container/VM required'
+major = native_freebsd_major() if a.format == 'pkg' else None
 arch = {'x86_64': 'amd64', 'amd64': 'amd64', 'aarch64': 'arm64', 'arm64': 'arm64'}[platform.machine()]
 prefix = '/usr/local' if a.format == 'pkg' else '/usr'
 for index, tag in enumerate(('v0.0.0-alpha.1', 'v0.0.0-alpha.2', 'v0.0.0', 'v0.0.0-alpha.1', 'v0.0.0-alpha.1')):
-    file = (a.fixtures / tag / filename(a.format, tag, arch)).resolve()
+    file = (a.fixtures / tag / filename(a.format, tag, arch, major)).resolve()
     if a.format == 'deb':
         command = ['apt-get', 'install', '-y', '--allow-downgrades', '--reinstall', str(file)]
     elif a.format == 'rpm':

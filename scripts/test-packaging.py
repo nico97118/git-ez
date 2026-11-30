@@ -3,7 +3,8 @@
 """Fast package policy tests; native comparisons use the actual package manager."""
 import argparse
 import subprocess
-from packaging.packages import versions, filename
+from unittest.mock import patch
+from packaging.packages import versions, filename, native_freebsd_major
 
 p = argparse.ArgumentParser()
 p.add_argument('--native', choices=['deb', 'rpm', 'pkg'])
@@ -12,7 +13,25 @@ tags = ['0.1.0-alpha.1', '0.1.0-alpha.2', '0.1.0-alpha.10', '0.1.0-beta.1',
         '0.1.0-rc.1', '0.1.0', '0.1.1']
 assert versions('v0.1.0')['deb'] == '0.1.0'
 assert filename('rpm', 'v0.1.0', 'arm64') == 'git-ez-0.1.0-1.aarch64.rpm'
-assert filename('pkg', 'v0.1.0', 'amd64') == 'git-ez-0.1.0-freebsd15-amd64.pkg'
+for major in (14, 15):
+    for arch in ('amd64', 'arm64'):
+        assert filename('pkg', 'v0.1.0', arch, major) == f'git-ez-0.1.0-freebsd{major}-{arch}.pkg'
+    with patch('packaging.packages.platform.system', return_value='FreeBSD'), patch('packaging.packages.platform.release', return_value=f'{major}.1-RELEASE-p1'):
+        assert native_freebsd_major() == major
+for system, release in [('Darwin', '15.1-RELEASE'), ('FreeBSD', '16.0-CURRENT'), ('FreeBSD', '15.0-CURRENT'), ('FreeBSD', '13.5-RELEASE')]:
+    with patch('packaging.packages.platform.system', return_value=system), patch('packaging.packages.platform.release', return_value=release):
+        try:
+            native_freebsd_major()
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Unsupported native ABI admitted')
+try:
+    filename('pkg', 'v0.1.0', 'amd64')
+except ValueError:
+    pass
+else:
+    raise AssertionError('Implicit pkg ABI accepted')
 for tag in ('v1.0', 'garbage', '1.0.0+meta', '1.0.0-preview.1'):
     try:
         versions(tag)

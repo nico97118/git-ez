@@ -741,7 +741,7 @@ func TestOfflineInstallAndUninstall(t *testing.T) {
 }
 
 func TestUninstallerRefusesAmbiguousFiles(t *testing.T) {
-	for _, kind := range []string{"binary-symlink", "manual-symlink", "unrelated-manual", "unrelated-binary", "directory-symlink"} {
+	for _, kind := range []string{"binary-symlink", "manual-symlink", "unrelated-manual", "similar-manual-title", "unrelated-binary", "directory-symlink"} {
 		t.Run(kind, func(t *testing.T) {
 			f := newInstaller(t)
 			f.add("v1.0.0", false, false, "2026-01-01T00:00:00Z")
@@ -764,6 +764,8 @@ func TestUninstallerRefusesAmbiguousFiles(t *testing.T) {
 				if err := os.Symlink(sentinel, path); err != nil {
 					t.Fatal(err)
 				}
+			case "similar-manual-title":
+				put(t, manual, []byte(".TH GIT-EZ-OTHER 1\n"), 0644)
 			case "unrelated-manual":
 				put(t, manual, []byte("unrelated"), 0644)
 			case "unrelated-binary":
@@ -775,6 +777,9 @@ func TestUninstallerRefusesAmbiguousFiles(t *testing.T) {
 				if err := os.Symlink(prefix+"/other-bin", prefix+"/bin"); err != nil {
 					t.Fatal(err)
 				}
+			}
+			if output, err := f.run(true); err == nil {
+				t.Fatal("ambiguous replacement accepted", output)
 			}
 			cmd := exec.Command("sh", "packaging/uninstall.sh", "--prefix", prefix)
 			cmd.Env = f.env()

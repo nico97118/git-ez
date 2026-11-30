@@ -15,10 +15,10 @@ python3 scripts/verify-release.py /tmp/git-ez-release --archives-only
 # Linux packages (nFPM must be installed separately):
 go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
 python3 scripts/package-native.py /tmp/git-ez-release --format linux
-# On each native FreeBSD 15 architecture, using the same downloaded tarballs:
+# On each native FreeBSD 14/15 architecture, using the same downloaded tarballs:
 python3 scripts/package-native.py /tmp/git-ez-release --format freebsd --arch amd64
 # Use --arch arm64 on FreeBSD arm64. Copy only the resulting .pkg back.
-# After collecting both FreeBSD packages:
+# After collecting all four FreeBSD packages:
 python3 scripts/finalize-release.py /tmp/git-ez-release
 python3 scripts/verify-release.py /tmp/git-ez-release
 ```
@@ -83,7 +83,7 @@ retain newly generated pkg files and qualification evidence. Its VM image and pk
 are not content-addressed here: OS/package supply-chain inputs remain mutable.
 A version guard fails if installed Git is below 2.38 or Go cannot build the module.
 This is qualification, not a hermetic build claim. Ordinary CI uses amd64;
-release packaging additionally requests aarch64 on a separate FreeBSD 15.1 VM. Race detection is unavailable there.
+release packaging uses amd64 and aarch64 VMs for both 14.4 and 15.1. Race detection is unavailable there.
 Runner labels/platforms must be reviewed when GitHub retires images.
 See [runner inventory](https://github.com/actions/runner-images) and
 [FreeBSD action](https://github.com/vmactions/freebsd-vm).
@@ -101,7 +101,7 @@ results are dated observations of the Go database, not a guarantee of absence.
 `release.yml` supports manual packaging of a selected revision without publication.
 Tag pushes prepare artifacts in a read-only job. After packaging, the same CI
 workflow runs complete native qualification on the exact packaged commit; publication
-depends on compilation, complete native CI, Linux package tests, both FreeBSD
+depends on compilation, complete native CI, Linux package tests, all four FreeBSD
 package jobs, both macOS archive tests, and consolidated asset verification succeeding. Manual release preparation also includes this
 complete native qualification. Publication requires all of:
 `RELEASE_PUBLICATION_ENABLED=true`, a `v*` tag event, and approval of the protected
@@ -193,17 +193,20 @@ DEB/RPM use `0.1.0~alpha.1` (RPM release `1`), then `~alpha.2`, `~alpha.10`,
 manager (RPM uses its Python bindings). The publication vocabulary is stable tags
 and `alpha.N`, `beta.N`, `rc.N`; other SemVer prerelease vocabularies currently fail
 explicitly during native packaging rather than receiving an unverified ordering.
-Local dev/snapshot versions remain nonpublishable. This restriction is a known
-scope limitation for arbitrary SemVer tags.
+Local dev/snapshot versions remain nonpublishable. This alpha/beta/RC vocabulary is the accepted release policy; no generic SemVer
+conversion mechanism is planned.
 
-FreeBSD assets explicitly target **FreeBSD:15:amd64** or **FreeBSD:15:aarch64**.
+FreeBSD assets explicitly target **FreeBSD:14:amd64**, **FreeBSD:14:aarch64**,
+**FreeBSD:15:amd64** and **FreeBSD:15:aarch64**.
 Different major ABIs need distinct packages even when their embedded Go executable
 is identical. No ABI override, wildcard ABI or dependency bypass is used. Native
 pkg manifests identify the installed Git dependency but do not express a DEB-style
 minimum constraint; Git 2.38+ remains a runtime prerequisite. See
 [pkg create](https://man.freebsd.org/cgi/man.cgi?query=pkg-create&sektion=8).
-FreeBSD 14/CURRENT pkg publication is outside the currently qualified matrix;
-tarballs remain available for separate OS/CPU qualification.
+FreeBSD 14.4 and 15.1 package jobs reuse the same two static Go binaries. The
+running host chooses the package major ABI; no ABI override is accepted and
+CURRENT is rejected. Both major branches require successful native qualification
+before their packages can be published. See the [follow-up review](release-packaging-review.md).
 
 ## Integrity and qualification phases
 
@@ -211,7 +214,7 @@ tarballs remain available for separate OS/CPU qualification.
 `provenance.json`, `dependencies.json`, `sbom.cdx.json`, and initial checksums.
 `--archives-only` is an explicit intermediate verification phase, never eligible
 for publication. Native jobs consume those exact archives. The final job gathers
-six native packages and writes `distribution-inventory.json`, which hashes every
+eight native packages and writes `distribution-inventory.json`, which hashes every
 other distributed file except SHA256SUMS. SHA256SUMS hashes that inventory and all
 other assets; it excludes itself. Per-target `build.json` associates the executable
 with source provenance; the release SBOM associates all six target binary hashes.
@@ -224,7 +227,7 @@ payload inspection on the release verifier (not on the installing user's host).
 Generation, static verification, manager installation and native execution are
 separate results. A generated workflow is not evidence of a successful hosted run.
 
-Release-only jobs add two Linux native package runners, two FreeBSD VMs, two macOS
+Release-only jobs add two Linux native package runners, four FreeBSD VMs, two macOS
 archive/rebuild runners, and one lightweight consolidation job. Packaging uses no
 new product compilation. Native lifecycle tests use explicitly nonpublishable
 script fixtures for upgrade/downgrade/reinstall behavior, followed by execution of
@@ -259,8 +262,11 @@ is SHA-pinned and requests a short-lived, tap-scoped token; no personal credenti
 or broad workflow write token is required. `update-homebrew-tap.py` opens an
 idempotent PR and refuses to displace a newer stable formula. It never merges it.
 Without this configuration, download the formula artifact and submit a reviewed
-PR manually. Linux/Intel Homebrew native qualification remains to be completed
-in the tap; static branch tests alone do not qualify those installations.
+PR manually. Dry-run release jobs also exercise a temporary local formula on Linux amd64/arm64
+and macOS Intel/arm64 using local archives. This does not publish a prerelease
+formula or require a public stable release. Those jobs must actually pass; static
+branch tests alone do not qualify installations. Detailed setup is in
+[Homebrew tap configuration](homebrew-tap.md).
 
 ## Exact asset inventory
 
@@ -268,7 +274,7 @@ Every format below belongs to the **same** release, together with Complete
 Corresponding Source. The formula is a post-publication workflow artifact destined
 for the tap, not a release asset. No already published alpha.1 asset is changed.
 
-Stable `v0.1.0` (18 assets):
+Stable `v0.1.0` (20 assets):
 
 ```text
 git-ez_v0.1.0_linux_amd64.tar.gz
@@ -281,6 +287,8 @@ git-ez_0.1.0_amd64.deb
 git-ez_0.1.0_arm64.deb
 git-ez-0.1.0-1.x86_64.rpm
 git-ez-0.1.0-1.aarch64.rpm
+git-ez-0.1.0-freebsd14-amd64.pkg
+git-ez-0.1.0-freebsd14-arm64.pkg
 git-ez-0.1.0-freebsd15-amd64.pkg
 git-ez-0.1.0-freebsd15-arm64.pkg
 git-ez_v0.1.0_source.tar.gz
@@ -291,7 +299,7 @@ sbom.cdx.json
 distribution-inventory.json
 ```
 
-Prerelease `v0.1.0-alpha.2` (18 assets; no tap update):
+Prerelease `v0.1.0-alpha.2` (20 assets; no tap update):
 
 ```text
 git-ez_v0.1.0-alpha.2_linux_amd64.tar.gz
@@ -304,6 +312,8 @@ git-ez_0.1.0~alpha.2_amd64.deb
 git-ez_0.1.0~alpha.2_arm64.deb
 git-ez-0.1.0~alpha.2-1.x86_64.rpm
 git-ez-0.1.0~alpha.2-1.aarch64.rpm
+git-ez-0.1.0alpha2-freebsd14-amd64.pkg
+git-ez-0.1.0alpha2-freebsd14-arm64.pkg
 git-ez-0.1.0alpha2-freebsd15-amd64.pkg
 git-ez-0.1.0alpha2-freebsd15-arm64.pkg
 git-ez_v0.1.0-alpha.2_source.tar.gz
@@ -313,3 +323,40 @@ dependencies.json
 sbom.cdx.json
 distribution-inventory.json
 ```
+
+## Nonpublishing qualification from a work branch
+
+The existing `release.yml` is registered on `main` with `workflow_dispatch`.
+Select the work branch as the **workflow ref**, not only as a source input. On
+this branch the optional `revision` input defaults to that ref. The callable CI
+workflow also comes from the selected workflow ref. To avoid testing scripts and
+workflow definitions from different revisions, omit `revision` or explicitly pass
+the same branch, as below.
+
+After separately authorizing/pushing the local branch (no tag required):
+
+```sh
+gh workflow run release.yml --repo nico97118/git-ez-go --ref feature/release-packaging -f revision=feature/release-packaging
+gh run list --repo nico97118/git-ez-go --workflow release.yml --branch feature/release-packaging --event workflow_dispatch --limit 5
+gh run watch RUN_ID --repo nico97118/git-ez-go --exit-status
+gh run download RUN_ID --repo nico97118/git-ez-go --name release-assets --dir /tmp/qualified-assets
+python3 scripts/verify-release.py /tmp/qualified-assets
+```
+
+The destination must be empty. Download `package-evidence-*` artifacts as well
+for the individual native results; the build job retains its archive/source
+rebuild evidence separately. A successful asset upload alone does not replace a
+successful complete qualification job.
+
+Manual dispatch cannot run publication: both `publish` and the remote Homebrew
+update entry require a tag **push** event. This holds even if the publication
+variable is enabled and even if the selected source revision happens to be tagged.
+Only artifact retention occurs; there is no draft/public release, tag creation,
+repository creation, tap PR or merge on this path. Normal source write permission
+is unnecessary for these qualification jobs (`contents: read`).
+
+GitHub requires the workflow to exist on the default branch for manual dispatch;
+this prerequisite was verified read-only. The work branch must also exist remotely.
+At this review it was absent remotely, so push authorization and a maintainer
+trigger remain outstanding. No remote workflow was launched from this local task.
+See [GitHub's manual dispatch documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).

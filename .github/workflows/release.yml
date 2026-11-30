@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       revision:
-        description: Source revision to package (no publication)
-        required: true
-        default: main
+        description: Optional source revision (defaults to selected workflow ref; never publishes)
+        required: false
+        default: ''
   push:
     tags: ['v*']
 permissions:
@@ -47,8 +47,16 @@ jobs:
         run: python3 scripts/test-release.py dist
       - name: Verify native offline installation and source rebuild
         run: python3 scripts/check-package.py dist --evidence "$RUNNER_TEMP/package-check.json"
+      - name: Retain native archive and source rebuild evidence
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: package-evidence-build
+          path: ${{ runner.temp }}/package-check.json
+          if-no-files-found: error
       - name: Package Linux binaries without recompilation
         run: python3 scripts/package-native.py dist --format linux
+      - name: Test complete FreeBSD ABI inventory using static fixtures
+        run: python3 scripts/test-freebsd-inventory.py dist
       - name: Prepare scripted native lifecycle fixtures
         run: python3 scripts/package-fixtures.py dist --output fixtures --format linux
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -64,18 +72,16 @@ jobs:
           if-no-files-found: error
           retention-days: 1
   freebsd-packages:
-    name: FreeBSD 15 package (${{ matrix.arch }})
+    name: FreeBSD ${{ matrix.release }} package (${{ matrix.arch }})
     needs: build
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: amd64
-            vm_arch: x86_64
-          - arch: arm64
-            vm_arch: aarch64
+        # Build pkg on the oldest currently maintained minor per major.
+        release: ['14.4', '15.1']
+        arch: [amd64, arm64]
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -87,25 +93,26 @@ jobs:
           path: dist
       - uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.5.9
         with:
-          release: '15.1'
-          arch: ${{ matrix.vm_arch }}
+          release: ${{ matrix.release }}
+          arch: ${{ matrix.arch == 'amd64' && 'x86_64' || 'aarch64' }}
           prepare: pkg install -y git python3
           run: |
             python3 scripts/verify-release.py dist --archives-only
             case $(uname -m) in amd64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; *) exit 1 ;; esac
             python3 scripts/package-native.py dist --format freebsd --arch "$arch"
+            python3 scripts/verify-release.py dist --archives-only
             python3 scripts/package-fixtures.py dist --output fixtures --format freebsd --arch "$arch"
             python3 scripts/check-package-lifecycle.py fixtures --format pkg --isolated
             python3 scripts/test-packaging.py --native pkg
             python3 scripts/check-native-package.py dist --format pkg --isolated --evidence evidence/freebsd.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: freebsd-package-${{ matrix.arch }}
+          name: freebsd-package-${{ matrix.release }}-${{ matrix.arch }}
           path: dist/*.pkg
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: package-evidence-freebsd-${{ matrix.arch }}
+          name: package-evidence-freebsd-${{ matrix.release }}-${{ matrix.arch }}
           path: evidence/
           if-no-files-found: error
   linux-packages:
@@ -130,6 +137,8 @@ jobs:
         with:
           name: package-fixtures
           path: fixtures
+      - name: Prepare runner-owned qualification evidence directory
+        run: mkdir -p evidence
       - name: Qualify Debian package in disposable Debian container
         run: |
           docker run --rm -v "$PWD:/work" -w /work debian:trixie-slim@sha256:8aa5a7bf5a1955bddbe7d74fcdd0b91ab30e74362a8b73af672b0481b35b44a0 sh -ec '
@@ -145,6 +154,12 @@ jobs:
             python3 scripts/check-package-lifecycle.py fixtures --format rpm --isolated
             python3 scripts/test-packaging.py --native rpm
             python3 scripts/check-native-package.py dist --format rpm --isolated --evidence evidence/rpm.json'
+      - name: Qualify Homebrew with local archives (no publication)
+        run: |
+          if [ "$(uname -s)" = Linux ]; then
+            export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
+          fi
+          python3 scripts/check-homebrew.py dist --isolated --evidence evidence/homebrew.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package-evidence-${{ matrix.os }}
@@ -173,6 +188,12 @@ jobs:
           name: release-intermediate
           path: dist
       - run: python3 scripts/check-package.py dist --evidence evidence/archive.json
+      - name: Qualify Homebrew with local archives (no publication)
+        run: |
+          if [ "$(uname -s)" = Linux ]; then
+            export PATH="/home/linuxbrew/.linuxbrew/bin:$PATH"
+          fi
+          python3 scripts/check-homebrew.py dist --isolated --evidence evidence/homebrew.json
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: package-evidence-${{ matrix.os }}

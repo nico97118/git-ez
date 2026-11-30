@@ -175,3 +175,21 @@ which overrode the new root directory when reading the archive. Fixture generati
 now copies the member and regenerates PAX path/size fields after changing them.
 The strict native-input archive validator is retained. This issue affects test
 fixture preparation, not the already verified production archives.
+
+## Hosted candidate 100cbc4
+
+The corrected ordinary push CI passed on all configured platforms. Its Git 2.38.0
+normal suite initially hit a 1.2-second local HTTP fixture timeout; a targeted
+retry of that job passed without engine or assertion changes. The initial log is
+retained. The release-only [candidate run](https://github.com/nico97118/git-ez-go/actions/runs/46383387262)
+then passed production archive/source generation, integrity rejection cases,
+Linux amd64 offline reconstruction, Linux amd64/arm64 DEB/RPM lifecycle tests,
+and the genuine FreeBSD 14.4/15.1 amd64 package jobs.
+
+The native Homebrew test exposed an incorrect help assertion: it expected `Usage:`
+although the real CLI prints `usage: git ez`. The formula test now checks the
+actual CLI text. This does not change the executable or relax its version/hash
+checks. Qualification must be repeated on the candidate containing this correction;
+no Homebrew or remaining arm64 result is inferred from partial successes above.
+Native package tests remain release-only; push/PR CI retains existing compilation
+checks and small policy/installer fixtures without building release packages.

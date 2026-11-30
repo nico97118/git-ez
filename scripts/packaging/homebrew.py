@@ -24,6 +24,6 @@ def render(metadata, sums):
               '    doc.install "README.md", "LICENSE", "NOTICE", "source.txt", "build.json", "dependencies.json", "sbom.cdx.json", "third_party"',
               '  end', '', '  test do',
               f'    assert_equal "git-ez {tag}", shell_output("#{{bin}}/git-ez --version").strip',
-              '    assert_match "Usage:", shell_output("#{bin}/git-ez --help")',
+              '    assert_match "usage: git ez", shell_output("#{bin}/git-ez --help")',
               '    assert_path_exists man1/"git-ez.1"', '  end', 'end', '']
     return '\n'.join(lines)

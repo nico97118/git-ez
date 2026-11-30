@@ -143,3 +143,35 @@ Linux amd64, macOS Intel and all four Homebrew targets. The tap/App still requir
 separate maintainer setup/approval before publication. No merge, tag, public/draft
 release or remote tap update has been performed. This report does not declare
 those pending native results passed.
+
+## First hosted attempt after push authorization
+
+The maintainer subsequently authorized the branch push and nonpublishing test.
+Commit `9e4053d` was pushed, triggering [ordinary CI](https://github.com/nico97118/git-ez-go/actions/runs/46367719966),
+and [release qualification](https://github.com/nico97118/git-ez-go/actions/runs/46367754006)
+was manually dispatched with the same source SHA and work-branch workflow ref.
+The referenced reusable workflow SHAs were confirmed against that commit.
+
+Linux normal/race suites exposed a fixture/platform bug: when Darwin was simulated
+on Linux, `/tmp` was unconditionally rewritten to `/private/tmp` although Linux
+has no corresponding system alias. Prefix normalization now resolves an alias
+only when the actual symlink exists and resolves to the expected private path.
+The ordinary platform-mapping fixtures reproduce the Linux case; a new native
+macOS regression verifies installation and removal through a real system alias.
+The complete installer fixture suite passed in an isolated Linux arm64 container
+with networking disabled, and the native macOS mapping/alias checks passed locally.
+This preserves rejection of unexpected symlinks without requiring a macOS filesystem
+layout on another OS. No engine change or relaxation of a failed assertion was made.
+
+These first hosted failures are retained as evidence; they are not reported as
+successful qualifications. Subsequent runs must qualify the corrected commit.
+The initial asset-generation job separately passed archive integrity and the
+Linux amd64 offline source rebuild before reaching its native-package inventory
+checks. No publication, tag or remote tap update was performed.
+
+The same first hosted build subsequently rejected the lifecycle fixtures as unsafe:
+the fixture renamer retained original PAX `path` headers for long license paths,
+which overrode the new root directory when reading the archive. Fixture generation
+now copies the member and regenerates PAX path/size fields after changing them.
+The strict native-input archive validator is retained. This issue affects test
+fixture preparation, not the already verified production archives.

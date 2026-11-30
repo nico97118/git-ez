@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Create explicitly nonpublishable script fixtures for native lifecycle tests."""
 import argparse
+import copy
 import io
 import json
 import pathlib
@@ -29,9 +30,13 @@ for version in ('v0.0.0-alpha.1', 'v0.0.0-alpha.2', 'v0.0.0'):
         with tarfile.open(a.directory / (original + '.tar.gz')) as source, tarfile.open(output / (prefix + '.tar.gz'), 'w:gz') as tar:
             for member in source:
                 data = binary if member.name == original + '/git-ez' else source.extractfile(member).read()
-                member.name = prefix + member.name[len(original):]
-                member.size = len(data)
-                tar.addfile(member, io.BytesIO(data))
+                renamed = copy.copy(member)
+                renamed.name = prefix + member.name[len(original):]
+                renamed.size = len(data)
+                # PAX path/size fields override TarInfo values on read. Regenerate
+                # these two fields after renaming/replacing a fixture member.
+                renamed.pax_headers = {key: value for key, value in member.pax_headers.items() if key not in ('path', 'size')}
+                tar.addfile(renamed, io.BytesIO(data))
     command = ['python3', str(pathlib.Path(__file__).with_name('package-native.py')), str(output), '--format', a.format, '--nfpm', a.nfpm]
     if a.arch:
         command += ['--arch', a.arch]

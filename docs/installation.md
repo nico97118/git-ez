@@ -1,9 +1,19 @@
 # Installation and upgrades
 
-Git-ez is experimental; successful representative semantic resolution and complete
-native platform qualification remain open acceptance requirements. No official
-release is published yet. The installer fails clearly until a suitable release is
-available. Project releases: <https://github.com/nico97118/git-ez-go/releases>.
+Git-ez is experimental. Alpha releases are published at
+<https://github.com/nico97118/git-ez-go/releases>. Look for standalone archives and native
+DEB, RPM and FreeBSD pkg files in the release assets starting with
+`v0.1.0-alpha.2`. Homebrew distribution is reserved for stable releases.
+
+The new installer supports `--version` only for releases adopting this format.
+It rejects the old `v0.1.0-alpha.1` archives before changing installed files. To
+install that already published release, use its installer pinned to that tag:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/v0.1.0-alpha.1/install.sh | sh -s -- --version v0.1.0-alpha.1
+```
+
+No old assets are modified and no compatibility fallback is included.
 
 ## Requirements
 
@@ -39,7 +49,7 @@ project tags `vX.Y.Z` and `vX.Y.Z-PRERELEASE` are eligible.
 Select exactly a published version, including an older release or pre-release:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/main/install.sh | sh -s -- --version v0.1.0-alpha.1
+curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/main/install.sh | sh -s -- --version v0.1.0-alpha.2
 ```
 
 For a custom prefix, download the script and run it directly:
@@ -56,7 +66,7 @@ The equivalent piped invocation is `sh -s -- --prefix /chosen/prefix` after the 
 command. You can pin the installer itself to a release tag instead of `main`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/v0.1.0-alpha.1/install.sh | sh -s -- --version v0.1.0-alpha.1
+curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/v0.1.0/install.sh | sh -s -- --version v0.1.0
 ```
 
 That example requires the tag/release to exist. Pinning the script does not itself
@@ -119,67 +129,104 @@ installations. Inspect unexpected destinations yourself and use manual installat
 There is no force-overwrite option. Manual-page symlinks/directories are also
 refused. Other installations earlier on PATH are not managed by this script.
 
-## Manual installation, including offline use
+## Offline installation
 
-Manual installation is fully supported. Select **one** OS/architecture archive:
-`linux_amd64`, `linux_arm64`, `freebsd_amd64`, `freebsd_arm64`, `darwin_amd64` or
-`darwin_arm64`. Darwin means macOS. The archive is per OS/CPU, not per OS release.
+Download the matching `git-ez_${TAG}_${OS}_${ARCH}.tar.gz` and `SHA256SUMS` from
+the same release. Targets are `linux_amd64`, `linux_arm64`, `darwin_amd64`,
+`darwin_arm64`, `freebsd_amd64`, `freebsd_arm64`. Transfer both to the offline host.
+Authenticate the checksums through a trusted channel, then compare the full
+SHA-256 digest and exact filename (stop if missing, duplicated or different):
 
-1. From the selected GitHub Release, download `git-ez_VERSION_TARGET.tar.gz` and
-   that release's `SHA256SUMS`. Transfer both on trusted media for an offline host.
-2. Verify the archive digest against exactly one matching filename in SHA256SUMS.
-   For example, substituting an actual published version and your target:
+```sh
+archive=git-ez_v0.1.0_linux_amd64.tar.gz # substitute a published version/target
+sha256sum "$archive"                  # Linux
+# shasum -a 256 "$archive"             # macOS
+# sha256 -q "$archive"                # FreeBSD
+grep -F "  $archive" SHA256SUMS
+```
 
-   ```sh
-   version=v0.1.0-alpha.1
-   target=linux_amd64
-   archive="git-ez_${version}_${target}.tar.gz"
-   sha256sum "$archive"       # Linux
-   # shasum -a 256 "$archive" # macOS
-   # sha256 -q "$archive"     # FreeBSD
-   grep -F "  $archive" SHA256SUMS
-   ```
+Inspect/extract the verified official archive into an empty directory, then run
+its installer. Examples below use a future stable version for illustration:
 
-   Compare the full 64-character digest and exact filename; stop if absent,
-   duplicated or different. This is an explicit comparison, not an automatic
-   verification by the grep command. Authenticate both files through a trusted
-   channel. The checksum command itself needs no network access.
-3. Inspect/extract the verified official archive into an empty directory:
+```sh
+tar -tzf "$archive"
+mkdir unpacked
+tar -xzf "$archive" -C unpacked
+cd unpacked/git-ez_v0.1.0_linux_amd64
+./install.sh
+./install.sh --prefix /chosen/prefix
+sudo ./install.sh --prefix /usr/local
+./install.sh --help
+```
 
-   ```sh
-   tar -tzf "$archive"
-   mkdir unpacked
-   tar -xzf "$archive" -C unpacked
-   package="unpacked/git-ez_${version}_${target}"
-   ```
+Only run the desired installation command. Both the script and executable already
+have executable permissions. The script works from another current directory,
+requires no network or language runtime, checks Git 2.38+, target OS/CPU, executable
+version and binary/manual hashes before touching an existing installation. These
+internal consistency hashes do not independently authenticate the archive.
+No privileges are elevated automatically. The same script performs upgrades,
+downgrades and repeated installations. `PREFIX/bin/git-ez` and
+`PREFIX/share/man/man1/git-ez.1` are the only installed files.
 
-4. Install both files, user-local by default:
+## Native packages (when published)
 
-   ```sh
-   prefix="$HOME/.local"
-   mkdir -p "$prefix/bin" "$prefix/share/man/man1"
-   install -m 755 "$package/git-ez" "$prefix/bin/git-ez"
-   install -m 644 "$package/docs/man/git-ez.1" "$prefix/share/man/man1/git-ez.1"
-   "$prefix/bin/git-ez" --version
-   export PATH="$prefix/bin:$PATH"
-   git ez --version
-   MANPATH="$prefix/share/man:" git ez --help
-   ```
+Choose a package matching your architecture from the **same GitHub Release** and
+verify its entry in `SHA256SUMS`. Illustrative stable-version commands:
 
-   For system-wide installation set `prefix=/usr/local` and run the installation
-   file operations with appropriate administrator permissions. Inspect existing
-   files before replacing them. Manual copy/install commands do not implement the
-   installer's prepared atomic replacement; avoid active integrations and retain
-   the old executable until the replacement is verified.
+```sh
+sudo apt install ./git-ez_0.1.0_amd64.deb
+sudo dnf install ./git-ez-0.1.0-1.x86_64.rpm
+sudo pkg add ./git-ez-0.1.0-freebsd15-amd64.pkg
+```
 
-All required executable/manual files, licenses, third-party notices, SBOM and build
-metadata are in the binary archive. Offline installation needs no API access,
-source archive, language toolchain or agent-framework download.
+DEB supports amd64/arm64; RPM supports x86_64/aarch64. Linux packages install
+under `/usr`; FreeBSD packages under `/usr/local`. Package managers own the files;
+they do not execute the standalone installers. Git >=2.38 is declared for DEB/RPM.
+FreeBSD pkg records a native Git package dependency but cannot express the same
+minimum range in its manifest: install Git 2.38+ yourself; git-ez also checks it at
+runtime. Dependencies must already be available for fully offline package installs.
+Do not disable dependency or ABI checks.
+
+FreeBSD package preparation targets ABI majors **14 and 15**, on both architectures.
+Select the major matching your running system: a package for major 15 is not a
+package for 14. The current package qualification floors are 14.4 and 15.1; earlier minors are
+not certified, and CURRENT packages are not provided. Publication requires all four
+native package jobs to pass. The six
+tarballs remain OS/CPU assets; additional pkg ABIs require separate qualification.
+
+Installing a downloaded package does **not** configure an APT, RPM or pkg update
+repository. Download a new package for each update; use the manager's documented
+local-package downgrade operation when reverting. Uninstall with:
+
+```sh
+sudo apt remove git-ez
+sudo dnf remove git-ez
+sudo pkg delete git-ez
+```
+
+## Homebrew (tap setup/publication pending)
+
+After the maintainer has published the stable formula to `nico97118/homebrew-tap`:
+
+```sh
+brew install nico97118/tap/git-ez
+brew update
+brew upgrade git-ez
+brew uninstall git-ez
+```
+
+The formula installs official precompiled binaries and the manual for macOS Intel,
+Apple Silicon and Linux amd64/arm64. No Go compilation or standalone installer is
+used. It depends on Homebrew Git; the runtime retains the minimum Git check.
+The `git-ez` formula accepts **stable releases only**. Alpha, beta and RC releases
+use archives or native packages; there is no preview formula to displace a stable
+installation. Homebrew manages upgrades via the tap and formula history. For an
+explicit downgrade, prefer a versioned archive/native package in a separate prefix.
 
 ## Source and reproducible rebuilding
 
 The matching `git-ez_VERSION_source.tar.gz` is a separate complete corresponding-source
-asset in the **same GitHub Release**, as described by `SOURCE.txt` and `BUILD.json`.
+asset in the **same GitHub Release**, as described by `source.txt` and `build.json`.
 Verify its digest against authenticated release checksums. GitHub's automatically
 generated source archives are not substitutes: the complete archive contains
 vendored modules, inventories and exact Go runtime sources.
@@ -196,14 +243,51 @@ Production binaries omit linker symbols/DWARF. Rebuild without `-s -w` for debug
 use `-gcflags=all="-N -l"` when needed. Such a debugging binary intentionally differs
 from the production binary. See [release engineering](release-engineering.md).
 
-## Uninstallation
+## Uninstallation of standalone installations
 
-Remove only the installed executable and manual page (adjust the prefix if needed):
+From any new-format archive (including a subsequently downloaded one):
 
 ```sh
-prefix="$HOME/.local"
-rm "$prefix/bin/git-ez" "$prefix/share/man/man1/git-ez.1"
+./uninstall.sh
+./uninstall.sh --prefix /chosen/prefix
+sudo ./uninstall.sh --prefix /usr/local
+./uninstall.sh --help
 ```
 
-This preserves all Git configuration, credentials and repository audit data. Remove
-any shell search-path settings you added yourself only if you no longer need them.
+Choose the matching prefix. The script needs no network and is idempotent. It
+checks both destinations before removing either, identifies an executable by its
+`git-ez ` version response and a manual by its `GIT-EZ` title, refuses symlinks and
+ambiguous destinations, and never recursively removes shared directories. This
+identification is a convention, not proof of provenance. Configuration, credentials
+and audits are preserved. Use the native package manager/Homebrew to remove files
+owned by those managers.
+
+If the original archive is gone, download and verify any new-format archive and
+use its `uninstall.sh`; no matching executable version is required. Alternatively,
+download `scripts/packaging/uninstall.sh` from a trusted tagged source, inspect it,
+and run `sh uninstall.sh --prefix PREFIX`. Remove any PATH/MANPATH settings you
+added yourself only if you no longer need them.
+
+### Removal after online installation, with no retained files
+
+The remote installer installs the same two files as the offline installer. It
+leaves no archive or installer behind; no package database or removal command is
+added. After the new format is published, download the standalone uninstaller
+from the trusted project source, then run it (no executable-bit change needed):
+
+```sh
+(
+  set -e
+  uninstall_script=$(mktemp)
+  trap 'rm -f "$uninstall_script"' 0
+  curl -fsSL --proto '=https' -o "$uninstall_script" https://raw.githubusercontent.com/nico97118/git-ez-go/main/scripts/packaging/uninstall.sh
+  sh "$uninstall_script" --prefix "$HOME/.local"
+)
+```
+
+For a custom installation, substitute its prefix. For `/usr/local`, run the final
+`sh` command with `sudo`; privilege escalation is never automatic. You may inspect
+the downloaded script before that command, or pin the URL to a trusted new-format
+release tag instead of `main`. A failed download stops before removal. No shell
+configuration, Git settings, credentials or audits are deleted. This procedure
+needs only the small script, not the original release archive or a language SDK.

@@ -1,0 +1,11 @@
+{
+  "name": "git-ez",
+  "platform": "linux",
+  "version_schema": "none",
+  "maintainer": "nico97118 <nico97118@users.noreply.github.com>",
+  "description": "AI-assisted native Git integration",
+  "homepage": "https://github.com/nico97118/git-ez-go",
+  "license": "GPL-3.0-only",
+  "section": "vcs",
+  "priority": "optional"
+}

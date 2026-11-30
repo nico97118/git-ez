@@ -54,7 +54,9 @@ Workflow definitions are not evidence that a hosted runner has actually passed.
 ## Maintainable OS-version matrix
 
 Keep CI small; update explicit version labels during routine toolchain reviews.
-The existing native CI runs Linux amd64/arm64, macOS latest arm64 and macOS 26 Intel;
+Routine native CI runs Linux amd64/arm64 and macOS latest arm64; macOS 26 Intel
+runs during release qualification. All six production targets, including
+`darwin/amd64`, are still compiled on every push/PR;
 FreeBSD's amd64 VM uses **15.1-RELEASE**. Complete normal and race suites run on
 every configured native environment, including deterministic installer fixtures.
 Each native CI job also installs a freshly built real binary through the
@@ -81,3 +83,15 @@ No additional VM or older OS environment was created by this task.
 Real-model quality, full functional parity and complete native qualification remain
 open as recorded in [acceptance status](qualification.md). Installation readiness
 and successful deterministic tests do not close those gates.
+
+## Distribution qualification
+
+The packaging pipeline prepares Linux DEB/RPM packages and FreeBSD 14/15 ABI packages
+from the existing six binaries. Availability begins only when those assets appear
+in a published release. The release matrix includes 14.4 and 15.1 on amd64 and
+arm64; CURRENT does not receive pkg assets. A configured matrix is not evidence
+of completed native qualification; native ABI checks must never be disabled. Stable Homebrew distribution
+also requires maintainer setup/publication of the tap. See
+[installation](installation.md) and [release engineering](release-engineering.md)
+for exact naming, dependencies and native qualification gates. Local results and
+remaining limitations are recorded in [packaging qualification](release-packaging-qualification.md).

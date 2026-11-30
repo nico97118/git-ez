@@ -4,6 +4,38 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.2] - 2026-11-30
+
+This prerelease adds native Debian, RPM and FreeBSD packages to the existing
+binary archives and Complete Corresponding Source. Download native packages
+from the GitHub release. Homebrew distribution starts with a stable release.
+
+### Added
+
+- Standalone offline installers and uninstallers in all six binary archives.
+- Release preparation for Debian, RPM and FreeBSD 14/15 packages using the same
+  precompiled binaries, with native installation qualification gates.
+- Stable-only binary Homebrew formula generation and an opt-in tap update PR workflow.
+
+### Changed
+
+- Run native macOS Intel tests during release qualification, using macOS ARM for
+  routine CI while retaining all six production compilation targets.
+- The online installer delegates installation to the downloaded archive installer.
+- Structured release metadata uses lowercase names: `source.txt`, `build.json`,
+  `dependencies.json`, `sbom.cdx.json`, `provenance.json`, `source-manifest.json`.
+  The new installer cannot install the old v0.1.0-alpha.1 archive format;
+  `--version` is supported starting with the first release adopting the new format.
+
+### Fixed
+
+- Resolve macOS installation-prefix aliases only when the corresponding system
+  symlink actually exists and points to the expected private directory.
+- Refuse replacement or removal of unrelated manuals whose title merely starts
+  with `GIT-EZ`.
+- Manual release qualification defaults to the selected workflow branch rather
+  than silently packaging `main`.
+
 ## [0.1.0-alpha.1] - 2026-11-29
 
 First public prerelease of the standalone Go implementation of git-ez.
@@ -32,5 +64,6 @@ First public prerelease of the standalone Go implementation of git-ez.
 - Native qualification and minimum-OS coverage vary by platform. Cross-compilation
   alone does not establish native execution or production readiness.
 
-[Unreleased]: https://github.com/nico97118/git-ez-go/compare/v0.1.0-alpha.1...main
+[Unreleased]: https://github.com/nico97118/git-ez-go/compare/v0.1.0-alpha.2...main
+[0.1.0-alpha.2]: https://github.com/nico97118/git-ez-go/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/nico97118/git-ez-go/releases/tag/v0.1.0-alpha.1

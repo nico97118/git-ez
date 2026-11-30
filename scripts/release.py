@@ -89,7 +89,7 @@ def archive(path, entries):
             info.uid = info.gid = 0
             info.uname = info.gname = ''
             info.mtime = epoch
-            info.mode = 0o755 if file.name == 'git-ez' else 0o644
+            info.mode = 0o755 if file.name == 'git-ez' or file.suffix == '.sh' else 0o644
             info.size = file.stat().st_size
             with file.open('rb') as data:
                 tar.addfile(info, data)
@@ -120,8 +120,8 @@ with tempfile.TemporaryDirectory(prefix='git-ez-release-') as temporary:
     # Build the selected tree, independently of unrelated working-tree changes.
     subprocess.run(['python3', str(source / 'scripts/build.py'), '--go', a.go, '--output', str(builds), '--evidence', str(evidence / 'builds.json'), '--version', version], cwd=source, env=env, check=True)
     subprocess.run(['python3', str(source / 'scripts/inventory.py'), '--go', a.go, '--builds', str(builds), '--evidence', str(evidence), '--version', version], cwd=source, env=env, check=True)
-    dump(evidence / 'DEPENDENCIES.json', graph)
-    dump(evidence / 'PROVENANCE.json', provenance)
+    dump(evidence / 'dependencies.json', graph)
+    dump(evidence / 'provenance.json', provenance)
     # Deliver exact Go runtime/stdlib source alongside vendored module sources.
     goroot = pathlib.Path(command([a.go, 'env', 'GOROOT']))
     stdlib = source / 'toolchain-source'
@@ -131,10 +131,10 @@ with tempfile.TemporaryDirectory(prefix='git-ez-release-') as temporary:
         if (goroot / name).is_file():
             shutil.copy2(goroot / name, stdlib / name)
     (stdlib / 'README.txt').write_text('Exact Go standard-library/runtime sources for ' + toolchain + '. Use the matching Go SDK to rebuild. The Go compiler executable is not bundled.\n')
-    shutil.copy2(evidence / 'DEPENDENCIES.json', source / 'DEPENDENCIES.json')
-    shutil.copy2(evidence / 'PROVENANCE.json', source / 'PROVENANCE.json')
+    shutil.copy2(evidence / 'dependencies.json', source / 'dependencies.json')
+    shutil.copy2(evidence / 'provenance.json', source / 'provenance.json')
     files = [f for f in source.rglob('*') if f.is_file()]
-    dump(source / 'SOURCE-MANIFEST.json', {'source_tree': tree, 'files': {str(f.relative_to(source)): sha(f) for f in sorted(files)}})
+    dump(source / 'source-manifest.json', {'source_tree': tree, 'files': {str(f.relative_to(source)): sha(f) for f in sorted(files)}})
     source_archive = output / source_name
     archive(source_archive, [(str(pathlib.Path('git-ez-source') / f.relative_to(source)), f) for f in source.rglob('*') if f.is_file()])
     for system in ['linux', 'freebsd', 'darwin']:
@@ -146,7 +146,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-release-') as temporary:
                 shutil.copy2(source / name, staging / name)
             shutil.copytree(source / 'docs', staging / 'docs')
             shutil.copytree(source / 'third_party', staging / 'third_party')
-            (staging / 'SOURCE.txt').write_text(
+            (staging / 'source.txt').write_text(
                 'Complete Corresponding Source — GPL-3.0-only section 6(d)\n\n'
                 + 'Download ' + source_name + ' from the same GitHub Release Assets\n'
                 + 'as this binary archive, with equivalent access at no additional charge.\n'
@@ -155,13 +155,36 @@ with tempfile.TemporaryDirectory(prefix='git-ez-release-') as temporary:
                 + 'Version: ' + version + '\nSource tree: ' + tree + '\n'
                 + ('Download URL: ' + source_url + '\n' if source_url else '')
                 + 'Do not substitute GitHub automatically generated source archives.\n'
-                + 'See BUILD.json and docs/installation.md for verification/rebuilding.\n')
-            shutil.copy2(evidence / f'{system}-{arch}.cdx.json', staging / 'SBOM.cdx.json')
-            shutil.copy2(evidence / 'DEPENDENCIES.json', staging / 'DEPENDENCIES.json')
-            dump(staging / 'BUILD.json', {**provenance, 'target': system + '/' + arch, 'binary_sha256': sha(staging / 'git-ez'), 'source_archive': source_name, 'source_archive_sha256': sha(source_archive), 'build_info': json.loads((evidence / f'{system}-{arch}.buildinfo.json').read_text())})
+                + 'See build.json and docs/installation.md for verification/rebuilding.\n')
+            shutil.copy2(evidence / f'{system}-{arch}.cdx.json', staging / 'sbom.cdx.json')
+            shutil.copy2(evidence / 'dependencies.json', staging / 'dependencies.json')
+            dump(staging / 'build.json', {**provenance, 'target': system + '/' + arch, 'binary_sha256': sha(staging / 'git-ez'), 'source_archive': source_name, 'source_archive_sha256': sha(source_archive), 'build_info': json.loads((evidence / f'{system}-{arch}.buildinfo.json').read_text())})
+            installer = (source / 'scripts/packaging/install.sh').read_text()
+            for key, value in {'VERSION': version, 'TARGET': system + '/' + arch,
+                               'BINARY_SHA256': sha(staging / 'git-ez'),
+                               'MANUAL_SHA256': sha(staging / 'docs/man/git-ez.1'),
+                               'BUILD_SHA256': sha(staging / 'build.json')}.items():
+                installer = installer.replace('@' + key + '@', value)
+            (staging / 'install.sh').write_text(installer)
+            shutil.copy2(source / 'scripts/packaging/uninstall.sh', staging / 'uninstall.sh')
             prefix = 'git-ez_' + version + '_' + system + '_' + arch
             archive(output / (prefix + '.tar.gz'), [(str(pathlib.Path(prefix) / f.relative_to(staging)), f) for f in staging.rglob('*') if f.is_file()])
-    shutil.copy2(evidence / 'PROVENANCE.json', output / 'PROVENANCE.json')
-    shutil.copy2(evidence / 'DEPENDENCIES.json', output / 'DEPENDENCIES.json')
+    combined = json.loads((evidence / 'linux-amd64.cdx.json').read_text())
+    components = {}
+    for system in ['linux', 'darwin', 'freebsd']:
+        for arch in ['amd64', 'arm64']:
+            for component in json.loads((evidence / f'{system}-{arch}.cdx.json').read_text())['components']:
+                reference = component['bom-ref']
+                assert reference not in components or components[reference] == component
+                components[reference] = component
+    combined['components'] = [components[key] for key in sorted(components)]
+    combined['dependencies'] = [{'ref': 'git-ez-go', 'dependsOn': sorted(components)}]
+    combined['metadata']['properties'] = [
+        {'name': 'binary.' + system + '.' + arch + '.sha256',
+         'value': sha(builds / f'git-ez-{system}-{arch}')}
+        for system in ['linux', 'darwin', 'freebsd'] for arch in ['amd64', 'arm64']]
+    dump(output / 'sbom.cdx.json', combined)
+    shutil.copy2(evidence / 'provenance.json', output / 'provenance.json')
+    shutil.copy2(evidence / 'dependencies.json', output / 'dependencies.json')
     (output / 'SHA256SUMS').write_text(''.join((sha(f) + '  ' + f.name + '\n' for f in sorted(output.iterdir()) if f.is_file())))
 print(json.dumps({'archives': 7, 'version': version, 'source_tree': tree, 'source_commit': revision, 'publishable': provenance['publishable'], 'published': False}))

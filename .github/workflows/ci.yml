@@ -5,6 +5,10 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      include_macos_intel:
+        description: Qualify the distributed Intel binary during release engineering
+        type: boolean
+        default: false
       revision:
         description: Exact source commit when called by release engineering
         type: string
@@ -43,6 +47,11 @@ jobs:
         run: |
           sh -n scripts/ci.sh
           sh -n install.sh
+          sh -n scripts/packaging/install.sh
+          sh -n scripts/packaging/uninstall.sh
+          python3 scripts/test-native-integrity.py
+          python3 scripts/test-packaging.py
+          python3 scripts/test-homebrew.py
           python3 -m compileall -q scripts
   dependencies:
     name: Dependency integrity and vulnerabilities
@@ -68,8 +77,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The standard Intel runner has no latest alias; keep it explicit.
-        os: [ubuntu-24.04, ubuntu-24.04-arm, macos-latest, macos-26-intel]
+        # Intel remains a release target; routine macOS tests use ARM.
+        os: ${{ fromJSON(inputs.include_macos_intel && '["ubuntu-24.04","ubuntu-24.04-arm","macos-latest","macos-26-intel"]' || '["ubuntu-24.04","ubuntu-24.04-arm","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 50 || 35 }}
     steps:
@@ -88,7 +97,7 @@ jobs:
       - name: Vet native packages
         run: go vet ./...
       - name: Run complete native Go suite (including installer fixtures)
-        run: CGO_ENABLED=0 go test -v -timeout 15m ./...
+        run: CGO_ENABLED=0 go test -v -timeout ${{ matrix.os == 'macos-26-intel' && '20m' || '15m' }} ./...
       - name: Run complete native race suite
         if: ${{ !cancelled() }}
         run: CGO_ENABLED=1 go test -race -v -timeout 20m ./...

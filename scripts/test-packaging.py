@@ -13,6 +13,12 @@ tags = ['0.1.0-alpha.1', '0.1.0-alpha.2', '0.1.0-alpha.10', '0.1.0-beta.1',
         '0.1.0-rc.1', '0.1.0', '0.1.1']
 assert versions('v0.1.0')['deb'] == '0.1.0'
 assert filename('rpm', 'v0.1.0', 'arm64') == 'git-ez-0.1.0-1.aarch64.rpm'
+for kind, expected in (
+    ('deb', 'git-ez_0.1.0.alpha.2_amd64.deb'),
+    ('rpm', 'git-ez-0.1.0.alpha.2-1.x86_64.rpm'),
+):
+    assert versions('v0.1.0-alpha.2')[kind] == '0.1.0~alpha.2'
+    assert filename(kind, 'v0.1.0-alpha.2', 'amd64') == expected
 for major in (14, 15):
     for arch in ('amd64', 'arm64'):
         assert filename('pkg', 'v0.1.0', arch, major) == f'git-ez-0.1.0-freebsd{major}-{arch}.pkg'

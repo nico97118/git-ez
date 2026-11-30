@@ -32,7 +32,8 @@ def native_freebsd_major():
 
 
 def filename(kind, tag, arch, freebsd_major=None):
-    version = versions(tag)[kind]
+    # GitHub replaces tilde in asset names. Package metadata uses versions() directly.
+    version = versions(tag)[kind].replace('~', '.')
     if kind == 'deb':
         return f'git-ez_{version}_{arch}.deb'
     if kind == 'rpm':

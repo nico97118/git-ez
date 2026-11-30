@@ -189,6 +189,8 @@ multiarchitecture image digest; apt/dnf test dependencies remain mutable.
 DEB/RPM use `0.1.0~alpha.1` (RPM release `1`), then `~alpha.2`, `~alpha.10`,
 `~beta.1`, `~rc.1`, stable `0.1.0`, and `0.1.1`. FreeBSD uses `0.1.0alpha1`,
 `0.1.0alpha2`, `0.1.0alpha10`, `0.1.0beta1`, `0.1.0rc1`, then stable `0.1.0`.
+DEB and RPM asset filenames use `.` in place of `~` so GitHub preserves the
+names recorded in the checksum manifest.
 `test-packaging.py --native deb|rpm|pkg` checks these comparisons with the actual
 manager (RPM uses its Python bindings). The publication vocabulary is stable tags
 and `alpha.N`, `beta.N`, `rc.N`; other SemVer prerelease vocabularies currently fail
@@ -308,10 +310,10 @@ git-ez_v0.1.0-alpha.2_darwin_amd64.tar.gz
 git-ez_v0.1.0-alpha.2_darwin_arm64.tar.gz
 git-ez_v0.1.0-alpha.2_freebsd_amd64.tar.gz
 git-ez_v0.1.0-alpha.2_freebsd_arm64.tar.gz
-git-ez_0.1.0~alpha.2_amd64.deb
-git-ez_0.1.0~alpha.2_arm64.deb
-git-ez-0.1.0~alpha.2-1.x86_64.rpm
-git-ez-0.1.0~alpha.2-1.aarch64.rpm
+git-ez_0.1.0.alpha.2_amd64.deb
+git-ez_0.1.0.alpha.2_arm64.deb
+git-ez-0.1.0.alpha.2-1.x86_64.rpm
+git-ez-0.1.0.alpha.2-1.aarch64.rpm
 git-ez-0.1.0alpha2-freebsd14-amd64.pkg
 git-ez-0.1.0alpha2-freebsd14-arm64.pkg
 git-ez-0.1.0alpha2-freebsd15-amd64.pkg

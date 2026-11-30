@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Keep prerelease Debian and RPM filenames consistent with their checksums after
+  upload to GitHub Releases.
+
 ## [0.1.0-alpha.2] - 2026-11-30
 
 This prerelease adds native Debian, RPM and FreeBSD packages to the existing

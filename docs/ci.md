@@ -17,9 +17,11 @@ standard/extended profile to maintain.
 
 Repository-wide formatting and module checks run once. Native vet stays on every
 platform because production source selection differs by OS. Native runners remain
-Linux amd64/arm64, macOS arm64/Intel and the FreeBSD 15.1 amd64 VM. Existing runner
-labels, timeout budgets, SHA pins, read-only permissions and failure diagnostics
-are retained. Matrices use `fail-fast: false`.
+Linux amd64/arm64, macOS arm64 and the FreeBSD 15.1 amd64 VM for ordinary
+pushes/PRs. Release engineering additionally enables macOS 26 Intel through the
+reusable workflow input `include_macos_intel`. All six production compilations,
+including `darwin/amd64`, remain mandatory on pushes/PRs. SHA pins, read-only
+permissions and failure diagnostics are retained. Matrices use `fail-fast: false`.
 
 The minimum-Git job adds one Linux amd64 runner with a 40-minute budget, without
 expanding the native platform matrix. It is part of the reusable workflow required
@@ -61,6 +63,9 @@ The CI simplification itself did not change production or Go test sources.
 No measured hosted speedup is claimed:
 compare actual hosted timings after this simplification, especially Intel macOS
 and the VM. Existing 35-minute native, 50-minute Intel and 40-minute VM budgets stay.
+Intel normal tests have a 20-minute per-package deadline after a hosted run
+exhausted 15 minutes while its race suite passed in 888.552 seconds. Other
+normal tests retain 15 minutes; race tests retain 20 minutes.
 
 ## Local checks and focused debugging
 
@@ -92,7 +97,9 @@ See [CONTRIBUTING](../CONTRIBUTING.md). No tracked development hooks are added.
 Manual CI dispatch runs the same complete qualification as pushes/PRs. Release
 engineering retains packaging, source/SBOM delivery, integrity/tamper checks and
 byte-identical offline reconstruction. It calls this same reusable CI workflow
-with the exact packaged commit before publication; there is no weaker profile.
+with the exact packaged commit and `include_macos_intel: true` before publication.
+Intel runs the complete normal/race suites and native installer/CLI checks;
+its archive is also qualified by the separate macOS Intel release job.
 Publication still depends on both packaging and qualification, then on the existing
 tag, enable variable, protected environment, provenance/ancestry, draft upload and
 downloaded-asset verification gates. No secrets are passed to qualification.

@@ -13,6 +13,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Run native macOS Intel tests during release qualification, using macOS ARM for
+  routine CI while retaining all six production compilation targets.
 - Homebrew release qualification and formula preparation are opt-in while the tap
   integration is deferred (`HOMEBREW_ENABLED=true`).
 - The online installer delegates installation to the downloaded archive installer.

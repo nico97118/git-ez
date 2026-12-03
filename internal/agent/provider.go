@@ -28,6 +28,8 @@ import (
 	"github.com/openai/openai-go/option"
 )
 
+const maxModelResponseBytes = 16 << 20
+
 var localInstrumentation sync.Once
 
 func baseURL(endpoint, provider string) string {
@@ -201,7 +203,7 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 		response.ContentLength = -1
 		return response, nil
 	}
-	data, e := io.ReadAll(response.Body)
+	data, e := io.ReadAll(io.LimitReader(response.Body, maxModelResponseBytes+1))
 	_ = response.Body.Close()
 	if e != nil {
 		_ = s.record("model_body_failure", map[string]any{"number": index, "received_bytes": len(data), "duration_seconds": time.Since(started).Seconds(), "error_type": fmt.Sprintf("%T", e)})
@@ -209,6 +211,10 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 			return nil, s.abort(cancelled)
 		}
 		return nil, s.abort(failure.Wrap(failure.Execution, "Cannot read complete model response", e))
+	}
+	if len(data) > maxModelResponseBytes {
+		_ = s.record("model_body_failure", map[string]any{"number": index, "received_bytes": len(data), "duration_seconds": time.Since(started).Seconds(), "reason": "response_too_large"})
+		return nil, s.abort(fail(fmt.Sprintf("Model response exceeds the %d MiB limit", maxModelResponseBytes>>20)))
 	}
 	var result any
 	decode := json.NewDecoder(bytes.NewReader(data))

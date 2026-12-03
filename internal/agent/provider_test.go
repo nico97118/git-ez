@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"compress/gzip"
 	"context"
 	"crypto/x509"
 	"encoding/json"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -442,6 +444,53 @@ func TestOpenRouterCompatibleConfiguration(t *testing.T) {
 				return err
 			}); err != nil {
 				t.Fatal(err)
+			}
+		})
+	}
+}
+
+func TestProviderResponseLimitAfterDecompression(t *testing.T) {
+	block := strings.Repeat(" ", 1<<20)
+	for _, extra := range []int{0, 1} {
+		t.Run(fmt.Sprint(maxModelResponseBytes+extra), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Encoding", "gzip")
+				body := gzip.NewWriter(w)
+				defer body.Close()
+				_, _ = io.WriteString(body, "{}")
+				for remaining := maxModelResponseBytes + extra - 2; remaining > 0; remaining -= len(block) {
+					if _, err := io.WriteString(body, block[:min(remaining, len(block))]); err != nil {
+						return
+					}
+				}
+			}))
+			defer server.Close()
+			target, err := url.Parse(server.URL)
+			if err != nil {
+				t.Fatal(err)
+			}
+			base := http.DefaultTransport.(*http.Transport).Clone()
+			defer base.CloseIdleConnections()
+			key := "test-key"
+			s := &session{config: config.Config{Provider: "openai", AgentMaxTurns: 1, APIKey: &key}}
+			transport := &providerTransport{base: base, s: s, target: target}
+			request, err := http.NewRequestWithContext(context.Background(), http.MethodPost, server.URL, strings.NewReader(`{"messages":[]}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			response, err := transport.RoundTrip(request)
+			if extra > 0 {
+				if response != nil || err == nil || !strings.Contains(err.Error(), "response exceeds the 16 MiB limit") || s.failure() == nil {
+					t.Fatalf("expected a terminal size error, got %v, %v", response, err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer response.Body.Close()
+			if response.ContentLength != maxModelResponseBytes {
+				t.Fatalf("unexpected response size: %d", response.ContentLength)
 			}
 		})
 	}

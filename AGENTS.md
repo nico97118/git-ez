@@ -16,6 +16,15 @@ under Added, Changed, Deprecated, Removed, Fixed or Security; omit empty categor
 Pure refactoring, test-only changes and documentation-only edits need no entry
 unless they change documented behavior or compatibility guarantees.
 
+Use Conventional Commits for PR titles and commits that land on `main`
+(`type(scope): subject`, with optional scope). Preserve any `BREAKING CHANGE:`
+and `Release-As:` footers in the final commit message, including after a squash
+or rebase merge. Release Please uses the landed commits to propose the version.
+
+Use SemVer for release versions and prefix release tags with `v`, for example
+`v0.1.0` or `v0.1.0-rc.1`. See [release engineering](docs/release-engineering.md)
+for prerelease policy and release approval.
+
 When preparing a release, move the applicable `Unreleased` entries into a section
 for the exact release version and publication date (YYYY-MM-DD), leave a fresh
 `Unreleased` section and update comparison/release links. Use that versioned section

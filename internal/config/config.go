@@ -28,6 +28,7 @@ import (
 
 type Config struct {
 	Provider             string         `json:"provider"`
+	CommitTrailer        bool           `json:"commit_trailer"`
 	Model                string         `json:"model"`
 	Endpoint             string         `json:"endpoint"`
 	APIKey               *string        `json:"api_key"`
@@ -48,7 +49,7 @@ type Config struct {
 }
 
 func Defaults() Config {
-	return Config{Provider: "openai", Endpoint: "https://api.openai.com/v1/chat/completions", APIKeyEnv: "OPENAI_API_KEY", Timeout: 120, MinConfidence: .8, MaxFileBytes: 131072, ValidationAttempts: 3, MaxRounds: 100, ModelContextTokens: 32768, ModelMaxOutputTokens: 8192, AgentMaxTurns: 40, AgentMaxToolCalls: 100, ToolOutputBytes: 32768, RequestOptions: map[string]any{}}
+	return Config{CommitTrailer: true, Provider: "openai", Endpoint: "https://api.openai.com/v1/chat/completions", APIKeyEnv: "OPENAI_API_KEY", Timeout: 120, MinConfidence: .8, MaxFileBytes: 131072, ValidationAttempts: 3, MaxRounds: 100, ModelContextTokens: 32768, ModelMaxOutputTokens: 8192, AgentMaxTurns: 40, AgentMaxToolCalls: 100, ToolOutputBytes: 32768, RequestOptions: map[string]any{}}
 }
 func (c Config) TimeoutDuration() time.Duration {
 	return time.Duration(c.Timeout * float64(time.Second))
@@ -217,12 +218,14 @@ func Load(ctx context.Context, g git.Client) (Config, error) {
 	}
 	ints := map[string]*int{"ez.maxfilebytes": &c.MaxFileBytes, "ez.maxrounds": &c.MaxRounds, "ez.validationattempts": &c.ValidationAttempts, "ez.modelcontexttokens": &c.ModelContextTokens, "ez.modelmaxoutputtokens": &c.ModelMaxOutputTokens, "ez.agentmaxturns": &c.AgentMaxTurns, "ez.agentmaxtoolcalls": &c.AgentMaxToolCalls, "ez.tooloutputbytes": &c.ToolOutputBytes}
 	floats := map[string]*float64{"ez.timeout": &c.Timeout, "ez.minconfidence": &c.MinConfidence}
+	bools := map[string]*bool{"ez.allowinsecurehttp": &c.AllowInsecureHTTP, "ez.committrailer": &c.CommitTrailer}
 	var unknown []string
 	for key := range values {
 		_, s := setters[key]
 		_, i := ints[key]
 		_, f := floats[key]
-		if !s && !i && !f && key != "ez.allowinsecurehttp" && key != "ez.requestoptions" {
+		_, b := bools[key]
+		if !s && !i && !f && !b && key != "ez.requestoptions" {
 			unknown = append(unknown, key)
 		}
 	}
@@ -269,8 +272,7 @@ func Load(ctx context.Context, g git.Client) (Config, error) {
 			*target = n
 			continue
 		}
-		switch key {
-		case "ez.allowinsecurehttp":
+		if target, ok := bools[key]; ok {
 			p, err := g.Run(ctx, "config", "--type=bool", "--get", key)
 			if err != nil {
 				return c, err
@@ -278,8 +280,10 @@ func Load(ctx context.Context, g git.Client) (Config, error) {
 			if p.ExitCode != 0 {
 				return c, bad(key, "a Git boolean")
 			}
-			c.AllowInsecureHTTP = strings.TrimSpace(string(p.Stdout)) == "true"
-		case "ez.requestoptions":
+			*target = strings.TrimSpace(string(p.Stdout)) == "true"
+			continue
+		}
+		if key == "ez.requestoptions" {
 			var options map[string]any
 			var optionErr error
 			options, optionErr = decodeOptions([]byte(v))

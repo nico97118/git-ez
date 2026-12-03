@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Record automatic conflict resolutions and the model used in a commit trailer.
+  Set `ez.commitTrailer=false` to disable it.
+
 ### Changed
 
 - Use `nico97118/git-ez` for GitHub releases and installation.

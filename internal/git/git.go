@@ -80,12 +80,18 @@ func (c Client) RunWithFiles(ctx context.Context, files []*os.File, sequenceEdit
 
 // RunWithFilesStreams mirrors native output while retaining the engine capture.
 func (c Client) RunWithFilesStreams(ctx context.Context, files []*os.File, sequenceEditor string, out, diagnostics io.Writer, args ...string) (process.Result, error) {
+	return c.RunWithEditors(ctx, files, sequenceEditor, "", out, diagnostics, args...)
+}
+
+// RunWithEditors scopes editor overrides to this Git subprocess.
+func (c Client) RunWithEditors(ctx context.Context, files []*os.File, sequenceEditor, commitEditor string, out, diagnostics io.Writer, args ...string) (process.Result, error) {
 	env := c.environment(true)
-	if sequenceEditor != "" {
-		for i, s := range env {
-			if strings.HasPrefix(s, "GIT_SEQUENCE_EDITOR=") {
-				env[i] = "GIT_SEQUENCE_EDITOR=" + sequenceEditor
-			}
+	for i, entry := range env {
+		if sequenceEditor != "" && strings.HasPrefix(entry, "GIT_SEQUENCE_EDITOR=") {
+			env[i] = "GIT_SEQUENCE_EDITOR=" + sequenceEditor
+		}
+		if commitEditor != "" && strings.HasPrefix(entry, "GIT_EDITOR=") {
+			env[i] = "GIT_EDITOR=" + commitEditor
 		}
 	}
 	argv := append([]string{"git", "--literal-pathspecs", "-c", "merge.conflictStyle=diff3"}, args...)

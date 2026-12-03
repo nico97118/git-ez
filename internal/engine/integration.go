@@ -5,7 +5,10 @@ package engine
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+	"unicode"
 
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/options"
@@ -135,13 +138,17 @@ func (s *session) setupRerere() error {
 	return s.journal.Save()
 }
 func (s *session) step(editor string, files []*os.File, args ...string) (process.Result, error) {
+	return s.stepWithEditors(editor, "", files, args...)
+}
+
+func (s *session) stepWithEditors(sequenceEditor, commitEditor string, files []*os.File, args ...string) (process.Result, error) {
 	args = s.request.quietArgs(args)
 	g := s.engine.Git
 	prior, e := g.Run(s.ctx, "rev-parse", "--verify", "AUTO_MERGE^{tree}")
 	if e != nil {
 		return process.Result{}, e
 	}
-	r, e := g.RunWithFilesStreams(s.ctx, files, editor, s.engine.Out, s.engine.Err, append(append([]string{}, s.prefix...), args...)...)
+	r, e := g.RunWithEditors(s.ctx, files, sequenceEditor, commitEditor, s.engine.Out, s.engine.Err, append(append([]string{}, s.prefix...), args...)...)
 	if e != nil {
 		return r, e
 	}
@@ -290,6 +297,14 @@ func (s *session) integrate(resumed bool) error {
 				return e
 			}
 		}
+		var trailer []string
+		if pendingLLM && !q.Interactive && s.engine.Config.CommitTrailer {
+			model := s.engine.Config.Model
+			if strings.ContainsFunc(model, unicode.IsControl) {
+				model = strconv.Quote(model)
+			}
+			trailer = []string{"--trailer=Git-Ez: assisted conflict resolution by " + model}
+		}
 		if q.Operation == "rebase" && q.Rebase.Empty != "" {
 			diff, err := g.Run(s.ctx, "diff", "--cached", "--quiet", "HEAD")
 			if err != nil {
@@ -318,9 +333,11 @@ func (s *session) integrate(resumed bool) error {
 				if q.Rebase.Empty == "keep" {
 					args := []string{"commit", "--allow-empty", "--allow-empty-message", "--no-edit", "-C", replay}
 					args = append(args, q.Commit.Flags(false, false)...)
+					args = append(args, trailer...)
 					if _, err = s.step("", nil, args...); err != nil {
 						return err
 					}
+					trailer = nil
 				}
 			}
 		}
@@ -330,7 +347,8 @@ func (s *session) integrate(resumed bool) error {
 			if err != nil || oid != s.target.OID {
 				return stopped("Cherry-pick target changed before Git continuation")
 			}
-			r, e = s.step("", nil, append([]string{"commit", "--no-edit"}, q.Commit.Flags(false, false)...)...)
+			args := append([]string{"commit", "--no-edit"}, q.Commit.Flags(false, false)...)
+			r, e = s.step("", nil, append(args, trailer...)...)
 		case "merge":
 			oid, err := g.CommitOID(s.ctx, "MERGE_HEAD")
 			if err != nil || oid != s.target.OID {
@@ -343,11 +361,29 @@ func (s *session) integrate(resumed bool) error {
 				}
 				value := strings.TrimSpace(string(log.Stdout))
 				prepared := q.Commit.Log != nil || q.Commit.Cleanup != "" || (value != "" && value != "false" && value != "0")
-				r, e = s.step("", nil, append([]string{"commit", "--no-edit"}, q.Commit.Flags(false, prepared)...)...)
+				args := append([]string{"commit", "--no-edit"}, q.Commit.Flags(false, prepared)...)
+				r, e = s.step("", nil, append(args, trailer...)...)
+			} else if len(trailer) > 0 {
+				// Like merge --continue, let commit use its default message
+				// cleanup. The assisted Git environment supplies a no-op editor.
+				r, e = s.step("", nil, append([]string{"commit"}, trailer...)...)
 			} else {
 				r, e = s.step("", nil, "merge", "--continue")
 			}
 		default:
+			if len(trailer) > 0 {
+				diff, err := g.Run(s.ctx, "diff", "--cached", "--quiet", "HEAD")
+				if err != nil {
+					return err
+				}
+				if diff.ExitCode == 1 {
+					r, e = s.continueRebaseWithTrailer(trailer[0])
+					break
+				}
+				if diff.ExitCode != 0 {
+					return stopped("Cannot inspect the staged rebase resolution")
+				}
+			}
 			r, e = s.step("", nil, "rebase", "--continue")
 		}
 		if e != nil {
@@ -468,4 +504,20 @@ func (p *Plan) MarshalJSON() ([]byte, error) {
 		fork["reason"] = "No usable reflog fork point; retaining the pinned replay boundary."
 	}
 	return json.Marshal(map[string]any{"base_oid": p.BaseOID, "base_source": p.BaseSource, "upstream_oid": p.UpstreamOID, "selection_oid": p.SelectionOID, "requires_sequence": p.RequiresSequence, "reapply_cherry_picks": p.Reapply, "fork_point": fork})
+}
+
+// The first editor invocation belongs to the resolved replay. Git may also
+// invoke the editor for later commits during the same rebase --continue.
+func (s *session) continueRebaseWithTrailer(trailer string) (process.Result, error) {
+	dir, err := os.MkdirTemp("", "git-ez-commit-editor-")
+	if err != nil {
+		return process.Result{}, err
+	}
+	defer os.RemoveAll(dir)
+	quote := func(value string) string {
+		return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'"
+	}
+	editor := `sh -c 'if mkdir "$1" 2>/dev/null; then git interpret-trailers --in-place --no-divider --if-exists replace --if-missing add "$2" -- "$3"; elif test ! -d "$1"; then exit 1; fi' git-ez ` +
+		quote(filepath.Join(dir, "used")) + " " + quote(trailer)
+	return s.stepWithEditors("", editor, nil, "rebase", "--continue")
 }

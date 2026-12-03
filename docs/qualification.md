@@ -155,6 +155,19 @@ also check direct commit quietness and signoff preservation. Native continuation
 messages and unsupported cherry-pick quiet behavior remain Git-owned limitations,
 as documented in [terminal behavior](terminal.md).
 
+## Assisted proposal and provider boundaries
+
+- A real Git conflict with a shorter `conflict-marker-size` must stay unmerged
+  when a resolver leaves the native markers in the file.
+- Automatic and interactive staging must verify each selected path against the
+  proposal before native continuation. Cover a discarded executable bit with
+  `core.fileMode=false`, as well as native clean filters and index hints.
+- Interactive review must preserve an unrelated clean submodule's Git index
+  entry and nested checkout. If the nested checkout changes during review,
+  stop and leave the nested changes available for manual recovery.
+- A successful HTTP response must fit the 16 MiB decoded body limit. Test the
+  exact boundary and one byte over with a compressed local provider fixture.
+
 ## Execution observability
 
 The [public execution summary](audit/execution-summary.md) is versioned separately

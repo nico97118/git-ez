@@ -43,7 +43,7 @@ the open real-model gate. No official release is authorized by these checks.
 
 ## Native CI evidence (2026-11-29)
 
-[CI run 46220079605](https://github.com/nico97118/git-ez-go/actions/runs/46220079605)
+[CI run 46220079605](https://github.com/nico97118/git-ez/actions/runs/46220079605)
 executed main commit `c96500756e4aa3454798c4fb6423c32593a80e52`.
 Linux amd64/arm64, macOS Intel/ARM, FreeBSD amd64 VM and the isolated Git 2.38.0
 Linux job passed. The Intel job used Git 2.55.0 and Go 1.27.4 `darwin/amd64`. The native jobs include complete ordinary and race suites,
@@ -60,17 +60,17 @@ the branch correcting that declaration.
 
 Recent red Intel runs had distinct causes:
 
-* [45943105691](https://github.com/nico97118/git-ez-go/actions/runs/45943105691):
+* [45943105691](https://github.com/nico97118/git-ez/actions/runs/45943105691):
   the 100 ms timeout fixture expected stdout before a loaded helper had started.
   Commit `7ae3605` separates startup-inclusive timeout coverage from cancellation
   after explicit helper/descendant readiness, retaining output and cleanup checks.
-* [46024239091](https://github.com/nico97118/git-ez-go/actions/runs/46024239091) and
-  [46033329657](https://github.com/nico97118/git-ez-go/actions/runs/46033329657):
+* [46024239091](https://github.com/nico97118/git-ez/actions/runs/46024239091) and
+  [46033329657](https://github.com/nico97118/git-ez/actions/runs/46033329657):
   the multi-stop rerere fixture encountered `MERGE_RR.lock` contention. Commit
   `9ae15d5` isolates it from automatic maintenance as described below. Earlier
   runs 45941304305 and 46005127942 failed in the same test with an incomplete
   rebase state; their logs alone do not prove the same maintenance race.
-* [46132580600](https://github.com/nico97118/git-ez-go/actions/runs/46132580600):
+* [46132580600](https://github.com/nico97118/git-ez/actions/runs/46132580600):
   ordinary and race suites passed on Intel, but `check-signal.py` rejected an
   empty audit storage directory on all six native/compatibility environments.
   Audit preflight may create that directory without creating an LLM run.

@@ -1,7 +1,7 @@
 # Installation and upgrades
 
 Git-ez is experimental. Alpha releases are published at
-<https://github.com/nico97118/git-ez-go/releases>. Look for standalone archives and native
+<https://github.com/nico97118/git-ez/releases>. Look for standalone archives and native
 DEB, RPM and FreeBSD pkg files in the release assets starting with
 `v0.1.0-alpha.2`. Homebrew distribution is reserved for stable releases.
 
@@ -10,7 +10,7 @@ It rejects the old `v0.1.0-alpha.1` archives before changing installed files. To
 install that already published release, use its installer pinned to that tag:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/v0.1.0-alpha.1/install.sh | sh -s -- --version v0.1.0-alpha.1
+curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez/v0.1.0-alpha.1/install.sh | sh -s -- --version v0.1.0-alpha.1
 ```
 
 No old assets are modified and no compatibility fallback is included.
@@ -28,7 +28,7 @@ require additional tools. Prefer a recent Git; see the accepted
 ## Recommended installer
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez/main/install.sh | sh
 ```
 
 This installs `git-ez` and `git-ez.1` into:
@@ -49,13 +49,13 @@ project tags `vX.Y.Z` and `vX.Y.Z-PRERELEASE` are eligible.
 Select exactly a published version, including an older release or pre-release:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/main/install.sh | sh -s -- --version v0.1.0-alpha.2
+curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez/main/install.sh | sh -s -- --version v0.1.0-alpha.2
 ```
 
 For a custom prefix, download the script and run it directly:
 
 ```sh
-curl -fsSL -o install.sh https://raw.githubusercontent.com/nico97118/git-ez-go/main/install.sh
+curl -fsSL -o install.sh https://raw.githubusercontent.com/nico97118/git-ez/main/install.sh
 less install.sh
 sh install.sh --prefix /usr/local
 ```
@@ -66,7 +66,7 @@ The equivalent piped invocation is `sh -s -- --prefix /chosen/prefix` after the 
 command. You can pin the installer itself to a release tag instead of `main`:
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/v0.1.0/install.sh | sh -s -- --version v0.1.0
+curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez/v0.1.0/install.sh | sh -s -- --version v0.1.0
 ```
 
 That example requires the tag/release to exist. Pinning the script does not itself
@@ -280,7 +280,7 @@ from the trusted project source, then run it (no executable-bit change needed):
   set -e
   uninstall_script=$(mktemp)
   trap 'rm -f "$uninstall_script"' 0
-  curl -fsSL --proto '=https' -o "$uninstall_script" https://raw.githubusercontent.com/nico97118/git-ez-go/main/scripts/packaging/uninstall.sh
+  curl -fsSL --proto '=https' -o "$uninstall_script" https://raw.githubusercontent.com/nico97118/git-ez/main/scripts/packaging/uninstall.sh
   sh "$uninstall_script" --prefix "$HOME/.local"
 )
 ```

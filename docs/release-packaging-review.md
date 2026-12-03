@@ -9,7 +9,7 @@ provider, harness, runtime dependency or Go module file was changed.
 
 ## Final hosted qualification: passed
 
-[Run 46396100335](https://github.com/nico97118/git-ez-go/actions/runs/46396100335)
+[Run 46396100335](https://github.com/nico97118/git-ez/actions/runs/46396100335)
 passed on its first attempt for commit
 `8759f1832d689395aaf806e6ca6810624dd7c251`, using `workflow_dispatch` on
 `feature/release-packaging`. This supersedes the pending hosted results and
@@ -177,8 +177,8 @@ those pending native results passed.
 ## First hosted attempt after push authorization
 
 The maintainer subsequently authorized the branch push and nonpublishing test.
-Commit `9e4053d` was pushed, triggering [ordinary CI](https://github.com/nico97118/git-ez-go/actions/runs/46367719966),
-and [release qualification](https://github.com/nico97118/git-ez-go/actions/runs/46367754006)
+Commit `9e4053d` was pushed, triggering [ordinary CI](https://github.com/nico97118/git-ez/actions/runs/46367719966),
+and [release qualification](https://github.com/nico97118/git-ez/actions/runs/46367754006)
 was manually dispatched with the same source SHA and work-branch workflow ref.
 The referenced reusable workflow SHAs were confirmed against that commit.
 
@@ -211,7 +211,7 @@ fixture preparation, not the already verified production archives.
 The corrected ordinary push CI passed on all configured platforms. Its Git 2.38.0
 normal suite initially hit a 1.2-second local HTTP fixture timeout; a targeted
 retry of that job passed without engine or assertion changes. The initial log is
-retained. The release-only [candidate run](https://github.com/nico97118/git-ez-go/actions/runs/46383387262)
+retained. The release-only [candidate run](https://github.com/nico97118/git-ez/actions/runs/46383387262)
 then passed production archive/source generation, integrity rejection cases,
 Linux amd64 offline reconstruction, Linux amd64/arm64 DEB/RPM lifecycle tests,
 and the genuine FreeBSD 14.4/15.1 amd64 package jobs.
@@ -226,7 +226,7 @@ checks and small policy/installer fixtures without building release packages.
 
 ## Hosted candidate f3b84a3 and deferred Homebrew
 
-[Run 46385872297](https://github.com/nico97118/git-ez-go/actions/runs/46385872297)
+[Run 46385872297](https://github.com/nico97118/git-ez/actions/runs/46385872297)
 passed generation, archive/source integrity, the offline Linux amd64 rebuild,
 DEB/RPM native lifecycle qualification on both Linux architectures, all four
 FreeBSD 14.4/15.1 amd64/arm64 package qualifications, both macOS archive checks,

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Use `nico97118/git-ez` for GitHub releases and installation.
+
 ### Fixed
 
 - Keep prerelease Debian and RPM filenames consistent with their checksums after
@@ -69,6 +73,6 @@ First public prerelease of the standalone Go implementation of git-ez.
 - Native qualification and minimum-OS coverage vary by platform. Cross-compilation
   alone does not establish native execution or production readiness.
 
-[Unreleased]: https://github.com/nico97118/git-ez-go/compare/v0.1.0-alpha.2...main
-[0.1.0-alpha.2]: https://github.com/nico97118/git-ez-go/releases/tag/v0.1.0-alpha.2
-[0.1.0-alpha.1]: https://github.com/nico97118/git-ez-go/releases/tag/v0.1.0-alpha.1
+[Unreleased]: https://github.com/nico97118/git-ez/compare/v0.1.0-alpha.2...main
+[0.1.0-alpha.2]: https://github.com/nico97118/git-ez/releases/tag/v0.1.0-alpha.2
+[0.1.0-alpha.1]: https://github.com/nico97118/git-ez/releases/tag/v0.1.0-alpha.1

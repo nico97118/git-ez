@@ -4,7 +4,7 @@
   "comment": "AI-assisted native Git integration",
   "desc": "See share/doc/git-ez/source.txt for Complete Corresponding Source.",
   "maintainer": "nico97118@users.noreply.github.com",
-  "www": "https://github.com/nico97118/git-ez-go",
+  "www": "https://github.com/nico97118/git-ez",
   "prefix": "/usr/local",
   "licenselogic": "single",
   "licenses": ["GPLv3"]

@@ -63,13 +63,13 @@ func TestMain(m *testing.M) {
 			fixture := os.Getenv("INSTALL_TEST_FIXTURE")
 			var source string
 			switch {
-			case strings.Contains(url, "/releases?per_page=100&page=1"):
+			case url == "https://api.github.com/repos/nico97118/git-ez/releases?per_page=100&page=1":
 				source = filepath.Join(fixture, "releases.json")
-			case strings.Contains(url, "/releases?per_page=100&page=2"):
+			case url == "https://api.github.com/repos/nico97118/git-ez/releases?per_page=100&page=2":
 				source = filepath.Join(fixture, "page2.json")
-			case strings.Contains(url, "/releases/tags/"):
+			case strings.HasPrefix(url, "https://api.github.com/repos/nico97118/git-ez/releases/tags/"):
 				source = filepath.Join(fixture, "tag-"+filepath.Base(url)+".json")
-			case strings.Contains(url, "/releases/download/"):
+			case strings.HasPrefix(url, "https://github.com/nico97118/git-ez/releases/download/"):
 				parts := strings.Split(url, "/")
 				source = filepath.Join(fixture, parts[len(parts)-2], parts[len(parts)-1])
 			default:

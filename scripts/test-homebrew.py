@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 from packaging.homebrew import render
 
-metadata = {'tag': 'v0.1.0', 'repository': 'nico97118/git-ez-go'}
+metadata = {'tag': 'v0.1.0', 'repository': 'nico97118/git-ez'}
 sums = {f'git-ez_v0.1.0_{os}_{cpu}.tar.gz': str(i) * 64
         for i, (os, cpu) in enumerate([(os, cpu) for os in ('darwin', 'linux') for cpu in ('amd64', 'arm64')], 1)}
 for pre in ('v0.1.0-alpha.1', 'v0.1.0-beta.1', 'v0.1.0-rc.1'):
@@ -42,5 +42,5 @@ with tempfile.TemporaryDirectory() as temporary:
             output = subprocess.check_output(['ruby', '-e', harness, str(file)], text=True,
                                              env=dict(os.environ, OS=system, CPU=cpu)).splitlines()
             name = f'git-ez_v0.1.0_{system}_{cpu}.tar.gz'
-            assert output == [f'https://github.com/nico97118/git-ez-go/releases/download/v0.1.0/{name}', sums[name]], output
+            assert output == [f'https://github.com/nico97118/git-ez/releases/download/v0.1.0/{name}', sums[name]], output
 print('Ruby syntax and four Homebrew binary selections passed')

@@ -14,7 +14,7 @@ requirement; complete Python parity and unconditional production readiness are n
 
 **Experimental:** semantic resolution quality and full production readiness remain
 open acceptance requirements. Alpha releases are published on
-[GitHub Releases](https://github.com/nico97118/git-ez-go/releases).
+[GitHub Releases](https://github.com/nico97118/git-ez/releases).
 
 Requires **Git 2.38+** and a [compatible platform](docs/platforms.md).
 A recent Git is recommended; see the [native rebase signoff limitation](docs/git-compatibility.md).
@@ -22,7 +22,7 @@ Installation for releases adopting the new standalone archive format
 (executable and manual under `~/.local`):
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez-go/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez/main/install.sh | sh
 ```
 
 If necessary, add `~/.local/bin` to your PATH, then verify:
@@ -36,7 +36,7 @@ a pre-release if no stable release exists. It never changes shell or Git setting
 Python, Go, Node.js and a separate agent-framework runtime are not required.
 
 **Offline alternative:** download the matching OS/architecture archive and
-`SHA256SUMS` from [GitHub Releases](https://github.com/nico97118/git-ez-go/releases).
+`SHA256SUMS` from [GitHub Releases](https://github.com/nico97118/git-ez/releases).
 See [installation, verification, upgrades and removal](docs/installation.md),
 including the offline installer and native Debian, RPM and FreeBSD packages.
 Look for these package formats in the release assets starting with

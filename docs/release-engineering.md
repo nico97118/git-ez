@@ -1,6 +1,7 @@
 # Release engineering
 
-The public repository and module path are `github.com/nico97118/git-ez-go`.
+The public repository is `github.com/nico97118/git-ez`. The Go module path
+remains `github.com/nico97118/git-ez-go`.
 Release preparation and public publication are separate operations. Changing the
 module path requires updating imports and requalification.
 
@@ -338,10 +339,10 @@ the same branch, as below.
 After separately authorizing/pushing the local branch (no tag required):
 
 ```sh
-gh workflow run release.yml --repo nico97118/git-ez-go --ref feature/release-packaging -f revision=feature/release-packaging
-gh run list --repo nico97118/git-ez-go --workflow release.yml --branch feature/release-packaging --event workflow_dispatch --limit 5
-gh run watch RUN_ID --repo nico97118/git-ez-go --exit-status
-gh run download RUN_ID --repo nico97118/git-ez-go --name release-assets --dir /tmp/qualified-assets
+gh workflow run release.yml --repo nico97118/git-ez --ref feature/release-packaging -f revision=feature/release-packaging
+gh run list --repo nico97118/git-ez --workflow release.yml --branch feature/release-packaging --event workflow_dispatch --limit 5
+gh run watch RUN_ID --repo nico97118/git-ez --exit-status
+gh run download RUN_ID --repo nico97118/git-ez --name release-assets --dir /tmp/qualified-assets
 python3 scripts/verify-release.py /tmp/qualified-assets
 ```
 

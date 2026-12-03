@@ -8,7 +8,7 @@ def render(metadata, sums):
         raise ValueError("Homebrew accepts stable release tags only")
     lines = ['# SPDX-License-Identifier: GPL-3.0-only', 'class GitEz < Formula',
              '  desc "AI-assisted native Git integration"',
-             '  homepage "https://github.com/nico97118/git-ez-go"',
+             '  homepage "https://github.com/nico97118/git-ez"',
              f'  version "{tag[1:]}"', '  license "GPL-3.0-only"',
              '  depends_on "git"', '  on_macos do', '    depends_on macos: :ventura', '  end', '']
     for system, block in [('darwin', 'on_macos'), ('linux', 'on_linux')]:

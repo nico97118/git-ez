@@ -56,7 +56,7 @@ install_main() {
     }
     trap cleanup EXIT
     trap 'exit 1' HUP INT TERM
-    api=https://api.github.com/repos/nico97118/git-ez-go
+    api=https://api.github.com/repos/nico97118/git-ez
     download() {
         curl -fsSL --proto '=https' --connect-timeout 15 --max-time 300 -o "$2" "$1" || fail "Download failed: $1. Try again or install manually from GitHub Releases."
     }
@@ -156,7 +156,7 @@ install_main() {
         done
         selected=$(awk -F '\t' '$2=="false" {if($3=="false" && $4>stable_date){stable=$0;stable_date=$4} if($3=="true" && $4>pre_date){pre=$0;pre_date=$4}} END{if(stable!="")print stable;else print pre}' "$workspace/releases")
     fi
-    [ -n "$selected" ] || fail 'No suitable published release found. Check https://github.com/nico97118/git-ez-go/releases or select --version.'
+    [ -n "$selected" ] || fail 'No suitable published release found. Check https://github.com/nico97118/git-ez/releases or select --version.'
     [ "$(printf '%s\n' "$selected" | wc -l | tr -d ' ')" = 1 ] || fail 'Ambiguous release metadata.'
     tag=$(printf '%s\n' "$selected" | cut -f1)
     valid_tag "$tag" || fail 'Invalid release tag.'
@@ -166,7 +166,7 @@ install_main() {
     [ "$(printf '%s\n' "$selected" | cut -f5)" = 1 ] && [ "$(printf '%s\n' "$selected" | cut -f6)" = 1 ] && [ "$(printf '%s\n' "$selected" | cut -f7)" = 1 ] || fail 'Required release assets are missing or ambiguous.'
     name=git-ez_${tag}_${system}_${architecture}
     asset=$name.tar.gz
-    release=https://github.com/nico97118/git-ez-go/releases/download/$tag
+    release=https://github.com/nico97118/git-ez/releases/download/$tag
     download "$release/$asset" "$workspace/archive.tar.gz"
     download "$release/SHA256SUMS" "$workspace/SHA256SUMS"
     expected=$(awk -v name="$asset" '$2==name || $2=="*" name {n++;digest=$1} END{if(n!=1 || length(digest)!=64 || digest ~ /[^0-9a-fA-F]/)exit 1;print tolower(digest)}' "$workspace/SHA256SUMS") || fail 'Missing, invalid or ambiguous archive checksum entry.'

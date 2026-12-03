@@ -32,7 +32,7 @@ webhook receiver. Disable webhooks if unused. Request repository permissions:
 
 Grant no administration, workflow write or organization permission. Install the
 App on **only `nico97118/homebrew-tap`**, not all repositories. Generate a private
-key and configure the source repository `nico97118/git-ez-go`:
+key and configure the source repository `nico97118/git-ez`:
 
 - Repository variable `HOMEBREW_APP_CLIENT_ID`: the App client ID.
 - Protected `release` environment secret `HOMEBREW_APP_PRIVATE_KEY`: PEM key.
@@ -59,7 +59,7 @@ Prerelease publication and manual **release qualification** never invoke this jo
 The separate Homebrew workflow can be retriggered for an already published stable:
 
 ```sh
-gh workflow run homebrew.yml --repo nico97118/git-ez-go --ref vX.Y.Z -f tag=vX.Y.Z
+gh workflow run homebrew.yml --repo nico97118/git-ez --ref vX.Y.Z -f tag=vX.Y.Z
 ```
 
 Select that existing stable tag as the workflow ref too: the protected release

@@ -1,7 +1,8 @@
 # Migrating from Python git-ez
 
-The Python functional reference is pinned to commit
-`69693f61ea5a1d668f103eb3dec0309efde08dbe`. Project-owned Go sources retain
+The Python functional reference is commit
+`69693f61ea5a1d668f103eb3dec0309efde08dbe` from the legacy `git-ez-python`
+repository, which requires GitHub access. Project-owned Go sources retain
 GPL-3.0-only licensing and reference attribution; see NOTICE and LICENSE.
 
 The executable and public product name remain `git-ez`, discovered as `git ez`.

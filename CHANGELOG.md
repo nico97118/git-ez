@@ -14,6 +14,7 @@ All notable changes to this project will be documented in this file.
 
 - Keep prerelease Debian and RPM filenames consistent with their checksums after
   upload to GitHub Releases.
+- Reject unresolved conflict markers when a file uses a shorter Git conflict marker width.
 
 ## [0.1.0-alpha.2] - 2026-11-30
 

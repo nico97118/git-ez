@@ -12,7 +12,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
 	"sort"
 	"strings"
 	"syscall"
@@ -28,8 +27,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/sequence"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 )
-
-var markers = regexp.MustCompile(`(?m)^(?:<{7,}|={7,}|>{7,}|\|{7,}).*$`)
 
 type fingerprint struct {
 	Mode os.FileMode `json:"mode"`
@@ -122,7 +119,11 @@ func (s *session) baseline() (map[string]*fingerprint, error) {
 	return out, nil
 }
 func (s *session) conflict(name string, versions map[int]git.Stage) (resolver.Conflict, error) {
-	c := resolver.Conflict{Path: name}
+	markerSize, err := s.engine.Git.ConflictMarkerSize(s.ctx, name)
+	c := resolver.Conflict{Path: name, MarkerSize: markerSize}
+	if err != nil {
+		return c, err
+	}
 	mode := ""
 	for n, v := range versions {
 		if (v.Mode != "100644" && v.Mode != "100755") || (mode != "" && mode != v.Mode) {
@@ -464,7 +465,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.guard(head, strings.TrimSpace(string(ref.Stdout)), index.Stdout, identity); e != nil {
 		return e
 	}
-	selected, evidence, e := s.proposalFiles(stages, baseline, nil)
+	selected, evidence, e := s.proposalFiles(stop.Conflicts, baseline, nil)
 	if e != nil {
 		return e
 	}

@@ -12,6 +12,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -321,22 +322,19 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e = s.journal.Save(); e != nil {
 				return e
 			}
-			// Capture even failed attempts where safe, before restoration.
-			capture := func() (selected []string, files []fileEvidence, display func(io.Writer) error, hashes map[string]reviewDigest, captureErr error) {
-				extra, e := state.Changed()
-				if e != nil {
-					captureErr = e
-					return
+			collect := func() ([]string, []fileEvidence, error) {
+				extra, err := state.Changed()
+				if err != nil {
+					return nil, nil, err
 				}
-				selected, files, captureErr = s.proposalFiles(stop.Conflicts, baseline, extra)
-				if captureErr != nil {
-					return
-				}
-				display, hashes, captureErr = s.captureReview(j, decision, selected, files)
-				return
+				return s.proposalFiles(stop.Conflicts, baseline, extra)
 			}
 			if s.ctx.Err() != nil || resolveErr != nil {
-				_, _, _, _, captureErr := capture()
+				// Capture even failed attempts where safe, before restoration.
+				selected, files, captureErr := collect()
+				if captureErr == nil {
+					_, _, captureErr = s.captureReview(j, decision, selected, files)
+				}
 				if captureErr != nil {
 					record["capture_error"] = "Proposal capture unavailable"
 				}
@@ -355,7 +353,8 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e = state.VerifyControl(s.ctx); e != nil {
 				return e
 			}
-			if _, _, e = s.proposalFiles(stop.Conflicts, baseline, nil); e != nil {
+			selected, files, e := collect()
+			if e != nil {
 				return e
 			}
 			failed := false
@@ -415,7 +414,19 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e = state.VerifyControl(s.ctx); e != nil {
 				return e
 			}
-			selected, files, display, hashes, e := capture()
+			if len(s.request.Validation) > 0 {
+				_, after, err := collect()
+				if err != nil {
+					return err
+				}
+				if !slices.EqualFunc(files, after, func(before, after fileEvidence) bool {
+					return before.Path == after.Path && git.SameFingerprint(before.Fingerprint, after.Fingerprint)
+				}) {
+					record["validation"].(map[string]any)["proposal_unchanged"] = false
+					return stopped("Validation changed proposal files; review requires a check that preserves the proposal")
+				}
+			}
+			display, hashes, e := s.captureReview(j, decision, selected, files)
 			if e != nil {
 				return e
 			}

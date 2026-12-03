@@ -686,3 +686,30 @@ func TestInteractiveReviewPreservesUnrelatedSubmodule(t *testing.T) {
 		})
 	}
 }
+
+func TestInteractiveValidationCannotRewriteApprovedProposal(t *testing.T) {
+	g, f := fixture(t)
+	before := testutil.Must(t, g, "rev-parse", "HEAD")
+	en := newEngine(t, g, f)
+	en.In = strings.NewReader("a\n")
+	var output bytes.Buffer
+	en.Err = &output
+	result, err := en.Run(context.Background(), engine.Request{
+		Operation: "merge", Target: "main", Interactive: true,
+		Validation: []string{"/bin/sh", "-c", "grep -qx combined file.txt && printf 'changed-by-check\\n' > file.txt"},
+	})
+	if err == nil || !strings.Contains(err.Error(), "Validation changed proposal files") || result.Integrated {
+		t.Fatalf("expected the rewritten proposal to be rejected: %+v %v", result, err)
+	}
+	if strings.Contains(output.String(), "Review proposed resolution") {
+		t.Fatal("the rewritten file was offered for approval")
+	}
+	if got := testutil.Must(t, g, "rev-parse", "HEAD"); got != before || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
+		t.Fatal("original unresolved stop was not preserved")
+	}
+	reviews := view(t, result)["reviews"].([]any)
+	validation := reviews[0].(map[string]any)["validation"].(map[string]any)
+	if validation["status"] != "passed" || validation["proposal_unchanged"] != false {
+		t.Fatalf("audit conflated command status with proposal validity: %v", validation)
+	}
+}

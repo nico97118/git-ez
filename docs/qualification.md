@@ -165,6 +165,8 @@ as documented in [terminal behavior](terminal.md).
 - Proposal discovery must include edits hidden by `assume-unchanged` or
   `skip-worktree`, and interactive review must show their proposed contents.
   An unrelated native stage-0 symlink must stay outside the proposal.
+- An interactive check that rewrites proposal files must stop the integration
+  before approval, even when the command exits successfully.
 - Interactive review must preserve an unrelated clean submodule's Git index
   entry and nested checkout. If the nested checkout changes during review,
   stop and leave the nested changes available for manual recovery.

@@ -4,13 +4,21 @@
 import argparse
 import pathlib
 import re
+import subprocess
 p = argparse.ArgumentParser()
 p.add_argument('--tag', required=True)
+p.add_argument('--revision', help='Read CHANGELOG.md from this full commit SHA')
 p.add_argument('--output', required=True, type=pathlib.Path)
 a = p.parse_args()
 if not re.fullmatch(r'v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?', a.tag):
     raise SystemExit('Exact release tag required')
-text = (pathlib.Path(__file__).resolve().parents[1] / 'CHANGELOG.md').read_text()
+root = pathlib.Path(__file__).resolve().parents[1]
+if a.revision:
+    if not re.fullmatch(r'[0-9a-f]{40}', a.revision):
+        p.error('--revision requires a full commit SHA')
+    text = subprocess.check_output(['git', 'show', a.revision + ':CHANGELOG.md'], cwd=root, text=True)
+else:
+    text = (root / 'CHANGELOG.md').read_text()
 match = re.search(r'^## \[' + re.escape(a.tag[1:]) + r'\] - \d{4}-\d{2}-\d{2}\n(.*?)(?=^## |^\[Unreleased\]:|\Z)', text, re.M | re.S)
 if not match:
     raise SystemExit('Move the applicable Unreleased entries to the exact dated release section first')

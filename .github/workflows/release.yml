@@ -1,20 +1,68 @@
 name: Release engineering
 on:
+  workflow_run:
+    workflows: [Main CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       revision:
-        description: Optional source revision (defaults to selected workflow ref; never publishes)
-        required: false
-        default: ''
-  push:
-    tags: ['v*']
+        description: Full source commit SHA (defaults to the selected workflow commit)
+        type: string
+      stage:
+        description: Resume staging a merged, CI-qualified Release Please PR
+        type: boolean
+        default: false
 permissions:
   contents: read
 env:
   GOTOOLCHAIN: local
   GOTELEMETRY: 'off'
 jobs:
+  plan:
+    if: >-
+      (github.event_name == 'workflow_dispatch' && (!inputs.stage || github.ref == 'refs/heads/main')) ||
+      (github.event_name == 'workflow_run' && vars.RELEASE_STAGING_ENABLED == 'true' &&
+        github.event.workflow_run.event == 'push' &&
+        github.event.workflow_run.conclusion == 'success' &&
+        github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      revision: ${{ steps.candidate.outputs.revision }}
+      tag: ${{ steps.candidate.outputs.tag }}
+      pr: ${{ steps.candidate.outputs.pr }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_ACTOR: ${{ vars.RELEASE_PLEASE_ACTOR }}
+          REVISION: ${{ github.event.workflow_run.head_sha || inputs.revision || github.sha }}
+          STAGE: ${{ github.event_name == 'workflow_run' || inputs.stage }}
+        run: |
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
+          if [[ "$STAGE" == true ]]; then
+            candidate=$(python3 scripts/release_candidate.py --sha "$REVISION")
+            if [[ -z "$candidate" ]]; then
+              echo 'No eligible Release Please PR for this commit.'
+              if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
+              exit 0
+            fi
+            printf '%s\n' "$candidate" >> "$GITHUB_OUTPUT"
+          fi
+          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+
   build:
+    needs: plan
+    if: needs.plan.outputs.revision != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     outputs:
@@ -22,7 +70,7 @@ jobs:
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ inputs.revision || github.ref }}
+          ref: ${{ needs.plan.outputs.revision }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
@@ -39,8 +87,11 @@ jobs:
       - name: Package selected commit
         env:
           SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
+          CANDIDATE_TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          python3 scripts/release.py --revision "$SOURCE_COMMIT" --output dist
+          args=(--revision "$SOURCE_COMMIT" --output dist)
+          if [[ -n "$CANDIDATE_TAG" ]]; then args+=(--candidate-tag "$CANDIDATE_TAG"); fi
+          python3 scripts/release.py "${args[@]}"
       - name: Verify release assets and corresponding source
         run: python3 scripts/verify-release.py dist --archives-only
       - name: Test release integrity rejection cases
@@ -229,7 +280,7 @@ jobs:
           name: release-assets
           path: dist/*
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30
   qualification:
     name: Complete native release qualification
     needs: build
@@ -237,17 +288,22 @@ jobs:
     with:
       include_macos_intel: true
       revision: ${{ needs.build.outputs.commit }}
-  publish:
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && vars.RELEASE_PUBLICATION_ENABLED == 'true'
-    needs: [build, qualification, assets]
+  stage:
+    if: needs.plan.outputs.tag != '' && vars.RELEASE_STAGING_ENABLED == 'true'
+    needs: [plan, build, qualification, assets]
     runs-on: ubuntu-24.04
-    environment: release
+    timeout-minutes: 25
+    concurrency:
+      group: stage-${{ needs.plan.outputs.tag }}
+      cancel-in-progress: false
+    environment: release-staging
     permissions:
       contents: write
+      issues: write
+      pull-requests: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
@@ -255,48 +311,47 @@ jobs:
           name: release-assets
           path: dist
       - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
-      - name: Verify publication source and assets
+      - name: Create or complete the verified draft
         env:
-          RELEASE_TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
-        run: |
-          python3 scripts/verify-release.py dist --publication
-          python3 - <<'PYTHON'
-          import json,os,subprocess
-          p=json.load(open('dist/provenance.json'))
-          tag=os.environ['RELEASE_TAG']
-          commit=subprocess.check_output(['git','rev-parse','--verify','refs/tags/'+tag+'^{commit}'],text=True).strip()
-          assert p['version']==tag and p['tag']==tag
-          assert p['repository']==os.environ['GITHUB_REPOSITORY']
-          assert p['source_commit']==commit==os.environ['SOURCE_COMMIT']
-          subprocess.run(['git','merge-base','--is-ancestor',commit,'HEAD'],check=True)
-          PYTHON
-      - name: Publish approved tag and corresponding source together
+          RELEASE_PR: ${{ needs.plan.outputs.pr }}
+        run: bash scripts/stage-release.sh draft
+
+  publish:
+    if: vars.RELEASE_PUBLICATION_ENABLED == 'true'
+    needs: [plan, build, stage]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: publish-${{ needs.plan.outputs.tag }}
+      cancel-in-progress: false
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-assets
+          path: dist
+      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
+      - name: Publish the verified draft
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          python3 scripts/release-notes.py --tag "$RELEASE_TAG" --output "$RUNNER_TEMP/release-notes.md"
-          set -- "$RELEASE_TAG" --verify-tag --title "$RELEASE_TAG" --draft --notes-file "$RUNNER_TEMP/release-notes.md"
-          case "$RELEASE_TAG" in
-            *-*) set -- "$@" --prerelease --latest=false ;;
-          esac
-          gh release create "$@" dist/*
-      - name: Verify uploaded assets before making release public
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ github.ref_name }}
-        run: |
-          gh release download "$RELEASE_TAG" --dir "$RUNNER_TEMP/published-assets"
-          python3 scripts/verify-release.py "$RUNNER_TEMP/published-assets" --publication
-          cmp dist/SHA256SUMS "$RUNNER_TEMP/published-assets/SHA256SUMS"
-          gh release edit "$RELEASE_TAG" --draft=false
+          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
+        run: bash scripts/stage-release.sh publish
 
   homebrew:
-    if: github.event_name == 'push' && !contains(github.ref_name, '-') && vars.RELEASE_PUBLICATION_ENABLED == 'true' && vars.HOMEBREW_ENABLED == 'true'
-    needs: publish
+    if: needs.plan.outputs.tag != '' && !contains(needs.plan.outputs.tag, '-') && vars.HOMEBREW_ENABLED == 'true'
+    needs: [plan, publish]
     uses: ./.github/workflows/homebrew.yml
     secrets:
       HOMEBREW_APP_PRIVATE_KEY: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
     with:
-      tag: ${{ github.ref_name }}
+      tag: ${{ needs.plan.outputs.tag }}

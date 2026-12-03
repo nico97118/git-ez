@@ -4,6 +4,16 @@ GitHub Actions owns hosted orchestration. Go discovers and runs tests using its
 normal package parallelism. There is no package inventory, test selector or
 standard/extended profile to maintain.
 
+## Workflow triggers
+
+- **CI** runs on PRs into `main` and on manual dispatch. New revisions cancel
+  only superseded runs of the same PR.
+- **Main CI** runs on pushes to `main`. It validates Actions workflows, compiles
+  Linux amd64 and runs a version smoke check against the landed SHA.
+- **Release engineering** qualifies the exact eligible release merge after
+  successful Main CI, or a full SHA selected for manual qualification.
+  Release qualification uses the reusable CI workflow and includes Intel macOS.
+
 ## Jobs and meaningful steps
 
 | Job | Checks |
@@ -18,9 +28,9 @@ standard/extended profile to maintain.
 Repository-wide formatting and module checks run once. Native vet stays on every
 platform because production source selection differs by OS. Native runners remain
 Linux amd64/arm64, macOS arm64 and the FreeBSD 15.1 amd64 VM for ordinary
-pushes/PRs. Release engineering additionally enables macOS 26 Intel through the
+PRs. Release engineering additionally enables macOS 26 Intel through the
 reusable workflow input `include_macos_intel`. All six production compilations,
-including `darwin/amd64`, remain mandatory on pushes/PRs. SHA pins, read-only
+including `darwin/amd64`, remain mandatory on PRs. SHA pins, read-only
 permissions and failure diagnostics are retained. Matrices use `fail-fast: false`.
 
 The minimum-Git job adds one Linux amd64 runner with a 40-minute budget, without
@@ -94,20 +104,14 @@ See [CONTRIBUTING](../CONTRIBUTING.md). No tracked development hooks are added.
 
 ## Release gates and hosted validation
 
-Manual CI dispatch runs the same complete qualification as pushes/PRs. Release
-engineering retains packaging, source/SBOM delivery, integrity/tamper checks and
-byte-identical offline reconstruction. It calls this same reusable CI workflow
-with the exact packaged commit and `include_macos_intel: true` before publication.
-Intel runs the complete normal/race suites and native installer/CLI checks;
-its archive is also qualified by the separate macOS Intel release job.
-Publication still depends on both packaging and qualification, then on the existing
-tag, enable variable, protected environment, provenance/ancestry, draft upload and
-downloaded-asset verification gates. No secrets are passed to qualification.
+Manual CI dispatch runs the same native checks as PR CI. Release engineering
+calls this reusable workflow with the exact packaged commit and
+`include_macos_intel: true`, with the shared Go cache disabled. macOS archive
+installation remains a separate release-only check. Packaging and native
+qualification must succeed before drafting. See [release engineering](release-engineering.md)
+for eligibility, approval and recovery.
 
-The existing CI status names remain unchanged; the additional compatibility job
-has its own status. Branch protection may require that new status if checks are
-listed individually. The release qualification display
-name now says “Complete” instead of “Extended”; its dependency remains mandatory.
-No remote settings are changed. Hosted amd64 execution, reusable-workflow runtime,
-artifact handling and runner timings must still be confirmed on GitHub. Local
-verification and cross-compilation do not establish those hosted results.
+Start with the existing timeout budgets. Compare runner queue time and individual
+step durations across hosted runs before changing them. For a runner interruption,
+rerun the failed jobs on the same SHA. Test failures remain visible in the native
+logs and diagnostics.

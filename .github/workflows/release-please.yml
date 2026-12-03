@@ -1,0 +1,45 @@
+name: Release Please
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release-please-main
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.ref == 'refs/heads/main' && vars.RELEASE_PLEASE_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check the release bot configuration
+        id: policy
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          RELEASE_ACTOR: ${{ vars.RELEASE_PLEASE_ACTOR }}
+        run: |
+          if [[ -z "$RELEASE_TOKEN" || -z "$RELEASE_ACTOR" ]]; then
+            echo 'Configure the Release Please token and actor before enabling the workflow.'
+            exit 1
+          fi
+          version=$(jq -er '.["."]' .release-please-manifest.json)
+          published=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" |
+            jq -r --arg tag "v$version" 'flatten | any(.tag_name == $tag and (.draft | not))')
+          if [[ "$published" != true ]]; then
+            echo "Release Please paused until v$version is published."
+            echo 'ready=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.policy.outputs.ready == 'true'
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          target-branch: main
+          skip-github-release: true

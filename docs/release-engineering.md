@@ -25,7 +25,9 @@ python3 scripts/verify-release.py /tmp/git-ez-release
 ```
 
 The output directory must be empty. Untagged commits produce development versions;
-exactly one semver `vMAJOR.MINOR.PATCH[-prerelease]` tag selects a release version.
+exactly one SemVer `vMAJOR.MINOR.PATCH[-prerelease]` tag selects a release version.
+Release engineering can also pass `--candidate-tag` with the full source SHA
+and matching manifest version before the tag exists.
 `--snapshot` packages only the explicitly staged tree and cannot be published.
 No command here creates tags or publishes anything. Version selection, commit/tree,
 Go SDK, build flags, hashes and unsigned provenance are recorded. Checksums detect
@@ -89,71 +91,66 @@ Runner labels/platforms must be reviewed when GitHub retires images.
 See [runner inventory](https://github.com/actions/runner-images) and
 [FreeBSD action](https://github.com/vmactions/freebsd-vm).
 
-## Workflow security and publication
+## From Release Please to publication
 
-All actions are pinned by full commit SHA; review upstream source/license and SHA
-updates together. Build/test tokens have only `contents: read`, checkout does not
-persist credentials, PRs run on disposable hosted environments, and no provider
-or publication secrets are passed to builds. No `pull_request_target` or privileged
-`workflow_run` pattern is used. Actionlint v1.7.12 (MIT) and govulncheck v1.10.0
-(BSD-3-Clause) are development tools, not production dependencies. Vulnerability
-results are dated observations of the Go database, not a guarantee of absence.
+All actions are pinned by commit SHA. PR and qualification builds use read-only
+tokens and do not receive release credentials. Release qualification uses the
+exact landed source commit, without restoring PR Go caches. The release workflow
+takes artifacts only from its own build and qualification jobs.
 
-`release.yml` supports manual packaging of a selected revision without publication.
-Tag pushes prepare artifacts in a read-only job. After packaging, the same CI
-workflow runs complete native qualification on the exact packaged commit; publication
-depends on compilation, complete native CI, Linux package tests, all four FreeBSD
-package jobs, both macOS archive tests, and consolidated asset verification succeeding. Manual release preparation also includes this
-complete native qualification. Publication requires all of:
-`RELEASE_PUBLICATION_ENABLED=true`, a `v*` tag event, and approval of the protected
-`release` environment. Only that separate job has `contents: write`. It checks out
-the trusted default branch, verifies every artifact checksum, binary hash and the separate
-source archive association, verifies the tag's immutable commit against provenance and build output,
-and requires that commit to be an ancestor of the checked-out default branch.
-Publication first creates a draft with all assets, downloads/verifies that draft
-and compares its checksums with the qualified files, then makes it public. A failed
-upload/verification leaves a draft for maintainer inspection, never a public partial
-release. The publication token is limited to those final upload/verification steps.
-Artifacts from this workflow run are used; no arbitrary user artifact URL is accepted.
+1. Use Conventional Commit PR titles and squash by default. Rebase is also
+   supported. Preserve `BREAKING CHANGE:` and `Release-As:` in the landed
+   commit message when applicable. Release Please uses SemVer and creates only
+   the release PR. The bootstrap is `v0.1.0-alpha.2`. Select the first new
+   prerelease and channel promotions explicitly with a landed `Release-As:`
+   footer. Pre-1.0 breaking changes use the minor bump policy.
+2. On the release PR branch, review the manifest version and move the curated
+   `Unreleased` entries using
+   `python3 scripts/release_candidate.py --prepare-changelog YYYY-MM-DD`.
+   Use the intended publication date. Review the generated section and links,
+   then commit and push the changelog to that same PR branch. Release Please
+   leaves changelog generation to this command. The PR contains only the
+   manifest and changelog.
+3. Merge the PR. After **Main CI** succeeds, **Release engineering** checks
+   the source SHA, merged PR identity, manifest and changelog. It builds the
+   candidate with its final version and runs all existing native release gates,
+   including macOS Intel. Ordinary merges do not stage releases.
+4. Approve the `release-staging` environment to create the tag and fill the
+   draft. The tag must resolve to the qualified commit. Existing draft assets
+   must match the qualified bytes before missing files are uploaded. The upload
+   is downloaded and verified against the complete checksum inventory.
+5. Approve the separate `release` environment to publish the same verified
+   draft. If publication moves to another date, correct the changelog date on
+   `main` to match the published release. Prereleases remain outside GitHub's
+   latest stable release and the stable Homebrew tap workflow.
 
-These protections require remote settings: configure `release` required reviewers,
-restrict deployment tags and withhold the enable variable until
-reviewed. Workflow YAML alone cannot enforce environment reviewers. Keep default
-workflow token permissions read-only, disable Actions creating/approving PRs, enable
-private vulnerability reporting if desired, and protect `main` with review and
-required status checks: all four `Native (...)` jobs, `Native (FreeBSD amd64 VM)`,
-plus `Code quality and workflow syntax`, `Dependency integrity and vulnerabilities`,
-and `Six production compilation targets (CGO disabled)`. Require review of workflow
-changes. Do not enable publication before these settings exist. See GitHub's
-[secure-use guidance](https://github.com/github/docs/blob/main/content/actions/reference/security/secure-use.md)
-and [workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax).
+### Activation and recovery
 
-For this single-maintainer repository, `nico97118` approves the `release`
-environment and self-review is explicitly allowed. Otherwise a release triggered
-by that account could not be approved. Only `v*` tags may deploy to it. Main
-requires the native, compatibility, quality, dependency and compilation checks
-and one approving review; administrators retain their explicit bypass capability.
-Workflow tokens default to read-only and cannot create or approve pull requests.
-The publication enable variable remains false during preparation.
+Set up reviewers for `release-staging` and `release` before enabling release
+automation. Restrict both environments to the default branch and retain the
+existing branch protection rules. Establish **Conventional PR title** as a
+required check after verifying that it runs on Release Please PRs. Keep squash
+and rebase enabled and disable merge commits when configuring linear history.
 
-Tags with a prerelease suffix, including `v0.1.0-alpha.1` and `v0.1.0-rc.1`,
-create a GitHub prerelease and are explicitly excluded from the latest stable
-release. Stable tags retain GitHub's normal latest-release selection. Manual
-preparation of an untagged commit produces development-version artifacts; it
-does not create a version tag or publish a release.
+Set the repository-scoped `RELEASE_PLEASE_TOKEN` secret and
+`RELEASE_PLEASE_ACTOR` variable to the token owner's GitHub login. The token must
+be able to update release PR branches and PR labels, and must trigger required
+PR CI. Enable `RELEASE_PLEASE_ENABLED` after testing that identity. Enable
+`RELEASE_STAGING_ENABLED` only after a nonpublishing qualification rehearsal and
+review of the environment settings. With staging disabled, a manual dispatch
+with `stage=true` rehearses candidate selection and qualification without
+creating a tag or draft. `RELEASE_PUBLICATION_ENABLED` enables the
+separate protected publication job. A merge alone grants neither approval.
+Release Please pauses while the version in the manifest has yet to be published.
+After publishing, a manual Release Please dispatch can refresh the next PR.
 
-## Preparing a release
-
-1. Review the license/notice inventory, security reporting channel and applicable
-   acceptance gates in `docs/qualification.md`, including real-model evidence.
-2. Check branch protection, Actions permissions and the protected environment above.
-3. Run the manual release workflow with the exact approved commit as `revision`.
-   Inspect the workflow's native qualification and downloaded archives on the
-   intended platforms; ordinary CI does not validate the complete source bundle.
-4. With separate release authorization, create/review the version tag, enable
-   protected publication and push the tag. The tag workflow rebuilds and qualifies
-   the versioned assets before requesting environment approval. Manual preparation
-   never publishes development-version assets as a release.
+For runner failures, rerun failed jobs in the same qualification run. For an
+incomplete draft, rerun staging in that same run to reuse the original build
+and its provenance. Release assets are retained for 30 days. A new
+`workflow_dispatch` with `stage=true` on `main` rechecks the merged PR and Main
+CI and starts a fresh qualification. Use it when no draft assets need to be
+reused. If previously uploaded files differ from a fresh build, the workflow
+fails before uploading missing files. It does not replace assets or move tags.
 
 For local native archive qualification, run
 `python3 scripts/check-package.py /tmp/git-ez-release --evidence /tmp/package-check.json`.
@@ -329,37 +326,16 @@ distribution-inventory.json
 
 ## Nonpublishing qualification from a work branch
 
-The existing `release.yml` is registered on `main` with `workflow_dispatch`.
-Select the work branch as the **workflow ref**, not only as a source input. On
-this branch the optional `revision` input defaults to that ref. The callable CI
-workflow also comes from the selected workflow ref. To avoid testing scripts and
-workflow definitions from different revisions, omit `revision` or explicitly pass
-the same branch, as below.
-
-After separately authorizing/pushing the local branch (no tag required):
+Select the workflow ref and pass its full source commit SHA. Leave `stage`
+unset or false. This path retains artifacts and qualification evidence without
+creating a tag, draft, or tap PR.
 
 ```sh
-gh workflow run release.yml --repo nico97118/git-ez --ref feature/release-packaging -f revision=feature/release-packaging
-gh run list --repo nico97118/git-ez --workflow release.yml --branch feature/release-packaging --event workflow_dispatch --limit 5
+gh workflow run release.yml --repo nico97118/git-ez --ref WORK_BRANCH -f revision=FULL_SHA
 gh run watch RUN_ID --repo nico97118/git-ez --exit-status
 gh run download RUN_ID --repo nico97118/git-ez --name release-assets --dir /tmp/qualified-assets
 python3 scripts/verify-release.py /tmp/qualified-assets
 ```
 
-The destination must be empty. Download `package-evidence-*` artifacts as well
-for the individual native results; the build job retains its archive/source
-rebuild evidence separately. A successful asset upload alone does not replace a
-successful complete qualification job.
-
-Manual dispatch cannot run publication: both `publish` and the remote Homebrew
-update entry require a tag **push** event. This holds even if the publication
-variable is enabled and even if the selected source revision happens to be tagged.
-Only artifact retention occurs; there is no draft/public release, tag creation,
-repository creation, tap PR or merge on this path. Normal source write permission
-is unnecessary for these qualification jobs (`contents: read`).
-
-GitHub requires the workflow to exist on the default branch for manual dispatch;
-this prerequisite was verified read-only. The work branch must also exist remotely.
-At this review it was absent remotely, so push authorization and a maintainer
-trigger remain outstanding. No remote workflow was launched from this local task.
-See [GitHub's manual dispatch documentation](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow).
+Download the `package-evidence-*` artifacts for the individual native results.
+Asset consolidation and the complete native qualification must both succeed.

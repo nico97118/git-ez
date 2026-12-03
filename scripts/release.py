@@ -14,13 +14,18 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+from release_candidate import SHA, manifest_version
+
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
 p.add_argument('--go', default='go')
 p.add_argument('--revision', default='HEAD')
+p.add_argument('--candidate-tag', help='Build the release manifest version at an exact commit before tagging')
 p.add_argument('--snapshot', action='store_true', help='Dry-run the explicitly staged tree; never publishable')
 p.add_argument('--output', type=pathlib.Path, required=True)
 a = p.parse_args()
+if a.candidate_tag and (a.snapshot or not SHA.fullmatch(a.revision)):
+    p.error('--candidate-tag requires a full commit SHA and cannot be used with --snapshot')
 output = a.output.resolve()
 output.mkdir(parents=True, exist_ok=True)
 if any(output.iterdir()):
@@ -44,6 +49,15 @@ else:
     tags = git('tag', '--points-at', revision).splitlines()
     tags = [t for t in tags if re.fullmatch('v\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?', t)]
     tag = tags[0] if len(tags) == 1 else None
+    if a.candidate_tag:
+        expected = 'v' + manifest_version(git('show', revision + ':.release-please-manifest.json'))
+        tag_commit = subprocess.run(
+            ['git', 'rev-parse', '--verify', '--quiet', f'refs/tags/{expected}^{{commit}}'],
+            cwd=ROOT, capture_output=True, text=True, check=False,
+        ).stdout.strip()
+        if a.candidate_tag != expected or (tag_commit and tag_commit != revision):
+            p.error('Candidate tag must match the source manifest and must not point at another commit')
+        tag = expected
     version = tag or '0.0.0-dev.' + revision[:12]
 assert re.fullmatch('[0-9a-f]{40,64}', tree)
 toolchain = command([a.go, 'env', 'GOVERSION'])

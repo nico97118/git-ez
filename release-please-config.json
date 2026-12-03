@@ -1,0 +1,16 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/v17.6.0/schemas/config.json",
+  "bootstrap-sha": "e420158235ee1bc55da282f0716f1865fee9d08d",
+  "include-v-in-tag": true,
+  "include-component-in-tag": false,
+  "packages": {
+    ".": {
+      "release-type": "go",
+      "prerelease": true,
+      "versioning": "prerelease",
+      "prerelease-type": "alpha",
+      "bump-minor-pre-major": true,
+      "skip-changelog": true
+    }
+  }
+}

@@ -283,11 +283,12 @@ jobs:
           retention-days: 30
   qualification:
     name: Complete native release qualification
-    needs: build
+    needs: plan
+    if: needs.plan.outputs.revision != ''
     uses: ./.github/workflows/ci.yml
     with:
       include_macos_intel: true
-      revision: ${{ needs.build.outputs.commit }}
+      revision: ${{ needs.plan.outputs.revision }}
   stage:
     if: needs.plan.outputs.tag != '' && vars.RELEASE_STAGING_ENABLED == 'true'
     needs: [plan, build, qualification, assets]

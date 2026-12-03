@@ -107,7 +107,8 @@ See [CONTRIBUTING](../CONTRIBUTING.md). No tracked development hooks are added.
 Manual CI dispatch runs the same native checks as PR CI. Release engineering
 calls this reusable workflow with the exact packaged commit and
 `include_macos_intel: true`, with the shared Go cache disabled. macOS archive
-installation remains a separate release-only check. Packaging and native
+installation remains a separate release-only check. The packaging build owns the
+six production compilations on release runs. Packaging and native
 qualification must succeed before drafting. See [release engineering](release-engineering.md)
 for eligibility, approval and recovery.
 

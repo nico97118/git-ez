@@ -141,11 +141,7 @@ func (s *session) continueNative() (Result, error) {
 	var previous *position
 	branch, before, base := "", "", ""
 	if q.Operation == "rebase" {
-		identity, identityErr := s.readRebaseIdentity()
-		if len(q.Validation) > 0 && (identityErr != nil || identity == nil ||
-			!strings.HasPrefix(identity.Branch, "refs/heads/") || identity.Before == "" || identity.Onto == "") {
-			return s.result, bad("Cannot continue with final validation without the original rebase metadata")
-		}
+		identity, _ := s.readRebaseIdentity()
 		if identity != nil {
 			branch, before, base = identity.Branch, identity.Before, identity.Onto
 			previous = s.replayPosition(*identity)
@@ -158,6 +154,20 @@ func (s *session) continueNative() (Result, error) {
 			marker = "CHERRY_PICK_HEAD"
 		}
 		base, _ = g.CommitOID(s.ctx, marker)
+	}
+	checkConfig := s.engine.Config
+	if len(q.Validation) > 0 {
+		if !strings.HasPrefix(branch, "refs/heads/") || before == "" || base == "" {
+			return s.result, bad("Cannot continue with final validation without the original Git operation metadata")
+		}
+		if checkConfig.Model == "" {
+			checkConfig, e = config.LoadCheck(s.ctx, g)
+		} else {
+			e = checkConfig.ValidateCheck()
+		}
+		if e != nil {
+			return s.result, failure.Wrap(failure.Configuration, "Cannot continue with final validation: "+e.Error(), e)
+		}
 	}
 	common, e := g.CommonDir(s.ctx)
 	if e != nil {
@@ -195,20 +205,14 @@ func (s *session) continueNative() (Result, error) {
 		if e != nil {
 			return s.result, e
 		}
-		if branch == "" || before == "" || base == "" || current != branch {
-			return s.result, stopped("Git completed; original operation metadata unavailable or changed before validation")
+		if current != branch {
+			return s.result, stopped("Git completed; checked-out branch changed before final validation")
 		}
 		s.branch = strings.TrimPrefix(branch, "refs/heads/")
 		s.before = before
 		s.target.OID = base
 		s.request.Target = base
-		if s.engine.Config.Model == "" {
-			c, configErr := config.Load(s.ctx, g)
-			if configErr != nil {
-				return s.result, failure.Wrap(failure.Configuration, "Git completed; final validation configuration unavailable", configErr)
-			}
-			s.engine.Config = c
-		}
+		s.engine.Config = checkConfig
 		if e = s.startJournal(); e != nil {
 			return s.result, e
 		}

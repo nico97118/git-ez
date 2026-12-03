@@ -340,3 +340,21 @@ func TestCABundleMissingComponentParentPreservesReferenceResolution(t *testing.T
 		}
 	}
 }
+
+func TestLoadCheckKeepsRedactionSettingsWithoutLoadingModel(t *testing.T) {
+	g := testutil.Repo(t)
+	testutil.Must(t, g, "config", "ez.provider", "ollama")
+	testutil.Must(t, g, "config", "ez.timeout", "0.5")
+	testutil.Must(t, g, "config", "ez.requestOptions", "invalid")
+	ctx := context.Background()
+	check, err := LoadCheck(ctx, g)
+	if err != nil || check.Timeout != .5 || check.APIKeyEnv != "LOCAL_MODEL_API_KEY" || check.Model != "" {
+		t.Fatalf("unexpected local check configuration: %+v %v", check.Redacted(), err)
+	}
+	testutil.Must(t, g, "config", "ez.apiKeyEnv", "CUSTOM_TOKEN")
+	testutil.Must(t, g, "config", "ez.apiKey", "synthetic-token")
+	check, err = LoadCheck(ctx, g)
+	if err != nil || check.APIKeyEnv != "CUSTOM_TOKEN" || check.ResolvedAPIKey(nil) != "synthetic-token" {
+		t.Fatalf("the check lost credential redaction settings: %+v %v", check.Redacted(), err)
+	}
+}

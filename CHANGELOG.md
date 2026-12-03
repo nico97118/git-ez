@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Validate local check settings before native continuation and allow standalone checks without a valid model configuration.
 - Preserve clean submodule entries already integrated by Git while resolving unrelated conflicts.
 - Run a requested final check when native rebase continuation completes after an interactive stop.
 - Stop interactive review when a validation command changes the proposal it checked.

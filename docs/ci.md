@@ -12,7 +12,7 @@ standard/extended profile to maintain.
   Linux amd64 and runs a version smoke check against the landed SHA.
 - **Release engineering** qualifies the exact eligible release merge after
   successful Main CI, or a full SHA selected for manual qualification.
-  Release qualification uses the reusable CI workflow and includes Intel macOS.
+  Release qualification uses the reusable CI workflow and adds native Apple silicon qualification.
 
 ## Jobs and meaningful steps
 
@@ -26,12 +26,12 @@ standard/extended profile to maintain.
 | Six production compilation targets | Six named steps using the shared production build policy in `scripts/build.py` |
 
 Repository-wide formatting and module checks run once. Native vet stays on every
-platform because production source selection differs by OS. Native runners remain
-Linux amd64/arm64, macOS arm64 and the FreeBSD 15.1 amd64 VM for ordinary
-PRs. Release engineering additionally enables macOS 26 Intel through the
-reusable workflow input `include_macos_intel`. All six production compilations,
-including `darwin/amd64`, remain mandatory on PRs. SHA pins, read-only
-permissions and failure diagnostics are retained. Matrices use `fail-fast: false`.
+platform that runs native tests because production source selection differs by OS.
+PRs run natively on Linux amd64/arm64 and the FreeBSD amd64 VM. Both macOS
+architectures are compile-checked with all six production targets on PRs.
+Release engineering enables native Apple silicon checks via `include_macos_arm`.
+SHA pins, read-only permissions and failure diagnostics are retained. The Linux
+matrix uses `fail-fast: false`.
 
 The minimum-Git job adds one Linux amd64 runner with a 40-minute budget, without
 expanding the native platform matrix. It is part of the reusable workflow required
@@ -70,12 +70,8 @@ The maintenance cost and lost normal-test parallelism outweighed those savings.
 All native environments now use complete normal/race suites. This restores broad
 qualification and conventional Go discovery without custom coverage accounting.
 The CI simplification itself did not change production or Go test sources.
-No measured hosted speedup is claimed:
-compare actual hosted timings after this simplification, especially Intel macOS
-and the VM. Existing 35-minute native, 50-minute Intel and 40-minute VM budgets stay.
-Intel normal tests have a 20-minute per-package deadline after a hosted run
-exhausted 15 minutes while its race suite passed in 888.552 seconds. Other
-normal tests retain 15 minutes; race tests retain 20 minutes.
+The native job budget is 35 minutes and the VM budget is 40 minutes.
+Normal tests have a 15-minute timeout and race tests have a 20-minute timeout.
 
 ## Local checks and focused debugging
 
@@ -106,8 +102,10 @@ See [CONTRIBUTING](../CONTRIBUTING.md). No tracked development hooks are added.
 
 Manual CI dispatch runs the same native checks as PR CI. Release engineering
 calls this reusable workflow with the exact packaged commit and
-`include_macos_intel: true`, with the shared Go cache disabled. macOS archive
-installation remains a separate release-only check. The packaging build owns the
+`include_macos_arm: true`, with the shared Go cache disabled. Native archive
+installation on Apple silicon remains a separate release-only check. The Intel
+archive remains in the verified distribution inventory, with build and static
+checks. The packaging build owns the
 six production compilations on release runs. Packaging and native
 qualification must succeed before drafting. See [release engineering](release-engineering.md)
 for eligibility, approval and recovery.

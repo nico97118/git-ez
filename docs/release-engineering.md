@@ -71,7 +71,7 @@ is substituted for the complete archive. See [GPL section 6](https://www.gnu.org
 integration tests, scripted native-provider fixtures, race detection where supported,
 and installed CLI review/audit/signal/path tests. Complete normal/race suites run
 on each configured native platform, with Go's package-level parallelism.
-Linux amd64/arm64 and macOS amd64/arm64 use native hosted runners. Separate quality
+Native CI uses Linux amd64/arm64 and FreeBSD amd64. Releases also use Apple silicon. Separate quality
 and dependency jobs run pinned actionlint and govulncheck;
 a build job exposes all six targets as named steps. See the
 [CI organization](ci.md). Dependency caching is an acceleration only;
@@ -114,7 +114,8 @@ takes artifacts only from its own build and qualification jobs.
 3. Merge the PR. After **Main CI** succeeds, **Release engineering** checks
    the source SHA, merged PR identity, manifest and changelog. It builds the
    candidate with its final version and runs all existing native release gates,
-   including macOS Intel. Ordinary merges do not stage releases.
+   including the native macOS ARM suites and archive checks. Intel macOS remains
+   a build and static verification target. Ordinary merges do not stage releases.
 4. Approve the `release-staging` environment to create the tag and fill the
    draft. The tag must resolve to the qualified commit. Existing draft assets
    must match the qualified bytes before missing files are uploaded. The upload
@@ -227,8 +228,8 @@ payload inspection on the release verifier (not on the installing user's host).
 Generation, static verification, manager installation and native execution are
 separate results. A generated workflow is not evidence of a successful hosted run.
 
-Release-only jobs add two Linux native package runners, four FreeBSD VMs, two macOS
-archive/rebuild runners, and one lightweight consolidation job. Packaging uses no
+Release-only jobs add two Linux native package runners, four FreeBSD VMs, one macOS ARM
+archive/rebuild runner, and one lightweight consolidation job. Packaging uses no
 new product compilation. Native lifecycle tests use explicitly nonpublishable
 script fixtures for upgrade/downgrade/reinstall behavior, followed by execution of
 the actual distributed binary. Ordinary PRs add shell/Python/Ruby policy checks
@@ -263,7 +264,8 @@ or broad workflow write token is required. `update-homebrew-tap.py` opens an
 idempotent PR and refuses to displace a newer stable formula. It never merges it.
 Without this configuration, download the formula artifact and submit a reviewed
 PR manually. Dry-run release jobs also exercise a temporary local formula on Linux amd64/arm64
-and macOS Intel/arm64 using local archives. This does not publish a prerelease
+and macOS arm64 using local archives. The formula still selects the Intel archive
+on Intel Macs. This does not publish a prerelease
 formula or require a public stable release. Those jobs must actually pass; static
 branch tests alone do not qualify installations. Detailed setup is in
 [Homebrew tap configuration](homebrew-tap.md).

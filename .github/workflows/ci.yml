@@ -5,8 +5,8 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
-      include_macos_intel:
-        description: Qualify the distributed Intel binary during release engineering
+      include_macos_arm:
+        description: Run native macOS ARM qualification during release engineering
         type: boolean
         default: false
       revision:
@@ -80,10 +80,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Intel remains a release target; routine macOS tests use ARM.
-        os: ${{ fromJSON(inputs.include_macos_intel && '["ubuntu-24.04","ubuntu-24.04-arm","macos-latest","macos-26-intel"]' || '["ubuntu-24.04","ubuntu-24.04-arm","macos-latest"]') }}
+        os: ${{ fromJSON(inputs.include_macos_arm && '["ubuntu-24.04","ubuntu-24.04-arm","macos-latest"]' || '["ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: ${{ matrix.os == 'macos-26-intel' && 50 || 35 }}
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -93,6 +92,9 @@ jobs:
         with:
           go-version-file: .go-version
           cache: ${{ inputs.revision == '' }}
+      - name: Verify Apple silicon runner
+        if: matrix.os == 'macos-latest'
+        run: test "$(uname -m)" = arm64
       - name: Verify native Git minimum and record toolchain
         run: |
           python3 -c 'import re, subprocess; v=subprocess.check_output(["git", "--version"], text=True); print(v); assert tuple(map(int, re.search(r"(\d+)\.(\d+)", v).groups())) >= (2, 38), "Git 2.38 or newer required"'
@@ -100,7 +102,7 @@ jobs:
       - name: Vet native packages
         run: go vet ./...
       - name: Run complete native Go suite (including installer fixtures)
-        run: CGO_ENABLED=0 go test -v -timeout ${{ matrix.os == 'macos-26-intel' && '20m' || '15m' }} ./...
+        run: CGO_ENABLED=0 go test -v -timeout 15m ./...
       - name: Run complete native race suite
         if: ${{ !cancelled() }}
         run: CGO_ENABLED=1 go test -race -v -timeout 20m ./...

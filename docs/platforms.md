@@ -54,11 +54,12 @@ Workflow definitions are not evidence that a hosted runner has actually passed.
 ## Maintainable OS-version matrix
 
 Keep CI small; update explicit version labels during routine toolchain reviews.
-Routine native CI runs Linux amd64/arm64 and macOS latest arm64; macOS 26 Intel
-runs during release qualification. All six production targets, including
-`darwin/amd64`, are still compiled on every push/PR;
-FreeBSD's amd64 VM uses **15.1-RELEASE**. Complete normal and race suites run on
-every configured native environment, including deterministic installer fixtures.
+Routine native CI runs Linux amd64/arm64 and the FreeBSD amd64 VM, which
+uses **15.1-RELEASE**. PRs compile all six production targets, including both
+macOS architectures. Releases add native tests and archive installation on
+macOS arm64. Intel macOS binaries remain available with build and static
+archive verification. Complete normal and race suites run wherever supported
+on configured native runners, including deterministic installer fixtures.
 Each native CI job also installs a freshly built real binary through the
 fixture-backed installer. No public Release availability is required.
 FreeBSD arm64 has no native race detector; ordinary tests still apply. See the

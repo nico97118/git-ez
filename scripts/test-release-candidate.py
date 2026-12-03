@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-only
 
+import base64
 import datetime
 import json
 import pathlib
@@ -12,7 +13,7 @@ import release_candidate as candidate
 
 REPO = "nico97118/git-ez"
 SHA = "a" * 40
-ACTOR = "release-bot[bot]"
+ACTOR = candidate.BOT
 
 
 def pull_request(**overrides):
@@ -30,7 +31,7 @@ def pull_request(**overrides):
 
 class ReleaseCandidateTests(unittest.TestCase):
     def test_selects_landed_bot_pr(self):
-        self.assertTrue(candidate.release_pr(pull_request(), REPO, SHA, ACTOR))
+        self.assertTrue(candidate.release_pr(pull_request(), REPO, SHA))
 
     def test_rejects_unrelated_or_unmerged_prs(self):
         for fields in (
@@ -42,7 +43,7 @@ class ReleaseCandidateTests(unittest.TestCase):
             {"labels": []},
         ):
             with self.subTest(fields=fields):
-                self.assertFalse(candidate.release_pr(pull_request(**fields), REPO, SHA, ACTOR))
+                self.assertFalse(candidate.release_pr(pull_request(**fields), REPO, SHA))
 
     def test_manifest_semver(self):
         for version in ("0.1.0-alpha.3", "0.1.0-beta.1", "0.1.0-rc.1", "0.1.0", "1.2.3-7-x"):
@@ -61,14 +62,46 @@ class ReleaseCandidateTests(unittest.TestCase):
             )
             version = "0.1.0-alpha.3"
             date = datetime.date(2026, 12, 3)
-            candidate.prepare_changelog(changelog, version, REPO, date)
-            text = changelog.read_text()
+            text = candidate.render_changelog(changelog.read_text(), version, REPO, date)
             candidate.validate_changelog(text, version, REPO)
             self.assertIn(f"## [{version}] - {date}\n\n### Fixed\n\n- One change.", text)
             self.assertEqual(text.count("One change."), 1)
             self.assertIn("## [0.1.0-alpha.2] - 2026-11-30\n\n- Previous release.", text)
             with self.assertRaises(ValueError):
                 candidate.validate_changelog(text, "0.1.0-alpha.4", REPO)
+
+    def test_updates_only_the_bot_branch_at_its_expected_head(self):
+        base = "b" * 40
+        pr = pull_request()
+        pr["head"]["sha"] = SHA
+        pr["base"]["sha"] = base
+        previous = (
+            "## [Unreleased]\n\n### Fixed\n\n- Curated fix.\n\n"
+            "## [0.1.0-alpha.2] - 2026-11-30\n\n- Previous release.\n\n"
+            "[Unreleased]: https://github.com/nico97118/git-ez/compare/v0.1.0-alpha.2...main\n"
+        )
+        with patch.object(candidate, "gh_pages", return_value=[[pr]]), patch.object(
+            candidate, "read_remote_file", side_effect=['{".":"0.1.0-alpha.3"}', previous, previous],
+        ), patch.object(candidate.subprocess, "check_output", return_value="ahead\n"), patch.object(
+            candidate.subprocess, "run",
+        ) as commit:
+            candidate.update_release_pr(REPO)
+        request = json.loads(commit.call_args.kwargs["input"])["variables"]["input"]
+        self.assertEqual(request["expectedHeadOid"], SHA)
+        self.assertEqual(request["branch"], {
+            "repositoryNameWithOwner": REPO, "branchName": candidate.RELEASE_BRANCH,
+        })
+        entries = request["fileChanges"]["additions"]
+        self.assertEqual([entry["path"] for entry in entries], ["CHANGELOG.md"])
+        self.assertIn("### Fixed\n\n- Curated fix.", base64.b64decode(entries[0]["contents"]).decode())
+
+    def test_ignores_a_release_branch_opened_by_a_contributor(self):
+        pr = pull_request(user={"login": "contributor"})
+        with patch.object(candidate, "gh_pages", return_value=[[pr]]), patch.object(
+            candidate, "read_remote_file",
+        ) as read:
+            candidate.update_release_pr(REPO)
+        read.assert_not_called()
 
     def test_requires_successful_main_ci_for_exact_sha(self):
         files = [[{"filename": name} for name in (".release-please-manifest.json", "CHANGELOG.md")]]
@@ -78,7 +111,7 @@ class ReleaseCandidateTests(unittest.TestCase):
         ):
             git.return_value.returncode = 0
             with self.assertRaisesRegex(ValueError, "Main CI has not succeeded"):
-                candidate.find_candidate(SHA, REPO, ACTOR)
+                candidate.find_candidate(SHA, REPO)
 
     def test_rejects_release_pr_that_also_changes_workflow(self):
         files = [[{"filename": name} for name in (
@@ -89,7 +122,7 @@ class ReleaseCandidateTests(unittest.TestCase):
         ):
             git.return_value.returncode = 0
             with self.assertRaisesRegex(ValueError, "must change only"):
-                candidate.find_candidate(SHA, REPO, ACTOR)
+                candidate.find_candidate(SHA, REPO)
 
 
 if __name__ == "__main__":

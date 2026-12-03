@@ -3,6 +3,7 @@
 """Validate the release version, source commit, and merged Release Please PR."""
 
 import argparse
+import base64
 import datetime
 import json
 import os
@@ -10,6 +11,8 @@ import pathlib
 import re
 import subprocess
 
+BOT = "github-actions[bot]"
+RELEASE_BRANCH = "release-please--branches--main"
 SHA = re.compile(r"[0-9a-f]{40}")
 NUMBER = r"(?:0|[1-9][0-9]*)"
 IDENTIFIER = rf"(?:{NUMBER}|[0-9]*[A-Za-z-][0-9A-Za-z-]*)"
@@ -25,15 +28,21 @@ def gh_pages(endpoint):
     return json.loads(data)
 
 
-def release_pr(pr, repository, sha, actor):
+def bot_pr(pr, repository):
     return (
-        pr["merged_at"] is not None
-        and pr["merge_commit_sha"] == sha
-        and pr["base"]["ref"] == "main"
+        pr["base"]["ref"] == "main"
         and pr["base"]["repo"]["full_name"] == repository
-        and pr["head"]["ref"] == "release-please--branches--main"
+        and pr["head"]["ref"] == RELEASE_BRANCH
         and (pr["head"]["repo"] or {}).get("full_name") == repository
-        and pr["user"]["login"] == actor
+        and pr["user"]["login"] == BOT
+    )
+
+
+def release_pr(pr, repository, sha):
+    return (
+        bot_pr(pr, repository)
+        and pr["merged_at"] is not None
+        and pr["merge_commit_sha"] == sha
         and any(label["name"] in ("autorelease: pending", "autorelease: tagged") for label in pr["labels"])
     )
 
@@ -51,15 +60,17 @@ def validate_changelog(text, version, repository):
         raise ValueError("Update the changelog release and comparison links")
 
 
-def prepare_changelog(path, version, repository, date):
-    text = path.read_text()
+def render_changelog(text, version, repository, date):
     match = re.search(r"^## \[Unreleased\]\n(.*?)(?=^## \[)", text, re.M | re.S)
-    if not match or not match[1].strip():
-        raise ValueError("Unreleased must contain curated notes")
+    if not match:
+        raise ValueError("Expected an Unreleased section before the released history")
     if re.search(rf"^## \[{re.escape(version)}\]", text, re.M):
         raise ValueError("Release section already exists")
-    updated = (text[:match.start()] + f"## [Unreleased]\n\n## [{version}] - {date}\n"
-               + match[1] + text[match.end():])
+    notes = match[1].strip()
+    section = f"## [Unreleased]\n\n## [{version}] - {date}\n\n"
+    if notes:
+        section += notes + "\n\n"
+    updated = text[:match.start()] + section + text[match.end():]
     root = f"https://github.com/{repository}"
     updated, count = re.subn(r"^\[Unreleased\]: .*$",
                              f"[Unreleased]: {root}/compare/v{version}...main\n"
@@ -67,7 +78,60 @@ def prepare_changelog(path, version, repository, date):
     if count != 1:
         raise ValueError("Expected one Unreleased link")
     validate_changelog(updated, version, repository)
-    path.write_text(updated)
+    return updated
+
+
+def read_remote_file(repository, path, sha):
+    if not SHA.fullmatch(sha):
+        raise ValueError("Expected a complete source SHA")
+    return subprocess.check_output(
+        ["gh", "api", "-H", "Accept: application/vnd.github.raw+json",
+         f"repos/{repository}/contents/{path}?ref={sha}"], text=True,
+    )
+
+
+def update_release_pr(repository):
+    repo = f"repos/{repository}"
+    owner = repository.split("/")[0]
+    pages = gh_pages(f"{repo}/pulls?state=open&base=main&head={owner}:{RELEASE_BRANCH}")
+    matches = [
+        pr for page in pages for pr in page
+        if bot_pr(pr, repository)
+        and any(label["name"] == "autorelease: pending" for label in pr["labels"])
+    ]
+    if not matches:
+        return
+    if len(matches) != 1:
+        raise ValueError("Expected at most one open Release Please PR")
+    pr = matches[0]
+    head = pr["head"]["sha"]
+    base = pr["base"]["sha"]
+    version = manifest_version(read_remote_file(repository, ".release-please-manifest.json", head))
+    original = read_remote_file(repository, "CHANGELOG.md", base)
+    current = read_remote_file(repository, "CHANGELOG.md", head)
+    published = re.search(rf"^## \[{re.escape(version)}\] - (\d{{4}}-\d{{2}}-\d{{2}})$", current, re.M)
+    date = published[1] if published else datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+    rendered = render_changelog(original, version, repository, date)
+    if current == rendered:
+        return
+    status = subprocess.check_output(
+        ["gh", "api", f"{repo}/compare/{base}...{head}", "--jq", ".status"], text=True,
+    ).strip()
+    if status != "ahead":
+        raise ValueError("Release branch must include the current base before updating the changelog")
+    payload = {
+        "query": "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+        "variables": {"input": {
+            "branch": {"repositoryNameWithOwner": repository, "branchName": RELEASE_BRANCH},
+            "expectedHeadOid": head,
+            "message": {"headline": f"docs: prepare the changelog for v{version}"},
+            "fileChanges": {"additions": [{
+                "path": "CHANGELOG.md",
+                "contents": base64.b64encode(rendered.encode()).decode(),
+            }]},
+        }},
+    }
+    subprocess.run(["gh", "api", "graphql", "--input", "-"], input=json.dumps(payload), text=True, check=True)
 
 
 def manifest_version(text):
@@ -77,14 +141,14 @@ def manifest_version(text):
     return manifest["."]
 
 
-def find_candidate(sha, repository, actor):
-    if not SHA.fullmatch(sha) or not actor:
-        raise ValueError("Set the release actor and use a full source SHA")
+def find_candidate(sha, repository):
+    if not SHA.fullmatch(sha):
+        raise ValueError("Use a full source SHA")
     if subprocess.run(["git", "merge-base", "--is-ancestor", sha, "origin/main"], check=False).returncode:
         raise ValueError("Release source must be on main")
     repo = f"repos/{repository}"
     records = gh_pages(f"{repo}/commits/{sha}/pulls")
-    matches = [pr for page in records for pr in page if release_pr(pr, repository, sha, actor)]
+    matches = [pr for page in records for pr in page if release_pr(pr, repository, sha)]
     if not matches:
         return None
     if len(matches) != 1:
@@ -109,17 +173,21 @@ def main():
     parser.add_argument("--sha")
     parser.add_argument("--check-changelog", action="store_true")
     parser.add_argument("--prepare-changelog", metavar="YYYY-MM-DD")
+    parser.add_argument("--update-release-pr", action="store_true")
     args = parser.parse_args()
     repository = os.environ.get("GITHUB_REPOSITORY", "nico97118/git-ez")
-    if args.prepare_changelog:
+    if args.update_release_pr:
+        update_release_pr(repository)
+    elif args.prepare_changelog:
         date = datetime.date.fromisoformat(args.prepare_changelog)
         version = manifest_version(pathlib.Path(".release-please-manifest.json").read_text())
-        prepare_changelog(pathlib.Path("CHANGELOG.md"), version, repository, date)
+        path = pathlib.Path("CHANGELOG.md")
+        path.write_text(render_changelog(path.read_text(), version, repository, date))
     elif args.check_changelog:
         version = manifest_version(pathlib.Path(".release-please-manifest.json").read_text())
         validate_changelog(pathlib.Path("CHANGELOG.md").read_text(), version, repository)
     else:
-        candidate = find_candidate(args.sha or "", repository, os.environ.get("RELEASE_ACTOR", ""))
+        candidate = find_candidate(args.sha or "", repository)
         if candidate:
             number, tag = candidate
             print(f"pr={number}\ntag={tag}")

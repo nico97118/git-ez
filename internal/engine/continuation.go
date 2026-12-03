@@ -3,18 +3,23 @@
 package engine
 
 import (
-	"github.com/nico97118/git-ez-go/internal/config"
-	"github.com/nico97118/git-ez-go/internal/failure"
-	"github.com/nico97118/git-ez-go/internal/journal"
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/nico97118/git-ez-go/internal/config"
+	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/journal"
 )
 
+type rebaseIdentity struct {
+	Backend, Branch, Before, Onto string
+}
+
 type position struct {
-	Backend                   string
-	Step                      int
-	OID, Branch, Before, Onto string
+	rebaseIdentity
+	Step int
+	OID  string
 }
 
 func (s *session) metadata(name string) (string, error) {
@@ -27,73 +32,93 @@ func (s *session) metadata(name string) (string, error) {
 	}
 	return strings.TrimSpace(string(b)), nil
 }
-func (s *session) position() *position {
+
+// readRebaseIdentity reads metadata shared by all native stops, including
+// interactive stops that cannot establish a replay position for assistance.
+func (s *session) readRebaseIdentity() (*rebaseIdentity, error) {
 	for _, backend := range []string{"rebase-merge", "rebase-apply"} {
-		active, e := s.engine.Git.HasMarker(s.ctx, backend)
-		if e != nil || !active {
+		active, err := s.engine.Git.HasMarker(s.ctx, backend)
+		if err != nil {
+			return nil, err
+		}
+		if !active {
 			continue
 		}
-		p := &position{Backend: backend}
-		counter, commit := "msgnum", "stopped-sha"
-		if backend == "rebase-apply" {
-			counter, commit = "next", "original-commit"
+		identity := &rebaseIdentity{Backend: backend}
+		if identity.Branch, err = s.metadata(backend + "/head-name"); err != nil {
+			return nil, err
 		}
-		value, e := s.metadata(backend + "/" + counter)
-		if e != nil {
-			return nil
+		if identity.Before, err = s.metadata(backend + "/orig-head"); err != nil {
+			return nil, err
 		}
-		p.Step, e = strconv.Atoi(value)
-		if e != nil || p.Step < 1 {
-			return nil
+		if identity.Onto, err = s.metadata(backend + "/onto"); err != nil {
+			return nil, err
 		}
-		oid, e := s.metadata(backend + "/" + commit)
-		if e != nil {
-			return nil
-		}
-		p.OID, e = s.engine.Git.CommitOID(s.ctx, oid)
-		if e != nil {
-			return nil
-		}
-		head, e := s.engine.Git.CommitOID(s.ctx, "REBASE_HEAD")
-		if e != nil || head != p.OID {
-			return nil
-		}
-		if backend == "rebase-merge" {
-			done, e := s.engine.Git.ReadMetadata(s.ctx, backend+"/done", 1_000_000)
-			if e != nil {
-				return nil
-			}
-			lines := strings.Split(strings.TrimSpace(string(done)), "\n")
-			fields := strings.Fields(lines[len(lines)-1])
-			if len(fields) < 2 {
-				return nil
-			}
-			switch fields[0] {
-			case "pick", "reword", "squash", "fixup":
-			default:
-				return nil
-			}
-			i := 1
-			if fields[0] == "fixup" && (fields[1] == "-C" || fields[1] == "-c") {
-				i = 2
-			}
-			if len(fields) <= i || !strings.HasPrefix(p.OID, fields[i]) {
-				return nil
-			}
-		}
-		if p.Branch, e = s.metadata(backend + "/head-name"); e != nil {
-			return nil
-		}
-		if p.Before, e = s.metadata(backend + "/orig-head"); e != nil {
-			return nil
-		}
-		if p.Onto, e = s.metadata(backend + "/onto"); e != nil {
-			return nil
-		}
-		return p
+		return identity, nil
 	}
-	return nil
+	return nil, nil
 }
+
+func (s *session) position() *position {
+	identity, err := s.readRebaseIdentity()
+	if err != nil || identity == nil {
+		return nil
+	}
+	return s.replayPosition(*identity)
+}
+
+func (s *session) replayPosition(identity rebaseIdentity) *position {
+	p := &position{rebaseIdentity: identity}
+	counter, commit := "msgnum", "stopped-sha"
+	if identity.Backend == "rebase-apply" {
+		counter, commit = "next", "original-commit"
+	}
+	value, e := s.metadata(identity.Backend + "/" + counter)
+	if e != nil {
+		return nil
+	}
+	p.Step, e = strconv.Atoi(value)
+	if e != nil || p.Step < 1 {
+		return nil
+	}
+	oid, e := s.metadata(identity.Backend + "/" + commit)
+	if e != nil {
+		return nil
+	}
+	p.OID, e = s.engine.Git.CommitOID(s.ctx, oid)
+	if e != nil {
+		return nil
+	}
+	head, e := s.engine.Git.CommitOID(s.ctx, "REBASE_HEAD")
+	if e != nil || head != p.OID {
+		return nil
+	}
+	if identity.Backend == "rebase-merge" {
+		done, e := s.engine.Git.ReadMetadata(s.ctx, identity.Backend+"/done", 1_000_000)
+		if e != nil {
+			return nil
+		}
+		lines := strings.Split(strings.TrimSpace(string(done)), "\n")
+		fields := strings.Fields(lines[len(lines)-1])
+		if len(fields) < 2 {
+			return nil
+		}
+		switch fields[0] {
+		case "pick", "reword", "squash", "fixup":
+		default:
+			return nil
+		}
+		i := 1
+		if fields[0] == "fixup" && (fields[1] == "-C" || fields[1] == "-c") {
+			i = 2
+		}
+		if len(fields) <= i || !strings.HasPrefix(p.OID, fields[i]) {
+			return nil
+		}
+	}
+	return p
+}
+
 func (s *session) continueNative() (Result, error) {
 	q := s.request
 	g := s.engine.Git
@@ -113,11 +138,19 @@ func (s *session) continueNative() (Result, error) {
 			return s.result, bad("Cherry-pick sequences require native Git continuation")
 		}
 	}
-	previous := s.position()
+	var previous *position
 	branch, before, base := "", "", ""
-	if previous != nil {
-		branch, before, base = previous.Branch, previous.Before, previous.Onto
-	} else if q.Operation != "rebase" && len(q.Validation) > 0 {
+	if q.Operation == "rebase" {
+		identity, identityErr := s.readRebaseIdentity()
+		if len(q.Validation) > 0 && (identityErr != nil || identity == nil ||
+			!strings.HasPrefix(identity.Branch, "refs/heads/") || identity.Before == "" || identity.Onto == "") {
+			return s.result, bad("Cannot continue with final validation without the original rebase metadata")
+		}
+		if identity != nil {
+			branch, before, base = identity.Branch, identity.Before, identity.Onto
+			previous = s.replayPosition(*identity)
+		}
+	} else if len(q.Validation) > 0 {
 		branch, _ = s.text("symbolic-ref", "HEAD")
 		before, _ = g.CommitOID(s.ctx, "HEAD")
 		marker := "MERGE_HEAD"
@@ -189,7 +222,7 @@ func (s *session) continueNative() (Result, error) {
 		return s.result, nil
 	}
 	following := s.position()
-	if previous == nil || following == nil || previous.Backend != following.Backend || following.Step <= previous.Step || following.OID == previous.OID || previous.Branch != following.Branch || previous.Before != following.Before || previous.Onto != following.Onto || !strings.HasPrefix(previous.Branch, "refs/heads/") {
+	if previous == nil || following == nil || previous.rebaseIdentity != following.rebaseIdentity || following.Step <= previous.Step || following.OID == previous.OID || !strings.HasPrefix(previous.Branch, "refs/heads/") {
 		return s.result, nil
 	}
 	conflicts, e := g.Conflicts(s.ctx)

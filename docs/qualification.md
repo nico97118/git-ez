@@ -167,6 +167,9 @@ as documented in [terminal behavior](terminal.md).
   An unrelated native stage-0 symlink must stay outside the proposal.
 - An interactive check that rewrites proposal files must stop the integration
   before approval, even when the command exits successfully.
+- Native rebase continuation must run a requested final check after a completed
+  rebase from an interactive `edit` or `break` stop. Neither stop establishes
+  a replay position eligible for automatic assistance.
 - Interactive review must preserve an unrelated clean submodule's Git index
   entry and nested checkout. If the nested checkout changes during review,
   stop and leave the nested changes available for manual recovery.

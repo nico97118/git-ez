@@ -227,6 +227,7 @@ jobs:
           run: |
             su -m qualifier -c 'env HOME=/home/qualifier GOPATH=/home/qualifier/go GOCACHE=/home/qualifier/cache GOTOOLCHAIN=local GOTELEMETRY=off sh scripts/ci.sh --native'
   builds:
+    if: inputs.revision == ''
     name: Six production compilation targets (CGO disabled)
     runs-on: ubuntu-24.04
     timeout-minutes: 30

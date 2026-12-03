@@ -5,6 +5,7 @@ package engine
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"io"
@@ -68,11 +69,16 @@ func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[stri
 			if e != nil {
 				return nil, nil, e
 			}
+			if now == nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != now.Hash {
+				return nil, nil, stopped("Proposed contents changed during evidence capture: " + name)
+			}
 			if !utf8.Valid(raw) || bytes.ContainsRune(raw, 0) || git.HasConflictMarkers(raw, markerSize) {
 				return nil, nil, stopped("Non-text content, conflict markers or oversized proposal: " + name)
 			}
 			text := string(raw)
 			content = &text
+		} else if now != nil {
+			return nil, nil, stopped("Proposed file disappeared during evidence capture: " + name)
 		}
 		selected = append(selected, name)
 		files = append(files, fileEvidence{name, content, now})
@@ -457,7 +463,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				if decision.Confidence < s.engine.Config.MinConfidence {
 					return stopped("Resolver confidence below threshold")
 				}
-				if e = s.stageApproved(selected, files); e != nil {
+				if e = s.stageProposal(selected, files); e != nil {
 					return e
 				}
 				staged, err := s.engine.Git.Checked(s.ctx, "ls-files", "--stage", "-z")
@@ -505,105 +511,6 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			return nil
 		}
 	}
-}
-
-func (s *session) stageApproved(paths []string, files []fileEvidence) (err error) {
-	if err = s.checkFiles(files); err != nil {
-		return err
-	}
-	g := s.engine.Git
-	tags, e := g.Checked(s.ctx, append([]string{"ls-files", "-v", "-z", "--"}, paths...)...)
-	if e != nil {
-		return e
-	}
-	assumed, skipped := []string{}, []string{}
-	for _, entry := range bytes.Split(tags.Stdout, []byte{0}) {
-		if len(entry) < 3 {
-			continue
-		}
-		tag := entry[0]
-		name := string(entry[2:])
-		if tag >= 'a' && tag <= 'z' {
-			assumed = append(assumed, name)
-		}
-		if tag == 's' || tag == 'S' {
-			skipped = append(skipped, name)
-		}
-	}
-	defer func() {
-		ctx := context.WithoutCancel(s.ctx)
-		remaining, e := g.Checked(ctx, append([]string{"ls-files", "-z", "--"}, paths...)...)
-		if e != nil {
-			err = errors.Join(err, e)
-			return
-		}
-		present := map[string]bool{}
-		for _, n := range bytes.Split(remaining.Stdout, []byte{0}) {
-			present[string(n)] = true
-		}
-		for flag, names := range map[string][]string{"assume-unchanged": assumed, "skip-worktree": skipped} {
-			selected := []string{}
-			for _, n := range names {
-				if present[n] {
-					selected = append(selected, n)
-				}
-			}
-			if len(selected) > 0 {
-				_, e = g.Checked(ctx, append([]string{"update-index", "--" + flag, "--"}, selected...)...)
-				err = errors.Join(err, e)
-			}
-		}
-	}()
-	for flag, names := range map[string][]string{"assume-unchanged": assumed, "skip-worktree": skipped} {
-		if len(names) > 0 {
-			if _, err = g.Checked(s.ctx, append([]string{"update-index", "--no-" + flag, "--"}, names...)...); err != nil {
-				return err
-			}
-		}
-	}
-	if _, err = g.Checked(s.ctx, append([]string{"add", "-A", "--"}, paths...)...); err != nil {
-		return err
-	}
-	entries, e := g.Checked(s.ctx, append([]string{"ls-files", "--stage", "-z", "--"}, paths...)...)
-	if e != nil {
-		return e
-	}
-	indexed := map[string][]string{}
-	for _, entry := range bytes.Split(entries.Stdout, []byte{0}) {
-		if len(entry) == 0 {
-			continue
-		}
-		header, name, ok := bytes.Cut(entry, []byte{'\t'})
-		fields := strings.Fields(string(header))
-		if !ok || len(fields) != 3 || fields[2] != "0" {
-			return stopped("Approved resolution still has unmerged index entries")
-		}
-		indexed[string(name)] = fields
-	}
-	for _, f := range files {
-		entry, exists := indexed[f.Path]
-		if f.Fingerprint == nil {
-			if exists {
-				return stopped("Approved deletion was not staged")
-			}
-			continue
-		}
-		oid, e := g.Text(s.ctx, "hash-object", "--path="+f.Path, "--", f.Path)
-		if e != nil {
-			return e
-		}
-		if !exists || entry[1] != oid {
-			return stopped("Approved content was not staged")
-		}
-		mode := "100644"
-		if f.Fingerprint.Mode&0100 != 0 {
-			mode = "100755"
-		}
-		if entry[0] != mode {
-			return stopped("Approved executable mode was not staged; inspect core.fileMode and resolve manually")
-		}
-	}
-	return s.checkFiles(files)
 }
 
 // captureFailedAttempt preserves safe, bounded current evidence without treating

@@ -289,3 +289,25 @@ func TestShortConflictMarkersPreventAutomaticStaging(t *testing.T) {
 		t.Fatalf("expected the conflict to remain unmerged: %+v %v", result, err)
 	}
 }
+
+func TestAutomaticStagingRejectsIgnoredExecutableMode(t *testing.T) {
+	g, f := fixture(t)
+	testutil.Must(t, g, "config", "core.fileMode", "false")
+	before := testutil.Must(t, g, "rev-parse", "HEAD")
+	r := resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
+		decision, err := f.Resolve(ctx, stop)
+		if err != nil {
+			return decision, err
+		}
+		return decision, os.Chmod(filepath.Join(g.Dir, "file.txt"), 0755)
+	})
+	result, err := newEngine(t, g, r).Run(context.Background(), engine.Request{Operation: "merge", Target: "main"})
+	if err == nil || !strings.Contains(err.Error(), "executable mode") || result.Integrated ||
+		testutil.Must(t, g, "rev-parse", "HEAD") != before {
+		t.Fatalf("expected staging verification to stop before committing: %+v %v", result, err)
+	}
+	attempts := view(t, result)["reviews"].([]any)
+	if got := attempts[0].(map[string]any)["application"]; got != "staging_failed" {
+		t.Fatalf("unexpected application status: %v", got)
+	}
+}

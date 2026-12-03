@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Verify automatically staged resolutions before continuing Git, including executable modes and deletions.
 - Keep prerelease Debian and RPM filenames consistent with their checksums after
   upload to GitHub Releases.
 - Reject unresolved conflict markers when a file uses a shorter Git conflict marker width.

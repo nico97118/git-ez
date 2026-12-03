@@ -380,9 +380,6 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if state != nil {
 		return s.reviewConflicts(stop, stages, round, baseline, records, state, head, strings.TrimSpace(string(ref.Stdout)), index.Stdout, identity)
 	}
-	if s.engine.Resolver == nil {
-		return stopped("No resolver is configured in this native-engine build; use native Git to resolve and continue")
-	}
 	number := len(s.journal.View["reviews"].([]any)) + 1
 	child, e := s.journal.Child(fmt.Sprintf("proposal-%04d", number))
 	if e != nil {
@@ -434,7 +431,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 			if s.ctx.Err() == nil && resolveErr == nil && decision.Validate() == nil && decision.Confidence < s.engine.Config.MinConfidence {
 				review["status"] = "low_confidence"
 			}
-			if !cleanupUncertain(resolveErr) {
+			if !cleanupUncertain(resolveErr) && !cleanupUncertain(err) {
 				if captureErr := s.captureFailedAttempt(child, stages, baseline); captureErr != nil {
 					review["capture_error"] = "Failed proposal capture unavailable"
 					err = errors.Join(err, captureErr)
@@ -470,7 +467,8 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	review["diff_base_oid"] = head
-	if _, _, e = s.captureReview(child, decision, selected, evidence); e != nil {
+	_, hashes, e := s.captureReview(child, decision, selected, evidence)
+	if e != nil {
 		return e
 	}
 	review["decision"] = "automatic_accept"
@@ -482,19 +480,13 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.guard(head, strings.TrimSpace(string(ref.Stdout)), index.Stdout, identity); e != nil {
 		return e
 	}
-	for _, f := range evidence {
-		fp, e := s.fingerprint(f.Path)
-		if e != nil {
-			return e
-		}
-		if !same(fp, f.Fingerprint) {
-			return stopped("Proposed contents changed before staging")
-		}
-	}
-	if _, e = g.Checked(s.ctx, append([]string{"add", "-A", "--"}, selected...)...); e != nil {
+	if e = verifyReviewEvidence(child, hashes); e != nil {
 		return e
 	}
-	review["decision"] = "automatic_accept"
+	if e = s.stageProposal(selected, evidence); e != nil {
+		review["application"] = "staging_failed"
+		return failure.Wrap(failure.Execution, e.Error()+". Inspect the index before continuing", e)
+	}
 	if m := journal.ExecutionFrom(s.ctx); m != nil {
 		m.Summary.Resolution.AcceptedProposals++
 	}

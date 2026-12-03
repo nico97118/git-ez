@@ -355,3 +355,41 @@ func TestProposalDiscoveryPreservesNativeSymlink(t *testing.T) {
 		}
 	}
 }
+
+func TestNativeInteractiveRebaseStopsStillRunFinalValidation(t *testing.T) {
+	for _, stop := range []struct{ name, edit string }{
+		{"edit", `sed '1s/^pick /edit /' "$1"`},
+		{"break", `{ printf 'break\n'; cat "$1"; }`},
+	} {
+		t.Run(stop.name, func(t *testing.T) {
+			g := testutil.Repo(t)
+			testutil.Commit(t, g, "base.txt", "base\n", "base")
+			testutil.Must(t, g, "checkout", "-b", "feature")
+			testutil.Commit(t, g, "feature.txt", "feature\n", "feature")
+			testutil.Must(t, g, "checkout", "main")
+			testutil.Commit(t, g, "main.txt", "main\n", "main")
+			testutil.Must(t, g, "checkout", "feature")
+			editor := filepath.Join(t.TempDir(), "sequence-editor")
+			script := "#!/bin/sh\n" + stop.edit + " > \"$1.tmp\" && mv \"$1.tmp\" \"$1\"\n"
+			if err := os.WriteFile(editor, []byte(script), 0700); err != nil {
+				t.Fatal(err)
+			}
+			g.Env = testutil.SetEnv(g.Env, "GIT_SEQUENCE_EDITOR", editor)
+			ctx := context.Background()
+			if r, err := g.Foreground(ctx, nil, nil, nil, "rebase", "-i", "main"); err != nil || r.ExitCode != 0 {
+				t.Fatalf("cannot start native rebase: %+v %v", r, err)
+			}
+			if active, err := g.IntegrationActive(ctx, "rebase"); err != nil || !active {
+				t.Fatalf("native rebase did not pause: %v %v", active, err)
+			}
+			marker := filepath.Join(t.TempDir(), "checked")
+			result := run(t, newEngine(t, g, nil), engine.Request{
+				Operation: "rebase", Continue: true,
+				Validation: []string{"/bin/sh", "-c", `printf checked > "$1"`, "check", marker},
+			})
+			if data, err := os.ReadFile(marker); err != nil || string(data) != "checked" || result.ResolverCalls != 0 {
+				t.Fatalf("expected a model-free final check: %q %+v %v", data, result, err)
+			}
+		})
+	}
+}

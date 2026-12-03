@@ -104,12 +104,13 @@ takes artifacts only from its own build and qualification jobs.
    the release PR. The bootstrap is `v0.1.0-alpha.2`. Select the first new
    prerelease and channel promotions explicitly with a landed `Release-As:`
    footer. Pre-1.0 breaking changes use the minor bump policy.
-2. On the release PR branch, review the manifest version and move the curated
-   `Unreleased` entries using
-   `python3 scripts/release_candidate.py --prepare-changelog YYYY-MM-DD`.
-   Use the intended publication date. Review the generated section and links,
-   then commit and push the changelog to that same PR branch. Release Please
-   leaves changelog generation to this command. The PR contains only the
+2. Review the manifest and curated changelog in the bot's release PR.
+   Release Please proposes the version. The same workflow moves the existing
+   Keep a Changelog entries from `Unreleased` into that version's section and
+   updates the links. It preserves the editorial text and the released history.
+   For a manual repair, run
+   `python3 scripts/release_candidate.py --prepare-changelog YYYY-MM-DD`
+   on the release branch before merging. The release PR contains only the
    manifest and changelog.
 3. Merge the PR. After **Main CI** succeeds, **Release engineering** checks
    the source SHA, merged PR identity, manifest and changelog. It builds the
@@ -133,10 +134,12 @@ existing branch protection rules. Establish **Conventional PR title** as a
 required check after verifying that it runs on Release Please PRs. Keep squash
 and rebase enabled and disable merge commits when configuring linear history.
 
-Set the repository-scoped `RELEASE_PLEASE_TOKEN` secret and
-`RELEASE_PLEASE_ACTOR` variable to the token owner's GitHub login. The token must
-be able to update release PR branches and PR labels, and must trigger required
-PR CI. Enable `RELEASE_PLEASE_ENABLED` after testing that identity. Enable
+Allow GitHub Actions to create pull requests in the repository settings.
+Release Please uses the repository's `GITHUB_TOKEN` and creates the PR as
+`github-actions[bot]`. Keep default workflow permissions read-only. The bot job
+requests the write permissions it needs. Enable `RELEASE_PLEASE_ENABLED` and
+dispatch Release Please on `main`. Approve the required workflow runs on the bot
+PR if GitHub puts them in an approval-required state. Enable
 `RELEASE_STAGING_ENABLED` only after a nonpublishing qualification rehearsal and
 review of the environment settings. With staging disabled, a manual dispatch
 with `stage=true` rehearses candidate selection and qualification without

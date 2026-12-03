@@ -13,21 +13,19 @@ jobs:
     if: github.ref == 'refs/heads/main' && vars.RELEASE_PLEASE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Check the release bot configuration
+      - name: Check the published release baseline
         id: policy
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-          RELEASE_ACTOR: ${{ vars.RELEASE_PLEASE_ACTOR }}
         run: |
-          if [[ -z "$RELEASE_TOKEN" || -z "$RELEASE_ACTOR" ]]; then
-            echo 'Configure the Release Please token and actor before enabling the workflow.'
-            exit 1
-          fi
           version=$(jq -er '.["."]' .release-please-manifest.json)
           published=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" |
             jq -r --arg tag "v$version" 'flatten | any(.tag_name == $tag and (.draft | not))')
@@ -40,6 +38,10 @@ jobs:
       - if: steps.policy.outputs.ready == 'true'
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
-          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           target-branch: main
           skip-github-release: true
+      - name: Move the curated entries into the release section
+        if: steps.policy.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/release_candidate.py --update-release-pr

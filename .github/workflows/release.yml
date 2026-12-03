@@ -44,7 +44,6 @@ jobs:
       - id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_ACTOR: ${{ vars.RELEASE_PLEASE_ACTOR }}
           REVISION: ${{ github.event.workflow_run.head_sha || inputs.revision || github.sha }}
           STAGE: ${{ github.event_name == 'workflow_run' || inputs.stage }}
         run: |

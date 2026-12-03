@@ -50,6 +50,53 @@ func TestNativeContinuationDoesNotRequireModelConfiguration(t *testing.T) {
 		t.Fatal("not completed")
 	}
 }
+func TestNativeContinuationPreflightsOnlyLocalCheckSettings(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_EDITOR", "true")
+	for _, tc := range []struct {
+		name, timeout string
+		wantCode      int
+	}{
+		{"unrelated invalid model setting", "1", 0},
+		{"malformed check timeout", "invalid", 2},
+		{"out of range check timeout", "0", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := testutil.Conflicted(t)
+			testutil.Write(t, g, "file.txt", "manual\n")
+			testutil.Must(t, g, "add", "file.txt")
+			testutil.Must(t, g, "config", "ez.modelContextTokens", "invalid")
+			testutil.Must(t, g, "config", "ez.timeout", tc.timeout)
+			head := testutil.Must(t, g, "rev-parse", "HEAD")
+			index := testutil.Must(t, g, "ls-files", "--stage")
+			marker := filepath.Join(t.TempDir(), "check-ran")
+			var out, diagnostics bytes.Buffer
+			args := []string{"merge", "--continue", "--repo", g.Dir, "--check", "/bin/sh", "-c", `printf checked > "$1"`, "check", marker}
+			code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, application.Application{})
+			if code != tc.wantCode {
+				t.Fatalf("exit %d, want %d: %s %s", code, tc.wantCode, out.String(), diagnostics.String())
+			}
+			current := testutil.Must(t, g, "rev-parse", "HEAD")
+			if tc.wantCode == 0 {
+				data, err := os.ReadFile(marker)
+				if err != nil || string(data) != "checked" || current == head {
+					t.Fatalf("expected a completed merge and a local check: %q, %v", data, err)
+				}
+				return
+			}
+			if !strings.Contains(diagnostics.String(), "timeout") || current != head ||
+				testutil.Must(t, g, "ls-files", "--stage") != index {
+				t.Fatalf("expected configuration failure before native continuation: %s", diagnostics.String())
+			}
+			testutil.Must(t, g, "rev-parse", "--verify", "MERGE_HEAD")
+			if _, err := os.Stat(marker); !os.IsNotExist(err) {
+				t.Fatalf("check ran despite invalid local configuration: %v", err)
+			}
+		})
+	}
+}
+
 func TestUnavailableServicesAndMissingResolverFailExplicitly(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")

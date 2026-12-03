@@ -3,7 +3,10 @@
 All settings use native `git config ez.KEY VALUE`, with Git's normal scopes,
 includes, booleans and precedence. There is no dotenv/config-file format or custom
 system-prompt setting. Initial integration requires a model; offline audit/help
-and ordinary native continuation do not require provider credentials.
+and ordinary native continuation do not require provider credentials. Native
+continuation with `--check` validates the local timeout before continuing Git
+and reads credentials only for redaction. Model configuration is validated if
+the continuation needs assisted resolution.
 
 | Key (`ez.` prefix) | Default | Purpose |
 | --- | --- | --- |

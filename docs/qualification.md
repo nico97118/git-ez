@@ -170,6 +170,9 @@ as documented in [terminal behavior](terminal.md).
 - Native rebase continuation must run a requested final check after a completed
   rebase from an interactive `edit` or `break` stop. Neither stop establishes
   a replay position eligible for automatic assistance.
+- A native continuation with a local check must reject an invalid check timeout
+  before moving HEAD or changing the index. Invalid model settings must not
+  prevent a native continuation and local check when no assistance is needed.
 - Interactive review must preserve an unrelated clean submodule's Git index
   entry and nested checkout. Cover a deinitialized submodule added by the
   incoming branch at an unrelated text conflict in both resolution modes.

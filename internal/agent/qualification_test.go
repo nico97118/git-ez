@@ -108,13 +108,16 @@ func TestCommandEvidenceKeepsExitStreamsAndTiming(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			script := "printf output; printf diagnostic >&2; exit 7"
 			expected := 7
+			expectedStdout := "output"
 			if kind == "timeout-text" {
 				script = "printf 'Command timed out'; exit 0"
 				expected = 0
+				expectedStdout = "Command timed out"
 			}
 			if kind == "timeout" {
 				script = "printf before-timeout; sleep 20"
 				expected = 124
+				expectedStdout = "before-timeout"
 			}
 			call := command(script)
 			if kind == "timeout" {
@@ -154,8 +157,13 @@ func TestCommandEvidenceKeepsExitStreamsAndTiming(t *testing.T) {
 						t.Fatal(result)
 					}
 					stdout, err := os.ReadFile(filepath.Join(filepath.Dir(path), result["StdoutArtifact"].(string)))
-					if err != nil || len(stdout) == 0 {
-						t.Fatal("stdout missing", err)
+					if err != nil {
+						t.Fatal("stdout artifact missing", err)
+					}
+					// Under load the deadline can expire before the shell
+					// runs printf. Either outcome must retain an artifact.
+					if string(stdout) != expectedStdout && !(kind == "timeout" && len(stdout) == 0) {
+						t.Fatalf("unexpected stdout evidence: %q", stdout)
 					}
 					if kind == "nonzero" {
 						stderr, err := os.ReadFile(filepath.Join(filepath.Dir(path), result["StderrArtifact"].(string)))

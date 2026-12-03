@@ -20,6 +20,7 @@ type Pin struct {
 	Reference string
 }
 type Conflict struct {
+	MarkerSize                 int
 	Path                       string
 	Base, Ours, Theirs, Marked *string
 	Context                    string

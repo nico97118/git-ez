@@ -25,14 +25,16 @@ import (
 	"github.com/nico97118/git-ez-go/internal/terminal"
 )
 
-func (s *session) proposalFiles(stages git.Conflicts, baseline map[string]*fingerprint, extra []string) ([]string, []fileEvidence, error) {
+func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[string]*fingerprint, extra []string) ([]string, []fileEvidence, error) {
 	changed, e := s.changed()
 	if e != nil {
 		return nil, nil, e
 	}
 	all := append(changed, extra...)
-	for name := range stages {
-		all = append(all, name)
+	markerSizes := make(map[string]int, len(conflicts))
+	for _, conflict := range conflicts {
+		all = append(all, conflict.Path)
+		markerSizes[conflict.Path] = conflict.MarkerSize
 	}
 	for name := range baseline {
 		all = append(all, name)
@@ -46,7 +48,7 @@ func (s *session) proposalFiles(stages git.Conflicts, baseline map[string]*finge
 	for _, name := range unique(all) {
 		old, was := baseline[name]
 		now, e := s.fingerprint(name)
-		_, conflict := stages[name]
+		markerSize, conflict := markerSizes[name]
 		if !conflict && !forced[name] && was && e == nil && same(old, now) {
 			continue
 		}
@@ -66,7 +68,7 @@ func (s *session) proposalFiles(stages git.Conflicts, baseline map[string]*finge
 			if e != nil {
 				return nil, nil, e
 			}
-			if !utf8.Valid(raw) || bytes.ContainsRune(raw, 0) || markers.Match(raw) {
+			if !utf8.Valid(raw) || bytes.ContainsRune(raw, 0) || git.HasConflictMarkers(raw, markerSize) {
 				return nil, nil, stopped("Non-text content, conflict markers or oversized proposal: " + name)
 			}
 			text := string(raw)
@@ -277,7 +279,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					captureErr = e
 					return
 				}
-				selected, files, captureErr = s.proposalFiles(stages, baseline, extra)
+				selected, files, captureErr = s.proposalFiles(stop.Conflicts, baseline, extra)
 				if captureErr != nil {
 					return
 				}
@@ -301,7 +303,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e = s.guard(head, branch, index, identity); e != nil {
 				return e
 			}
-			if _, _, e = s.proposalFiles(stages, baseline, nil); e != nil {
+			if _, _, e = s.proposalFiles(stop.Conflicts, baseline, nil); e != nil {
 				return e
 			}
 			failed := false
@@ -438,7 +440,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e != nil {
 				return e
 			}
-			currentPaths, _, err := s.proposalFiles(stages, baseline, changes)
+			currentPaths, _, err := s.proposalFiles(stop.Conflicts, baseline, changes)
 			if err != nil {
 				return err
 			}

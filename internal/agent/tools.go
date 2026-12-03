@@ -148,8 +148,6 @@ func (s *session) worktreeState(ctx context.Context) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-var conflictMarkers = regexp.MustCompile(`(?m)^(?:<{7,}|={7,}|>{7,}|\|{7,})`)
-
 func (s *session) verifyProposal(ctx context.Context) error {
 	if e := s.guard(ctx); e != nil {
 		return e
@@ -158,9 +156,9 @@ func (s *session) verifyProposal(ctx context.Context) error {
 	if e != nil {
 		return e
 	}
-	isConflict := map[string]bool{}
+	markerSizes := make(map[string]int, len(s.stop.Conflicts))
 	for _, c := range s.stop.Conflicts {
-		isConflict[c.Path] = true
+		markerSizes[c.Path] = c.MarkerSize
 	}
 	for path := range s.initialFiles {
 		paths = append(paths, path)
@@ -171,7 +169,8 @@ func (s *session) verifyProposal(ctx context.Context) error {
 			return e
 		}
 		fingerprint, fpErr := fileFingerprint(p)
-		if old, exists := s.initialFiles[name]; exists && !isConflict[name] && fpErr == nil && old == fingerprint {
+		markerSize, isConflict := markerSizes[name]
+		if old, exists := s.initialFiles[name]; exists && !isConflict && fpErr == nil && old == fingerprint {
 			continue
 		}
 		b, e := journal.Read(p, int64(s.config.MaxFileBytes))
@@ -181,7 +180,7 @@ func (s *session) verifyProposal(ctx context.Context) error {
 		if e != nil {
 			return fail("Proposal requires bounded regular text: " + name)
 		}
-		if !utf8.Valid(b) || bytes.ContainsRune(b, 0) || conflictMarkers.Match(b) {
+		if !utf8.Valid(b) || bytes.ContainsRune(b, 0) || git.HasConflictMarkers(b, markerSize) {
 			return fail("Conflict markers, binary or non-UTF-8 proposal remain: " + name)
 		}
 	}

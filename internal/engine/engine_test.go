@@ -272,3 +272,20 @@ func TestGuardLowConfidenceAndUnsafeProposals(t *testing.T) {
 		})
 	}
 }
+
+func TestShortConflictMarkersPreventAutomaticStaging(t *testing.T) {
+	g, _ := fixture(t)
+	testutil.Write(t, g, ".git/info/attributes", "file.txt conflict-marker-size=3\n")
+	r := resolverFunc(func(_ context.Context, stop resolver.Stop) (resolver.Decision, error) {
+		if len(stop.Conflicts) != 1 || stop.Conflicts[0].Marked == nil ||
+			!strings.HasPrefix(*stop.Conflicts[0].Marked, "<<< HEAD") {
+			t.Fatalf("expected short native markers: %+v", stop.Conflicts)
+		}
+		return resolver.Decision{Rationale: "No edit", Confidence: .95}, nil
+	})
+	result, err := newEngine(t, g, r).Run(context.Background(), engine.Request{Operation: "merge", Target: "main"})
+	if err == nil || !strings.Contains(err.Error(), "conflict markers") || result.Integrated ||
+		testutil.Must(t, g, "ls-files", "--unmerged") == "" {
+		t.Fatalf("expected the conflict to remain unmerged: %+v %v", result, err)
+	}
+}

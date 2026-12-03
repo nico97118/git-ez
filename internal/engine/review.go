@@ -309,6 +309,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e = s.guard(head, branch, index, identity); e != nil {
 				return e
 			}
+			if e = state.VerifyControl(s.ctx); e != nil {
+				return e
+			}
 			if _, _, e = s.proposalFiles(stop.Conflicts, baseline, nil); e != nil {
 				return e
 			}
@@ -366,7 +369,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e = s.guard(head, branch, index, identity); e != nil {
 				return e
 			}
-			if e = state.VerifyControl(); e != nil {
+			if e = state.VerifyControl(s.ctx); e != nil {
 				return e
 			}
 			selected, files, display, hashes, e := capture()
@@ -432,7 +435,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e = s.guard(head, branch, index, identity); e != nil {
 				return e
 			}
-			if e = state.VerifyControl(); e != nil {
+			if e = state.VerifyControl(s.ctx); e != nil {
 				return e
 			}
 			if e = s.checkFiles(files); e != nil {
@@ -473,7 +476,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				if e = s.guard(head, branch, staged.Stdout, identity); e != nil {
 					return e
 				}
-				if e = state.VerifyControl(); e != nil {
+				if e = state.VerifyControl(s.ctx); e != nil {
 					return e
 				}
 				if m := journal.ExecutionFrom(s.ctx); m != nil {

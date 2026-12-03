@@ -35,6 +35,7 @@ type State struct {
 	Directory               string
 	g                       git.Client
 	files                   map[string]saved
+	submodules              []string
 	index, shared, metadata string
 	entries                 []byte
 	controls                map[string]string
@@ -74,6 +75,15 @@ func New(ctx context.Context, g git.Client) (state *State, err error) {
 		if !ok || len(fields) != 3 {
 			return nil, fmt.Errorf("Invalid index entry")
 		}
+		if fields[0] == "160000" {
+			if fields[2] != "0" {
+				return nil, fmt.Errorf("Submodule conflict requires manual resolution: %s", name)
+			}
+			// A resolved gitlink is preserved by the index snapshot. The
+			// nested checkout is outside the parent worktree restoration.
+			s.submodules = append(s.submodules, string(name))
+			continue
+		}
 		if fields[0] != "100644" && fields[0] != "100755" && fields[0] != "120000" {
 			return nil, fmt.Errorf("Unsupported tracked file in interactive snapshot: %s", name)
 		}
@@ -82,6 +92,9 @@ func New(ctx context.Context, g git.Client) (state *State, err error) {
 			oid = fields[1]
 		}
 		indexed[string(name)] = oid
+	}
+	if err = s.verifySubmodules(ctx); err != nil {
+		return nil, err
 	}
 	for name, indexedOID := range indexed {
 		path, e := s.path(name)
@@ -200,7 +213,22 @@ func (s *State) Changed() ([]string, error) {
 	sort.Strings(out)
 	return out, nil
 }
-func (s *State) VerifyControl() error {
+func (s *State) verifySubmodules(ctx context.Context) error {
+	if len(s.submodules) == 0 {
+		return nil
+	}
+	args := []string{"diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--name-only", "-z", "--"}
+	result, err := s.g.Checked(ctx, append(args, s.submodules...)...)
+	if err != nil {
+		return err
+	}
+	if name, _, found := bytes.Cut(result.Stdout, []byte{0}); found {
+		return fmt.Errorf("Submodule has local changes; inspect it manually: %s", name)
+	}
+	return nil
+}
+
+func (s *State) VerifyControl(ctx context.Context) error {
 	for _, name := range controlNames {
 		digest, e := nodeDigest(filepath.Join(s.metadata, name))
 		if e != nil {
@@ -210,7 +238,7 @@ func (s *State) VerifyControl() error {
 			return fmt.Errorf("Git operation metadata changed before approval: %s", name)
 		}
 	}
-	return nil
+	return s.verifySubmodules(ctx)
 }
 func (s *State) Restore(ctx context.Context) error {
 	names := make([]string, 0, len(s.files))
@@ -311,7 +339,7 @@ func (s *State) Restore(ctx context.Context) error {
 	if !bytes.Equal(actual.Stdout, s.entries) {
 		return fmt.Errorf("Restored index entries differ from conflict snapshot")
 	}
-	return nil
+	return s.verifySubmodules(ctx)
 }
 func (s *State) Close() error { return os.RemoveAll(s.Directory) }
 func openRegular(path string) (*os.File, error) {

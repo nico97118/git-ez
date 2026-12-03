@@ -57,6 +57,9 @@ func TestSigningControlsAndEmptyCommitPolicies(t *testing.T) {
 				}
 				run(t, newEngine(t, g, f), engine.Request{Operation: op, Target: "main", Commit: c})
 				body := testutil.Must(t, g, "cat-file", "commit", "HEAD")
+				if trailer := testutil.Must(t, g, "show", "-s", "--format=%(trailers:key=Git-Ez)", "HEAD"); trailer != "Git-Ez: assisted conflict resolution by deterministic" {
+					t.Fatal(body)
+				}
 				if mode == "no-sign" {
 					if strings.Contains(body, "gpgsig ") || strings.Contains(body, "Signed-off-by:") {
 						t.Fatal(body)
@@ -186,10 +189,14 @@ func assertNativeRebaseSignoff(t *testing.T, assisted git.Client, c options.Comm
 	if err != nil || result.ExitCode != 0 {
 		t.Fatal("native continuation failed", result, err)
 	}
-	// Compare messages/trailers, authorship, tree, direct parent, branch and
-	// replay count rather than nondeterministic cryptographic signature bytes.
+	// Compare the native message, including signoff, before the added trailer.
+	message := testutil.Must(t, native, "show", "-s", "--format=%B", "HEAD")
+	assistedMessage := testutil.Must(t, assisted, "show", "-s", "--format=%B", "HEAD")
+	if got := strings.TrimRight(strings.TrimSuffix(assistedMessage, "\nGit-Ez: assisted conflict resolution by deterministic"), "\n"); got != message {
+		t.Fatalf("assisted message before trailer %q; native %q", got, message)
+	}
 	for _, args := range [][]string{
-		{"show", "-s", "--format=%B%n%an <%ae>%n%aI%n%T%n%P", "HEAD"},
+		{"show", "-s", "--format=%an <%ae>%n%aI%n%T%n%P", "HEAD"},
 		{"symbolic-ref", "HEAD"}, {"rev-list", "--count", "main..HEAD"},
 		{"status", "--porcelain"}, {"ls-files", "--unmerged"},
 	} {
@@ -217,7 +224,6 @@ func assertNativeRebaseSignoff(t *testing.T, assisted git.Client, c options.Comm
 	parts := strings.Split(version, ".")
 	major, _ := strconv.Atoi(parts[0])
 	minor, _ := strconv.Atoi(parts[1])
-	message := testutil.Must(t, native, "show", "-s", "--format=%B", "HEAD")
 	if c.Signoff == options.Enabled && (major > 2 || major == 2 && minor >= 46) && !strings.Contains(message, "Signed-off-by: Test <test@example.invalid>") {
 		t.Fatal("fixed Git lost signoff", version, message)
 	}

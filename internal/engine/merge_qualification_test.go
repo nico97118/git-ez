@@ -52,7 +52,9 @@ func TestMergeMessageCleanupAndLogMatchNativeGit(t *testing.T) {
 						t.Fatal(err)
 					}
 					testutil.Must(t, g, "checkout", branch)
-					run(t, newEngine(t, g, f), engine.Request{Operation: "merge", Target: "main", Commit: options.Commit{Message: &message, Log: big.NewInt(limit), Cleanup: cleanup, Signoff: options.Enabled}})
+					e := newEngine(t, g, f)
+					e.Config.CommitTrailer = false
+					run(t, e, engine.Request{Operation: "merge", Target: "main", Commit: options.Commit{Message: &message, Log: big.NewInt(limit), Cleanup: cleanup, Signoff: options.Enabled}})
 					actual, err := g.Checked(context.Background(), "show", "-s", "--format=%B", "HEAD")
 					if err != nil || !bytes.Equal(actual.Stdout, expected.Stdout) {
 						t.Fatalf("native message differs: expected %q, got %q (%v)", expected.Stdout, actual.Stdout, err)

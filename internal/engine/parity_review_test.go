@@ -73,7 +73,7 @@ func TestAmendContinuationTransfersOnlyNewConflict(t *testing.T) {
 			if err != nil || !result.Integrated || result.ResolverCalls != 1 || len(f.Calls) != 1 {
 				t.Fatal(result, err, len(f.Calls))
 			}
-			if testutil.Must(t, g, "rev-parse", "HEAD^") != base || testutil.Must(t, g, "show", "-s", "--format=%B", "HEAD") != "replacement title" {
+			if testutil.Must(t, g, "rev-parse", "HEAD^") != base || testutil.Must(t, g, "show", "-s", "--format=%B", "HEAD") != "replacement title\n\nGit-Ez: assisted conflict resolution by deterministic" {
 				t.Fatal("lost native amendment ancestry or message")
 			}
 			if testutil.Must(t, g, "show", "HEAD:file.txt") != "combined" || testutil.Must(t, g, "status", "--porcelain") != "" {

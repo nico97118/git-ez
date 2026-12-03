@@ -86,6 +86,10 @@ func TestNativeOperationsResolveAndVerifyTopology(t *testing.T) {
 			if len(f.Calls) != 1 || r.ResolverCalls != 1 || f.Calls[0].BeforeOID != before || f.Calls[0].Target.OID != target {
 				t.Fatal("resolver boundary", f.Calls)
 			}
+			message := testutil.Must(t, g, "show", "-s", "--format=%B", "HEAD")
+			if strings.Count(message, "Git-Ez: assisted conflict resolution by deterministic") != 1 {
+				t.Fatalf("expected one resolution trailer, got %q", message)
+			}
 			if op == "merge" {
 				if testutil.Must(t, g, "rev-parse", "HEAD^1") != before || testutil.Must(t, g, "rev-parse", "HEAD^2") != target {
 					t.Fatal("merge topology")
@@ -103,6 +107,36 @@ func TestNativeOperationsResolveAndVerifyTopology(t *testing.T) {
 		})
 	}
 }
+func TestCommitTrailerOptOut(t *testing.T) {
+	g, f := fixture(t)
+	testutil.Must(t, g, "config", "ez.model", "deterministic")
+	testutil.Must(t, g, "config", "ez.commitTrailer", "false")
+	cfg, err := config.Load(context.Background(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	e := newEngine(t, g, f)
+	e.Config = cfg
+	run(t, e, engine.Request{Operation: "rebase", Target: "main"})
+	if message := testutil.Must(t, g, "show", "-s", "--format=%B", "HEAD"); message != "feature" {
+		t.Fatalf("opt-out changed the commit message: %q", message)
+	}
+}
+
+func TestRebaseCommitTrailerOnlyMarksResolvedReplay(t *testing.T) {
+	g, f := fixture(t)
+	testutil.Commit(t, g, "independent.txt", "independent\n", "independent")
+	e := newEngine(t, g, f)
+	e.Config.Model = "provider/model's:tag"
+	run(t, e, engine.Request{Operation: "rebase", Target: "main"})
+	if message := testutil.Must(t, g, "show", "-s", "--format=%B", "HEAD"); message != "independent" {
+		t.Fatalf("clean replay changed the commit message: %q", message)
+	}
+	if message := testutil.Must(t, g, "show", "-s", "--format=%B", "HEAD^"); message != "feature\n\nGit-Ez: assisted conflict resolution by provider/model's:tag" {
+		t.Fatalf("resolved replay has an unexpected commit message: %q", message)
+	}
+}
+
 func TestCleanOperationsNeverInvokeResolver(t *testing.T) {
 	for _, op := range []string{"merge", "cherry-pick", "rebase"} {
 		t.Run(op, func(t *testing.T) {
@@ -110,6 +144,9 @@ func TestCleanOperationsNeverInvokeResolver(t *testing.T) {
 			testutil.Must(t, g, "checkout", "-b", "clean", "main~1")
 			testutil.Commit(t, g, "other.txt", "other\n", "other")
 			r := run(t, newEngine(t, g, f), engine.Request{Operation: op, Target: "main"})
+			if message := testutil.Must(t, g, "show", "-s", "--format=%B", "HEAD"); strings.Contains(message, "Git-Ez:") {
+				t.Fatalf("clean integration emitted a resolution trailer: %q", message)
+			}
 			if r.ResolverCalls != 0 || len(f.Calls) != 0 {
 				t.Fatal("unnecessary resolver")
 			}

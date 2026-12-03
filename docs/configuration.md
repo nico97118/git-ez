@@ -12,6 +12,7 @@ the continuation needs assisted resolution.
 | --- | --- | --- |
 | provider | openai | `openai` compatible Chat Completions or native `ollama` |
 | model | required | Exact provider model identifier |
+| commitTrailer | true | Record automatic conflict resolution and the model identifier in commit messages |
 | endpoint | provider default | OpenAI: `https://api.openai.com/v1/chat/completions`; Ollama: `http://localhost:11434/api/chat` |
 | apiKey | unset | Explicit credential, takes precedence over selected environment token |
 | apiKeyEnv | provider default | `OPENAI_API_KEY` or Ollama `LOCAL_MODEL_API_KEY`; anonymous local servers allowed |
@@ -28,6 +29,13 @@ the continuation needs assisted resolution.
 | agentMaxTurns | 40 | Actual model requests, including nested summarization, 1–1000 |
 | agentMaxToolCalls | 100 | Tool execution policy, including grouped calls, 1–10000 |
 | toolOutputBytes | 32768 | Preview/offloading window, 1024–1000000; complete retained artifacts are independent |
+
+After an automatic conflict resolution, git-ez adds
+`Git-Ez: assisted conflict resolution by <model>` to the affected rebase,
+cherry-pick, or merge commit. The trailer travels with the commit and exposes
+the configured model identifier to anyone with access to it. Disable it for a
+repository with `git config ez.commitTrailer false`. Git can discard the trailer
+if a later autosquash step replaces the commit message.
 
 Use an explicit `ez.apiKeyEnv` for private credentials rather than storing tokens
 in repository configuration. Only the selected environment source is used; there

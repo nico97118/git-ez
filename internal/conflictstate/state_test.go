@@ -133,7 +133,7 @@ func TestSplitIndexAndOperationMetadataRestoration(t *testing.T) {
 		t.Fatal("fixture missing split index")
 	}
 	testutil.Write(t, g, ".git/MERGE_MSG", "changed operation message")
-	if e = s.VerifyControl(); e == nil {
+	if e = s.VerifyControl(context.Background()); e == nil {
 		t.Fatal("metadata change not detected")
 	}
 	testutil.Write(t, g, "file.txt", "proposal\n")
@@ -145,7 +145,7 @@ func TestSplitIndexAndOperationMetadataRestoration(t *testing.T) {
 	if e = s.Restore(context.Background()); e != nil {
 		t.Fatal(e)
 	}
-	if e = s.VerifyControl(); e != nil {
+	if e = s.VerifyControl(context.Background()); e != nil {
 		t.Fatal(e)
 	}
 	if testutil.Must(t, g, "ls-files", "--unmerged") == "" {

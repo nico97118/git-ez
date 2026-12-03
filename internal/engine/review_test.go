@@ -640,3 +640,44 @@ func TestInterruptedAttemptRetainsSupportingProposalAndDiff(t *testing.T) {
 		t.Fatal("interrupted diff missing", e)
 	}
 }
+
+func TestInteractiveReviewPreservesUnrelatedSubmodule(t *testing.T) {
+	for _, modify := range []bool{false, true} {
+		name := "clean"
+		if modify {
+			name = "modified"
+		}
+		t.Run(name, func(t *testing.T) {
+			g, f := fixture(t)
+			nested := testutil.Repo(t)
+			oid := testutil.Commit(t, nested, "nested.txt", "original\n", "Initial submodule")
+			testutil.Must(t, g, "-c", "protocol.file.allow=always", "submodule", "add", nested.Dir, "dependency")
+			testutil.Must(t, g, "commit", "-m", "Record submodule")
+			en := newEngine(t, g, resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
+				if modify {
+					testutil.Write(t, g, "dependency/nested.txt", "changed\n")
+				}
+				return f.Resolve(ctx, stop)
+			}))
+			en.In, en.Out = strings.NewReader("a\n"), io.Discard
+			result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
+			if modify {
+				if err == nil || !strings.Contains(err.Error(), "Submodule has local changes") || result.Integrated {
+					t.Fatalf("expected a manual stop for a changed submodule: %+v %v", result, err)
+				}
+				data, readErr := os.ReadFile(filepath.Join(g.Dir, "dependency", "nested.txt"))
+				if readErr != nil || string(data) != "changed\n" {
+					t.Fatalf("nested worktree was not preserved: %q %v", data, readErr)
+				}
+			} else if err != nil || !result.Integrated {
+				t.Fatalf("expected the unrelated conflict to be resolved: %+v %v", result, err)
+			}
+			if got := testutil.Must(t, g, "-C", "dependency", "rev-parse", "HEAD"); got != oid {
+				t.Fatalf("submodule moved: %s", got)
+			}
+			if got := testutil.Must(t, g, "ls-files", "--stage", "--", "dependency"); !strings.HasPrefix(got, "160000 "+oid+" 0") {
+				t.Fatalf("gitlink changed: %s", got)
+			}
+		})
+	}
+}

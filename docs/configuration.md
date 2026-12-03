@@ -42,7 +42,7 @@ capabilities remain the endpoint/model's responsibility; `probe` tests native to
 Genkit configures its native input threshold as context capacity minus output
 reservation. Configure actual Ollama `num_ctx` consistently with the declaration;
 explicit native generation options otherwise retain precedence. No custom token
-estimation, compression or byte admission policy is used.
+estimation, compression or byte admission policy is used for model context.
 
 `ez.agentMaxContextBytes` is retired and ignored, including malformed old values;
 see [migration](migration.md). Other unknown settings are errors. Large diffs,
@@ -50,7 +50,9 @@ validation output and aggregate audit evidence do not inherit context-byte limit
 Independent safety bounds remain: native filesystem reads/slices, materialized
 16 MiB audit manifests, 10000-entry audit discovery with `--path` fallback, bounded
 metadata strings/recursion, OS storage limits and the existing sequence/file-policy
-capture coupling. Model JSON and directory metadata still materialize in memory.
+capture coupling. Successful provider response bodies are limited to 16 MiB after
+HTTP decompression, before JSON decoding and audit. Model JSON and directory
+metadata still materialize in memory.
 No OS sandbox or disk quota is claimed. Optional validation diagnostic loss is
 explicitly warned and does not invalidate a successful check; mandatory proposal
 and decision evidence must still be retained before staging.

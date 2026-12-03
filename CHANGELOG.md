@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Stop with a clear error when a model provider returns more than 16 MiB of response data.
 - Allow interactive conflict resolution when the repository contains unrelated, clean submodules.
 - Verify automatically staged resolutions before continuing Git, including executable modes and deletions.
 - Keep prerelease Debian and RPM filenames consistent with their checksums after

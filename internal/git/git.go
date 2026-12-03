@@ -253,6 +253,10 @@ func Paths(raw []byte) ([]string, error) {
 	return strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00"), nil
 }
 func (c Client) SafePath(name string) (string, error) {
+	return c.safePath(name, false)
+}
+
+func (c Client) safePath(name string, allowLeafSymlink bool) (string, error) {
 	if strings.HasPrefix(name, "/") {
 		return "", failure.New(failure.Precondition, "Unsafe conflict path: "+name)
 	}
@@ -268,7 +272,7 @@ func (c Client) SafePath(name string) (string, error) {
 	}
 	for q := p; q != c.Dir; q = filepath.Dir(q) {
 		info, e := os.Lstat(q)
-		if e == nil && info.Mode()&os.ModeSymlink != 0 {
+		if e == nil && info.Mode()&os.ModeSymlink != 0 && !(allowLeafSymlink && q == p) {
 			return "", failure.New(failure.Precondition, "Symlinks require manual resolution: "+name)
 		}
 		if e != nil && !os.IsNotExist(e) {

@@ -5,8 +5,6 @@ package engine
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -14,7 +12,6 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -28,31 +25,12 @@ import (
 	"github.com/nico97118/git-ez-go/internal/terminal"
 )
 
-type fingerprint struct {
-	Mode os.FileMode `json:"mode"`
-	Hash string      `json:"sha256"`
-}
 type fileEvidence struct {
-	Path        string       `json:"path"`
-	Content     *string      `json:"content"`
-	Fingerprint *fingerprint `json:"fingerprint"`
+	Path        string           `json:"path"`
+	Content     *string          `json:"content"`
+	Fingerprint *git.Fingerprint `json:"fingerprint"`
 }
 
-func (s *session) changed() ([]string, error) {
-	r, e := s.engine.Git.Checked(s.ctx, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "HEAD", "--")
-	if e != nil {
-		return nil, e
-	}
-	u, e := s.engine.Git.Checked(s.ctx, "ls-files", "--others", "--exclude-standard", "-z")
-	if e != nil {
-		return nil, e
-	}
-	paths, e := git.Paths(append(r.Stdout, u.Stdout...))
-	if e != nil {
-		return nil, e
-	}
-	return unique(paths), nil
-}
 func unique(paths []string) []string {
 	m := map[string]bool{}
 	for _, p := range paths {
@@ -65,53 +43,14 @@ func unique(paths []string) []string {
 	sort.Strings(a)
 	return a
 }
-func (s *session) fingerprint(name string) (*fingerprint, error) {
-	p, e := s.engine.Git.SafePath(name)
+func (s *session) baseline() (map[string]*git.Fingerprint, error) {
+	paths, e := s.engine.Git.ProposalPaths(s.ctx)
 	if e != nil {
 		return nil, e
 	}
-	info, e := os.Lstat(p)
-	if os.IsNotExist(e) {
-		return nil, nil
-	}
-	if e != nil {
-		return nil, e
-	}
-	if !info.Mode().IsRegular() {
-		return nil, stopped("Changed file is not regular text: " + name)
-	}
-	// Fingerprints are streamed so unchanged unsupported large/binary resources do
-	// not become proposals or require unbounded in-memory copies.
-	fd, e := syscall.Open(p, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
-	if e != nil {
-		return nil, e
-	}
-	f := os.NewFile(uintptr(fd), p)
-	defer f.Close()
-	actual, e := f.Stat()
-	if e != nil || !actual.Mode().IsRegular() {
-		return nil, stopped("Changed file is not regular text")
-	}
-	digest := sha256.New()
-	if _, e = io.Copy(digest, f); e != nil {
-		return nil, e
-	}
-	return &fingerprint{Mode: actual.Mode().Perm(), Hash: hex.EncodeToString(digest.Sum(nil))}, nil
-}
-func same(a, b *fingerprint) bool {
-	if a == nil || b == nil {
-		return a == b
-	}
-	return *a == *b
-}
-func (s *session) baseline() (map[string]*fingerprint, error) {
-	paths, e := s.changed()
-	if e != nil {
-		return nil, e
-	}
-	out := map[string]*fingerprint{}
+	out := map[string]*git.Fingerprint{}
 	for _, p := range paths {
-		fp, e := s.fingerprint(p)
+		fp, e := s.engine.Git.Fingerprint(p)
 		if e == nil {
 			out[p] = fp
 		}

@@ -26,8 +26,8 @@ import (
 	"github.com/nico97118/git-ez-go/internal/terminal"
 )
 
-func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[string]*fingerprint, extra []string) ([]string, []fileEvidence, error) {
-	changed, e := s.changed()
+func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[string]*git.Fingerprint, extra []string) ([]string, []fileEvidence, error) {
+	changed, e := s.engine.Git.ProposalPaths(s.ctx)
 	if e != nil {
 		return nil, nil, e
 	}
@@ -48,9 +48,9 @@ func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[stri
 	}
 	for _, name := range unique(all) {
 		old, was := baseline[name]
-		now, e := s.fingerprint(name)
+		now, e := s.engine.Git.Fingerprint(name)
 		markerSize, conflict := markerSizes[name]
-		if !conflict && !forced[name] && was && e == nil && same(old, now) {
+		if !conflict && !forced[name] && was && e == nil && git.SameFingerprint(old, now) {
 			continue
 		}
 		if e != nil {
@@ -87,11 +87,11 @@ func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[stri
 }
 func (s *session) checkFiles(files []fileEvidence) error {
 	for _, f := range files {
-		now, e := s.fingerprint(f.Path)
+		now, e := s.engine.Git.Fingerprint(f.Path)
 		if e != nil {
 			return e
 		}
-		if !same(now, f.Fingerprint) {
+		if !git.SameFingerprint(now, f.Fingerprint) {
 			return stopped("Proposed contents changed before or during staging")
 		}
 	}
@@ -109,11 +109,30 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 	}
 	names := []string{"worktree.diff", "files.json", "decision.json"}
 	manifests := []map[string]any{}
+	type retainedFile struct{ path, artifact string }
+	var withoutDiff []retainedFile
+	visible := make(map[string]bool)
+	if s.request.Interactive {
+		args := append([]string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z", "HEAD", "--"}, selected...)
+		result, err := s.engine.Git.Checked(s.ctx, args...)
+		if err != nil {
+			return nil, nil, err
+		}
+		paths, err := git.Paths(result.Stdout)
+		if err != nil {
+			return nil, nil, err
+		}
+		for _, path := range paths {
+			visible[path] = true
+		}
+	}
 	for i, f := range files {
 		record := map[string]any{"path": f.Path, "fingerprint": f.Fingerprint, "state": "deleted"}
 		manifests = append(manifests, record)
+		artifact := ""
 		if f.Content != nil {
 			name := fmt.Sprintf("file-%04d.txt", i+1)
+			artifact = name
 			if e := j.Write(name, []byte(*f.Content)); e != nil {
 				return nil, nil, e
 			}
@@ -124,7 +143,9 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 			record["recorded_bytes"] = len(j.Redact([]byte(*f.Content)))
 			record["redacted"] = string(j.Redact([]byte(*f.Content))) != *f.Content
 			names = append(names, name)
-
+		}
+		if s.request.Interactive && !visible[f.Path] {
+			withoutDiff = append(withoutDiff, retainedFile{f.Path, artifact})
 		}
 	}
 	if e := j.JSON("files.json", manifests); e != nil {
@@ -156,6 +177,28 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 				return e
 			}
 		}
+		for _, file := range withoutDiff {
+			path := review.SafeText(string(j.Redact([]byte(file.path))))
+			if file.artifact == "" {
+				if _, err := fmt.Fprintf(out, "Proposed deletion: %s\n", path); err != nil {
+					return err
+				}
+				continue
+			}
+			if _, err := fmt.Fprintf(out, "Proposed file contents: %s\n", path); err != nil {
+				return err
+			}
+			source, err := j.OpenEvidence(file.artifact)
+			if err != nil {
+				return err
+			}
+			if err = errors.Join(review.WriteSafe(out, source), source.Close()); err != nil {
+				return err
+			}
+			if _, err = fmt.Fprintln(out); err != nil {
+				return err
+			}
+		}
 		_, e := fmt.Fprintln(out, review.SafeText(string(j.Redact([]byte("Resolution summary and uncertainties (model-reported, not independently verified):\n"+decision.Rationale)))))
 		return e
 	}
@@ -174,20 +217,20 @@ func verifyReviewEvidence(j *journal.Journal, hashes map[string]reviewDigest) er
 	}
 	return j.Check()
 }
-func baselineEqual(a, b map[string]*fingerprint) bool {
+func baselineEqual(a, b map[string]*git.Fingerprint) bool {
 	if len(a) != len(b) {
 		return false
 	}
 	for n, v := range a {
 		other, ok := b[n]
-		if !ok || !same(v, other) {
+		if !ok || !git.SameFingerprint(v, other) {
 			return false
 		}
 	}
 	return true
 }
 
-func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, round int, baseline map[string]*fingerprint, records map[string]map[string]any, state *conflictstate.State, head, branch string, index []byte, identity *position) error {
+func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, round int, baseline map[string]*git.Fingerprint, records map[string]map[string]any, state *conflictstate.State, head, branch string, index []byte, identity *position) error {
 	if s.engine.Resolver == nil {
 		return stopped("No resolver is configured")
 	}
@@ -518,7 +561,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 
 // captureFailedAttempt preserves safe, bounded current evidence without treating
 // invalid content or an incomplete resolver decision as an approvable proposal.
-func (s *session) captureFailedAttempt(j *journal.Journal, stages git.Conflicts, baseline map[string]*fingerprint) error {
+func (s *session) captureFailedAttempt(j *journal.Journal, stages git.Conflicts, baseline map[string]*git.Fingerprint) error {
 	copy := *s
 	diagnosticCtx, cancel := context.WithTimeout(context.WithoutCancel(s.ctx), min(s.engine.Config.TimeoutDuration(), 5*time.Second))
 	defer cancel()
@@ -535,11 +578,19 @@ func (s *session) captureFailedAttempt(j *journal.Journal, stages git.Conflicts,
 	for name := range baseline {
 		names = append(names, name)
 	}
-	if changed, e := s.changed(); e == nil {
+	if changed, e := s.engine.Git.ProposalPaths(s.ctx); e == nil {
 		names = append(names, changed...)
 	}
 	records := []map[string]any{}
 	for i, name := range unique(names) {
+		if _, conflict := stages[name]; !conflict {
+			if before, ok := baseline[name]; ok {
+				after, err := s.engine.Git.Fingerprint(name)
+				if err == nil && git.SameFingerprint(before, after) {
+					continue
+				}
+			}
+		}
 		record := map[string]any{"path": name}
 		records = append(records, record)
 		path, e := s.engine.Git.SafePath(name)
@@ -584,7 +635,7 @@ func (s *session) proposalDiff(j *journal.Journal, paths []string) error {
 	}
 	defer out.Close()
 	diagnostics := &validationCapture{limit: 8192}
-	args := append([]string{"git", "--no-pager", "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--binary", "HEAD", "--"}, paths...)
+	args := append([]string{"git", "--no-pager", "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--binary", "HEAD", "--"}, paths...)
 	env := s.engine.Git.Env
 	if env == nil {
 		env = os.Environ()

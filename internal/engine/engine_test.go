@@ -311,3 +311,47 @@ func TestAutomaticStagingRejectsIgnoredExecutableMode(t *testing.T) {
 		t.Fatalf("unexpected application status: %v", got)
 	}
 }
+
+func TestProposalDiscoveryIncludesEditsHiddenByIndexHints(t *testing.T) {
+	g, f := fixture(t)
+	for _, hint := range []string{"assume-unchanged", "skip-worktree"} {
+		testutil.Commit(t, g, hint+".txt", "old\n", hint)
+		testutil.Must(t, g, "update-index", "--"+hint, hint+".txt")
+	}
+	r := resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
+		d, err := f.Resolve(ctx, stop)
+		for _, hint := range []string{"assume-unchanged", "skip-worktree"} {
+			testutil.Write(t, g, hint+".txt", "new\n")
+		}
+		return d, err
+	})
+	run(t, newEngine(t, g, r), engine.Request{Operation: "merge", Target: "main"})
+	for _, hint := range []string{"assume-unchanged", "skip-worktree"} {
+		if got := testutil.Must(t, g, "show", "HEAD:"+hint+".txt"); got != "new" {
+			t.Fatalf("edit hidden by %s was omitted: %q", hint, got)
+		}
+	}
+}
+
+func TestProposalDiscoveryPreservesNativeSymlink(t *testing.T) {
+	for _, interactive := range []bool{false, true} {
+		g, f := fixture(t)
+		testutil.Must(t, g, "checkout", "main")
+		if err := os.Symlink("file.txt", filepath.Join(g.Dir, "alias.txt")); err != nil {
+			t.Fatal(err)
+		}
+		testutil.Must(t, g, "add", "alias.txt")
+		testutil.Must(t, g, "commit", "-m", "Add unrelated symlink")
+		testutil.Must(t, g, "checkout", "feature")
+		e := newEngine(t, g, f)
+		e.In = strings.NewReader("a\n")
+		result := run(t, e, engine.Request{Operation: "merge", Target: "main", Interactive: interactive})
+		if got := testutil.Must(t, g, "ls-tree", "HEAD", "alias.txt"); !strings.HasPrefix(got, "120000 ") {
+			t.Fatalf("native symlink not preserved: %s", got)
+		}
+		attempt := view(t, result)["reviews"].([]any)[0].(map[string]any)
+		if paths := attempt["paths"].([]any); len(paths) != 1 || paths[0] != "file.txt" {
+			t.Fatalf("unexpected proposal paths: %v", paths)
+		}
+	}
+}

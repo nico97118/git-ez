@@ -10,13 +10,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"regexp"
-	"sort"
+	"slices"
 	"strings"
-	"syscall"
 	"time"
 	"unicode/utf8"
 
@@ -95,57 +93,15 @@ func (s *session) controlState(ctx context.Context) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 func (s *session) changed(ctx context.Context) ([]string, error) {
-	r, e := s.g.Checked(ctx, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "HEAD", "--")
-	if e != nil {
-		return nil, e
-	}
-	u, e := s.g.Checked(ctx, "ls-files", "--others", "--exclude-standard", "-z")
-	if e != nil {
-		return nil, e
-	}
-	paths, e := git.Paths(append(r.Stdout, u.Stdout...))
-	if e != nil {
-		return nil, e
+	paths, err := s.g.ProposalPaths(ctx)
+	if err != nil {
+		return nil, err
 	}
 	for _, c := range s.stop.Conflicts {
 		paths = append(paths, c.Path)
 	}
-	sort.Strings(paths)
-	out := []string{}
-	for _, p := range paths {
-		if len(out) == 0 || out[len(out)-1] != p {
-			out = append(out, p)
-		}
-	}
-	return out, nil
-}
-func (s *session) worktreeState(ctx context.Context) (string, error) {
-	paths, e := s.changed(ctx)
-	if e != nil {
-		return "", e
-	}
-	h := sha256.New()
-	for _, name := range paths {
-		p, e := s.g.SafePath(name)
-		if e != nil {
-			continue
-		}
-		raw, e := journal.Read(p, 10_000_000)
-		if os.IsNotExist(e) {
-			_, _ = h.Write([]byte(name + "=deleted"))
-			continue
-		}
-		if e != nil {
-			continue
-		}
-		info, e := os.Stat(p)
-		if e != nil {
-			return "", e
-		}
-		_, _ = fmt.Fprintf(h, "%s:%o:", name, info.Mode().Perm())
-		_, _ = h.Write(raw)
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	slices.Sort(paths)
+	return slices.Compact(paths), nil
 }
 
 func (s *session) verifyProposal(ctx context.Context) error {
@@ -163,17 +119,21 @@ func (s *session) verifyProposal(ctx context.Context) error {
 	for path := range s.initialFiles {
 		paths = append(paths, path)
 	}
-	for _, name := range paths {
-		p, e := s.g.SafePath(name)
+	slices.Sort(paths)
+	for _, name := range slices.Compact(paths) {
+		fingerprint, err := s.g.Fingerprint(name)
+		if err != nil {
+			return err
+		}
+		markerSize, isConflict := markerSizes[name]
+		if old, exists := s.initialFiles[name]; exists && !isConflict && git.SameFingerprint(old, fingerprint) {
+			continue
+		}
+		path, e := s.g.SafePath(name)
 		if e != nil {
 			return e
 		}
-		fingerprint, fpErr := fileFingerprint(p)
-		markerSize, isConflict := markerSizes[name]
-		if old, exists := s.initialFiles[name]; exists && !isConflict && fpErr == nil && old == fingerprint {
-			continue
-		}
-		b, e := journal.Read(p, int64(s.config.MaxFileBytes))
+		b, e := journal.Read(path, int64(s.config.MaxFileBytes))
 		if os.IsNotExist(e) {
 			continue
 		}
@@ -186,40 +146,15 @@ func (s *session) verifyProposal(ctx context.Context) error {
 	}
 	return nil
 }
-func fileFingerprint(path string) (string, error) {
-	fd, e := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
-	if os.IsNotExist(e) {
-		return "deleted", nil
+func (s *session) fileState(ctx context.Context) (map[string]*git.Fingerprint, error) {
+	paths, err := s.changed(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if e != nil {
-		return "", e
-	}
-	f := os.NewFile(uintptr(fd), path)
-	defer f.Close()
-	info, e := f.Stat()
-	if e != nil || !info.Mode().IsRegular() {
-		return "", fail("Not regular worktree data")
-	}
-	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%o:", info.Mode().Perm())
-	if _, e = io.Copy(h, f); e != nil {
-		return "", e
-	}
-	return hex.EncodeToString(h.Sum(nil)), nil
-}
-func (s *session) fileState(ctx context.Context) (map[string]string, error) {
-	paths, e := s.changed(ctx)
-	if e != nil {
-		return nil, e
-	}
-	out := map[string]string{}
+	out := make(map[string]*git.Fingerprint, len(paths))
 	for _, name := range paths {
-		p, e := s.g.SafePath(name)
-		if e != nil {
-			continue
-		}
-		fingerprint, e := fileFingerprint(p)
-		if e == nil {
+		fingerprint, err := s.g.Fingerprint(name)
+		if err == nil {
 			out[name] = fingerprint
 		}
 	}

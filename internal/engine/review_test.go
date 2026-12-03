@@ -339,7 +339,9 @@ func TestInteractiveStagesHintedPathsAndRejectsWrongExecutableMode(t *testing.T)
 				}
 				return d, e
 			}))
+			var reviewOutput bytes.Buffer
 			en.Out = io.Discard
+			en.Err = &reviewOutput
 			en.In = strings.NewReader("a\n")
 			r, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
 			if kind == "mode-mismatch" {
@@ -359,6 +361,9 @@ func TestInteractiveStagesHintedPathsAndRejectsWrongExecutableMode(t *testing.T)
 				t.Fatal("approved support edit not staged", got)
 			}
 			if kind == "assume-unchanged" || kind == "skip-worktree" {
+				if !strings.Contains(reviewOutput.String(), "Proposed file contents: support.txt\nnew") {
+					t.Fatalf("hinted edit was not shown in review: %s", reviewOutput.String())
+				}
 				tag := testutil.Must(t, g, "ls-files", "-v", "--", "support.txt")
 				if (kind == "assume-unchanged" && !strings.HasPrefix(tag, "h ")) || (kind == "skip-worktree" && !strings.HasPrefix(tag, "S ")) {
 					t.Fatal("index hint lost", tag)

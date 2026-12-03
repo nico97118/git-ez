@@ -14,22 +14,18 @@ func (s *session) stageProposal(paths []string, files []fileEvidence) (err error
 		return err
 	}
 	g := s.engine.Git
-	tags, e := g.Checked(s.ctx, append([]string{"ls-files", "-v", "-z", "--"}, paths...)...)
+	indexHints, e := g.IndexHints(s.ctx, paths...)
 	if e != nil {
 		return e
 	}
-	assumed, skipped := []string{}, []string{}
-	for _, entry := range bytes.Split(tags.Stdout, []byte{0}) {
-		if len(entry) < 3 {
-			continue
+	var assumed, skipped []string
+	for _, path := range paths {
+		hint := indexHints[path]
+		if hint.AssumeUnchanged {
+			assumed = append(assumed, path)
 		}
-		tag := entry[0]
-		name := string(entry[2:])
-		if tag >= 'a' && tag <= 'z' {
-			assumed = append(assumed, name)
-		}
-		if tag == 's' || tag == 'S' {
-			skipped = append(skipped, name)
+		if hint.SkipWorktree {
+			skipped = append(skipped, path)
 		}
 	}
 	hints := []struct {

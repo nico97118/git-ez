@@ -12,6 +12,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Include edits hidden by index hints in assisted proposals and show proposed contents for files omitted by the Git diff.
+- Preserve unrelated symbolic links already integrated by Git during assisted resolution.
 - Stop with a clear error when a model provider returns more than 16 MiB of response data.
 - Allow interactive conflict resolution when the repository contains unrelated, clean submodules.
 - Verify automatically staged resolutions before continuing Git, including executable modes and deletions.

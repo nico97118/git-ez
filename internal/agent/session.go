@@ -51,7 +51,7 @@ type session struct {
 	report                                             *terminal.Reporter
 	lastStatus                                         int
 	missingWireToolReference                           bool
-	initialFiles                                       map[string]string
+	initialFiles                                       map[string]*git.Fingerprint
 	config                                             config.Config
 	stop                                               resolver.Stop
 	g                                                  git.Client
@@ -62,7 +62,7 @@ type session struct {
 	fatal                                              error
 	finish                                             *resolver.Decision
 	batched                                            bool
-	control, baseline                                  string
+	control                                            string
 	permanent                                          string
 	transport                                          *providerTransport
 	closeTransport                                     func()
@@ -207,10 +207,6 @@ func (a *Adapter) Resolve(ctx context.Context, stop resolver.Stop) (decision res
 	if err != nil {
 		return decision, err
 	}
-	s.baseline, err = s.worktreeState(ctx)
-	if err != nil {
-		return decision, err
-	}
 	mission := map[string]any{"operation": stop.Operation, "worktree": stop.Worktree, "conflicts": conflictNames(stop), "branch_sha": stop.BeforeOID, "target_sha": stop.Target.OID, "target_ref": stop.Target.Reference, "head_sha": stop.HeadOID, "validation_command": stop.Validation, "task": "Investigate both branches and resolve all conflicts together. Git lifecycle belongs to git-ez."}
 	if stop.Onto != nil {
 		mission["onto_sha"] = stop.Onto.OID
@@ -260,11 +256,11 @@ func (a *Adapter) Resolve(ctx context.Context, stop resolver.Stop) (decision res
 		if e := s.verifyProposal(tc); e != nil {
 			return "", tool.Fail(tc, e)
 		}
-		changed, e := s.worktreeState(tc)
+		changed, e := s.fileState(tc)
 		if e != nil {
 			return "", e
 		}
-		if changed == s.baseline {
+		if maps.EqualFunc(changed, s.initialFiles, git.SameFingerprint) {
 			return "", tool.Fail(tc, fail("Edit the worktree before finishing"))
 		}
 		s.finish = &d

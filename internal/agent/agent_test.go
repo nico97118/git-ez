@@ -428,3 +428,33 @@ func TestCompressionUsesConfiguredContextAndOutputReservation(t *testing.T) {
 		t.Fatalf("unexpected custom context policy: %+v", compression)
 	}
 }
+
+func TestNativeAgentAndEngineAgreeOnHintedEditsAndOpaqueSymlinks(t *testing.T) {
+	c, g, _, closeServer := setup(t, "openai", read("file.txt"), write("file.txt", "combined\n"), read("support.txt"), write("support.txt", "new\n"), finish(.95))
+	defer closeServer()
+	testutil.Must(t, g, "merge", "--abort")
+	testutil.Commit(t, g, "support.txt", "old\n", "Add support file")
+	testutil.Must(t, g, "update-index", "--assume-unchanged", "support.txt")
+	testutil.Must(t, g, "checkout", "feature")
+	if err := os.Symlink("file.txt", filepath.Join(g.Dir, "alias.txt")); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Must(t, g, "add", "alias.txt")
+	testutil.Must(t, g, "commit", "-m", "Add unrelated symlink")
+	testutil.Must(t, g, "checkout", "main")
+	ctx := context.Background()
+	en, err := engine.New(ctx, g, c, New(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result, err := en.Run(ctx, engine.Request{Operation: "merge", Target: "feature"})
+	if err != nil || !result.Integrated {
+		t.Fatalf("expected the native agent proposal to integrate: %+v %v", result, err)
+	}
+	if got := testutil.Must(t, g, "show", "HEAD:support.txt"); got != "new" {
+		t.Fatalf("hinted edit was omitted: %q", got)
+	}
+	if got := testutil.Must(t, g, "ls-tree", "HEAD", "alias.txt"); !strings.HasPrefix(got, "120000 ") {
+		t.Fatalf("native symlink was not preserved: %s", got)
+	}
+}

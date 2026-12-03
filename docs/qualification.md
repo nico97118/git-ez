@@ -162,6 +162,9 @@ as documented in [terminal behavior](terminal.md).
 - Automatic and interactive staging must verify each selected path against the
   proposal before native continuation. Cover a discarded executable bit with
   `core.fileMode=false`, as well as native clean filters and index hints.
+- Proposal discovery must include edits hidden by `assume-unchanged` or
+  `skip-worktree`, and interactive review must show their proposed contents.
+  An unrelated native stage-0 symlink must stay outside the proposal.
 - Interactive review must preserve an unrelated clean submodule's Git index
   entry and nested checkout. If the nested checkout changes during review,
   stop and leave the nested changes available for manual recovery.

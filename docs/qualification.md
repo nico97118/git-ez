@@ -184,6 +184,8 @@ current evidence and unresolved gates. No real model call is needed for packagin
 The release packaging matrix now requires four FreeBSD package results: major 14
 and 15, each on amd64/arm64. The same two tarball executables must be reused; all
 four manifests, native manager installs/removals and conflict-free Git smoke tests
-must pass. Homebrew is also exercised with local archives on the four Linux/macOS
-runners without publishing a release or formula. See the
+must pass. Current release gates execute macOS tests and install archives on
+Apple silicon. Intel macOS archives are cross-compiled and statically verified.
+Homebrew uses local archives on Linux amd64/arm64 and macOS arm64 without
+publishing a release or formula. See the
 [targeted follow-up review](release-packaging-review.md) for current evidence.

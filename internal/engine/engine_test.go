@@ -393,3 +393,32 @@ func TestNativeInteractiveRebaseStopsStillRunFinalValidation(t *testing.T) {
 		})
 	}
 }
+
+func TestNativeStageZeroGitlinkStaysOutsideProposal(t *testing.T) {
+	for _, mode := range []struct {
+		name        string
+		interactive bool
+	}{{"automatic", false}, {"interactive", true}} {
+		t.Run(mode.name, func(t *testing.T) {
+			g, f := fixture(t)
+			nested := testutil.Repo(t)
+			oid := testutil.Commit(t, nested, "readme", "submodule\n", "Initial submodule")
+			testutil.Must(t, g, "checkout", "main")
+			testutil.Must(t, g, "-c", "protocol.file.allow=always", "submodule", "add", nested.Dir, "dependency")
+			testutil.Must(t, g, "commit", "-m", "Record unrelated submodule")
+			testutil.Must(t, g, "submodule", "deinit", "-f", "--all")
+			testutil.Must(t, g, "checkout", "feature")
+			en := newEngine(t, g, f)
+			en.In = strings.NewReader("a\n")
+			result := run(t, en, engine.Request{Operation: "merge", Target: "main", Interactive: mode.interactive})
+			if got := testutil.Must(t, g, "ls-tree", "HEAD", "dependency"); !strings.HasPrefix(got, "160000 commit "+oid+"\t") {
+				t.Fatalf("native gitlink not preserved: %s", got)
+			}
+			reviews := view(t, result)["reviews"].([]any)
+			paths := reviews[0].(map[string]any)["paths"].([]any)
+			if len(paths) != 1 || paths[0] != "file.txt" {
+				t.Fatalf("gitlink included in the text proposal: %v", paths)
+			}
+		})
+	}
+}

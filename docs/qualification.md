@@ -171,7 +171,9 @@ as documented in [terminal behavior](terminal.md).
   rebase from an interactive `edit` or `break` stop. Neither stop establishes
   a replay position eligible for automatic assistance.
 - Interactive review must preserve an unrelated clean submodule's Git index
-  entry and nested checkout. If the nested checkout changes during review,
+  entry and nested checkout. Cover a deinitialized submodule added by the
+  incoming branch at an unrelated text conflict in both resolution modes.
+  If the nested checkout changes during review,
   stop and leave the nested changes available for manual recovery.
 - A successful HTTP response must fit the 16 MiB decoded body limit. Test the
   exact boundary and one byte over with a compressed local provider fixture.

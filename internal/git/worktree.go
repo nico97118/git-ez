@@ -20,22 +20,54 @@ type IndexHint struct {
 }
 
 func (c Client) IndexHints(ctx context.Context, paths ...string) (map[string]IndexHint, error) {
-	result, err := c.Checked(ctx, append([]string{"ls-files", "-v", "-z", "--"}, paths...)...)
+	hints, _, err := c.proposalIndex(ctx, paths...)
+	return hints, err
+}
+
+func (c Client) proposalIndex(ctx context.Context, paths ...string) (map[string]IndexHint, []string, error) {
+	result, err := c.Checked(ctx, append([]string{"ls-files", "-v", "--stage", "-z", "--"}, paths...)...)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	hints := make(map[string]IndexHint)
+	var gitlinks []string
 	for entry := range bytes.SplitSeq(result.Stdout, []byte{0}) {
-		if len(entry) < 3 {
+		if len(entry) == 0 {
 			continue
 		}
-		tag := entry[0]
+		header, name, ok := bytes.Cut(entry, []byte{'\t'})
+		if !ok || len(header) < 3 || header[1] != ' ' {
+			return nil, nil, failure.New(failure.Execution, "Malformed Git index entry")
+		}
+		path := string(name)
+		tag := header[0]
 		hint := IndexHint{AssumeUnchanged: tag >= 'a' && tag <= 'z', SkipWorktree: tag == 'S' || tag == 's'}
 		if hint.AssumeUnchanged || hint.SkipWorktree {
-			hints[string(entry[2:])] = hint
+			hints[path] = hint
+		}
+		if bytes.HasPrefix(header[2:], []byte("160000 ")) && bytes.HasSuffix(header, []byte(" 0")) {
+			gitlinks = append(gitlinks, path)
 		}
 	}
-	return hints, nil
+	return hints, gitlinks, nil
+}
+
+// VerifyCleanGitlinks compares resolved gitlinks with the native index. A
+// deinitialized checkout can be clean, and local ignore settings cannot hide
+// changes to an initialized submodule.
+func (c Client) VerifyCleanGitlinks(ctx context.Context, paths []string) error {
+	if len(paths) == 0 {
+		return nil
+	}
+	args := []string{"diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--name-only", "-z", "--"}
+	result, err := c.Checked(ctx, append(args, paths...)...)
+	if err != nil {
+		return err
+	}
+	if name, _, found := bytes.Cut(result.Stdout, []byte{0}); found {
+		return failure.New(failure.Execution, "Submodule has local changes; inspect it manually: "+string(name))
+	}
+	return nil
 }
 
 // ProposalPaths includes tracked paths whose index hints can hide worktree edits.
@@ -53,13 +85,26 @@ func (c Client) ProposalPaths(ctx context.Context) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	hints, err := c.IndexHints(ctx)
+	hints, gitlinks, err := c.proposalIndex(ctx)
 	if err != nil {
 		return nil, err
 	}
 	for path := range hints {
 		paths = append(paths, path)
 	}
+	if err = c.VerifyCleanGitlinks(ctx, gitlinks); err != nil {
+		return nil, err
+	}
+	// A resolved gitlink can differ from HEAD because Git already integrated
+	// it. Preserve that stage-zero entry without treating it as a text edit.
+	opaque := make(map[string]struct{}, len(gitlinks))
+	for _, path := range gitlinks {
+		opaque[path] = struct{}{}
+	}
+	paths = slices.DeleteFunc(paths, func(path string) bool {
+		_, found := opaque[path]
+		return found
+	})
 	slices.Sort(paths)
 	return slices.Compact(paths), nil
 }

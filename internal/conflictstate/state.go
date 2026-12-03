@@ -93,7 +93,7 @@ func New(ctx context.Context, g git.Client) (state *State, err error) {
 		}
 		indexed[string(name)] = oid
 	}
-	if err = s.verifySubmodules(ctx); err != nil {
+	if err = s.g.VerifyCleanGitlinks(ctx, s.submodules); err != nil {
 		return nil, err
 	}
 	for name, indexedOID := range indexed {
@@ -213,21 +213,6 @@ func (s *State) Changed() ([]string, error) {
 	sort.Strings(out)
 	return out, nil
 }
-func (s *State) verifySubmodules(ctx context.Context) error {
-	if len(s.submodules) == 0 {
-		return nil
-	}
-	args := []string{"diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--name-only", "-z", "--"}
-	result, err := s.g.Checked(ctx, append(args, s.submodules...)...)
-	if err != nil {
-		return err
-	}
-	if name, _, found := bytes.Cut(result.Stdout, []byte{0}); found {
-		return fmt.Errorf("Submodule has local changes; inspect it manually: %s", name)
-	}
-	return nil
-}
-
 func (s *State) VerifyControl(ctx context.Context) error {
 	for _, name := range controlNames {
 		digest, e := nodeDigest(filepath.Join(s.metadata, name))
@@ -238,7 +223,7 @@ func (s *State) VerifyControl(ctx context.Context) error {
 			return fmt.Errorf("Git operation metadata changed before approval: %s", name)
 		}
 	}
-	return s.verifySubmodules(ctx)
+	return s.g.VerifyCleanGitlinks(ctx, s.submodules)
 }
 func (s *State) Restore(ctx context.Context) error {
 	names := make([]string, 0, len(s.files))
@@ -339,7 +324,7 @@ func (s *State) Restore(ctx context.Context) error {
 	if !bytes.Equal(actual.Stdout, s.entries) {
 		return fmt.Errorf("Restored index entries differ from conflict snapshot")
 	}
-	return s.verifySubmodules(ctx)
+	return s.g.VerifyCleanGitlinks(ctx, s.submodules)
 }
 func (s *State) Close() error { return os.RemoveAll(s.Directory) }
 func openRegular(path string) (*os.File, error) {

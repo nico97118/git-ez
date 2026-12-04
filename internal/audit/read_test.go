@@ -205,7 +205,7 @@ func TestLargeArtifactConsultationStreamsWithoutAdmissionCeiling(t *testing.T) {
 	}
 	out := &countWriter{}
 	path := j.Directory
-	if err = ConsultTo(context.Background(), g, "show", nil, &path, true, io.Discard, out); err != nil {
+	if err = ConsultTo(context.Background(), g, "show", nil, &path, true, io.Discard, out, false); err != nil {
 		t.Fatal(err)
 	}
 	if out.bytes < capture.Bytes {

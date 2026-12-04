@@ -145,13 +145,20 @@ version) and native Git stdout. Progress, assisted summaries, review, warnings,
 errors and recovery instructions use stderr. Probe emits its selected report on stdout even on protocol failure.
 Use `git ez probe --format=json` for the original structured report. Audit pager behavior is unchanged.
 
+Git-ez styles human-readable output when the destination stream is a terminal
+and `TERM` is set to a value other than `dumb`. Bold identifies headings, green
+marks success, yellow highlights conflicts and uncertainty, and red marks
+failures. Proposed diffs use green additions and red removals. Each status also
+has a text label. Set nonempty `NO_COLOR` to disable color and emphasis across
+git-ez. Redirected streams, JSON, version output and the path printed by
+`audit export` have no styling. For colored audits with a custom pager, use a
+pager that supports ANSI colors, such as `less -R`.
+
 On a capable stderr terminal, active model/tool/check stages use an ASCII spinner
-with elapsed time. No percentages, colors, hidden-cursor modes or terminal-mode
-changes are used. `NO_COLOR` is respected because no colors are emitted. A dumb
-terminal, an unset `TERM`, redirected stderr or a pipe receives stage lines without animations,
-cursor control or periodic heartbeat noise. Each animation is stopped and joined
-before native Git, review prompts or final diagnostics. Native Git can emit its
-own formatting and carriage returns; git-ez preserves them.
+with elapsed time. Each animation stops before native Git, review prompts or
+final diagnostics. Redirected stderr and terminals without control-sequence
+support receive plain stage lines without animation. Native Git and external
+commands retain their own terminal formatting.
 
 ### Human output compatibility
 

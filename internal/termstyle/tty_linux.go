@@ -1,8 +1,8 @@
-//go:build darwin || freebsd
+//go:build linux
 
 // SPDX-FileCopyrightText: 2026 git-ez contributors
 // SPDX-License-Identifier: GPL-3.0-only
-package terminal
+package termstyle
 
 import (
 	"os"
@@ -12,6 +12,6 @@ import (
 
 func terminal(f *os.File) bool {
 	var term syscall.Termios
-	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TIOCGETA, uintptr(unsafe.Pointer(&term)))
+	_, _, e := syscall.Syscall(syscall.SYS_IOCTL, f.Fd(), syscall.TCGETS, uintptr(unsafe.Pointer(&term)))
 	return e == 0
 }

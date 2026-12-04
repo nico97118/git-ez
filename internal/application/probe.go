@@ -8,11 +8,12 @@ import (
 	"strings"
 
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 // probeText presents only recorded outcomes. Responses, tool payloads and
 // implementation error types remain available in the explicitly requested JSON.
-func probeText(raw []byte) (string, error) {
+func probeText(raw []byte, color termstyle.Color) (string, error) {
 	var report struct {
 		Provider, Model, Status string
 		Checks                  []struct {
@@ -28,7 +29,7 @@ func probeText(raw []byte) (string, error) {
 		return "", err
 	}
 	var out strings.Builder
-	fmt.Fprintf(&out, "Provider: %s\nModel: %s\n\n", review.SafeText(report.Provider), review.SafeText(report.Model))
+	fmt.Fprintf(&out, "%s %s\n%s %s\n\n", color.Text(termstyle.Heading, "Provider:"), review.SafeText(report.Provider), color.Text(termstyle.Heading, "Model:"), review.SafeText(report.Model))
 	checks := map[string]bool{}
 	for _, check := range report.Checks {
 		checks[check.Name] = check.OK
@@ -37,13 +38,16 @@ func probeText(raw []byte) (string, error) {
 		{"chat", "Chat response"}, {"tool_call", "Native tool calling"}, {"tool_result_roundtrip", "Response after tool execution"},
 	} {
 		status := "NOT RUN"
+		var style termstyle.Style
 		if ok, present := checks[check.name]; present {
 			status = "FAIL"
+			style = termstyle.Failure
 			if ok {
 				status = "OK"
+				style = termstyle.Success
 			}
 		}
-		fmt.Fprintf(&out, "[%s] %s\n", status, check.label)
+		fmt.Fprintf(&out, "[%s] %s\n", color.Text(style, status), check.label)
 	}
 	if report.Status == "compatible" {
 		out.WriteString("\nProvider protocol is compatible.\n")

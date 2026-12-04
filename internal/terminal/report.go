@@ -8,12 +8,12 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type Level int
@@ -25,13 +25,13 @@ const (
 )
 
 // Reporter serializes progress and owns at most one animation. It never returns
-// presentation errors into Git or resolver policy. No colors or terminal modes
-// are used; NO_COLOR is therefore respected in every mode.
+// presentation errors into Git or resolver policy.
 type Reporter struct {
 	mu     sync.Mutex
 	out    io.Writer
 	level  Level
 	tty    bool
+	color  termstyle.Color
 	secret string
 	active *activity
 }
@@ -46,8 +46,7 @@ func New(out io.Writer, level Level, secret string) *Reporter {
 	if out == nil {
 		out = io.Discard
 	}
-	f, ok := out.(*os.File)
-	return &Reporter{out: out, level: level, secret: secret, tty: ok && terminal(f) && os.Getenv("TERM") != "" && os.Getenv("TERM") != "dumb"}
+	return &Reporter{out: out, level: level, secret: secret, tty: termstyle.Capable(out), color: termstyle.For(out)}
 }
 func (r *Reporter) safe(s string) string {
 	if r.secret != "" {
@@ -60,14 +59,22 @@ func (r *Reporter) clear() {
 		fmt.Fprint(r.out, "\r\x1b[2K")
 	}
 }
-func (r *Reporter) line(s string) { r.clear(); fmt.Fprintln(r.out, r.safe(s)) }
+func (r *Reporter) line(style termstyle.Style, s string) {
+	r.clear()
+	fmt.Fprintln(r.out, r.color.Text(style, r.safe(s)))
+}
 func (r *Reporter) Info(format string, args ...any) {
+	r.Highlight("", format, args...)
+}
+
+// Highlight adds emphasis to a progress or summary line.
+func (r *Reporter) Highlight(style termstyle.Style, format string, args ...any) {
 	if r == nil || r.level == Quiet {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.line(fmt.Sprintf(format, args...))
+	r.line(style, fmt.Sprintf(format, args...))
 }
 func (r *Reporter) Detail(format string, args ...any) {
 	if r == nil || r.level != Verbose {
@@ -76,12 +83,17 @@ func (r *Reporter) Detail(format string, args ...any) {
 	r.Info(format, args...)
 }
 func (r *Reporter) Diagnostic(format string, args ...any) {
+	r.DiagnosticStyle("", format, args...)
+}
+
+// DiagnosticStyle adds emphasis to a line that is also visible in quiet mode.
+func (r *Reporter) DiagnosticStyle(style termstyle.Style, format string, args ...any) {
 	if r == nil {
 		return
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	r.line(fmt.Sprintf(format, args...))
+	r.line(style, fmt.Sprintf(format, args...))
 }
 
 // Begin emits one line for pipes, and an elapsed-time spinner for capable TTYs.
@@ -94,7 +106,7 @@ func (r *Reporter) Begin(ctx context.Context, label string) func() {
 	ctx, cancel := context.WithCancel(ctx)
 	a := &activity{label: label, start: time.Now(), cancel: cancel, done: make(chan struct{})}
 	r.mu.Lock()
-	r.line("git-ez: " + label + "...")
+	r.line("", "git-ez: "+label+"...")
 	r.active = a
 	r.mu.Unlock()
 	if !r.tty {

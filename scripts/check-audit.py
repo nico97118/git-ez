@@ -27,8 +27,8 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
  marker=root/'pager-count';pager=root/'pager.py';pager.write_text('import pathlib,sys,os\np=pathlib.Path(sys.argv[1])\np.write_text(p.read_text()+"x" if p.exists() else "x")\nsys.stdout.write(sys.stdin.read())\n')
  import shlex
  command=shlex.join([sys.executable,str(pager),str(marker)]);git('config','core.pager',command)
- def terminal(argv,expected,pager_count,environment=None):
-  marker.unlink(missing_ok=True);master,slave=pty.openpty();process=subprocess.Popen(argv,cwd=repo,env=environment or env,stdin=subprocess.DEVNULL,stdout=slave,stderr=slave);os.close(slave);chunks=[];deadline=time.monotonic()+20
+ def terminal(argv,expected,pager_count,environment=None,cwd=repo,ansi=None):
+  marker.unlink(missing_ok=True);master,slave=pty.openpty();process=subprocess.Popen(argv,cwd=cwd,env=environment or env,stdin=subprocess.DEVNULL,stdout=slave,stderr=subprocess.PIPE);os.close(slave);chunks=[];deadline=time.monotonic()+20
   try:
    while True:
     if time.monotonic()>deadline:process.kill();raise AssertionError('pager timed out')
@@ -38,13 +38,16 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
      if not data:break
      chunks.append(data)
     elif process.poll() is not None:break
-   code=process.wait(timeout=5)
+   _, stderr = process.communicate(timeout=5);code=process.returncode
   finally:os.close(master)
-  output=b''.join(chunks).decode(errors='replace');assert code==0,(argv,code,output)
+  output=b''.join(chunks).decode(errors='replace');assert code==0,(argv,code,output,stderr)
   if expected:assert expected in output,(argv,output)
   else:assert '# git-ez' not in output,'quitting pager replayed report'
+  if ansi is not None:
+   assert ('\x1b[' in output) == ansi,(argv,output)
   count=len(marker.read_text()) if marker.exists() else 0;assert count==pager_count,(argv,count,output)
   cases.append(dict(case='terminal '+' '.join(argv[1:4]),exit_code=code,pager_invocations=count))
+  return output
  for options,count in [([],1),(['--no-pager'],0),(['--paginate'],1)]:terminal(['git',*options,'ez','audit','show','--path',str(destination)],'# git-ez',count)
  git('config','pager.ez','false');terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',0)
  override=dict(env,GIT_PAGER=command);terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',1,override)
@@ -126,4 +129,27 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     assert exported['execution_summary']['execution_id'] == linked_id and exported['audit_path'] is None
     run(moved, 'ez', 'audit', 'export', linked_id, '--output', str(archive), code=2)
     cases.append(dict(case='compressed native audit opens offline and export protects existing files'))
+    color_env = {**env, 'TERM': 'xterm-256color', 'NO_COLOR': '', 'GIT_PAGER': 'cat'}
+    list_args = [str(binary), 'audit', 'list']
+    show_args = [str(binary), 'audit', 'show']
+    status = '\x1b[31mfailed\x1b[0m'
+    terminal(list_args, status, 0, color_env, moved, ansi=True)
+    terminal(show_args, status, 0, color_env, moved, ansi=True)
+    terminal(list_args, linked_id, 0, dict(color_env, NO_COLOR='1'), moved, ansi=False)
+    terminal(list_args, linked_id, 0, dict(color_env, TERM='dumb'), moved, ansi=False)
+    terminal(list_args, linked_id, 0, dict(color_env, TERM=''), moved, ansi=False)
+    marker = root / 'pager-count'
+    pager_env = dict(color_env, GIT_PAGER=f'printf x >> {shlex.quote(str(marker))}; cat')
+    terminal(list_args, status, 1, pager_env, moved, ansi=True)
+    redirected = subprocess.run(list_args, cwd=moved, env=color_env, capture_output=True, text=True, check=True)
+    assert linked_id in redirected.stdout and '\x1b' not in redirected.stdout
+    tty_archive = root / 'tty.audit'
+    export = terminal([str(binary), 'audit', 'export', '--output', str(tty_archive)], str(tty_archive),
+                      0, color_env, moved, ansi=False)
+    assert export.strip() == str(tty_archive)
+    open_args = show_args + ['--path', str(tty_archive)]
+    terminal(open_args, status, 0, color_env, root, ansi=True)
+    tty_json = terminal(open_args + ['--format=json'], linked_id, 0, color_env, root, ansi=False)
+    assert json.loads(tty_json)['execution_summary']['execution_id'] == linked_id
+    terminal([str(binary), '--help'], '\x1b[1musage:', 0, color_env, root, ansi=True)
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps(dict(binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),real_model_requests=0,cases=cases),indent=2)+'\n');print(json.dumps(dict(audit_cases=len(cases),failures=0)))

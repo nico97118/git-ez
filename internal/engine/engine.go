@@ -24,6 +24,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/sequence"
 	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type Request struct {
@@ -564,10 +565,10 @@ func (s *session) validate() error {
 		v["status"] = "timed_out"
 	}
 	if v["status"] == "passed" {
-		s.engine.Report.Info("git-ez: Check passed.")
+		s.engine.Report.Highlight(termstyle.Success, "git-ez: Check passed.")
 	}
 	if v["status"] != "passed" {
-		s.engine.Report.Diagnostic("git-ez: Validation failed.")
+		s.engine.Report.DiagnosticStyle(termstyle.Failure, "git-ez: Validation failed.")
 		s.engine.Report.Diagnostic("  Command: %s", command)
 		if r.Started && r.ExitCode >= 0 {
 			s.engine.Report.Diagnostic("  Exit code: %d", r.ExitCode)

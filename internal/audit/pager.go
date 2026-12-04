@@ -4,11 +4,13 @@ package audit
 
 import (
 	"context"
-	"github.com/nico97118/git-ez-go/internal/git"
-	"github.com/nico97118/git-ez-go/internal/process"
 	"io"
 	"os"
 	"strings"
+
+	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/process"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 func lookup(g git.Client, key string) (string, bool) {
@@ -27,9 +29,8 @@ func Display(ctx context.Context, g git.Client, text string, out, diagnostics io
 }
 func DisplayReader(ctx context.Context, g git.Client, input io.Reader, out, diagnostics io.Writer) error {
 	direct := func() error { _, e := io.Copy(out, input); return e }
-	file, ok := out.(*os.File)
 	inUse, _ := lookup(g, "GIT_PAGER_IN_USE")
-	if !ok || !terminal(file) || inUse != "" {
+	if !termstyle.IsTTY(out) || inUse != "" {
 		return direct()
 	}
 	configured, _ := g.Text(ctx, "config", "--get", "pager.ez")

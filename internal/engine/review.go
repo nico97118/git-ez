@@ -25,6 +25,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[string]*git.Fingerprint, extra []string) ([]string, []fileEvidence, error) {
@@ -162,15 +163,16 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 		hashes[name] = reviewDigest{Hash: hash, Bytes: size}
 	}
 	render := func(out io.Writer) error {
+		color := termstyle.For(out)
 		for _, name := range []string{"worktree.diff"} {
-			if _, e := fmt.Fprintln(out, "Proposed diff:"); e != nil {
+			if _, e := fmt.Fprintln(out, color.Text(termstyle.Heading, "Proposed diff:")); e != nil {
 				return e
 			}
 			source, e := j.OpenEvidence(name)
 			if e != nil {
 				return e
 			}
-			e = errors.Join(review.WriteSafe(out, source), source.Close())
+			e = errors.Join(review.WriteDiff(out, source, color), source.Close())
 			if e != nil {
 				return e
 			}
@@ -491,7 +493,8 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if reviewOut == nil {
 				reviewOut = io.Discard
 			}
-			fmt.Fprintf(reviewOut, "git-ez: Review proposed resolution\nConflict set %d | %s | Attempt %d\n", s.result.ConflictSets, terminal.Count(len(stop.Conflicts), "file"), len(previous)+1)
+			color := termstyle.For(reviewOut)
+			fmt.Fprintf(reviewOut, "%s\nConflict set %d | %s | Attempt %d\n", color.Text(termstyle.Heading, "git-ez: Review proposed resolution"), s.result.ConflictSets, terminal.Count(len(stop.Conflicts), "file"), len(previous)+1)
 			for _, c := range stop.Conflicts {
 				fmt.Fprintln(reviewOut, review.SafeText(string(s.journal.Redact([]byte("  "+c.Path)))))
 			}
@@ -502,7 +505,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					check = "User check: failed"
 				}
 			}
-			action, user, e := review.Prompt(s.ctx, s.reviewInput, reviewOut, review.Proposal{StageOnly: s.manual != nil, Render: display, Confidence: decision.Confidence, ValidationFailed: failed, Diagnostic: diagnostic, Validation: check})
+			action, user, e := review.Prompt(s.ctx, s.reviewInput, reviewOut, review.Proposal{StageOnly: s.manual != nil, Render: display, Confidence: decision.Confidence, ValidationFailed: failed, Diagnostic: diagnostic, Validation: check, Color: color})
 			record["decision"] = action
 			record["user_feedback"] = string(s.journal.Redact([]byte(user)))
 			if saveErr := s.journal.Save(); saveErr != nil {

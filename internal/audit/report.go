@@ -13,18 +13,23 @@ import (
 	"strings"
 
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type report struct {
-	out io.Writer
-	err error
+	out   io.Writer
+	color termstyle.Color
+	err   error
 }
 
 func (r *report) line(format string, values ...any) {
-	if r.err != nil {
-		return
+	r.styledLine("", format, values...)
+}
+
+func (r *report) styledLine(style termstyle.Style, format string, values ...any) {
+	if r.err == nil {
+		_, r.err = fmt.Fprintln(r.out, r.color.Text(style, review.SafeText(fmt.Sprintf(format, values...))))
 	}
-	_, r.err = fmt.Fprintln(r.out, review.SafeText(fmt.Sprintf(format, values...)))
 }
 func object(v any) map[string]any {
 	m, _ := v.(map[string]any)
@@ -85,17 +90,17 @@ func (r *report) artifact(root *os.Root, name string, verbose bool) {
 	}
 }
 
-func renderTo(run savedRun, verbose bool, out io.Writer) error {
+func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) error {
 	root, e := openRoot(run.directory)
 	if e != nil {
 		return e
 	}
 	defer root.Close()
-	r := &report{out: out}
+	r := &report{out: out, color: color}
 	d := run.data
-	r.line("# git-ez — resolution journal\n")
+	r.styledLine(termstyle.Heading, "# git-ez — resolution journal\n")
 	r.line("Run: %s", text(d["id"]))
-	r.line("Recorded status: %s", text(d["status"]))
+	r.styledLine(statusStyle(text(d["status"])), "Recorded status: %s", text(d["status"]))
 	operation := text(d["operation"])
 	if target, ok := d["target"].(string); ok && target != "" {
 		operation += " " + target
@@ -135,7 +140,7 @@ func renderTo(run savedRun, verbose bool, out io.Writer) error {
 			r.line("Malformed attempt record %d.", i+1)
 			continue
 		}
-		r.line("\n## Attempt %s — stop %s", text(a["attempt"]), text(a["stop_id"]))
+		r.styledLine(termstyle.Heading, "\n## Attempt %s — stop %s", text(a["attempt"]), text(a["stop_id"]))
 		r.line("Status: %s; decision: %s; application: %s", text(a["status"]), text(a["decision"]), text(a["application"]))
 		decision := object(a["resolution"])
 		if rationale, ok := decision["rationale"].(string); ok && strings.TrimSpace(rationale) != "" {
@@ -250,9 +255,9 @@ func renderTo(run savedRun, verbose bool, out io.Writer) error {
 		r.line("Audit diagnostics: %s", text(d["audit_errors"]))
 	}
 	if verbose {
-		r.line("\n## Recorded manifest")
+		r.styledLine(termstyle.Heading, "\n## Recorded manifest")
 		r.line("%s", text(d))
-		r.line("\n## Saved agent and proposal artifacts")
+		r.styledLine(termstyle.Heading, "\n## Saved agent and proposal artifacts")
 		r.walk(root, "")
 	} else {
 		r.line("\nUse --verbose for saved model/tool events, configuration, instructions and artifacts.")
@@ -320,7 +325,7 @@ func (r *report) walk(root *os.Root, prefix string) {
 			r.walk(root, name)
 			continue
 		}
-		r.line("\n### %s", name)
+		r.styledLine(termstyle.Heading, "\n### %s", name)
 		r.artifact(root, name, true)
 	}
 }

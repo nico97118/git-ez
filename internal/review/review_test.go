@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 func TestExplicitChoicesAndFailedCheckCannotBeAccepted(t *testing.T) {
@@ -55,5 +57,25 @@ func TestStreamingDisplayEscapesControlsAcrossUTF8Boundaries(t *testing.T) {
 	}
 	if out.String() != SafeText(source) {
 		t.Fatal("streaming display differs from safe text")
+	}
+}
+
+func TestColoredDiffEscapesArtifactControlsAndResetsLines(t *testing.T) {
+	const patch = "@@ -1 +1 @@\n-previous\n+new\x1b[0m\n context\n+last"
+	const plain = "@@ -1 +1 @@\n-previous\n+new\\u001b[0m\n context\n+last"
+	for _, tc := range []struct {
+		color termstyle.Color
+		want  string
+	}{
+		{false, plain},
+		{true, "\x1b[1m@@ -1 +1 @@\x1b[0m\n\x1b[31m-previous\x1b[0m\n\x1b[32m+new\\u001b[0m\x1b[0m\n context\n\x1b[32m+last\x1b[0m"},
+	} {
+		var output strings.Builder
+		if err := WriteDiff(&output, strings.NewReader(patch), tc.color); err != nil {
+			t.Fatal(err)
+		}
+		if output.String() != tc.want {
+			t.Fatalf("color %t: got %q, want %q", tc.color, output.String(), tc.want)
+		}
 	}
 }

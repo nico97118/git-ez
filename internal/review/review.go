@@ -11,6 +11,8 @@ import (
 	"io"
 	"strings"
 	"unicode"
+
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type Input struct{ reader *bufio.Reader }
@@ -65,6 +67,7 @@ type Proposal struct {
 	Validation          string
 	Confidence          float64
 	ValidationFailed    bool
+	Color               termstyle.Color
 }
 
 func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, feedback string, err error) {
@@ -80,11 +83,19 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 	if err != nil {
 		return
 	}
-	if err = display("Validation (git-ez):\n  Proposal content and conflict-marker checks passed.\n  " + p.Validation); err != nil {
+	checkStyle := termstyle.Style("")
+	switch p.Validation {
+	case "User check: passed":
+		checkStyle = termstyle.Success
+	case "User check: failed":
+		checkStyle = termstyle.Failure
+	}
+	if _, err = fmt.Fprintf(out, "%s\n  Proposal content and conflict-marker checks passed.\n  %s\n",
+		p.Color.Text(termstyle.Heading, "Validation (git-ez):"), p.Color.Text(checkStyle, SafeText(p.Validation))); err != nil {
 		return
 	}
 	if p.ValidationFailed {
-		if err = display("Check failed; this proposal cannot be accepted.\n" + p.Diagnostic); err != nil {
+		if _, err = fmt.Fprintln(out, p.Color.Text(termstyle.Failure, "Check failed; this proposal cannot be accepted.")+"\n"+SafeText(p.Diagnostic)); err != nil {
 			return
 		}
 	} else {
@@ -136,16 +147,50 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 
 // WriteSafe streams UTF-8 terminal text without retaining whole artifacts.
 func WriteSafe(out io.Writer, in io.Reader) error {
+	return writeSafe(out, in, false)
+}
+
+// WriteDiff styles patch lines while escaping all control sequences in the artifact.
+func WriteDiff(out io.Writer, in io.Reader, c termstyle.Color) error {
+	return writeSafe(out, in, bool(c))
+}
+
+func writeSafe(out io.Writer, in io.Reader, diff bool) error {
 	reader := bufio.NewReader(in)
 	writer := bufio.NewWriter(out)
+	first, styled := true, false
 	for {
 		r, _, e := reader.ReadRune()
+		if diff && (e == io.EOF || r == '\n') && styled {
+			if _, err := writer.WriteString(termstyle.Reset); err != nil {
+				return err
+			}
+			styled = false
+		}
 		if e == io.EOF {
 			return writer.Flush()
 		}
 		if e != nil {
 			return e
 		}
+		if diff && first {
+			var style termstyle.Style
+			switch r {
+			case '+':
+				style = termstyle.Success
+			case '-':
+				style = termstyle.Failure
+			case '@':
+				style = termstyle.Heading
+			}
+			if style != "" {
+				if _, e = writer.WriteString(string(style)); e != nil {
+					return e
+				}
+				styled = true
+			}
+		}
+		first = r == '\n'
 		if r != '\n' && (unicode.IsControl(r) || unicode.Is(unicode.Cf, r)) {
 			if _, e = fmt.Fprintf(writer, "\\u%04x", r); e != nil {
 				return e

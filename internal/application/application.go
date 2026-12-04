@@ -21,6 +21,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type Application struct {
@@ -65,7 +66,7 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 		}
 		defer os.Remove(report.Name())
 		defer report.Close()
-		err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, q.Verbose, streams.Err, report)
+		err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, q.Verbose, streams.Err, report, termstyle.For(streams.Out))
 		if err != nil {
 			return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
 		}
@@ -91,7 +92,7 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 	if q.Command == "probe" {
 		body, ok := agent.Probe(ctx, c)
 		if q.Format != "json" {
-			readable, err := probeText(body)
+			readable, err := probeText(body, termstyle.For(streams.Out))
 			if err != nil {
 				return 2, failure.Wrap(failure.Precondition, "Cannot render provider probe report", err)
 			}

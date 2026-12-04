@@ -67,7 +67,20 @@ restoration. It excludes initial Git execution, subsequent Git continuation and
 final validation. Waiting for a model is shown only around actual model calls;
 resolver setup and scripted/custom resolvers use the broader resolution stage.
 
-## Review and checks
+## Conflict analysis, review and checks
+
+When interactive assistance is needed, git-ez first asks the model to analyze
+the current conflict set with read-only tools. The terminal shows the current
+rebase position when available, followed by context, strategy, and any uncertainty.
+Press Enter to generate a
+proposal, use `g` to enter one line of guidance, or use `q` to leave the conflict
+for native Git. An empty guidance line returns to the menu. If the analysis
+raises a blocking question, enter guidance or explicitly let the model choose
+with `p`. If analysis fails, use `r` to retry or `p` to generate without analysis.
+
+The guidance stays with this conflict set through proposal revisions. The
+existing review and validation still apply before staging. Non-interactive
+assistance starts with resolution.
 
 Interactive review appears on stderr, including in quiet mode. It identifies the
 conflict set, original conflicting paths and attempt, shows the captured proposed
@@ -96,7 +109,7 @@ Choice:
 
 Existing input bindings remain accepted. A failed check cannot be accepted;
 revision requires feedback. Quit/interruption retain the existing conflict
-restoration and native continuation rules. No new checks or model calls are added.
+restoration and native continuation rules.
 
 Checks run with captured output. Their command and in-progress stage appear by
 default, followed by a concise success message. Failure diagnostics remain visible

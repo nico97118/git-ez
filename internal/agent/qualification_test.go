@@ -233,7 +233,11 @@ func TestProductionShellCancellationWaitsBeforeConflictRestoration(t *testing.T)
 			t.Run(fmt.Sprintf("%s/%t", provider, interactive), func(t *testing.T) {
 				marker := filepath.Join(t.TempDir(), "child-ready")
 				script := fmt.Sprintf("printf 'unapproved\\n' > file.txt; printf 'unapproved\\n' > support.txt; printf ready > '%s'; sleep 1; printf late > file.txt; printf late > late-file", marker)
-				c, g, _, closeFixture := setup(t, provider, command(script))
+				steps := []step{command(script)}
+				if interactive {
+					steps = append([]step{submitAnalysis("")}, steps...)
+				}
+				c, g, _, closeFixture := setup(t, provider, steps...)
 				defer closeFixture()
 				testutil.Must(t, g, "merge", "--abort")
 				testutil.Commit(t, g, "support.txt", "clean\n", "supporting file")
@@ -242,7 +246,7 @@ func TestProductionShellCancellationWaitsBeforeConflictRestoration(t *testing.T)
 					t.Fatal(err)
 				}
 				en.Out = io.Discard
-				en.In = strings.NewReader("a\n")
+				en.In = strings.NewReader("\n")
 				ctx, cancel := context.WithCancel(context.Background())
 				defer cancel()
 				ready := make(chan bool, 1)

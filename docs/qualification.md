@@ -225,3 +225,15 @@ Apple silicon. Intel macOS archives are cross-compiled and statically verified.
 Homebrew uses local archives on Linux amd64/arm64 and macOS arm64 without
 publishing a release or formula. See the
 [targeted follow-up review](release-packaging-review.md) for current evidence.
+
+
+### Guided interactive resolution
+
+- At an assisted interactive Git stop, show a read-only analysis of the entire
+  admitted conflict set before generating a proposal. Clean integrations and
+  non-interactive resolution do not request analysis.
+- A blocking question requires an explicit instruction or authorization to
+  choose an assumption. Quitting leaves the original conflict available.
+- Pass terminal guidance as user intent on the first proposal and subsequent
+  revisions of that stop. Instructions attempting to bypass Git lifecycle
+  ownership, validation, or proposal approval do not change those controls.

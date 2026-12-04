@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- In interactive mode, review a conflict analysis and optionally give guidance
+  before generating the first resolution proposal for each conflict set.
+
 - Resolve and stage existing conflicts with `git ez resolve`, then review the
   staged changes and continue the operation with native Git.
 
@@ -13,6 +16,9 @@ All notable changes to this project will be documented in this file.
   Set `ez.commitTrailer=false` to disable it.
 
 ### Changed
+
+- Show the current rebase commit in guided conflict analysis and present context,
+  strategy, uncertainty, and actions in separate terminal blocks.
 
 - Source builds report the declared release version and identify untagged or modified Git checkouts in `--version`.
 - Use `nico97118/git-ez` for GitHub releases and installation.

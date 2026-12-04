@@ -104,9 +104,11 @@ func HelpText(r Request) string {
 		b.WriteString(" {rebase,merge,cherry-pick,resolve,probe,audit} ...\n\nLocal Git integration with traceable AI conflict resolution.\n")
 	case "audit":
 		if r.AuditCommand == "" {
-			b.WriteString(" {list,show} ...\n")
+			b.WriteString(" {list,show,export} ...\n")
 		} else if r.AuditCommand == "show" {
-			b.WriteString(" [run-id | --latest | --path directory] [--format text|json] [--verbose]\n")
+			b.WriteString(" [run-id | --latest | --path directory-or-file.audit] [--format text|json] [--verbose]\n")
+		} else if r.AuditCommand == "export" {
+			b.WriteString(" [run-id] [--output file.audit]\n")
 		} else {
 			b.WriteByte('\n')
 		}

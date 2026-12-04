@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 
 	"github.com/nico97118/git-ez-go/internal/agent"
 	"github.com/nico97118/git-ez-go/internal/audit"
@@ -29,9 +30,25 @@ type Application struct {
 
 func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Streams, execution *reportData) (int, error) {
 	if q.Command == "audit" {
+		if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
+			if err := audit.ShowArchive(ctx, *q.AuditPath, q.Format == "json", q.Verbose, streams.Out); err != nil {
+				return 2, failure.Wrap(failure.Precondition, "Cannot read audit archive: "+err.Error(), err)
+			}
+			return 0, nil
+		}
 		g, err := git.New(q.Repo)
 		if err != nil {
 			return 2, err
+		}
+		if q.AuditCommand == "export" {
+			path, err := audit.Export(ctx, g, q.RunID, q.AuditOutput)
+			if err != nil {
+				return 2, failure.Wrap(failure.Precondition, "Cannot export audit: "+err.Error(), err)
+			}
+			if _, err := fmt.Fprintln(streams.Out, path); err != nil {
+				return 1, err
+			}
+			return 0, nil
 		}
 		if q.AuditCommand == "show" {
 			handled, reportErr := audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, q.Format == "json", q.Verbose, streams.Out)

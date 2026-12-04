@@ -98,6 +98,10 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != journal.ExecutionReportName || !entries[0].Type().IsRegular() {
 		t.Fatal(entries, err)
 	}
+	archived := roundTripAuditArchive(t, app, g.Dir, a.id, false)
+	if archived.AuditPath != nil || archived.Summary.Outcome.ExitCode != a.code {
+		t.Fatalf("%+v", archived)
+	}
 }
 
 func TestExecutionReportLinksAssistedAudit(t *testing.T) {
@@ -129,6 +133,10 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	if _, err := os.Stat(*report.AuditPath); err != nil {
 		t.Fatal(err)
 	}
+	archived := roundTripAuditArchive(t, app, linked, id, true)
+	if archived.AuditPath == nil || *archived.AuditPath != "run.json" || archived.Summary.Conflicts.ResolvedByLLM != 1 {
+		t.Fatalf("%+v", archived)
+	}
 	// The detailed manifest also embeds metrics, but is not a final report.
 	flat := filepath.Join(filepath.Dir(*report.AuditPath), journal.ExecutionReportName)
 	if err := os.Remove(flat); err != nil {
@@ -155,6 +163,51 @@ func readExecutionReport(t *testing.T, app application.Application, repo, select
 	var report journal.ExecutionReport
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
 		t.Fatal(err, out.String())
+	}
+	return report
+}
+
+func roundTripAuditArchive(t *testing.T, app application.Application, repo, id string, detailed bool) journal.ExecutionReport {
+	t.Helper()
+	outside := t.TempDir()
+	path := filepath.Join(outside, "export.audit")
+	var out, diagnostics bytes.Buffer
+	run := func(args ...string) int {
+		out.Reset()
+		diagnostics.Reset()
+		return cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+	}
+	args := []string{"audit", "export", id, "--repo", repo, "--output", path}
+	if code := run(args...); code != 0 || strings.TrimSpace(out.String()) != path {
+		t.Fatal(code, out.String(), diagnostics.String())
+	}
+	if code := run(args...); code == 0 {
+		t.Fatal("export replaced an existing archive")
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chdir(outside); err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		if err := os.Chdir(cwd); err != nil {
+			t.Error(err)
+		}
+	}()
+	if code := run("audit", "show", "--path", path, "--format=json"); code != 0 {
+		t.Fatal(code, diagnostics.String())
+	}
+	var report journal.ExecutionReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil || report.Summary.ExecutionID != id {
+		t.Fatal(err, out.String())
+	}
+	if detailed {
+		if code := run("audit", "show", "--path", path, "--verbose"); code != 0 ||
+			!strings.Contains(out.String(), "Preserve both intentions") {
+			t.Fatal(code, out.String(), diagnostics.String())
+		}
 	}
 	return report
 }

@@ -245,3 +245,9 @@ success, assisted success and controlled failure. A failed final check after
 integration records both results. Each worktree can read its own reports by ID and through the default latest
 view. Verify that a linked worktree cannot query a sibling’s report, and that
 moving the linked worktree preserves its latest report. A used handoff path is rejected before integration.
+
+Verify that native and assisted audits can be exported as a compressed
+`.audit` file and read from outside a Git repository. The archive report
+must retain its exact execution ID, with a relative evidence path when
+model evidence is present. Reject traversal entries and existing export
+destinations.

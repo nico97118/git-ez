@@ -137,7 +137,7 @@ func TestTerminalFailuresReportActualGitState(t *testing.T) {
 				if active || strings.Contains(s, "git ez merge --continue") {
 					t.Fatal(s)
 				}
-				for _, want := range []string{"Final validation failed.", "Git integration is complete.", "Exit code: 7", "retained-check-diagnostic", "Retained diagnostics (may be incomplete):"} {
+				for _, want := range []string{"Final validation failed.", "Merge completed successfully.", "Exit code: 7", "retained-check-diagnostic", "Retained diagnostics (may be incomplete):"} {
 					if !strings.Contains(s, want) {
 						t.Fatal(want, s)
 					}

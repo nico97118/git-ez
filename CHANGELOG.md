@@ -30,6 +30,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Report Git completion and final validation separately, and show a command
+  to open the exact published audit.
+
 - Use consistent interactive menus and explain unavailable acceptance next to
   the available actions.
 

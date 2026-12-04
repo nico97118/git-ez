@@ -134,8 +134,10 @@ Validation stderr:
 make: *** [test] Error 1
 ...
 git-ez: Rebase completed successfully.
-git-ez: Final validation failed.
-  Git integration is complete. Review the errors before proceeding.
+  Final validation failed.
+  Review the diagnostics before proceeding.
+git-ez: Audit ID: <id>
+  View audit: git ez audit show <id>
 ```
 
 Git completion and validation success are separate facts. An unsuccessful final

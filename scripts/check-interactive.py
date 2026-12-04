@@ -104,6 +104,19 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     else:
      assert all(code not in result.stderr for code in ('\x1b[0m','\x1b[1m','\x1b[31m','\x1b[32m','\x1b[33m')), result.stderr
     presentation=result.stdout+result.stderr
+    for activity in (
+     f'Waiting for fixture ({provider}) — conflict analysis',
+     'Checking the submitted conflict analysis',
+     f'Waiting for fixture ({provider}) — resolution proposal',
+     'Reading a worktree file',
+     'Editing a worktree file for the proposal',
+     'Checking the submitted resolution',
+    ):
+     assert activity in presentation,(provider,action,activity,presentation)
+     if action!='interrupt':
+      assert activity not in result.stdout,(provider,action,activity,result.stdout)
+    assert 'Applying or investigating resolution' not in presentation
+    assert 'filePath' not in presentation and 'read_file' not in presentation
     assert 'Agent confidence:' not in presentation,(provider,action,presentation)
     analysis_title='Conflict analysis (model-reported)'
     review_title='Review proposed resolution'

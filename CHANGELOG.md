@@ -30,6 +30,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Show the model, current phase and tool activity during interactive conflict
+  resolution.
+
 - Include native execution reports in the current worktree’s audit list.
 
 - Keep detailed audits under `ez/audits` in the worktree’s Git directory.

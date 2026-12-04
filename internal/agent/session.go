@@ -39,8 +39,9 @@ var policy string
 var promptFS embed.FS
 
 type Adapter struct {
-	Config config.Config
-	Report *terminal.Reporter
+	Config      config.Config
+	Report      *terminal.Reporter
+	Interactive bool
 }
 
 func New(c config.Config) *Adapter { return &Adapter{Config: c} }
@@ -62,7 +63,7 @@ type session struct {
 	fatal                                              error
 	finish                                             *resolver.Decision
 	analysis                                           *resolver.Analysis
-	analysisOnly                                       bool
+	analysisOnly, interactive                          bool
 	batched                                            bool
 	control                                            string
 	permanent                                          string
@@ -125,7 +126,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		if e != nil {
 			return decision, e
 		}
-		return (&Adapter{Config: c, Report: a.Report}).run(ctx, stop, analysis)
+		return (&Adapter{Config: c, Report: a.Report, Interactive: a.Interactive}).run(ctx, stop, analysis)
 	}
 	if err = a.Config.Validate(); err != nil {
 		return decision, err
@@ -143,7 +144,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		return decision, e
 	}
 	defer j.Close()
-	s := &session{analysisOnly: analysis != nil, report: a.Report, config: a.Config, stop: stop, g: git.Client{Dir: stop.Worktree, Env: environmentFor(stop)}, evidence: j}
+	s := &session{analysisOnly: analysis != nil, interactive: a.Interactive, report: a.Report, config: a.Config, stop: stop, g: git.Client{Dir: stop.Worktree, Env: environmentFor(stop)}, evidence: j}
 	defer func() {
 		if s.closeTransport != nil {
 			s.closeTransport()
@@ -394,7 +395,7 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			if s.config.Provider == "ollama" {
 				ctx = ollamaHistoryContext(ctx, p.Request)
 			}
-			waiting := s.report.Begin(ctx, "Waiting for model response")
+			waiting := s.report.Begin(ctx, s.modelProgress())
 			response, e := next(ctx, p)
 			waiting()
 			s.report.Detail("  Model request finished (failed: %t)", e != nil)
@@ -440,14 +441,6 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 					return nil, tool.Fail(ctx, fail("Tool is unavailable during read-only conflict analysis"))
 				}
 			}
-			switch name {
-			case "finish", "submit_analysis", "read_conflict_version", "execute", "read_artifact", "read_file", "write_file", "edit_file", "list_files", "search_files":
-			default:
-				name = "filesystem tool"
-			}
-			s.report.Detail("  Tool %d: %s", s.executed, name)
-			toolProgress := s.report.Begin(ctx, "Applying or investigating resolution")
-			defer toolProgress()
 
 			if e := s.record("tool_started", p.Request); e != nil {
 				return nil, e
@@ -499,8 +492,19 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 					}
 				}
 			}
+			activity, known := toolActivities[name]
+			if !known {
+				name = "filesystem tool"
+				activity = "Running a filesystem tool"
+			}
+			if !s.interactive {
+				activity = "Applying or investigating resolution"
+			}
+			s.report.Detail("  Tool %d: %s", s.executed, name)
+			done := s.report.Begin(ctx, activity)
 			var e error
 			result, e = next(ctx, effective)
+			done()
 			if record := s.record("tool_result", map[string]any{"name": p.Request.Name, "response": result, "failed": e != nil}); record != nil {
 				return nil, record
 			}

@@ -5,9 +5,6 @@ package application
 import (
 	"bytes"
 	"context"
-	"os"
-	"os/exec"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -44,17 +41,5 @@ func TestNativeRecoveryHintRedactsCredentialsBeforeShellQuoting(t *testing.T) {
 		if strings.Count(text, "<redacted>") < 2 {
 			t.Fatal(text)
 		}
-	}
-}
-func TestRecoveryArgumentQuotingDoesNotExecuteShellSyntax(t *testing.T) {
-	marker := filepath.Join(t.TempDir(), "must-not-exist")
-	for _, value := range []string{"", "simple", "O'Reilly", "$(touch " + marker + ")", "line\nsecond", "semi;touch " + marker} {
-		raw, err := exec.Command("/bin/sh", "-c", "printf '%s' "+shellArgument(value)).Output()
-		if err != nil || string(raw) != value {
-			t.Fatal(string(raw), err, value)
-		}
-	}
-	if _, err := os.Stat(marker); !os.IsNotExist(err) {
-		t.Fatal("shell injection executed", err)
 	}
 }

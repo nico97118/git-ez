@@ -54,4 +54,68 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
  quitting=dict(env,GIT_PAGER='exit 0');terminal([str(binary),'audit','show','--path',str(destination)],None,0,quitting)
  # Consultation itself never rewrote evidence; only this explicit fixture edit differs.
  after={str(p.relative_to(destination)):hashlib.sha256(p.read_bytes()).hexdigest() for p in destination.rglob('*') if p.is_file()};assert all(after[k]==v for k,v in before.items() if k!='run.json')
+with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
+    root = pathlib.Path(temporary)
+    repo = root / 'repo'
+    repo.mkdir()
+    env['HOME'] = str(root)
+    env['PATH'] = str(binary.parent) + ':' + os.environ['PATH']
+
+    def run(cwd, *argv, code=0):
+        result = subprocess.run(['git', *argv], cwd=cwd, env=env, capture_output=True, text=True, timeout=30)
+        assert result.returncode == code, (argv, result.returncode, result.stdout, result.stderr)
+        return result.stdout.strip()
+
+    def report(cwd, *args):
+        return json.loads(run(cwd, 'ez', 'audit', 'show', *args, '--format=json'))
+
+    def invocation(cwd, operation, label, *extra, code=0):
+        handoff = root / label
+        run(cwd, 'ez', operation, 'feature', '--run-id-file', str(handoff), *extra, code=code)
+        run_id = handoff.read_text().strip()
+        saved = report(cwd, run_id)
+        summary = saved['execution_summary']
+        assert summary['execution_id'] == run_id and summary['outcome']['exit_code'] == code, saved
+        assert summary['outcome']['integration_completed'], saved
+        assert saved['audit_path'] is None and summary['llm']['usage']['total_tokens']['value'] == 0, saved
+        assert report(cwd)['execution_summary']['execution_id'] == run_id
+        cases.append(dict(case=label, exit_code=code, run_id=run_id))
+        return saved
+
+    run(repo, 'init', '-b', 'main')
+    run(repo, 'config', 'user.name', 'Test')
+    run(repo, 'config', 'user.email', 'test@example.invalid')
+    run(repo, 'config', 'commit.gpgSign', 'false')
+    run(repo, 'config', 'ez.model', 'unused-fixture')
+    run(repo, 'commit', '--allow-empty', '-m', 'base')
+    base = run(repo, 'rev-parse', 'HEAD')
+    run(repo, 'checkout', '-b', 'feature')
+    (repo / 'feature.txt').write_text('feature\n')
+    run(repo, 'add', 'feature.txt')
+    run(repo, 'commit', '-m', 'feature')
+    run(repo, 'checkout', 'main')
+    for operation in ('merge', 'rebase', 'cherry-pick'):
+        run(repo, 'reset', '--hard', base)
+        main = invocation(repo, operation, 'native-' + operation)
+        assert main['final_validation'] == 'not_requested'
+    linked = root / 'linked'
+    run(repo, 'worktree', 'add', '-b', 'linked', str(linked), base)
+    failed = invocation(linked, 'merge', 'failed-final-check', '--check', 'false', code=1)
+    assert failed['final_validation'] == 'failed' and failed['unmerged_paths'] == 0, failed
+    linked_id = failed['execution_summary']['execution_id']
+    main_id = main['execution_summary']['execution_id']
+    assert report(repo)['execution_summary']['execution_id'] == main_id
+    assert report(repo, '--repo', str(linked))['execution_summary']['execution_id'] == linked_id
+    assert linked_id in run(linked, 'ez', 'audit', 'show', '--format=text')
+    assert linked_id in run(linked, 'ez', 'audit')
+    run(linked, 'ez', 'audit', 'show', main_id, '--format=json', code=2)
+    cases.append(dict(case='linked worktrees isolate latest and exact lookups'))
+    moved = root / 'moved'
+    run(repo, 'worktree', 'move', str(linked), str(moved))
+    assert report(moved)['execution_summary']['execution_id'] == linked_id
+    cases.append(dict(case='latest survives a worktree move'))
+    handoff = root / 'failed-final-check'
+    run(moved, 'ez', 'merge', 'feature', '--run-id-file', str(handoff), code=2)
+    assert handoff.read_text().strip() == linked_id
+    cases.append(dict(case='handoff refuses to replace an existing ID'))
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps(dict(binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),real_model_requests=0,cases=cases),indent=2)+'\n');print(json.dumps(dict(audit_cases=len(cases),failures=0)))

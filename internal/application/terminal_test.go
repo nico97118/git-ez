@@ -55,7 +55,7 @@ func TestAssistedTerminalLevelsAndStreams(t *testing.T) {
 						}
 					}
 					at := strings.LastIndex(s, "Audit: ")
-					path := strings.TrimSpace(s[at+len("Audit: "):])
+					path, _, _ := strings.Cut(s[at+len("Audit: "):], "\n")
 					if _, err := os.Stat(filepath.Join(path, "run.json")); err != nil {
 						t.Fatal(err, s)
 					}
@@ -167,11 +167,8 @@ func TestNativeSuccessIsTransparentForEachOperation(t *testing.T) {
 			if code != 0 || len(f.Calls) != 0 || strings.Contains(out.String()+diag.String(), "git-ez:") || out.Len()+diag.Len() == 0 {
 				t.Fatal(code, out.String(), diag.String())
 			}
-			if _, err := os.Stat(filepath.Join(g.Dir, ".git/ez/audits")); err == nil {
-				entries, err := os.ReadDir(filepath.Join(g.Dir, ".git/ez/audits"))
-				if err != nil || len(entries) != 0 {
-					t.Fatal(entries, err)
-				}
+			if detailed, err := filepath.Glob(filepath.Join(g.Dir, ".git/ez/audits/*/run.json")); err != nil || len(detailed) != 0 {
+				t.Fatal(detailed, err)
 			}
 		})
 	}

@@ -1,63 +1,66 @@
 # Execution observability
 
-The stable public interface is `execution_summary` in an existing schema-4
-`run.json`. Its independent `schema_version` is **1**. The surrounding detailed
-manifest, proposal evidence, sessions and events remain internal implementation
-details; consumers must not reconstruct public counters from them.
+Integrations and standalone resolution save a compact execution report for
+each dispatched invocation in a usable repository, including native-only
+operations and controlled failures. The report is local to the worktree’s administrative Git
+directory at `ez/audits/<run-id>/report.json`. Native-only operations have only
+this report. Admitted LLM interventions also retain `run.json` and their
+evidence in the same directory. The detailed manifest remains schema 4.
 
-The [JSON Schema](execution-summary-v1.schema.json) defines field types and nulls.
-Existing v1 fields retain their meanings and compatible types. Optional fields
-may be added, and consumers must ignore unknown fields. Breaking changes require
-a new summary version. Schema 4 and the existing offline `audit list/show`
-commands remain compatible. No CLI option, provider configuration, dependency
-upgrade, additional reporting artifact or remote exporter is introduced.
+Moving a linked worktree with Git preserves its reports. Removing its Git
+metadata removes its local history. Export the JSON before deleting the
+worktree if the pipeline needs to retain it.
 
-## Activation, retention and discovery
+## Consultation and CI
 
-The current implementation has no audit enable/disable configuration switch.
-Existing mandatory local LLM intervention evidence remains enabled automatically:
-`<worktree Git directory>/ez/audits/<run-id>/run.json`. Private engine checkpoints are
-transient. Only an admitted LLM intervention promotes them to a retained audit.
-No new retention or pruning behavior is introduced. New directories/files retain
-0700/0600 creation modes; accessible existing shared audit storage is preserved.
+- `git ez audit` and `git ez audit show` select the most recently finalized compact
+  report for the current worktree, ordered by finish time with the run ID as a
+  tie-breaker. This selection can change between calls.
+- `git ez audit show <full-id> --format=json` reads one report from the current worktree’s
+  Git directory by exact ID and writes a single JSON document to stdout.
+  `--repo` selects the repository or worktree. `--path` opens detailed
+  evidence in text format. `audit list` lists detailed evidence for
+  that worktree. The former `ez/runs` directory is outside normal audit
+  discovery. Existing records there are left in place.
+- `--run-id-file <path>` publishes the exact full ID and a newline to a new
+  file after saving the report, including on integration failure. Use a fresh
+  path per invocation and put the option before `--check`. The file is never
+  replaced. Git output, validation output and the operation exit code retain
+  their meanings. Missing ID or report means data is unavailable. Invalid CLI
+  syntax, an unusable repository, abrupt termination and storage failure can
+  prevent publication. Reporting failures emit a warning.
 
-Consequently, **native-only clean integrations, native-only continuation, initial
-configuration/admission failures and failures before promotion have no retained
-execution summary**. This is a deliberate preservation of the existing
-LLM-focused persistence policy, rather than a claim of exhaustive CLI coverage.
-The native-success example illustrates the in-memory summary shape, not a new
-persistent native-only audit. Consumers must record missing information as
-unavailable, not as zero or success. There is no switch to bypass mandatory
-proposal evidence; the observational collector does not control publication.
+```sh
+report_dir=$(mktemp -d)
+status=0
+git ez merge topic --run-id-file "$report_dir/id" --check make test || status=$?
+if test -s "$report_dir/id"; then
+    git ez audit show "$(cat "$report_dir/id")" --format=json > "$report_dir/report.json"
+fi
+exit "$status"
+```
 
-A reliable external consumer procedure is:
+The [report schema](execution-report-v1.schema.json) defines the top-level
+contract. Its `execution_summary` follows the independent
+[summary schema](execution-summary-v1.schema.json) version 1. Consumers should
+ignore unknown fields and keep the actual process exit code. The detailed audit
+may contain confidential evidence.
 
-1. Arrange exclusive use of the current worktree for the invocation and
-   discovery interval. Other worktrees have independent audit storage.
-2. Resolve the worktree Git directory with `git rev-parse --absolute-git-dir`.
-   Snapshot its existing
-   `ez/audits/*` directories (an absent directory is an empty snapshot).
-3. Execute git-ez normally with the existing `ez.*` configuration. Capture the
-   actual process exit code independently. No stdout/stderr parsing is needed.
-4. Enumerate newly created run directories. Read `run.json` atomically published
-   there. Require exactly one matching new run; never choose the newest artifact
-   or reuse an older run if none appeared. Treat ambiguity as unavailable.
-5. Require `execution_summary`, version 1, matching `execution_id == run.id`, and
-   valid JSON Schema. Summary presence marks controlled finalization; absence
-   means an older or incomplete audit. A legacy `status: running` does not prove
-   that the process is still alive. Never infer success from missing summary.
-6. Import values together with each field's coverage/status and the process exit
-   code. A missing artifact can be normal under this persistence policy. Campaign
-   aggregation, success-rate evaluation and statistical analysis belong to the
-   consumer, not git-ez.
+- `audit_path` points to the detailed `run.json` or is null.
+- `result_oid` records the resulting commit when available. A final check may
+  fail after Git completes integration.
+- `active_integration` and `unmerged_paths` are observations made while holding
+  the checkout lock. Null means the state could not be established. Unmerged
+  paths still need resolution, and active Git state may require continuation
+  even with zero unmerged paths.
+- `final_validation` tracks the final user check independently of proposal
+  checks. Its states are `not_requested`, `not_reached`, `not_started`,
+  `passed`, `failed`, `timed_out` and `interrupted`.
 
-Existing IDs identify a single retained invocation, not a persistent Git session.
-Separate `resolve` and `--continue` invocations get separate IDs if they require
-LLM assistance.
-No durable cross-invocation correlation ID exists. Operation/worktree and existing
-Git metadata may help contextualize artifacts but do not establish session identity.
-Without isolation/exclusive discovery there is no universal one-to-one association
-protocol, and this implementation does not invent one.
+The remainder documents the metrics, including the copy in the detailed audit.
+Compact report finalization records the dispatched command status independently
+of Git integration completion. For example, `resolve` can succeed after staging
+the resolution while leaving continuation to the caller.
 
 ## Metadata, timing and outcomes
 
@@ -88,7 +91,7 @@ and the existing exit code 1. Cancellation preserves existing codes: 1 for initi
 noninteractive assisted integration, 130 for manual resolve, interactive or
 continuation cancellation.
 No new exit code is introduced. Native foreground status retains its existing
-precedence; native-only invocations are not persisted.
+precedence.
 
 The summary is finalized while the checkout lock is held. A close failure of that
 lock causes a best-effort summary correction. Publication failure is still fatal
@@ -230,7 +233,7 @@ contains exception text. The following are established classifications:
 limits. No arbitrary text matching resolves that ambiguity. Ollama errors without
 structured retained provenance may remain unknown. Retryability is always null:
 HTTP status alone does not establish whether retrying this integration is safe.
-Admission failures before the audit lifecycle have no retained summary.
+Admission failures before the detailed audit lifecycle can appear in the compact report.
 Cancellation takes precedence; otherwise explicit boundary attribution precedes
 configuration/audit/cleanup fallback. Joined errors can carry several causes; the
 summary retains the first attributed cause, not a list of diagnostic exceptions.
@@ -247,7 +250,7 @@ wholesale.
 
 Representative synthetic summaries:
 
-* [Native success](examples/native-success.json) (transient under current policy).
+* [Native success](examples/native-success.json).
 * [LLM-assisted success](examples/llm-success.json).
 * [Resolution failure](examples/resolution-failure.json).
 * [Provider failure](examples/provider-failure.json).

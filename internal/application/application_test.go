@@ -237,7 +237,7 @@ func TestModelFreeValidationFailureKeepsDiagnosticsWithoutPersistentAudit(t *tes
 	if code != 1 || !strings.Contains(diag.String(), "Git integration is complete.") || !strings.Contains(diag.String(), "Final validation failed.") || strings.Contains(out.String(), "Git integration completed:") || !strings.Contains(diag.String(), "native-check-diagnostic") || !strings.Contains(diag.String(), "<redacted>") || strings.Contains(diag.String(), "diagnostic-secret") {
 		t.Fatal(code, out.String(), diag.String())
 	}
-	if entries, err := os.ReadDir(filepath.Join(g.Dir, ".git/ez/audits")); err != nil || len(entries) != 0 {
+	if entries, err := filepath.Glob(filepath.Join(g.Dir, ".git/ez/audits/*/run.json")); err != nil || len(entries) != 0 {
 		t.Fatal("native validation created persistent LLM audit", err)
 	}
 }

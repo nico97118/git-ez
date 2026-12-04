@@ -1,0 +1,160 @@
+// SPDX-FileCopyrightText: 2026 git-ez contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+package application_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/nico97118/git-ez-go/internal/application"
+	"github.com/nico97118/git-ez-go/internal/cli"
+	"github.com/nico97118/git-ez-go/internal/journal"
+	"github.com/nico97118/git-ez-go/internal/resolver"
+	"github.com/nico97118/git-ez-go/internal/testutil"
+)
+
+func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	g := testutil.Repo(t)
+	testutil.Commit(t, g, "base", "base", "base")
+	testutil.Must(t, g, "checkout", "-b", "feature")
+	target := testutil.Commit(t, g, "new", "new", "new")
+	testutil.Must(t, g, "checkout", "main")
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	linked := filepath.Join(t.TempDir(), "linked")
+	testutil.Must(t, g, "worktree", "add", "-b", "linked", linked)
+
+	app := application.Application{Version: "test"}
+	type invocation struct {
+		code        int
+		id          string
+		diagnostics string
+		readErr     error
+	}
+	run := func(dir, file string, fail bool) invocation {
+		args := []string{"merge", "feature", "--repo", dir, "--run-id-file", file}
+		if fail {
+			args = append(args, "--check", "false")
+		}
+		var out, diagnostics bytes.Buffer
+		code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+		data, err := os.ReadFile(file)
+		return invocation{code, strings.TrimSpace(string(data)), diagnostics.String(), err}
+	}
+	first := filepath.Join(t.TempDir(), "first")
+	second := filepath.Join(t.TempDir(), "second")
+	linkedRun := make(chan invocation, 1)
+	go func() { linkedRun <- run(linked, second, true) }()
+	a, b := run(g.Dir, first, false), <-linkedRun
+	if a.readErr != nil || b.readErr != nil || a.code != 0 || b.code == 0 ||
+		a.id == b.id || !journal.IsExecutionID(a.id) || !journal.IsExecutionID(b.id) {
+		t.Fatalf("main: %+v\nlinked: %+v", a, b)
+	}
+	for _, tc := range []struct {
+		dir, selector, id, final string
+		code                     int
+	}{
+		{g.Dir, a.id, a.id, "not_requested", a.code},
+		{linked, b.id, b.id, "failed", b.code},
+		{g.Dir, "", a.id, "not_requested", a.code},
+		{linked, "--latest", b.id, "failed", b.code},
+	} {
+		report := readExecutionReport(t, app, tc.dir, tc.selector)
+		usage := report.Summary.LLM.Usage["total_tokens"]
+		if report.SchemaVersion != 1 || report.Summary.ExecutionID != tc.id || report.Summary.Outcome.ExitCode != tc.code ||
+			!report.Summary.Outcome.IntegrationCompleted || report.AuditPath != nil ||
+			report.ResultOID == nil || *report.ResultOID != target ||
+			report.FinalValidation != tc.final || report.UnmergedPaths == nil || *report.UnmergedPaths != 0 ||
+			usage.Status != "complete" || usage.Value == nil || *usage.Value != 0 {
+			t.Fatalf("%s: %+v", tc.selector, report)
+		}
+	}
+	var out, diagnostics bytes.Buffer
+	streams := cli.Streams{Out: &out, Err: &diagnostics}
+	if code := cli.RunCLI(context.Background(), []string{"audit", "show", a.id, "--repo", linked, "--format=json"}, "test", streams, app); code == 0 {
+		t.Fatal("foreign report was accessible", out.String())
+	}
+	out.Reset()
+	diagnostics.Reset()
+	moved := filepath.Join(t.TempDir(), "moved")
+	testutil.Must(t, g, "worktree", "move", linked, moved)
+	if code := cli.RunCLI(context.Background(), []string{"audit", "--repo", moved}, "test", streams, app); code != 0 || !strings.Contains(out.String(), b.id) {
+		t.Fatal(code, out.String(), diagnostics.String())
+	}
+	// Reusing a path must neither replace its ID nor start another integration.
+	reused := run(g.Dir, first, false)
+	if reused.code == 0 || reused.id != a.id || reused.readErr != nil {
+		t.Fatalf("%+v", reused)
+	}
+	gitdir := testutil.Must(t, g, "rev-parse", "--absolute-git-dir")
+	entries, err := os.ReadDir(journal.AuditDir(gitdir, a.id))
+	if err != nil || len(entries) != 1 || entries[0].Name() != journal.ExecutionReportName || !entries[0].Type().IsRegular() {
+		t.Fatal(entries, err)
+	}
+}
+
+func TestExecutionReportLinksAssistedAudit(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "merge", "--abort")
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	linked := filepath.Join(t.TempDir(), "assisted")
+	testutil.Must(t, g, "worktree", "add", "-b", "assisted", linked)
+	gitdir := testutil.Must(t, g, "-C", linked, "rev-parse", "--absolute-git-dir")
+	text := "combined\n"
+	fake := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Preserve both intentions", Confidence: .95}}
+	app := application.Application{Version: "test", Resolver: fake}
+	file := filepath.Join(t.TempDir(), "run-id")
+	var out, diagnostics bytes.Buffer
+	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--repo", linked, "--run-id-file", file}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+	raw, err := os.ReadFile(file)
+	if code != 0 || err != nil {
+		t.Fatal(code, err, diagnostics.String())
+	}
+	id := strings.TrimSpace(string(raw))
+	report := readExecutionReport(t, app, linked, id)
+	if report.AuditPath == nil || *report.AuditPath != filepath.Join(gitdir, "ez", "audits", id, "run.json") ||
+		report.Summary.Conflicts.Encountered != 1 || report.Summary.Conflicts.ResolvedByLLM != 1 ||
+		!strings.Contains(diagnostics.String(), "Audit ID: "+id) {
+		t.Fatalf("%+v\n%s", report, diagnostics.String())
+	}
+	if _, err := os.Stat(*report.AuditPath); err != nil {
+		t.Fatal(err)
+	}
+	// The detailed manifest also embeds metrics, but is not a final report.
+	flat := filepath.Join(filepath.Dir(*report.AuditPath), journal.ExecutionReportName)
+	if err := os.Remove(flat); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	diagnostics.Reset()
+	code = cli.RunCLI(context.Background(), []string{"audit", "show", id, "--repo", linked, "--format=json"}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+	if code == 0 || out.Len() != 0 || !strings.Contains(diagnostics.String(), "No finalized execution report") {
+		t.Fatal(code, out.String(), diagnostics.String())
+	}
+}
+
+func readExecutionReport(t *testing.T, app application.Application, repo, selector string) journal.ExecutionReport {
+	t.Helper()
+	var out, diagnostics bytes.Buffer
+	args := []string{"audit", "show", "--repo", repo, "--format=json"}
+	if selector != "" {
+		args = append(args, selector)
+	}
+	if code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, app); code != 0 {
+		t.Fatal(code, diagnostics.String())
+	}
+	var report journal.ExecutionReport
+	if err := json.Unmarshal(out.Bytes(), &report); err != nil {
+		t.Fatal(err, out.String())
+	}
+	return report
+}

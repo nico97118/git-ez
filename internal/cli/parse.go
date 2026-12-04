@@ -41,6 +41,8 @@ type Request struct {
 	MessageParagraphs     []string
 	MessageFile           *string
 	RunID, AuditPath      *string
+	RunIDFile             string
+	Latest                bool
 	Verbose               bool
 	Quiet                 bool
 	Format                string
@@ -60,15 +62,16 @@ func specs(command, subcommand string) []flagSpec {
 		return append(s, flagSpec{"version", "", 0})
 	}
 	if command == "audit" {
+		s = append(s, flagSpec{"repo", "", 1})
 		if subcommand == "show" {
-			return append(s, flagSpec{"path", "", 1}, flagSpec{"verbose", "", 0})
+			return append(s, flagSpec{"path", "", 1}, flagSpec{"verbose", "", 0}, flagSpec{"format", "", 1}, flagSpec{"latest", "", 0})
 		}
 		return s
 	}
 	if command == "probe" {
 		return append(s, flagSpec{"format", "", 1})
 	}
-	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"interactive", "", 0})
+	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"interactive", "", 0}, flagSpec{"run-id-file", "", 1})
 	if command == "resolve" {
 		return append(s, flagSpec{"repo", "", 1})
 	}
@@ -94,7 +97,8 @@ func longFlag(name string, spec []flagSpec) (flagSpec, error) {
 	}
 	matches := []flagSpec{}
 	for _, s := range spec {
-		if strings.HasPrefix(s.name, name) {
+		// Keep the existing --r abbreviation for resolve --repo.
+		if s.name != "run-id-file" && strings.HasPrefix(s.name, name) {
 			matches = append(matches, s)
 		}
 	}
@@ -217,6 +221,13 @@ func Parse(input []string) (Request, error) {
 			r.Commit.Cleanup = value
 		case "verify-signatures", "no-verify-signatures":
 			r.Commit.VerifySignatures = enable
+		case "latest":
+			r.Latest = true
+		case "run-id-file":
+			if value == "" || value == "-" {
+				return usage("--run-id-file requires a file path")
+			}
+			r.RunIDFile = value
 		case "path":
 			value = pathArgument(value)
 			r.AuditPath = &value
@@ -369,7 +380,7 @@ func Parse(input []string) (Request, error) {
 	}
 	if r.Command == "audit" {
 		if r.AuditCommand == "" {
-			r.Action = Help
+			r.AuditCommand = "show"
 		}
 		return r, nil
 	}
@@ -381,7 +392,7 @@ func Parse(input []string) (Request, error) {
 			return r, usage("--continue cannot be combined with a target")
 		}
 		if r.Onto != nil || r.Rebase.Present() || r.Commit.Present() || r.MergeFF != "" || r.RerereAutoupdate.Present() || r.MessageFile != nil || len(r.MessageParagraphs) > 0 {
-			return r, usage("--continue only accepts --repo, --interactive, --quiet, --verbose and --check")
+			return r, usage("--continue only accepts --repo, --interactive, --quiet, --verbose, --run-id-file and --check")
 		}
 	} else if r.Target == nil {
 		return r, usage("A target or --continue is required")
@@ -398,6 +409,15 @@ func (r Request) Prepare() (Request, error) {
 	}
 	if r.Check != nil && len(r.Check) == 0 {
 		return r, usage("--check requires an executable")
+	}
+	if r.Latest && (r.RunID != nil || r.AuditPath != nil) {
+		return r, usage("--latest cannot be combined with --path or a run identifier")
+	}
+	if r.Format == "json" && r.AuditCommand == "show" && r.Verbose {
+		return r, usage("--verbose requires text audit output")
+	}
+	if r.AuditPath != nil && r.Format == "json" {
+		return r, usage("--path requires text audit output")
 	}
 	if r.AuditPath != nil && r.RunID != nil {
 		return r, usage("--path and a run identifier are mutually exclusive")

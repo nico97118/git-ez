@@ -5,6 +5,7 @@ package journal_test
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"os"
 	"path/filepath"
@@ -234,5 +235,27 @@ func TestScratchRefusesUnsafeAuditStorage(t *testing.T) {
 				t.Fatal("unsafe storage admitted")
 			}
 		})
+	}
+}
+
+func TestPublishExecutionReportPreservesPublishedID(t *testing.T) {
+	gitdir := t.TempDir()
+	id := journal.ID()
+	report := journal.ExecutionReport{SchemaVersion: 1, Summary: journal.Summary{ExecutionID: id}}
+	if err := journal.PublishExecutionReport(gitdir, report); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(journal.AuditDir(gitdir, id), journal.ExecutionReportName)
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report.FinalValidation = "failed"
+	if err := journal.PublishExecutionReport(gitdir, report); !errors.Is(err, os.ErrExist) {
+		t.Fatalf("publishing the same ID: %v", err)
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("published report changed: %v", err)
 	}
 }

@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Query a final JSON report at `ez/audits/<id>/report.json` for each integration,
+  including native successes. Use `--run-id-file` to identify the exact report
+  in CI.
+
 - In interactive mode, review a conflict analysis and optionally give guidance
   before generating the first resolution proposal for each conflict set.
 
@@ -18,6 +22,9 @@ All notable changes to this project will be documented in this file.
 ### Changed
 
 - Keep detailed audits under `ez/audits` in the worktree’s Git directory.
+
+- Open the latest report for the current worktree with `git ez audit` or
+  `git ez audit show`. Use `--repo` to select another worktree.
 
 - Show the current rebase commit in guided conflict analysis and present context,
   strategy, uncertainty, and actions in separate terminal blocks.

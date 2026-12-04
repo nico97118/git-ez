@@ -210,8 +210,9 @@ compilation with semantic correctness. Keep any private traces local and untrack
 ## Audit and trust
 
 ```sh
+git ez audit
 git ez audit list
-git ez audit show
+git ez audit show --repo /path/to/worktree
 git ez audit show --verbose
 git ez audit show --path /path/to/copied/run --verbose
 ```
@@ -219,8 +220,10 @@ git ez audit show --path /path/to/copied/run --verbose
 Consultation is offline and needs no provider credentials. Native Git pager
 conventions apply. Journals explain model requests, tools, proposals, checks,
 review and application status; they do not duplicate native Git command streams.
-Model-free operations do not create persistent LLM audit runs.
-Detailed audits are stored in the worktree’s own Git directory.
+Each integration also saves a compact execution report. `git ez audit` and
+`git ez audit show` open the latest finalized report in this worktree.
+Use `--run-id-file` and `git ez audit show <id> --format=json` to identify the
+exact invocation in CI. See the [execution report contract](docs/audit/execution-summary.md).
 
 **LLM shell commands run with your privileges and are not OS-sandboxed.** Use trusted
 repositories and endpoints, inspect proposed changes and validate independently.

@@ -32,24 +32,70 @@ type saved struct {
 	Missing             bool
 }
 type State struct {
-	Directory               string
-	g                       git.Client
-	files                   map[string]saved
-	submodules              []string
-	index, shared, metadata string
-	entries                 []byte
-	controls                map[string]string
-	sha256                  bool
+	Directory     string
+	g             git.Client
+	files         map[string]saved
+	submodules    []string
+	index, shared string
+	entries       []byte
+	control       Control
+	sha256        bool
 }
 
 var controlNames = []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "MERGE_AUTOSTASH", "AUTO_MERGE", "REBASE_HEAD", "CHERRY_PICK_HEAD", "sequencer", "index.lock"}
+
+// Control records Git operation metadata independently of the worktree and index.
+type Control struct {
+	directory string
+	digests   map[string]string
+}
+
+// CaptureControl records operation metadata without taking a restoration snapshot.
+func CaptureControl(ctx context.Context, g git.Client) (Control, error) {
+	return captureControl(ctx, g, "")
+}
+
+func captureControl(ctx context.Context, g git.Client, backup string) (Control, error) {
+	directory, err := g.Text(ctx, "rev-parse", "--absolute-git-dir")
+	if err != nil {
+		return Control{}, err
+	}
+	control := Control{directory: directory, digests: make(map[string]string, len(controlNames))}
+	for _, name := range controlNames {
+		source := filepath.Join(directory, name)
+		if backup != "" {
+			if err = copyNode(source, filepath.Join(backup, name)); err != nil {
+				return Control{}, err
+			}
+		}
+		digest, err := nodeDigest(source)
+		if err != nil {
+			return Control{}, err
+		}
+		control.digests[name] = digest
+	}
+	return control, nil
+}
+
+func (c Control) Verify() error {
+	for _, name := range controlNames {
+		digest, err := nodeDigest(filepath.Join(c.directory, name))
+		if err != nil {
+			return err
+		}
+		if digest != c.digests[name] {
+			return fmt.Errorf("Git operation metadata changed before approval: %s", name)
+		}
+	}
+	return nil
+}
 
 func New(ctx context.Context, g git.Client) (state *State, err error) {
 	dir, err := os.MkdirTemp("", "git-ez-conflict-")
 	if err != nil {
 		return nil, err
 	}
-	s := &State{Directory: dir, g: g, files: map[string]saved{}, controls: map[string]string{}}
+	s := &State{Directory: dir, g: g, files: map[string]saved{}}
 	defer func() {
 		if err != nil {
 			_ = os.RemoveAll(dir)
@@ -133,20 +179,9 @@ func New(ctx context.Context, g git.Client) (state *State, err error) {
 			return nil, err
 		}
 	}
-	s.metadata, err = g.Text(ctx, "rev-parse", "--absolute-git-dir")
+	s.control, err = captureControl(ctx, g, filepath.Join(dir, "control"))
 	if err != nil {
 		return nil, err
-	}
-	for _, name := range controlNames {
-		source := filepath.Join(s.metadata, name)
-		if err = copyNode(source, filepath.Join(dir, "control", name)); err != nil {
-			return nil, err
-		}
-		digest, e := nodeDigest(source)
-		if e != nil {
-			return nil, e
-		}
-		s.controls[name] = digest
 	}
 	return s, nil
 }
@@ -214,14 +249,8 @@ func (s *State) Changed() ([]string, error) {
 	return out, nil
 }
 func (s *State) VerifyControl(ctx context.Context) error {
-	for _, name := range controlNames {
-		digest, e := nodeDigest(filepath.Join(s.metadata, name))
-		if e != nil {
-			return e
-		}
-		if digest != s.controls[name] {
-			return fmt.Errorf("Git operation metadata changed before approval: %s", name)
-		}
+	if e := s.control.Verify(); e != nil {
+		return e
 	}
 	return s.g.VerifyCleanGitlinks(ctx, s.submodules)
 }
@@ -305,7 +334,7 @@ func (s *State) Restore(ctx context.Context) error {
 		}
 	}
 	for _, name := range controlNames {
-		if e := reconcile(filepath.Join(s.Directory, "control", name), filepath.Join(s.metadata, name)); e != nil {
+		if e := reconcile(filepath.Join(s.Directory, "control", name), filepath.Join(s.control.directory, name)); e != nil {
 			return e
 		}
 	}

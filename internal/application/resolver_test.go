@@ -62,7 +62,7 @@ func testCLIResolvesUsingActualGenkitAdapter(t *testing.T, manual bool) {
 	defer server.Close()
 	g := testutil.Conflicted(t)
 	testutil.Must(t, g, "merge", "--abort")
-	args := []string{"merge", "feature", "--verbose", "--repo", g.Dir}
+	args := []string{"merge", "feature", "--repo", g.Dir}
 	success := "Merge completed successfully."
 	if manual {
 		testutil.Must(t, g, "checkout", "--detach")
@@ -83,12 +83,16 @@ func testCLIResolvesUsingActualGenkitAdapter(t *testing.T, manual bool) {
 	if code != 0 || calls != 3 || !bytes.Contains(err.Bytes(), []byte(success)) || bytes.Contains(out.Bytes(), []byte("git-ez:")) {
 		t.Fatal(code, calls, out.String(), err.String())
 	}
-	for _, want := range []string{"Waiting for model response", "Tool 1: read_file", "Reported tokens:", "Model request finished"} {
+	wantLines := []string{"Model for resolution proposal: fixture (openai)", `Read "file.txt"`, `Edited "file.txt"`, "Checked the submitted resolution"}
+	if manual {
+		wantLines = append(wantLines, "Tool 1: read_file", "Reported tokens:", "Model request finished")
+	}
+	for _, want := range wantLines {
 		if !bytes.Contains(err.Bytes(), []byte(want)) {
 			t.Fatal(want, err.String())
 		}
 	}
-	for _, forbidden := range []string{"authorization-secret", "hidden-reasoning", "filePath", "combined"} {
+	for _, forbidden := range []string{"authorization-secret", "hidden-reasoning", "filePath", "combined", "Waiting for model response", "Applying or investigating resolution", "\x1b"} {
 		if bytes.Contains(err.Bytes(), []byte(forbidden)) {
 			t.Fatal("verbose exposed payload", err.String())
 		}

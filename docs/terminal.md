@@ -25,6 +25,15 @@ results, hidden reasoning, provider response bodies and credentials are not
 printed by the reporter. Framework console logging is disabled in the executable;
 local audit evidence remains the diagnostic source.
 
+Assistance progress identifies the model, provider and phase. A capable
+terminal shows the current request number and elapsed time on a temporary line.
+Redirected output keeps completed actions and phase lines.
+Completed actions remain in the transcript, with worktree paths for file reads
+and edits and exit status or timeout for diagnostic commands. Known, exact Git
+diagnostics have descriptive labels. Raw commands, other tool arguments and
+tool output stay out of progress messages. Use `--verbose` for registered tool
+names, model request outcomes and reported token counts.
+
 Quiet suppresses assistance progress, timings and successful assisted summaries.
 Errors, warnings, recovery advice, check-failure diagnostics and interactive
 review remain visible. Git-ez does not discard native streams: Git decides which
@@ -43,9 +52,10 @@ CONFLICT (content): Merge conflict in src/network.c
 git-ez: Resolving conflict set 1 (1 file)
   Model: qwen3:8b (ollama)
 git-ez: Resolution attempt 1
-git-ez: Resolving conflicts (waiting for model or tools)...
-git-ez: Waiting for model response...
-git-ez: Applying or investigating resolution...
+git-ez: Preparing resolution proposal...
+git-ez: Model for resolution proposal: qwen3:8b (ollama)
+  Read "src/network.c"
+  Edited "src/network.c"
 git-ez: Validating proposal...
 git-ez: Conflict set resolved (24.3s)
 Successfully rebased and updated refs/heads/topic.
@@ -77,14 +87,6 @@ proposal, use `g` to enter one line of guidance, or use `q` to leave the conflic
 for native Git. An empty guidance line returns to the menu. If the analysis
 raises a blocking question, enter guidance or explicitly let the model choose
 with `p`. If analysis fails, use `r` to retry or `p` to generate without analysis.
-
-Interactive progress identifies the model, provider and phase. A capable
-terminal shows the current request number and elapsed time on a temporary line.
-Completed actions remain in the transcript, with worktree paths for file reads
-and edits and exit status or timeout for diagnostic commands. Known, exact Git
-diagnostics have descriptive labels. Raw commands, other tool arguments and
-tool output stay out of progress messages. Use `--verbose` for registered tool
-names, model request outcomes and reported token counts.
 
 The guidance stays with this conflict set through proposal revisions. The
 existing review and validation still apply before staging. Non-interactive

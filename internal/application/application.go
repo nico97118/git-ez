@@ -118,7 +118,6 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 	if selected == nil {
 		adapter := agent.New(c)
 		adapter.Report = report
-		adapter.Interactive = q.Interactive
 		selected = adapter
 	}
 	en, e := engine.New(ctx, g, c, selected)

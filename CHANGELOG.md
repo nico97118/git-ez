@@ -27,7 +27,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- In interactive mode, show the model and phase, display request waits on a
+- During assisted resolution, show the model and phase, display request waits on a
   temporary terminal line, and keep a transcript of completed tool actions.
 
 - Report Git completion and final validation separately, and show a command

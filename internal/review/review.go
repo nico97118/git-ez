@@ -15,13 +15,16 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-type Input struct{ reader *bufio.Reader }
+type Input struct {
+	reader *bufio.Reader
+	tty    bool
+}
 
 func NewInput(r io.Reader) *Input {
 	if r == nil {
 		r = strings.NewReader("")
 	}
-	return &Input{reader: bufio.NewReader(r)}
+	return &Input{reader: bufio.NewReader(r), tty: termstyle.IsTTY(r)}
 }
 
 // Line has at most one pending read. Generic caller-owned readers cannot be
@@ -45,6 +48,19 @@ func (i *Input) Line(ctx context.Context) (string, error) {
 	case r := <-done:
 		return strings.TrimSpace(r.text), r.err
 	}
+}
+
+// prompt keeps answers inline when a terminal echoes them. Otherwise the prompt
+// ends on its own line so the next progress message starts cleanly.
+func (i *Input) prompt(ctx context.Context, out io.Writer, label string) (string, error) {
+	suffix := "\n"
+	if i.tty && termstyle.IsTTY(out) {
+		suffix = " "
+	}
+	if _, err := io.WriteString(out, label+suffix); err != nil {
+		return "", err
+	}
+	return i.Line(ctx)
 }
 
 // SafeText retains line breaks while escaping terminal controls and format marks.
@@ -71,7 +87,7 @@ type Proposal struct {
 }
 
 func writeMenu(out io.Writer, color termstyle.Color, menu string) error {
-	_, err := fmt.Fprintf(out, "\n%s\n%s\nChoice: ", color.Text(termstyle.Heading, "How should git-ez proceed?"), menu)
+	_, err := fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Heading, "How should git-ez proceed?"), menu)
 	return err
 }
 
@@ -122,7 +138,7 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 			return
 		}
 		var answer string
-		answer, err = in.Line(ctx)
+		answer, err = in.prompt(ctx, out, "Choice:")
 		if err != nil {
 			return
 		}
@@ -134,10 +150,7 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 		case "q", "quit", "s", "stop":
 			return "stop", "", nil
 		case "r", "revise", "retry", "reject":
-			if _, err = io.WriteString(out, "Revision feedback: "); err != nil {
-				return
-			}
-			feedback, err = in.Line(ctx)
+			feedback, err = in.prompt(ctx, out, "Revision feedback:")
 			if err != nil {
 				return
 			}

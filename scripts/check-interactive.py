@@ -51,13 +51,13 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      child=subprocess.Popen(['git','ez',*argv[1:]],cwd=directory,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
      output=bytearray();deadline=time.monotonic()+60
      child.stdin.write(b'\n');child.stdin.flush()
-     while (b'Review proposed resolution' not in output or output.count(b'Choice: ') < 2) and time.monotonic()<deadline:
+     while (b'Review proposed resolution' not in output or output.count(b'Choice:\n') < 2) and time.monotonic()<deadline:
       readable,_,_=select.select([child.stdout],[],[],.1)
       if readable:
        data=os.read(child.stdout.fileno(),65536)
        if not data:break
        output.extend(data)
-     assert b'Review proposed resolution' in output and output.count(b'Choice: ') >= 2,(provider,output)
+     assert b'Review proposed resolution' in output and output.count(b'Choice:\n') >= 2,(provider,output)
      child.send_signal(signal.SIGINT);child.wait(timeout=15);tail,_=child.communicate();output.extend(tail)
      result=types.SimpleNamespace(returncode=child.returncode,stdout=output.decode(errors='replace'),stderr='')
     elif action=='accept':
@@ -124,7 +124,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     review_title='Review proposed resolution'
     assert analysis_title in presentation and review_title in presentation and 'model-reported, not independently verified' in presentation,(provider,action,presentation)
     assert presentation.index(analysis_title)<presentation.index(review_title),(provider,action,presentation)
-    if action!='interrupt':assert analysis_title not in result.stdout and review_title not in result.stdout and 'Choice: ' in result.stderr,(provider,action,result.stdout,result.stderr)
+    if action!='interrupt':assert analysis_title not in result.stdout and review_title not in result.stdout and 'Choice:\n' in result.stderr,(provider,action,result.stdout,result.stderr)
     if action=='validation':
      first_review=presentation.split(review_title,2)[1]
      assert 'Acceptance unavailable because the check failed.' in first_review

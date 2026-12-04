@@ -58,6 +58,9 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Keep interactive prompts on separate lines when terminal input or output
+  is redirected.
+
 - Validate local check settings before native continuation and allow standalone checks without a valid model configuration.
 - Preserve clean submodule entries already integrated by Git while resolving unrelated conflicts.
 - Run a requested final check when native rebase continuation completes after an interactive stop.

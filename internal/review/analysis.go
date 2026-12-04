@@ -41,7 +41,7 @@ func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *res
 		if err = writeMenu(out, color, menu); err != nil {
 			return "", "", err
 		}
-		answer, readErr := in.Line(ctx)
+		answer, readErr := in.prompt(ctx, out, "Choice:")
 		if readErr != nil {
 			return "", "", readErr
 		}
@@ -65,10 +65,7 @@ func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *res
 			}
 		case "g":
 			if analysis != nil {
-				if _, err = fmt.Fprint(out, "Guidance for this conflict set (empty to return): "); err != nil {
-					return "", "", err
-				}
-				guidance, err = in.Line(ctx)
+				guidance, err = in.prompt(ctx, out, "Guidance for this conflict set (empty to return):")
 				if err != nil {
 					return "", "", err
 				}

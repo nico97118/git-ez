@@ -14,9 +14,9 @@ func For(out io.Writer) Color {
 	return Color(Capable(out) && os.Getenv("NO_COLOR") == "")
 }
 
-// IsTTY reports whether out is attached to a terminal.
-func IsTTY(out io.Writer) bool {
-	file, ok := out.(*os.File)
+// IsTTY reports whether the stream is attached to a terminal.
+func IsTTY(stream any) bool {
+	file, ok := stream.(*os.File)
 	return ok && terminal(file)
 }
 

@@ -18,6 +18,21 @@ import (
 )
 
 func TestCLIResolvesUsingActualGenkitAdapter(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		manual bool
+	}{
+		{"integration", false},
+		{"detached manual resolution without operation markers", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testCLIResolvesUsingActualGenkitAdapter(t, tc.manual)
+		})
+	}
+}
+
+func testCLIResolvesUsingActualGenkitAdapter(t *testing.T, manual bool) {
+	t.Helper()
 	t.Setenv("GIT_CONFIG_COUNT", "0")
 	t.Setenv("GIT_CONFIG_PARAMETERS", "")
 	t.Setenv("OPENAI_API_KEY", "")
@@ -47,12 +62,25 @@ func TestCLIResolvesUsingActualGenkitAdapter(t *testing.T) {
 	defer server.Close()
 	g := testutil.Conflicted(t)
 	testutil.Must(t, g, "merge", "--abort")
+	args := []string{"merge", "feature", "--verbose", "--repo", g.Dir}
+	success := "Merge completed successfully."
+	if manual {
+		testutil.Must(t, g, "checkout", "--detach")
+		conflict, err := g.Run(context.Background(), "merge", "--no-edit", "feature")
+		if err != nil || conflict.ExitCode != 1 {
+			t.Fatal(conflict, err)
+		}
+		testutil.Must(t, g, "merge", "--quit")
+		args = []string{"resolve", "--verbose", "--repo", g.Dir}
+		success = "Resolutions staged."
+	}
+	head := testutil.Must(t, g, "rev-parse", "HEAD")
 	testutil.Must(t, g, "config", "ez.model", "fixture")
 	testutil.Must(t, g, "config", "ez.endpoint", server.URL+"/v1/chat/completions")
 	testutil.Must(t, g, "config", "ez.apiKey", "authorization-secret")
 	var out, err bytes.Buffer
-	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--verbose", "--repo", g.Dir}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
-	if code != 0 || calls != 3 || !bytes.Contains(err.Bytes(), []byte("Merge completed successfully.")) || bytes.Contains(out.Bytes(), []byte("git-ez:")) {
+	code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
+	if code != 0 || calls != 3 || !bytes.Contains(err.Bytes(), []byte(success)) || bytes.Contains(out.Bytes(), []byte("git-ez:")) {
 		t.Fatal(code, calls, out.String(), err.String())
 	}
 	for _, want := range []string{"Waiting for model response", "Tool 1: read_file", "Reported tokens:", "Model request finished"} {
@@ -66,6 +94,11 @@ func TestCLIResolvesUsingActualGenkitAdapter(t *testing.T) {
 		}
 	}
 
+	if manual && (testutil.Must(t, g, "rev-parse", "HEAD") != head ||
+		testutil.Must(t, g, "show", ":file.txt") != "combined" ||
+		testutil.Must(t, g, "ls-files", "--unmerged") != "") {
+		t.Fatal("expected staged resolution on the original detached HEAD")
+	}
 }
 
 func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {

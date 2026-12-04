@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"sort"
@@ -105,6 +106,26 @@ func (s *session) conflict(name string, versions map[int]git.Stage) (resolver.Co
 	return c, nil
 }
 func (s *session) guard(head, symbolic string, index []byte, identity *position) error {
+	if err := s.guardControl(head, symbolic, identity); err != nil {
+		return err
+	}
+	g := s.engine.Git
+	actual, e := g.Checked(s.ctx, "ls-files", "--stage", "-z")
+	if e != nil {
+		return e
+	}
+	if !bytes.Equal(index, actual.Stdout) {
+		return stopped("Resolver changed the index; staging belongs to the engine")
+	}
+	if s.capture != nil {
+		if e = sequence.Verify(*s.capture); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+func (s *session) guardControl(head, symbolic string, identity *position) error {
 	g := s.engine.Git
 	now, e := g.CommitOID(s.ctx, "HEAD")
 	if e != nil {
@@ -114,11 +135,22 @@ func (s *session) guard(head, symbolic string, index []byte, identity *position)
 	if e != nil {
 		return e
 	}
+	if now != head || strings.TrimSpace(string(ref.Stdout)) != symbolic {
+		return stopped("Resolver changed Git control state or input refs")
+	}
+	if s.manual != nil {
+		return s.guardManualOperation(now, symbolic)
+	}
+	return s.guardIntegration(identity)
+}
+
+func (s *session) guardIntegration(identity *position) error {
+	g := s.engine.Git
 	branch, e := g.BranchOID(s.ctx, s.branch)
 	if e != nil {
 		return e
 	}
-	if now != head || strings.TrimSpace(string(ref.Stdout)) != symbolic || branch != s.before {
+	if branch != s.before {
 		return stopped("Resolver changed Git control state or input refs")
 	}
 	if e = s.verifyPins(); e != nil {
@@ -153,20 +185,20 @@ func (s *session) guard(head, symbolic string, index []byte, identity *position)
 			return stopped("Resolver changed Git operation target")
 		}
 	}
-	actual, e := g.Checked(s.ctx, "ls-files", "--stage", "-z")
-	if e != nil {
-		return e
+	return nil
+}
+
+func (s *session) verifyNoConflicts() error {
+	remaining, err := s.engine.Git.Conflicts(s.ctx)
+	if err != nil {
+		return err
 	}
-	if !bytes.Equal(index, actual.Stdout) {
-		return stopped("Resolver changed the index; staging belongs to the engine")
-	}
-	if s.capture != nil {
-		if e = sequence.Verify(*s.capture); e != nil {
-			return e
-		}
+	if len(remaining) > 0 {
+		return stopped("Unmerged index entries remain")
 	}
 	return nil
 }
+
 func cleanupUncertain(err error) bool { return failure.IsKind(err, failure.Cleanup) }
 func (s *session) resolve(stages git.Conflicts, round int) (err error) {
 	s.engine.Report.SetSecret(s.engine.Config.ResolvedAPIKey(s.lookupEnv))
@@ -236,14 +268,26 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e != nil {
 		return e
 	}
-	identity := s.position()
-	if s.request.Operation != "rebase" && (head != s.before || strings.TrimSpace(string(ref.Stdout)) != "refs/heads/"+s.branch) {
-		return stopped("Native Git changed branch/head before the conflict stop")
+	var identity *position
+	symbolic := strings.TrimSpace(string(ref.Stdout))
+	if s.manual != nil {
+		current, err := g.Conflicts(s.ctx)
+		if err != nil {
+			return err
+		}
+		if !maps.EqualFunc(stages, current, maps.Equal) {
+			return stopped("Unmerged index entries changed before resolution")
+		}
+	} else {
+		identity = s.position()
+		if s.request.Operation != "rebase" && (head != s.before || symbolic != "refs/heads/"+s.branch) {
+			return stopped("Native Git changed branch/head before the conflict stop")
+		}
+		if s.request.Operation == "rebase" && symbolic != "" {
+			return stopped("Rebase conflict must retain native detached HEAD")
+		}
 	}
-	if s.request.Operation == "rebase" && strings.TrimSpace(string(ref.Stdout)) != "" {
-		return stopped("Rebase conflict must retain native detached HEAD")
-	}
-	if e = s.guard(head, strings.TrimSpace(string(ref.Stdout)), index.Stdout, identity); e != nil {
+	if e = s.guard(head, symbolic, index.Stdout, identity); e != nil {
 		return e
 	}
 	baseline, e := s.baseline()
@@ -317,7 +361,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	if state != nil {
-		return s.reviewConflicts(stop, stages, round, baseline, records, state, head, strings.TrimSpace(string(ref.Stdout)), index.Stdout, identity)
+		return s.reviewConflicts(stop, stages, round, baseline, records, state, head, symbolic, index.Stdout, identity)
 	}
 	number := len(s.journal.View["reviews"].([]any)) + 1
 	child, e := s.journal.Child(fmt.Sprintf("proposal-%04d", number))
@@ -398,7 +442,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if decision.Confidence < s.engine.Config.MinConfidence {
 		return stopped("Resolver confidence below threshold; worktree preserved")
 	}
-	if e = s.guard(head, strings.TrimSpace(string(ref.Stdout)), index.Stdout, identity); e != nil {
+	if e = s.guard(head, symbolic, index.Stdout, identity); e != nil {
 		return e
 	}
 	selected, evidence, e := s.proposalFiles(stop.Conflicts, baseline, nil)
@@ -416,7 +460,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	}
 	// Detect mutations during evidence capture, including Git filters that will
 	// subsequently run during staging. Audit failure never permits staging.
-	if e = s.guard(head, strings.TrimSpace(string(ref.Stdout)), index.Stdout, identity); e != nil {
+	if e = s.guard(head, symbolic, index.Stdout, identity); e != nil {
 		return e
 	}
 	if e = verifyReviewEvidence(child, hashes); e != nil {
@@ -425,6 +469,12 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.stageProposal(selected, evidence); e != nil {
 		review["application"] = "staging_failed"
 		return failure.Wrap(failure.Execution, e.Error()+". Inspect the index before continuing", e)
+	}
+	if s.manual != nil {
+		if e = s.guardControl(head, symbolic, identity); e != nil {
+			review["application"] = "staging_failed"
+			return failure.Wrap(failure.Execution, e.Error()+". Inspect the index before continuing", e)
+		}
 	}
 	if m := journal.ExecutionFrom(s.ctx); m != nil {
 		m.Summary.Resolution.AcceptedProposals++

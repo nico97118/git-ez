@@ -208,6 +208,9 @@ func (a *Adapter) Resolve(ctx context.Context, stop resolver.Stop) (decision res
 		return decision, err
 	}
 	mission := map[string]any{"operation": stop.Operation, "worktree": stop.Worktree, "conflicts": conflictNames(stop), "branch_sha": stop.BeforeOID, "target_sha": stop.Target.OID, "target_ref": stop.Target.Reference, "head_sha": stop.HeadOID, "validation_command": stop.Validation, "task": "Investigate both branches and resolve all conflicts together. Git lifecycle belongs to git-ez."}
+	if stop.Operation == "resolve" {
+		mission["task"] = "Investigate the index conflict versions and resolve all conflicts together. Git lifecycle belongs to the caller."
+	}
 	if stop.Onto != nil {
 		mission["onto_sha"] = stop.Onto.OID
 	}

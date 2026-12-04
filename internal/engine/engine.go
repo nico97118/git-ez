@@ -68,6 +68,7 @@ type session struct {
 	rerere         bool
 	prefix         []string
 	reviewInput    *review.Input
+	manual         *manualStop
 }
 
 func New(ctx context.Context, g git.Client, c config.Config, r resolver.Resolver) (*Engine, error) {
@@ -143,6 +144,9 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 	if q.Continue {
 		return s.continueNative()
 	}
+	if q.Operation == "resolve" {
+		return s.resolveExisting()
+	}
 	if er = e.Config.Validate(); er != nil {
 		return result, er
 	}
@@ -195,8 +199,14 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 	return s.execute(false)
 }
 func validateRequest(q Request) error {
+	if q.Operation == "resolve" {
+		if q.Continue || q.Target != "" || q.Onto != nil || q.Commit.Present() || q.Rebase.Present() || q.MergeFF != "" || q.Rerere.Present() || q.Validation != nil {
+			return bad("Resolve accepts only repository, review and reporting options")
+		}
+		return nil
+	}
 	if q.Operation != "merge" && q.Operation != "rebase" && q.Operation != "cherry-pick" {
-		return bad("Operation must be rebase, merge or cherry-pick")
+		return bad("Operation must be rebase, merge, cherry-pick or resolve")
 	}
 	if e := q.Commit.Validate(); e != nil {
 		return e
@@ -308,7 +318,7 @@ func (s *session) startJournal() error {
 	if e != nil {
 		return e
 	}
-	view := map[string]any{"operation": s.request.Operation, "branch": s.branch, "before_oid": s.before, "target": s.request.Target, "target_oid": s.target.OID, "target_ref": nullable(s.target.Reference), "worktree": s.engine.Git.Dir, "git_directory": gitdir, "common_git_directory": common, "conflicts": []any{}, "reviews": []any{}, "commit_options": commitMetadata(s.request.Commit), "rebase_options": rebaseMetadata(s.request.Rebase), "rerere_autoupdate": s.request.Rerere.Nullable(), "validation": map[string]any{"command": s.request.Validation, "status": "not_requested"}, "min_confidence": s.engine.Config.MinConfidence, "interactive": s.request.Interactive}
+	view := map[string]any{"operation": s.request.Operation, "branch": s.branch, "before_oid": s.before, "target": s.request.Target, "target_oid": nullable(s.target.OID), "target_ref": nullable(s.target.Reference), "worktree": s.engine.Git.Dir, "git_directory": gitdir, "common_git_directory": common, "conflicts": []any{}, "reviews": []any{}, "commit_options": commitMetadata(s.request.Commit), "rebase_options": rebaseMetadata(s.request.Rebase), "rerere_autoupdate": s.request.Rerere.Nullable(), "validation": map[string]any{"command": s.request.Validation, "status": "not_requested"}, "min_confidence": s.engine.Config.MinConfidence, "interactive": s.request.Interactive}
 	view["merge_ff"] = nullable(s.request.MergeFF)
 	view["provider"] = s.engine.Config.Provider
 	view["model"] = s.engine.Config.Model
@@ -347,7 +357,25 @@ func (s *session) lookupEnv(key string) (string, bool) {
 	}
 	return "", false
 }
-func (s *session) execute(resumed bool) (result Result, err error) {
+func (s *session) execute(resumed bool) (Result, error) {
+	return s.runJournaled(func() error {
+		if !s.result.Integrated {
+			if err := s.integrate(resumed); err != nil {
+				return err
+			}
+		}
+		if len(s.request.Validation) > 0 {
+			if err := s.validate(); err != nil {
+				validation, _ := s.journal.View["validation"].(map[string]any)
+				s.result.FinalValidationFailed = validation["status"] != "passed"
+				return err
+			}
+		}
+		return s.verifyResult()
+	})
+}
+
+func (s *session) runJournaled(run func() error) (result Result, err error) {
 	defer func() {
 		if x := recover(); x != nil {
 			_ = s.journal.Finish(stopped("Unexpected engine failure"))
@@ -378,23 +406,10 @@ func (s *session) execute(resumed bool) (result Result, err error) {
 		}
 		result = s.result
 	}()
-	if !s.result.Integrated {
-		if err = s.integrate(resumed); err != nil {
-			return s.result, err
-		}
-	}
-	if len(s.request.Validation) > 0 {
-		if err = s.validate(); err != nil {
-			validation, _ := s.journal.View["validation"].(map[string]any)
-			s.result.FinalValidationFailed = validation["status"] != "passed"
-			return s.result, err
-		}
-	}
-	if err = s.verifyResult(); err != nil {
-		return s.result, err
-	}
-	return s.result, nil
+	err = run()
+	return s.result, err
 }
+
 func (s *session) completed() error {
 	oid, e := s.engine.Git.CommitOID(s.ctx, "HEAD")
 	if e != nil {

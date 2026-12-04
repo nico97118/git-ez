@@ -42,7 +42,7 @@ type State struct {
 	sha256        bool
 }
 
-var controlNames = []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "MERGE_AUTOSTASH", "AUTO_MERGE", "REBASE_HEAD", "CHERRY_PICK_HEAD", "sequencer", "index.lock"}
+var controlNames = []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "MERGE_MSG", "MERGE_MODE", "MERGE_AUTOSTASH", "AUTO_MERGE", "REBASE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "ORIG_HEAD", "BISECT_START", "sequencer", "index.lock"}
 
 // Control records Git operation metadata independently of the worktree and index.
 type Control struct {

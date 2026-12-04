@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Resolve and stage existing conflicts with `git ez resolve`, then review the
+  staged changes and continue the operation with native Git.
+
 - Record automatic conflict resolutions and the model used in a commit trailer.
   Set `ez.commitTrailer=false` to disable it.
 

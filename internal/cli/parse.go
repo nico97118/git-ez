@@ -68,7 +68,11 @@ func specs(command, subcommand string) []flagSpec {
 	if command == "probe" {
 		return append(s, flagSpec{"format", "", 1})
 	}
-	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"interactive", "", 0}, flagSpec{"continue", "", 0}, flagSpec{"repo", "", 1}, flagSpec{"check", "", 1}, flagSpec{"gpg-sign", "S", 2}, flagSpec{"no-gpg-sign", "", 0}, flagSpec{"signoff", "", 0}, flagSpec{"no-signoff", "", 0}, flagSpec{"rerere-autoupdate", "", 0}, flagSpec{"no-rerere-autoupdate", "", 0})
+	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"interactive", "", 0})
+	if command == "resolve" {
+		return append(s, flagSpec{"repo", "", 1})
+	}
+	s = append(s, flagSpec{"continue", "", 0}, flagSpec{"repo", "", 1}, flagSpec{"check", "", 1}, flagSpec{"gpg-sign", "S", 2}, flagSpec{"no-gpg-sign", "", 0}, flagSpec{"signoff", "", 0}, flagSpec{"no-signoff", "", 0}, flagSpec{"rerere-autoupdate", "", 0}, flagSpec{"no-rerere-autoupdate", "", 0})
 	if command == "rebase" {
 		s = append(s, flagSpec{"onto", "", 1}, flagSpec{"empty", "", 1}, flagSpec{"force-rebase", "f", 0}, flagSpec{"no-ff", "", 0}, flagSpec{"ff", "", 0})
 		for _, name := range []string{"keep-base", "fork-point", "autosquash", "keep-empty", "reapply-cherry-picks"} {
@@ -317,7 +321,7 @@ func Parse(input []string) (Request, error) {
 		}
 		if r.Command == "" {
 			switch arg {
-			case "rebase", "merge", "cherry-pick", "audit", "probe":
+			case "rebase", "merge", "cherry-pick", "resolve", "audit", "probe":
 				r.Command = arg
 				literal = false
 			default:
@@ -333,7 +337,7 @@ func Parse(input []string) (Request, error) {
 			literal = false
 			continue
 		}
-		if r.Command == "probe" || r.Command == "audit" && r.AuditCommand == "list" {
+		if r.Command == "resolve" || r.Command == "probe" || r.Command == "audit" && r.AuditCommand == "list" {
 			unknown = append(unknown, arg)
 			continue
 		}
@@ -369,7 +373,7 @@ func Parse(input []string) (Request, error) {
 		}
 		return r, nil
 	}
-	if r.Command == "probe" {
+	if r.Command == "probe" || r.Command == "resolve" {
 		return r, nil
 	}
 	if r.Continue {

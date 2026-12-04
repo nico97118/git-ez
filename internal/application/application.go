@@ -58,7 +58,7 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 		return 2, failure.Wrap(failure.Precondition, "Cannot open repository directory", e)
 	}
 	c := config.Defaults()
-	if !q.Continue {
+	if !q.Continue && q.Command != "resolve" {
 		c, e = config.Load(ctx, g)
 		if e != nil {
 			return 2, e

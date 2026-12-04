@@ -92,7 +92,7 @@ func HelpText(r Request) string {
 	fmt.Fprintf(&b, "usage: %s", path)
 	switch r.Command {
 	case "":
-		b.WriteString(" {rebase,merge,cherry-pick,probe,audit} ...\n\nLocal Git integration with traceable AI conflict resolution.\n")
+		b.WriteString(" {rebase,merge,cherry-pick,resolve,probe,audit} ...\n\nLocal Git integration with traceable AI conflict resolution.\n")
 	case "audit":
 		if r.AuditCommand == "" {
 			b.WriteString(" {list,show} ...\n")
@@ -101,6 +101,8 @@ func HelpText(r Request) string {
 		} else {
 			b.WriteByte('\n')
 		}
+	case "resolve":
+		b.WriteString(" [options]\n\nResolve and stage existing conflicts. Resume the Git operation yourself.\n")
 	case "probe":
 		b.WriteString("\n\nWrite a readable compatibility report to stdout; use --format=json for JSON. Diagnostics use stderr.\n")
 	default:

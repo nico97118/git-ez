@@ -40,7 +40,11 @@ func (s *session) controlState(ctx context.Context) (string, error) {
 		_, _ = h.Write(r.Stdout)
 		_, _ = h.Write([]byte{0})
 	}
-	for _, p := range []struct{ ref, oid string }{{"refs/heads/" + s.stop.Branch, s.stop.BeforeOID}, {s.stop.Target.Reference, s.stop.Target.OID}} {
+	branchRef := ""
+	if s.stop.Branch != "" {
+		branchRef = "refs/heads/" + s.stop.Branch
+	}
+	for _, p := range []struct{ ref, oid string }{{branchRef, s.stop.BeforeOID}, {s.stop.Target.Reference, s.stop.Target.OID}} {
 		if p.ref != "" {
 			oid, e := g.CommitOID(ctx, p.ref)
 			if e != nil {

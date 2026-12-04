@@ -59,6 +59,7 @@ func SafeText(s string) string {
 }
 
 type Proposal struct {
+	StageOnly           bool
 	Render              func(io.Writer) error
 	Display, Diagnostic string
 	Validation          string
@@ -87,7 +88,11 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 			return
 		}
 	} else {
-		if err = display("Proposal ready for review; final integration verification remains required."); err != nil {
+		message := "Proposal ready for review; final integration verification remains required."
+		if p.StageOnly {
+			message = "Accept to stage the proposal and return control to you."
+		}
+		if err = display(message); err != nil {
 			return
 		}
 	}

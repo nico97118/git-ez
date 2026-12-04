@@ -20,7 +20,11 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 		if r.ResolverCalls == 0 {
 			return
 		}
-		report.Info("git-ez: %s completed successfully.", name)
+		if q.Command == "resolve" {
+			report.Info("git-ez: Resolutions staged. Review with git diff --cached.")
+		} else {
+			report.Info("git-ez: %s completed successfully.", name)
+		}
 		report.Info("  %s resolved (%s)", terminal.Count(r.ConflictSets, "conflict set"), terminal.Count(r.ConflictFiles, "file occurrence"))
 		report.Info("  Resolution time: %.1fs", r.ResolutionTime.Seconds())
 		if r.Directory != "" {
@@ -44,7 +48,7 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 	if r.Directory != "" {
 		report.Diagnostic("  Audit: %s", r.Directory)
 	}
-	if !r.Integrated && !failure.IsKind(err, failure.Cleanup) {
+	if q.Command != "resolve" && !r.Integrated && !failure.IsKind(err, failure.Cleanup) {
 		continuationHint(ctx, en.Git, en.Config, q, diagnostics)
 	}
 }

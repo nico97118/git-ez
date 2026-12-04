@@ -44,6 +44,9 @@ type Result struct {
 	ConflictSets, ConflictFiles             int
 	ResolutionTime                          time.Duration
 	FinalValidationFailed                   bool
+	FinalValidation                         string
+	ActiveIntegration                       *bool
+	UnmergedPaths                           *int
 	NativeStatus                            *int
 }
 type Engine struct {
@@ -93,6 +96,17 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 				_ = executionLock.Close()
 			}
 			panic(x)
+		}
+		if executionLock != nil && !failure.IsKind(err, failure.Cleanup) {
+			stateCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+			defer cancel()
+			if active, stateErr := e.Git.Active(stateCtx); stateErr == nil {
+				result.ActiveIntegration = &active
+			}
+			if conflicts, stateErr := e.Git.Conflicts(stateCtx); stateErr == nil {
+				count := len(conflicts)
+				result.UnmergedPaths = &count
+			}
 		}
 		if s != nil && s.journal != nil {
 			defer s.journal.Close()
@@ -476,6 +490,7 @@ func (s *session) verifyResult() error {
 	return nil
 }
 func (s *session) validate() error {
+	s.result.FinalValidation = "not_started"
 	v := map[string]any{"command": s.request.Validation, "status": "running"}
 	s.journal.View["validation"] = v
 	if e := s.journal.Save(); e != nil {
@@ -497,6 +512,18 @@ func (s *session) validate() error {
 	defer stopProgress()
 	r, e := runValidation(s.ctx, s.engine.Git, s.request.Validation, s.engine.Config.TimeoutDuration(), stdout, stderr)
 	stopProgress()
+	switch {
+	case errors.Is(e, context.Canceled):
+		s.result.FinalValidation = "interrupted"
+	case r.TimedOut:
+		s.result.FinalValidation = "timed_out"
+	case !r.Started:
+		s.result.FinalValidation = "not_started"
+	case e != nil || r.ExitCode != 0:
+		s.result.FinalValidation = "failed"
+	default:
+		s.result.FinalValidation = "passed"
+	}
 	if metrics := journal.ExecutionFrom(s.ctx); metrics != nil && r.Started {
 		v := &metrics.Summary.Validation
 		v.Executions++

@@ -110,14 +110,14 @@ func TestResolveSyntax(t *testing.T) {
 }
 
 func TestHelpVersionAndEmptyChecks(t *testing.T) {
-	for _, args := range [][]string{{"--help"}, {"--version"}, {"rebase", "--help"}, {"audit"}, {"audit", "show", "--help"}, {"probe", "--help"}} {
+	for _, args := range [][]string{{"--help"}, {"--version"}, {"rebase", "--help"}, {"audit", "--help"}, {"audit", "show", "--help"}, {"probe", "--help"}} {
 		var out, err bytes.Buffer
 		code := RunCLI(context.Background(), args, "test", Streams{Out: &out, Err: &err}, nil)
 		if code != 0 || out.Len() == 0 || err.Len() != 0 {
 			t.Fatalf("help/version %v: %d %s", args, code, err.String())
 		}
 	}
-	for _, args := range [][]string{{"merge", "main", "--check"}, {"merge", "main", "--log=-1"}, {"merge", "main", "-F", "-"}, {"audit", "show", "run", "--path", "copy"}} {
+	for _, args := range [][]string{{"merge", "main", "--check"}, {"merge", "main", "--log=-1"}, {"merge", "main", "-F", "-"}, {"audit", "show", "run", "--path", "copy"}, {"audit", "show", "--path", "copy", "--format=json"}} {
 		r, e := Parse(args)
 		if e == nil {
 			_, e = r.Prepare()
@@ -260,9 +260,16 @@ func TestProbeFormatIsExplicitAndScoped(t *testing.T) {
 			t.Fatal(q, err)
 		}
 	}
-	for _, args := range [][]string{{"probe", "--format=yaml"}, {"probe", "--format"}, {"merge", "main", "--format=json"}, {"audit", "show", "--format=json"}} {
+	for _, args := range [][]string{{"probe", "--format=yaml"}, {"probe", "--format"}, {"merge", "main", "--format=json"}, {"audit", "list", "--format=json"}} {
 		if _, err := Parse(args); err == nil {
 			t.Fatal("invalid format accepted", args)
 		}
+	}
+}
+
+func TestResolveRunIDFilePreservesRepoAbbreviation(t *testing.T) {
+	q, err := Parse([]string{"resolve", "--r", "checkout", "--run-id-file", "id"})
+	if err != nil || q.Repo != "checkout" || q.RunIDFile != "id" {
+		t.Fatal(q, err)
 	}
 }

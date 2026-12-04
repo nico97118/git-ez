@@ -118,7 +118,7 @@ invoked for this integration assessment.
 Before native integration or continuation mutates Git state, the engine prepares
 `ez/audits` in the worktree’s Git directory and probes directory creation, file writing,
 synchronization and atomic publication. The probe is removed; model-free runs
-still leave no persistent run audit. An unusable audit destination stops admission.
+still leave no detailed LLM audit. An unusable audit destination stops admission.
 Existing audit directories may have group/other permissions or a different owner;
 actual filesystem access determines whether they are usable. No existing modes or
 ownership are changed. New directories use 0700 and new artifact files use 0600
@@ -199,7 +199,7 @@ repositories, scripted local provider fixtures and synthetic Genkit models. Test
 must establish per-model-action counting across tool loops and context compression,
 field-specific missing/partial usage, streaming without double counting, preserved
 exit codes, separate integration completion, proposal revisions, check retries,
-interruption and transient native-only persistence. The public JSON Schema and
+interruption and compact native-only reporting. The public JSON Schema and
 all examples are validated using the existing test dependency graph. No real or
 paid model is required. Unsupported paths must remain explicit in the
 [availability matrix](audit/implementation-report.md).
@@ -237,3 +237,11 @@ publishing a release or formula. See the
 - Pass terminal guidance as user intent on the first proposal and subsequent
   revisions of that stop. Instructions attempting to bypass Git lifecycle
   ownership, validation, or proposal approval do not change those controls.
+
+### Execution reports
+
+Verify immediate JSON retrieval by the full ID handed to the caller on native
+success, assisted success and controlled failure. A failed final check after
+integration records both results. Each worktree can read its own reports by ID and through the default latest
+view. Verify that a linked worktree cannot query a sibling’s report, and that
+moving the linked worktree preserves its latest report. A used handoff path is rejected before integration.

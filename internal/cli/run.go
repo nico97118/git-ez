@@ -54,17 +54,26 @@ func RunCLI(ctx context.Context, args []string, version string, streams Streams,
 	}
 	code, e := handler.Execute(ctx, r, streams)
 	if e != nil {
-		code = diagnostic(streams.Err, e)
+		diagnostic(streams.Err, e)
 		// Python reports an interrupted assisted noninteractive integration as
 		// a failed run; interactive and foreground native interruption use 130.
-		integration := r.Command == "merge" || r.Command == "rebase" || r.Command == "cherry-pick"
-		if integration && !r.Continue && !r.Interactive && errors.Is(e, context.Canceled) {
-			return 1
-		}
-		return code
+		return ExecutionExitCode(r, code, e)
 	}
 	return code
 }
+
+// ExecutionExitCode gives the exit status for a dispatched request.
+func ExecutionExitCode(r Request, code int, err error) int {
+	if err == nil {
+		return code
+	}
+	integration := r.Command == "merge" || r.Command == "rebase" || r.Command == "cherry-pick"
+	if integration && !r.Continue && !r.Interactive && errors.Is(err, context.Canceled) {
+		return 1
+	}
+	return failure.ExitCode(err)
+}
+
 func diagnostic(w io.Writer, e error) int {
 	_, _ = fmt.Fprintln(w, "git-ez: "+safeText(e.Error()))
 	return failure.ExitCode(e)
@@ -97,7 +106,7 @@ func HelpText(r Request) string {
 		if r.AuditCommand == "" {
 			b.WriteString(" {list,show} ...\n")
 		} else if r.AuditCommand == "show" {
-			b.WriteString(" [run-id] [--path directory] [--verbose]\n")
+			b.WriteString(" [run-id | --latest | --path directory] [--format text|json] [--verbose]\n")
 		} else {
 			b.WriteByte('\n')
 		}

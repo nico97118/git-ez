@@ -44,6 +44,10 @@ with feedback, or quit to restore the original tracked conflict state.
 Validate with literal command arguments. Place this option last; the remaining
 arguments belong to the validation command.
 .TP
+.BI --run-id-file " path"
+Write the execution report identifier to a new file after publishing the report.
+Use a distinct path for each invocation. Place this option before --check.
+.TP
 .B --continue
 Continue an existing native operation. Assistance eligibility follows the current
 Git operation state; unrelated native failures remain manual recovery tasks.
@@ -123,7 +127,16 @@ lists saved AI interventions.
 .B git ez audit show
 inspects a saved run; use command help for verbose, artifact and session options.
 Consultation is offline and does not require provider credentials.
-Model-free operations do not create persistent LLM audit runs.
+Every dispatched integration in a usable repository saves a compact report on
+controlled exit if storage is available. Model-free operations create only
+this compact report.
+.B git ez audit
+and
+.B git ez audit show
+select the most recently finalized report for the current worktree or the
+worktree specified by --repo. Reports are stored in that worktree\(aqs Git directory.
+.B git ez audit show ID --format=json
+writes the selected execution report to stdout without a pager.
 .SH SAFETY
 Git remains responsible for operation state and recovery. Inspect the reported
 failure and native Git status before continuing or aborting an interrupted

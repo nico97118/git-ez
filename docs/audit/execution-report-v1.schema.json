@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Git-ez execution report v1",
+  "type": "object",
+  "required": [
+    "schema_version", "worktree", "audit_path", "result_oid", "final_validation",
+    "active_integration", "unmerged_paths", "execution_summary"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "worktree": {"type": "string"},
+    "audit_path": {"type": ["string", "null"]},
+    "result_oid": {"type": ["string", "null"]},
+    "final_validation": {
+      "enum": ["not_requested", "not_reached", "not_started", "passed", "failed", "timed_out", "interrupted"]
+    },
+    "active_integration": {"type": ["boolean", "null"]},
+    "unmerged_paths": {"type": ["integer", "null"], "minimum": 0},
+    "execution_summary": {"$ref": "execution-summary-v1.schema.json"}
+  }
+}

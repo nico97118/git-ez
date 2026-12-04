@@ -18,7 +18,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
-	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 )
@@ -28,11 +27,20 @@ type Application struct {
 	Version  string
 }
 
-func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Streams) (int, error) {
+func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Streams, execution *reportData) (int, error) {
 	if q.Command == "audit" {
 		g, err := git.New(q.Repo)
 		if err != nil {
 			return 2, err
+		}
+		if q.AuditCommand == "show" {
+			handled, reportErr := audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, q.Format == "json", q.Verbose, streams.Out)
+			if reportErr != nil {
+				return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+reportErr.Error(), reportErr)
+			}
+			if handled {
+				return 0, nil
+			}
 		}
 		report, err := os.CreateTemp("", "git-ez-audit-report-")
 		if err != nil {
@@ -52,7 +60,6 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 		}
 		return 0, nil
 	}
-	ctx, _ = journal.WithExecution(ctx, a.Version)
 	g, e := git.New(q.Repo)
 	if e != nil {
 		return 2, failure.Wrap(failure.Precondition, "Cannot open repository directory", e)
@@ -108,6 +115,10 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 		target = *q.Target
 	}
 	r, e := en.Run(ctx, engine.Request{Operation: q.Command, Target: target, Onto: q.Onto, Rebase: q.Rebase, Commit: q.Commit, MergeFF: q.MergeFF, Rerere: q.RerereAutoupdate, Validation: q.Check, Continue: q.Continue, Interactive: q.Interactive, Quiet: q.Quiet})
+	if execution != nil {
+		execution.result = r
+		execution.secret = en.Config.ResolvedAPIKey(nil)
+	}
 	report.Stop()
 	report.SetSecret(en.Config.ResolvedAPIKey(nil))
 	operationSummary(ctx, en, q, r, e, report, streams.Err)

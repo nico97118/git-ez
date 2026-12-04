@@ -1,0 +1,132 @@
+// SPDX-FileCopyrightText: 2026 git-ez contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+package application
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/nico97118/git-ez-go/internal/cli"
+	"github.com/nico97118/git-ez-go/internal/engine"
+	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/journal"
+	"github.com/nico97118/git-ez-go/internal/review"
+)
+
+type reportData struct {
+	result engine.Result
+	secret string
+}
+
+func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Streams) (int, error) {
+	if q.Command == "audit" || q.Command == "probe" {
+		return a.execute(ctx, q, streams, nil)
+	}
+	handoff := q.RunIDFile
+	if handoff != "" {
+		path, err := filepath.Abs(handoff)
+		if err != nil {
+			return 2, failure.Wrap(failure.Precondition, "Cannot resolve --run-id-file", err)
+		}
+		if _, err := os.Lstat(path); !os.IsNotExist(err) {
+			return 2, failure.New(failure.Precondition, "--run-id-file requires a new file path")
+		}
+		handoff = path
+	}
+	ctx, metrics := journal.WithExecution(ctx, a.Version)
+	metrics.Summary.Operation = journal.OperationSummary{Type: q.Command, Continuation: q.Continue, Interactive: q.Interactive}
+	var data reportData
+	code, err := a.execute(ctx, q, streams, &data)
+	exitCode := cli.ExecutionExitCode(q, code, err)
+
+	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	id, publishErr := saveExecution(publishCtx, q, data, metrics, exitCode, err)
+	if publishErr == nil && handoff != "" {
+		publishErr = writeRunID(handoff, id)
+	}
+	if publishErr != nil {
+		fmt.Fprintln(streams.Err, "git-ez: Warning: could not deliver execution report ID ("+review.SafeText(publishErr.Error())+").")
+	} else if !q.Quiet && (exitCode != 0 || data.result.ResolverCalls > 0) {
+		fmt.Fprintln(streams.Err, "git-ez: Audit ID: "+id)
+	}
+	return code, err
+}
+
+func saveExecution(ctx context.Context, q cli.Request, data reportData, metrics *journal.Execution, code int, operationErr error) (string, error) {
+	g, err := git.New(q.Repo)
+	if err != nil {
+		return "", err
+	}
+	g, err = g.Root(ctx)
+	if err != nil {
+		return "", err
+	}
+	gitdir, err := g.GitDir(ctx)
+	if err != nil {
+		return "", err
+	}
+	result := data.result
+	id := journal.ID()
+	report := journal.ExecutionReport{
+		SchemaVersion: 1, Worktree: g.Dir,
+		FinalValidation:   result.FinalValidation,
+		ActiveIntegration: result.ActiveIntegration, UnmergedPaths: result.UnmergedPaths,
+	}
+	if result.Directory != "" {
+		id = filepath.Base(result.Directory)
+		path := filepath.Join(result.Directory, "run.json")
+		report.AuditPath = &path
+	}
+	if result.ResultOID != "" {
+		report.ResultOID = &result.ResultOID
+	}
+	if report.FinalValidation == "" {
+		report.FinalValidation = "not_requested"
+		if len(q.Check) != 0 {
+			report.FinalValidation = "not_reached"
+		}
+	}
+	report.Summary = metrics.Finalize(id, result.Integrated, code, operationErr)
+	// The CLI can complete a native step successfully while Git still has
+	// work to do. In particular, resolve only stages the resolution.
+	if code == 0 && operationErr == nil {
+		report.Summary.Outcome.Status = "success"
+	}
+	if data.secret != "" {
+		redact := func(value string) string { return strings.ReplaceAll(value, data.secret, "<redacted>") }
+		report.Summary.Model.ConfiguredModel = redact(report.Summary.Model.ConfiguredModel)
+		report.Summary.LLM.Models = append([]string{}, report.Summary.LLM.Models...)
+		for i, model := range report.Summary.LLM.Models {
+			report.Summary.LLM.Models[i] = redact(model)
+		}
+	}
+	if err := journal.PublishExecutionReport(gitdir, report); err != nil {
+		return "", err
+	}
+	return id, nil
+}
+
+func writeRunID(path, id string) error {
+	file, err := os.CreateTemp(filepath.Dir(path), ".git-ez-run-id-")
+	if err != nil {
+		return err
+	}
+	defer os.Remove(file.Name())
+	_, writeErr := file.WriteString(id + "\n")
+	closeErr := file.Close()
+	if writeErr != nil {
+		return writeErr
+	}
+	if closeErr != nil {
+		return closeErr
+	}
+	// Publish the complete file without replacing an existing handoff.
+	return os.Link(file.Name(), path)
+}

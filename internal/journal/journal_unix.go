@@ -64,7 +64,15 @@ func private(info os.FileInfo) bool {
 func New(common string, view map[string]any, secrets ...string) (*Journal, error) {
 	return newRun(common, view, false, secrets...)
 }
-func openRunDirectory(common string) (*Journal, error) {
+
+const auditCollection = "audits"
+
+// AuditDir returns the worktree-local directory for detailed audit evidence.
+func AuditDir(gitdir, id string) string {
+	return filepath.Join(gitdir, "ez", auditCollection, id)
+}
+
+func openAuditDirectory(common, id string, create bool) (*Journal, error) {
 	root, e := os.OpenRoot(common)
 	if e != nil {
 		return nil, e
@@ -79,9 +87,11 @@ func openRunDirectory(common string) (*Journal, error) {
 		}
 	}()
 	directory := common
-	for depth, name := range []string{"ez", "audits", ID()} {
-		if e = parent.Mkdir(name, 0700); e != nil && (depth == 2 || !os.IsExist(e)) {
-			return nil, failure.Wrap(failure.Audit, "Cannot create journal directory: "+filepath.Join(directory, name), e)
+	for depth, name := range []string{"ez", auditCollection, id} {
+		if create {
+			if e = parent.Mkdir(name, 0700); e != nil && (depth == 2 || !os.IsExist(e)) {
+				return nil, failure.Wrap(failure.Audit, "Cannot create journal directory: "+filepath.Join(directory, name), e)
+			}
 		}
 		info, err := parent.Lstat(name)
 		if err != nil || !info.IsDir() {
@@ -110,7 +120,7 @@ func openRunDirectory(common string) (*Journal, error) {
 }
 
 func newRun(common string, view map[string]any, llm bool, secrets ...string) (*Journal, error) {
-	j, e := openRunDirectory(common)
+	j, e := openAuditDirectory(common, ID(), true)
 	if e != nil {
 		return nil, e
 	}
@@ -184,6 +194,10 @@ func (j *Journal) Check() error {
 }
 func (j *Journal) Write(name string, b []byte) error { return j.publish(name, j.Redact(b)) }
 func (j *Journal) publish(name string, b []byte) error {
+	return j.publishFile(name, b, true)
+}
+
+func (j *Journal) publishFile(name string, b []byte, replace bool) error {
 	if filepath.Base(name) != name || name == "." || strings.ContainsRune(name, 0) {
 		return failure.New(failure.Audit, "Invalid journal artifact name")
 	}
@@ -204,8 +218,13 @@ func (j *Journal) publish(name string, b []byte) error {
 	if e == nil {
 		e = closeErr
 	}
-	if e == nil {
+	if e == nil && replace {
 		e = j.root.Rename(nameTmp, name)
+	} else if e == nil {
+		e = j.root.Link(nameTmp, name)
+		if e == nil {
+			e = j.root.Remove(nameTmp)
+		}
 	}
 	if e == nil {
 		d, err := j.root.Open(".")
@@ -445,7 +464,7 @@ func Preflight(common string) error {
 }
 
 func prepareStorage(common string) ([]directoryIdentity, error) {
-	probe, e := openRunDirectory(common)
+	probe, e := openAuditDirectory(common, ID(), true)
 	if e != nil {
 		return nil, e
 	}

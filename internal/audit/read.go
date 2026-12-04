@@ -18,6 +18,7 @@ import (
 	"syscall"
 
 	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/review"
 )
 
@@ -156,7 +157,7 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer) ([]savedRun
 	if e != nil {
 		return nil, e
 	}
-	path := filepath.Join(gitdir, "ez", "audits")
+	path := journal.AuditDir(gitdir, "")
 	if _, e = os.Lstat(path); os.IsNotExist(e) {
 		return nil, nil
 	}
@@ -184,6 +185,9 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer) ([]savedRun
 		}
 		directory := filepath.Join(path, entry.Name())
 		run, e := decodeRun(directory)
+		if os.IsNotExist(e) {
+			continue
+		}
 		if e != nil || run.data["id"] != entry.Name() {
 			if warnings != nil {
 				fmt.Fprintln(warnings, review.SafeText("Warning: unreadable journal: "+directory))
@@ -218,14 +222,10 @@ func ConsultTo(ctx context.Context, g git.Client, action string, id, path *strin
 	if out == nil {
 		return fmt.Errorf("Audit output is required")
 	}
-	if path != nil {
-		canonical, e := filepath.EvalSymlinks(*path)
-		if e != nil {
-			return e
-		}
-		run, e := decodeRun(canonical)
-		if e != nil {
-			return fmt.Errorf("Cannot read resolution journal: %w", e)
+	if action != "list" {
+		run, err := selectRun(ctx, g, id, path, warnings)
+		if err != nil {
+			return err
 		}
 		return renderTo(run, verbose, out)
 	}
@@ -233,39 +233,61 @@ func ConsultTo(ctx context.Context, g git.Client, action string, id, path *strin
 	if e != nil {
 		return e
 	}
-	if action == "list" {
-		if len(runs) == 0 {
-			_, e = io.WriteString(out, "No audit runs found.\n")
-			return e
-		}
-		if _, e = io.WriteString(out, "ID  Started  Operation  Branch  Status  Checkout\n"); e != nil {
-			return e
-		}
-		for _, run := range runs {
-			d := run.data
-			if _, e = fmt.Fprintln(out, review.SafeText(strings.Join([]string{text(d["id"]), text(d["created_at"]), text(d["operation"]), text(d["branch"]), text(d["status"]), text(d["worktree"])}, "  "))); e != nil {
-				return e
-			}
-		}
-		return nil
+	if len(runs) == 0 {
+		_, e = io.WriteString(out, "No audit runs found.\n")
+		return e
 	}
-	matches := []savedRun{}
+	if _, e = io.WriteString(out, "ID  Started  Operation  Branch  Status  Checkout\n"); e != nil {
+		return e
+	}
+	for _, run := range runs {
+		d := run.data
+		if _, e = fmt.Fprintln(out, review.SafeText(strings.Join([]string{text(d["id"]), text(d["created_at"]), text(d["operation"]), text(d["branch"]), text(d["status"]), text(d["worktree"])}, "  "))); e != nil {
+			return e
+		}
+	}
+	return nil
+}
+
+func selectRun(ctx context.Context, g git.Client, id, path *string, warnings io.Writer) (savedRun, error) {
+	if path != nil {
+		canonical, err := filepath.EvalSymlinks(*path)
+		if err != nil {
+			return savedRun{}, err
+		}
+		return decodeRun(canonical)
+	}
+	if id != nil && journal.IsExecutionID(*id) {
+		gitdir, err := g.GitDir(ctx)
+		if err != nil {
+			return savedRun{}, err
+		}
+		run, err := decodeRun(journal.AuditDir(gitdir, *id))
+		if err != nil {
+			return savedRun{}, err
+		}
+		if run.data["id"] != *id {
+			return savedRun{}, fmt.Errorf("Audit run identifier mismatch")
+		}
+		return run, nil
+	}
+	runs, err := discover(ctx, g, warnings)
+	if err != nil {
+		return savedRun{}, err
+	}
+	var matches []savedRun
 	for _, run := range runs {
 		if id == nil || strings.HasPrefix(text(run.data["id"]), *id) {
 			matches = append(matches, run)
 		}
 	}
 	if len(matches) == 0 {
-		return fmt.Errorf("No matching audit run found")
+		return savedRun{}, fmt.Errorf("No matching audit run found")
 	}
 	if id != nil && len(matches) > 1 {
-		return fmt.Errorf("Ambiguous audit run identifier; use a longer prefix")
+		return savedRun{}, fmt.Errorf("Ambiguous audit run identifier; use a longer prefix")
 	}
-	selected, e := decodeRun(matches[0].directory)
-	if e != nil {
-		return e
-	}
-	return renderTo(selected, verbose, out)
+	return decodeRun(matches[0].directory)
 }
 func text(value any) string {
 	if value == nil {

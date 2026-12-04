@@ -248,33 +248,8 @@ func (a *Adapter) Resolve(ctx context.Context, stop resolver.Stop) (decision res
 	if e != nil {
 		return decision, e
 	}
-	finish := genkit.DefineTool(g, "finish", "Finish ALL conflicts alone after actual edits. Explain checks and uncertainties; the engine owns staging and Git continuation.", func(tc *ai.ToolContext, d resolver.Decision) (string, error) {
-		if e := d.Validate(); e != nil {
-			return "", tool.Fail(tc, e)
-		}
-		if d.Confidence < s.config.MinConfidence {
-			s.finish = &d
-			return "", s.abort(fail("Agent confidence below threshold; worktree preserved"))
-		}
-		if e := s.verifyProposal(tc); e != nil {
-			return "", tool.Fail(tc, e)
-		}
-		changed, e := s.fileState(tc)
-		if e != nil {
-			return "", e
-		}
-		if maps.EqualFunc(changed, s.initialFiles, git.SameFingerprint) {
-			return "", tool.Fail(tc, fail("Edit the worktree before finishing"))
-		}
-		s.finish = &d
-		if e = s.record("decision", d); e != nil {
-			return "", e
-		}
-		return "Verified proposal. Git continuation belongs to the engine.", nil
-	})
-	execute := genkit.DefineTool(g, "execute", "Run a diagnostic shell command at the worktree root. No Git lifecycle changes. This is a policy-controlled host process, not an OS sandbox.", func(tc *ai.ToolContext, in shellInput) (shellResult, error) { return s.shell(tc, in) })
 	artifact := genkit.DefineTool(g, "read_artifact", "Read a bounded byte window of retained local agent evidence by artifact name and offset.", func(tc *ai.ToolContext, in artifactInput) (string, error) { return s.readArtifact(in) })
-	opts := []ai.GenerateOption{ai.WithModel(ref), ai.WithSystem(s.permanent), ai.WithPrompt(string(b)), ai.WithTools(finish, execute, artifact), ai.WithMaxTurns(a.Config.AgentMaxTurns + 1), ai.WithUse(&middleware.Filesystem{RootDir: stop.Worktree, AllowWriteAccess: true}, s.compression(ref), s)}
+	opts := []ai.GenerateOption{ai.WithModel(ref), ai.WithSystem(s.permanent), ai.WithPrompt(string(b)), ai.WithTools(s.resolutionTools(g, artifact)...), ai.WithMaxTurns(a.Config.AgentMaxTurns + 1), ai.WithUse(&middleware.Filesystem{RootDir: stop.Worktree, AllowWriteAccess: true}, s.compression(ref), s)}
 	journal.ExecutionFrom(ctx).Generation()
 	response, e := genkit.Generate(ctx, g, opts...)
 	if response != nil {
@@ -300,6 +275,35 @@ func (a *Adapter) Resolve(ctx context.Context, stop resolver.Stop) (decision res
 	}
 	return *s.finish, nil
 }
+func (s *session) resolutionTools(g *genkit.Genkit, artifact ai.ToolRef) []ai.ToolRef {
+	finish := genkit.DefineTool(g, "finish", "Finish ALL conflicts alone after actual edits. Explain checks and uncertainties; the engine owns staging and Git continuation.", func(tc *ai.ToolContext, d resolver.Decision) (string, error) {
+		if e := d.Validate(); e != nil {
+			return "", tool.Fail(tc, e)
+		}
+		if d.Confidence < s.config.MinConfidence {
+			s.finish = &d
+			return "", s.abort(fail("Agent confidence below threshold; worktree preserved"))
+		}
+		if e := s.verifyProposal(tc); e != nil {
+			return "", tool.Fail(tc, e)
+		}
+		changed, e := s.fileState(tc)
+		if e != nil {
+			return "", e
+		}
+		if maps.EqualFunc(changed, s.initialFiles, git.SameFingerprint) {
+			return "", tool.Fail(tc, fail("Edit the worktree before finishing"))
+		}
+		s.finish = &d
+		if e = s.record("decision", d); e != nil {
+			return "", e
+		}
+		return "Verified proposal. Git continuation belongs to the engine.", nil
+	})
+	execute := genkit.DefineTool(g, "execute", "Run a diagnostic shell command at the worktree root. No Git lifecycle changes. This is a policy-controlled host process, not an OS sandbox.", func(tc *ai.ToolContext, in shellInput) (shellResult, error) { return s.shell(tc, in) })
+	return []ai.ToolRef{finish, execute, artifact}
+}
+
 func conflictNames(stop resolver.Stop) []string {
 	out := make([]string, 0, len(stop.Conflicts))
 	for _, c := range stop.Conflicts {

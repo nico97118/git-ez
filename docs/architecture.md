@@ -6,6 +6,12 @@ selection, locks, review, validation, staging, continuation and publication.
 `internal/resolver` is a framework-independent proposal boundary. A resolver
 investigates and proposes edits; it cannot own Git lifecycle.
 
+The integration commands and `git ez resolve` share proposal generation,
+review, evidence checks and staging. Integrations establish a native conflict
+stop and verify continuation. Manual resolution admits an existing unmerged
+index and checks the current HEAD, branch and operation metadata around the
+proposal. On success it returns control with the resolution staged.
+
 `internal/agent` delegates generic iteration, tool calling, filesystem tools and
 context management to Genkit. Experimental compression is isolated there. The
 native threshold is configured context capacity minus output reservation;

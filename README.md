@@ -96,6 +96,21 @@ the command reports failure and retains the actual native result. Missing option
 validation output causes a warning, not a false check failure. Mandatory proposal
 evidence and integrity checks still precede staging.
 
+For a conflict from a Git operation you started yourself, use the same
+resolution workflow on the current index:
+
+```sh
+git rebase main
+# Git stops at a conflict.
+git ez resolve
+git diff --cached
+git rebase --continue
+```
+
+Add `--interactive` to review the proposal before staging. If you edit a staged
+resolution after review, stage your edits before continuing. Repeat
+`git ez resolve` if Git stops at another conflict.
+
 Native Git retains ownership of recovery and continuation:
 
 ```sh

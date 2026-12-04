@@ -6,11 +6,8 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- Highlight interactive conflict review, proposed diffs, and check results in
-  capable terminals. Set `NO_COLOR` for plain review text.
-
-- Use consistent color and emphasis for audit listings and reports, provider
-  probe, help, and integration status in capable terminals.
+- Highlight interactive review, proposed diffs, validation, audit reports,
+  provider probe and help in capable terminals. Set `NO_COLOR` for plain text.
 
 - Export a finalized audit as a compressed `.audit` file and inspect it
   outside the original repository.
@@ -30,8 +27,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
-- In interactive mode, show model waits on a temporary terminal line and keep
-  a transcript of completed file and diagnostic actions.
+- In interactive mode, show the model and phase, display request waits on a
+  temporary terminal line, and keep a transcript of completed tool actions.
 
 - Report Git completion and final validation separately, and show a command
   to open the exact published audit.
@@ -40,9 +37,6 @@ All notable changes to this project will be documented in this file.
   the available actions.
 
 - Align audit list columns in the terminal while keeping full audit IDs.
-
-- Show the model, current phase and tool activity during interactive conflict
-  resolution.
 
 - Include native execution reports in the current worktree’s audit list.
 

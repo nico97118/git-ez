@@ -111,7 +111,10 @@ Validation (git-ez):
   Proposal content and conflict-marker checks passed.
   User check: passed
 Proposal ready for review; final integration verification remains required.
-[a] Accept / [r] Revise (reject and reprompt) / [q] Quit
+How should git-ez proceed?
+[a] Accept proposal
+[r] Revise with feedback
+[q] Stop assistance
 Choice:
 ```
 
@@ -178,8 +181,8 @@ also moved from stdout to stderr. Scripts parsing those human strings must adapt
 use exit codes for success/failure and offline audit evidence when needed. There
 is no integration JSON-output option. The engine's structured result and audit
 schema are retained. Probe now defaults to readable text; `--format=json` preserves
-the JSON schema. Audit results, help/version and existing exit-code policies are
-unchanged.
+the JSON schema. Audit and help output use terminal styling when available. JSON, version output
+and existing exit-code policies are unchanged.
 
 ## Provider probe
 

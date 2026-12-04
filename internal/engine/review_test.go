@@ -154,7 +154,7 @@ func TestReviewRejectsConcurrentMutationAndRestores(t *testing.T) {
 				case "target-ref":
 					testutil.Must(t, g, "update-ref", "refs/heads/main", testutil.Must(t, g, "rev-parse", "main~1"))
 				case "evidence":
-					paths, e := filepath.Glob(filepath.Join(g.Dir, ".git", "ez", "runs", "*", "proposal-*", "files.json"))
+					paths, e := filepath.Glob(filepath.Join(g.Dir, ".git", "ez", "audits", "*", "proposal-*", "files.json"))
 					if e != nil || len(paths) != 1 {
 						t.Fatal(paths, e)
 					}
@@ -511,7 +511,7 @@ func TestModelFreeOperationsDoNotCreatePersistentAudit(t *testing.T) {
 			if r.Directory != "" || r.ResolverCalls != 0 {
 				t.Fatal("model-free run created audit", r)
 			}
-			if entries, err := os.ReadDir(filepath.Join(g.Dir, ".git", "ez", "runs")); err != nil || len(entries) != 0 {
+			if entries, err := os.ReadDir(filepath.Join(g.Dir, ".git", "ez", "audits")); err != nil || len(entries) != 0 {
 				t.Fatal("persistent audit run created", entries, err)
 			}
 		})

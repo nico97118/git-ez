@@ -79,7 +79,7 @@ func openRunDirectory(common string) (*Journal, error) {
 		}
 	}()
 	directory := common
-	for depth, name := range []string{"ez", "runs", ID()} {
+	for depth, name := range []string{"ez", "audits", ID()} {
 		if e = parent.Mkdir(name, 0700); e != nil && (depth == 2 || !os.IsExist(e)) {
 			return nil, failure.Wrap(failure.Audit, "Cannot create journal directory: "+filepath.Join(directory, name), e)
 		}

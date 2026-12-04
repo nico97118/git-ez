@@ -152,11 +152,11 @@ func decodeRun(directory string) (savedRun, error) {
 	return savedRun{directory, data}, nil
 }
 func discover(ctx context.Context, g git.Client, warnings io.Writer) ([]savedRun, error) {
-	common, e := g.CommonDir(ctx)
+	gitdir, e := g.GitDir(ctx)
 	if e != nil {
 		return nil, e
 	}
-	path := filepath.Join(common, "ez", "runs")
+	path := filepath.Join(gitdir, "ez", "audits")
 	if _, e = os.Lstat(path); os.IsNotExist(e) {
 		return nil, nil
 	}

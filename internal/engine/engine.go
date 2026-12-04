@@ -333,7 +333,7 @@ func (s *session) startJournal() error {
 	if len(s.request.Validation) > 0 {
 		view["validation"] = map[string]any{"command": s.request.Validation, "status": "not_run"}
 	}
-	j, e := journal.Scratch(common, view, s.engine.Config.ResolvedAPIKey(s.lookupEnv))
+	j, e := journal.Scratch(gitdir, view, s.engine.Config.ResolvedAPIKey(s.lookupEnv))
 	if e != nil {
 		return e
 	}

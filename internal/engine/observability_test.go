@@ -100,7 +100,7 @@ func TestNativeOnlySummaryRemainsTransient(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			paths, _ := filepath.Glob(filepath.Join(common, "ez", "runs", "*", "run.json"))
+			paths, _ := filepath.Glob(filepath.Join(common, "ez", "audits", "*", "run.json"))
 			if len(paths) != 0 {
 				t.Fatal(paths)
 			}

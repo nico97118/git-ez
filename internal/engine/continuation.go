@@ -169,11 +169,11 @@ func (s *session) continueNative() (Result, error) {
 			return s.result, failure.Wrap(failure.Configuration, "Cannot continue with final validation: "+e.Error(), e)
 		}
 	}
-	common, e := g.CommonDir(s.ctx)
+	gitdir, e := g.GitDir(s.ctx)
 	if e != nil {
 		return s.result, e
 	}
-	if e = journal.Preflight(common); e != nil {
+	if e = journal.Preflight(gitdir); e != nil {
 		return s.result, e
 	}
 	r, e := g.Foreground(s.ctx, s.engine.In, s.engine.Out, s.engine.Err, q.Operation, "--continue")

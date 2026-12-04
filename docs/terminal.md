@@ -52,7 +52,7 @@ Successfully rebased and updated refs/heads/topic.
 git-ez: Rebase completed successfully.
   1 conflict set resolved (1 file occurrence)
   Resolution time: 24.3s
-  Audit: /repository/.git/ez/runs/<id>
+  Audit: /repository/.git/ez/audits/<id>
 ```
 
 Statistics cover assistance in the current invocation, including new stops adopted

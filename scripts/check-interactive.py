@@ -69,7 +69,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     assert len(requests)==(7 if action in ('revise','validation') else 4),(provider,action,len(requests))
     if success:assert git('status','--porcelain')=='' and file.read_text()=='combined\n'
     else:assert file.read_bytes()==marked and git('ls-files','--stage','-z')==index,(provider,action,marked,file.read_bytes(),index,git('ls-files','--stage','-z'),result.stdout,result.stderr)
-    records=list((directory/'.git/ez/runs').glob('*/run.json'));assert len(records)==1;run=json.loads(records[0].read_text());reviews=run['reviews'];assert len(reviews)==(2 if action in ('revise','validation') else 1)
+    records=list((directory/'.git/ez/audits').glob('*/run.json'));assert len(records)==1;run=json.loads(records[0].read_text());reviews=run['reviews'];assert len(reviews)==(2 if action in ('revise','validation') else 1)
     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':len(reviews),'result':'passed','native_conflict_restored':not success})
    finally:server.shutdown();server.server_close();thread.join()
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps({'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'real_model_requests':0,'cases':results},indent=2)+'\n');print(json.dumps({'installed_interactive_cases':len(results),'failures':0}))

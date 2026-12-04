@@ -47,7 +47,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-signal-')as temporary:
   if master is None:assert 'Check in progress' in stderr and 'git-ez:' not in stdout and '\x1b' not in stderr,(mode,stdout,stderr)
   assert 'Git integration is complete.' in stdout+stderr and 'git ez merge --continue' not in stdout+stderr,(mode,stdout,stderr)
   # Preflight may retain an empty storage directory; no LLM run may exist.
-  runs=repo/'.git/ez/runs'
+  runs=repo/'.git/ez/audits'
   assert audit.returncode==0 and audit.stdout=='No audit runs found.\n' and not audit.stderr,audit
   assert not runs.exists() or (runs.is_dir() and not list(runs.iterdir())),list(runs.iterdir())
   cases.append(dict(mode=mode,exit_code=child.returncode,stdout=stdout,stderr=stderr,managed_child_stopped=stopped,tracked_clean=clean,persistent_audit=False))

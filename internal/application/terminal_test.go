@@ -167,8 +167,8 @@ func TestNativeSuccessIsTransparentForEachOperation(t *testing.T) {
 			if code != 0 || len(f.Calls) != 0 || strings.Contains(out.String()+diag.String(), "git-ez:") || out.Len()+diag.Len() == 0 {
 				t.Fatal(code, out.String(), diag.String())
 			}
-			if _, err := os.Stat(filepath.Join(g.Dir, ".git/ez/runs")); err == nil {
-				entries, err := os.ReadDir(filepath.Join(g.Dir, ".git/ez/runs"))
+			if _, err := os.Stat(filepath.Join(g.Dir, ".git/ez/audits")); err == nil {
+				entries, err := os.ReadDir(filepath.Join(g.Dir, ".git/ez/audits"))
 				if err != nil || len(entries) != 0 {
 					t.Fatal(entries, err)
 				}

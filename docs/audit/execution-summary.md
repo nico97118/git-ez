@@ -16,7 +16,7 @@ upgrade, additional reporting artifact or remote exporter is introduced.
 
 The current implementation has no audit enable/disable configuration switch.
 Existing mandatory local LLM intervention evidence remains enabled automatically:
-`<common Git directory>/ez/runs/<run-id>/run.json`. Private engine checkpoints are
+`<worktree Git directory>/ez/audits/<run-id>/run.json`. Private engine checkpoints are
 transient. Only an admitted LLM intervention promotes them to a retained audit.
 No new retention or pruning behavior is introduced. New directories/files retain
 0700/0600 creation modes; accessible existing shared audit storage is preserved.
@@ -32,11 +32,11 @@ proposal evidence; the observational collector does not control publication.
 
 A reliable external consumer procedure is:
 
-1. Use an isolated repository/common Git directory, or arrange exclusive use of
-   that common directory for the invocation and discovery interval. Linked
-   worktrees share this directory. Different worktrees can execute concurrently.
-2. Resolve the common Git directory using native Git. Snapshot its existing
-   `ez/runs/*` directories (an absent directory is an empty snapshot).
+1. Arrange exclusive use of the current worktree for the invocation and
+   discovery interval. Other worktrees have independent audit storage.
+2. Resolve the worktree Git directory with `git rev-parse --absolute-git-dir`.
+   Snapshot its existing
+   `ez/audits/*` directories (an absent directory is an empty snapshot).
 3. Execute git-ez normally with the existing `ez.*` configuration. Capture the
    actual process exit code independently. No stdout/stderr parsing is needed.
 4. Enumerate newly created run directories. Read `run.json` atomically published

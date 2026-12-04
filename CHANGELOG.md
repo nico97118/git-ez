@@ -17,6 +17,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Keep detailed audits under `ez/audits` in the worktree’s Git directory.
+
 - Show the current rebase commit in guided conflict analysis and present context,
   strategy, uncertainty, and actions in separate terminal blocks.
 

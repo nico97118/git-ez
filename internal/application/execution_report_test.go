@@ -83,6 +83,12 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	}
 	out.Reset()
 	diagnostics.Reset()
+	if code := cli.RunCLI(context.Background(), []string{"audit", "list", "--repo", linked}, "test", streams, app); code != 0 ||
+		!strings.Contains(out.String(), b.id) || strings.Contains(out.String(), a.id) {
+		t.Fatal(code, out.String(), diagnostics.String())
+	}
+	out.Reset()
+	diagnostics.Reset()
 	moved := filepath.Join(t.TempDir(), "moved")
 	testutil.Must(t, g, "worktree", "move", linked, moved)
 	if code := cli.RunCLI(context.Background(), []string{"audit", "--repo", moved}, "test", streams, app); code != 0 || !strings.Contains(out.String(), b.id) {

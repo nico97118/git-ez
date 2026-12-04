@@ -19,8 +19,8 @@ worktree if the pipeline needs to retain it.
 - `git ez audit show <full-id> --format=json` reads one report from the current worktree’s
   Git directory by exact ID and writes a single JSON document to stdout.
   `--repo` selects the repository or worktree. `--path` opens detailed
-  evidence in text format. `audit list` lists detailed evidence for
-  that worktree. The former `ez/runs` directory is outside normal audit
+  evidence in text format. `audit list` lists saved operations for
+  that worktree, including native reports and detailed interventions. The former `ez/runs` directory is outside normal audit
   discovery. Existing records there are left in place.
 - `--run-id-file <path>` publishes the exact full ID and a newline to a new
   file after saving the report, including on integration failure. Use a fresh

@@ -108,6 +108,8 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     assert report(repo, '--repo', str(linked))['execution_summary']['execution_id'] == linked_id
     assert linked_id in run(linked, 'ez', 'audit', 'show', '--format=text')
     assert linked_id in run(linked, 'ez', 'audit')
+    listing = run(linked, 'ez', 'audit', 'list')
+    assert linked_id in listing and main_id not in listing, listing
     run(linked, 'ez', 'audit', 'show', main_id, '--format=json', code=2)
     cases.append(dict(case='linked worktrees isolate latest and exact lookups'))
     moved = root / 'moved'

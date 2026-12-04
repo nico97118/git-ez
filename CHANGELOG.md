@@ -24,6 +24,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Include native execution reports in the current worktree’s audit list.
+
 - Keep detailed audits under `ez/audits` in the worktree’s Git directory.
 
 - Open the latest report for the current worktree with `git ez audit` or

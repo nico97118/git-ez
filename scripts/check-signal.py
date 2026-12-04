@@ -48,7 +48,10 @@ with tempfile.TemporaryDirectory(prefix='git-ez-signal-')as temporary:
   assert 'Git integration is complete.' in stdout+stderr and 'git ez merge --continue' not in stdout+stderr,(mode,stdout,stderr)
   # Preflight may retain an empty storage directory; no LLM run may exist.
   runs=repo/'.git/ez/audits'
-  assert audit.returncode==0 and audit.stdout=='No audit runs found.\n' and not audit.stderr,audit
+  assert audit.returncode==0 and not audit.stderr,audit
+  for report_path in runs.glob('*/report.json'):
+   report=json.loads(report_path.read_text())
+   assert report['audit_path'] is None and report['execution_summary']['execution_id'] in audit.stdout,audit
   assert not runs.exists() or (runs.is_dir() and not list(runs.glob("*/run.json"))),list(runs.iterdir())
   cases.append(dict(mode=mode,exit_code=child.returncode,stdout=stdout,stderr=stderr,managed_child_stopped=stopped,tracked_clean=clean,persistent_audit=False))
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps(dict(binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),git=subprocess.check_output(['git','--version'],text=True).strip(),cases=cases,real_model_requests=0),indent=2)+'\n');print(json.dumps(cases))

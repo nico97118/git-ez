@@ -41,21 +41,23 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     file=directory/'file.txt';file.write_text('base\n');git('add','file.txt');git('commit','-m','base');git('checkout','-b','feature');file.write_text('feature\n');git('commit','-am','feature');git('checkout','main');file.write_text('main\n');git('commit','-am','main')
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);marked=file.read_bytes();index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
-    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\n','interrupt':''}[action]
+    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':''}[action]
     handoff=root/(provider+'-'+action+'.id')
     argv=[str(binary),'merge','feature','--interactive','--run-id-file',str(handoff)]
-    if action=='validation':argv+=['--check','/bin/sh','-c','printf check-feedback; grep -qx combined file.txt']
+    if action=='validation':
+     git('config','ez.validationAttempts','1')
+     argv+=['--check','/bin/sh','-c','printf check-feedback; grep -qx combined file.txt']
     if action=='interrupt':
      child=subprocess.Popen(['git','ez',*argv[1:]],cwd=directory,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
      output=bytearray();deadline=time.monotonic()+60
      child.stdin.write(b'\n');child.stdin.flush()
-     while b'Choice: ' not in output and time.monotonic()<deadline:
+     while (b'Review proposed resolution' not in output or output.count(b'Choice: ') < 2) and time.monotonic()<deadline:
       readable,_,_=select.select([child.stdout],[],[],.1)
       if readable:
        data=os.read(child.stdout.fileno(),65536)
        if not data:break
        output.extend(data)
-     assert b'Review proposed resolution' in output and b'Choice: ' in output,(provider,output)
+     assert b'Review proposed resolution' in output and output.count(b'Choice: ') >= 2,(provider,output)
      child.send_signal(signal.SIGINT);child.wait(timeout=15);tail,_=child.communicate();output.extend(tail)
      result=types.SimpleNamespace(returncode=child.returncode,stdout=output.decode(errors='replace'),stderr='')
     elif action=='accept':
@@ -123,6 +125,10 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     assert analysis_title in presentation and review_title in presentation and 'model-reported, not independently verified' in presentation,(provider,action,presentation)
     assert presentation.index(analysis_title)<presentation.index(review_title),(provider,action,presentation)
     if action!='interrupt':assert analysis_title not in result.stdout and review_title not in result.stdout and 'Choice: ' in result.stderr,(provider,action,result.stdout,result.stderr)
+    if action=='validation':
+     first_review=presentation.split(review_title,2)[1]
+     assert 'Acceptance unavailable because the check failed.' in first_review
+     assert '[a] Accept proposal' not in first_review and '[r] Revise with feedback' in first_review
     success=action in ('accept','revise','validation');assert result.returncode==(-signal.SIGINT if action=='interrupt' else 0 if success else 1),(provider,action,result.stdout,result.stderr)
     assert len(requests)==(7 if action in ('revise','validation') else 4),(provider,action,len(requests))
     if success:assert git('status','--porcelain')=='' and file.read_text()=='combined\n'

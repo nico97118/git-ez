@@ -70,6 +70,11 @@ type Proposal struct {
 	Color               termstyle.Color
 }
 
+func writeMenu(out io.Writer, color termstyle.Color, menu string) error {
+	_, err := fmt.Fprintf(out, "\n%s\n%s\nChoice: ", color.Text(termstyle.Heading, "How should git-ez proceed?"), menu)
+	return err
+}
+
 func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, feedback string, err error) {
 	if out == nil {
 		out = io.Discard
@@ -95,7 +100,7 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 		return
 	}
 	if p.ValidationFailed {
-		if _, err = fmt.Fprintln(out, p.Color.Text(termstyle.Failure, "Check failed; this proposal cannot be accepted.")+"\n"+SafeText(p.Diagnostic)); err != nil {
+		if _, err = fmt.Fprintln(out, SafeText(p.Diagnostic)); err != nil {
 			return
 		}
 	} else {
@@ -107,12 +112,13 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 			return
 		}
 	}
+	menu := "[a] Accept proposal\n[r] Revise with feedback\n[q] Stop assistance"
+	if p.ValidationFailed {
+		menu = p.Color.Text(termstyle.Failure, "Acceptance unavailable because the check failed.") +
+			"\n[r] Revise with feedback\n[q] Stop assistance"
+	}
 	for {
-		prompt := "[a] Accept / [r] Revise (reject and reprompt) / [q] Quit\nChoice: "
-		if p.ValidationFailed {
-			prompt = "[r] Retry with feedback / [q] Quit: "
-		}
-		if _, err = io.WriteString(out, prompt); err != nil {
+		if err = writeMenu(out, p.Color, menu); err != nil {
 			return
 		}
 		var answer string
@@ -138,8 +144,12 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 			if feedback != "" {
 				return "revise", feedback, nil
 			}
+			if err = display("Enter feedback to request a revision."); err != nil {
+				return
+			}
+			continue
 		}
-		if err = display("An explicit choice and nonempty revision feedback are required."); err != nil {
+		if err = display("Choose one of the displayed actions."); err != nil {
 			return
 		}
 	}

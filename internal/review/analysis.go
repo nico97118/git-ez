@@ -38,7 +38,7 @@ func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *res
 		}
 	}
 	for {
-		if _, err = fmt.Fprintln(out, "\nHow should git-ez proceed?\n"+menu+"\nChoice:"); err != nil {
+		if err = writeMenu(out, color, menu); err != nil {
 			return "", "", err
 		}
 		answer, readErr := in.Line(ctx)

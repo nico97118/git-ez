@@ -42,7 +42,8 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);marked=file.read_bytes();index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
     answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\n','interrupt':''}[action]
-    argv=[str(binary),'merge','feature','--interactive']
+    handoff=root/(provider+'-'+action+'.id')
+    argv=[str(binary),'merge','feature','--interactive','--run-id-file',str(handoff)]
     if action=='validation':argv+=['--check','/bin/sh','-c','printf check-feedback; grep -qx combined file.txt']
     if action=='interrupt':
      child=subprocess.Popen(['git','ez',*argv[1:]],cwd=directory,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
@@ -70,6 +71,14 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     if success:assert git('status','--porcelain')=='' and file.read_text()=='combined\n'
     else:assert file.read_bytes()==marked and git('ls-files','--stage','-z')==index,(provider,action,marked,file.read_bytes(),index,git('ls-files','--stage','-z'),result.stdout,result.stderr)
     records=list((directory/'.git/ez/audits').glob('*/run.json'));assert len(records)==1;run=json.loads(records[0].read_text());reviews=run['reviews'];assert len(reviews)==(2 if action in ('revise','validation') else 1)
+    if action!='interrupt':
+     run_id=handoff.read_text().strip();assert run_id==run['id']
+     report=json.loads(git('ez','audit','show',run_id,'--format=json'));summary=report['execution_summary']
+     assert pathlib.Path(report['audit_path']).resolve()==records[0].resolve(),report
+     assert summary['execution_id']==run_id and summary['outcome']['exit_code']==result.returncode,report
+     assert summary['outcome']['integration_completed']==success and summary['conflicts']['resolved_by_llm']==int(success),report
+     assert summary['llm']['model_calls']==len(requests),report
+     assert json.loads(git('ez','audit','show','--format=json'))['execution_summary']['execution_id']==run_id
     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':len(reviews),'result':'passed','native_conflict_restored':not success})
    finally:server.shutdown();server.server_close();thread.join()
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps({'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'real_model_requests':0,'cases':results},indent=2)+'\n');print(json.dumps({'installed_interactive_cases':len(results),'failures':0}))

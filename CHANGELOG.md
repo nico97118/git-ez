@@ -30,6 +30,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Align audit list columns in the terminal while keeping full audit IDs.
+
 - Show the model, current phase and tool activity during interactive conflict
   resolution.
 

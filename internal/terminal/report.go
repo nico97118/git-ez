@@ -99,15 +99,29 @@ func (r *Reporter) DiagnosticStyle(style termstyle.Style, format string, args ..
 // Begin emits one line for pipes, and an elapsed-time spinner for capable TTYs.
 // The returned stop is idempotent and joins the animation goroutine.
 func (r *Reporter) Begin(ctx context.Context, label string) func() {
-	if r == nil || r.level == Quiet {
+	return r.begin(ctx, label, true)
+}
+
+// BeginTransient shows activity on a terminal without adding a permanent line.
+func (r *Reporter) BeginTransient(ctx context.Context, label string) func() {
+	return r.begin(ctx, label, false)
+}
+
+func (r *Reporter) begin(ctx context.Context, label string, persistent bool) func() {
+	if r == nil || r.level == Quiet || (!persistent && !r.tty) {
 		return func() {}
 	}
 	r.Stop()
 	ctx, cancel := context.WithCancel(ctx)
 	a := &activity{label: label, start: time.Now(), cancel: cancel, done: make(chan struct{})}
 	r.mu.Lock()
-	r.line("", "git-ez: "+label+"...")
+	if persistent {
+		r.line("", "git-ez: "+label+"...")
+	}
 	r.active = a
+	if !persistent {
+		fmt.Fprintf(r.out, "\r\x1b[2K  %s (0s)", r.safe(label))
+	}
 	r.mu.Unlock()
 	if !r.tty {
 		close(a.done)

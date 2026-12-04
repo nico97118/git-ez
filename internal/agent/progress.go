@@ -3,29 +3,62 @@
 
 package agent
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
-func (s *session) modelProgress() string {
-	if !s.interactive {
-		return "Waiting for model response"
-	}
-	phase := "resolution proposal"
+func (s *session) phaseLabel() string {
 	if s.analysisOnly {
-		phase = "conflict analysis"
+		return "conflict analysis"
 	}
-	return fmt.Sprintf("Waiting for %s (%s) — %s", s.config.Model, s.config.Provider, phase)
+	return "resolution proposal"
 }
 
-// These labels describe registered tools without exposing their inputs or results.
-var toolActivities = map[string]string{
-	"read_conflict_version": "Reading a conflict version",
-	"read_artifact":         "Reading saved evidence",
-	"read_file":             "Reading a worktree file",
-	"list_files":            "Listing worktree files",
-	"search_files":          "Searching worktree files",
-	"write_file":            "Editing a worktree file for the proposal",
-	"edit_file":             "Editing a worktree file for the proposal",
-	"execute":               "Running a diagnostic command",
-	"submit_analysis":       "Checking the submitted conflict analysis",
-	"finish":                "Checking the submitted resolution",
+type toolActivity struct {
+	running, completed string
+}
+
+var toolActivities = map[string]toolActivity{
+	"read_conflict_version": {"Reading a conflict version", "Read a conflict version"},
+	"read_artifact":         {"Reading saved evidence", "Read saved evidence"},
+	"read_file":             {"Reading a worktree file", "Read a worktree file"},
+	"list_files":            {"Listing worktree files", "Listed worktree files"},
+	"search_files":          {"Searching worktree files", "Searched worktree files"},
+	"write_file":            {"Editing a worktree file for the proposal", "Edited a worktree file"},
+	"edit_file":             {"Editing a worktree file for the proposal", "Edited a worktree file"},
+	"execute":               {"Running a diagnostic command", ""},
+	"submit_analysis":       {"Checking the submitted conflict analysis", "Checked the submitted conflict analysis"},
+	"finish":                {"Checking the submitted resolution", "Checked the submitted resolution"},
+}
+
+func (s *session) completedTool(name, label string, input any) string {
+	switch name {
+	case "read_file", "write_file", "edit_file":
+		args, _ := input.(map[string]any)
+		path, _ := args["filePath"].(string)
+		if path == "" {
+			return label
+		}
+		if key := s.key(); key != "" {
+			path = strings.ReplaceAll(path, key, "<redacted>")
+		}
+		return fmt.Sprintf("%s %q", strings.TrimSuffix(label, " a worktree file"), path)
+	default:
+		return label
+	}
+}
+
+// Recognize exact read-only Git commands without interpreting shell syntax.
+func diagnosticLabel(command string) string {
+	switch strings.TrimSpace(command) {
+	case "git status", "git status --short", "git status --porcelain":
+		return "Git status"
+	case "git diff", "git diff --stat", "git diff --check":
+		return "Worktree diff inspection"
+	case "git diff --cached", "git diff --staged":
+		return "Staged diff inspection"
+	default:
+		return "Diagnostic command"
+	}
 }

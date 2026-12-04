@@ -30,6 +30,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- In interactive mode, show model waits on a temporary terminal line and keep
+  a transcript of completed file and diagnostic actions.
+
 - Report Git completion and final validation separately, and show a command
   to open the exact published audit.
 

@@ -66,7 +66,7 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 		}
 		defer os.Remove(report.Name())
 		defer report.Close()
-		err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, q.Verbose, streams.Err, report, termstyle.For(streams.Out))
+		err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, q.Verbose, streams.Err, report, termstyle.For(streams.Out), termstyle.IsTTY(streams.Out))
 		if err != nil {
 			return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
 		}

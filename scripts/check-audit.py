@@ -133,7 +133,11 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     list_args = [str(binary), 'audit', 'list']
     show_args = [str(binary), 'audit', 'show']
     status = '\x1b[31mfailed\x1b[0m'
-    terminal(list_args, status, 0, color_env, moved, ansi=True)
+    table = terminal(list_args, status, 0, color_env, moved, ansi=True)
+    plain_table = table.replace('\x1b[1m', '').replace('\x1b[31m', '').replace('\x1b[0m', '')
+    header, row = plain_table.splitlines()
+    assert row.startswith(linked_id) and header.index('Status') == row.index('failed'), plain_table
+    assert header.index('Checkout') == row.index(str(linked.resolve())), plain_table
     terminal(show_args, status, 0, color_env, moved, ansi=True)
     terminal(list_args, linked_id, 0, dict(color_env, NO_COLOR='1'), moved, ansi=False)
     terminal(list_args, linked_id, 0, dict(color_env, TERM='dumb'), moved, ansi=False)

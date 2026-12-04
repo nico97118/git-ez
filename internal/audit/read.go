@@ -17,7 +17,6 @@ import (
 	"strings"
 	"syscall"
 	"time"
-	"unicode/utf8"
 
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
@@ -231,10 +230,13 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 // Production CLI consultation uses ConsultTo and streams complete reports.
 func Consult(ctx context.Context, g git.Client, action string, id, path *string, verbose bool, warnings io.Writer) (string, error) {
 	var out strings.Builder
-	e := ConsultTo(ctx, g, action, id, path, verbose, warnings, &out, false, false)
+	e := ConsultTo(ctx, g, action, id, path, verbose, warnings, &out, &out)
 	return out.String(), e
 }
-func ConsultTo(ctx context.Context, g git.Client, action string, id, path *string, verbose bool, warnings, out io.Writer, color termstyle.Color, aligned bool) error {
+
+// ConsultTo renders into out and selects formatting for the final destination,
+// which may differ from out when the CLI spools through a pager.
+func ConsultTo(ctx context.Context, g git.Client, action string, id, path *string, verbose bool, warnings, out, destination io.Writer) error {
 	if out == nil {
 		return fmt.Errorf("Audit output is required")
 	}
@@ -243,7 +245,7 @@ func ConsultTo(ctx context.Context, g git.Client, action string, id, path *strin
 		if err != nil {
 			return err
 		}
-		return renderTo(run, verbose, out, color)
+		return renderTo(run, verbose, out, termstyle.For(destination))
 	}
 	runs, e := discover(ctx, g, warnings, true)
 	if e != nil {
@@ -253,62 +255,7 @@ func ConsultTo(ctx context.Context, g git.Client, action string, id, path *strin
 		_, e = io.WriteString(out, "No audit runs found.\n")
 		return e
 	}
-	return renderList(out, runs, color, aligned)
-}
-
-func renderList(out io.Writer, runs []savedRun, color termstyle.Color, aligned bool) error {
-	header := [6]string{"ID", "Started", "Operation", "Branch", "Status", "Checkout"}
-	var widths [5]int
-	cells := func(run savedRun) [6]string {
-		d := run.data
-		row := [6]string{text(d["id"]), text(d["created_at"]), text(d["operation"]), text(d["branch"]), text(d["status"]), text(d["worktree"])}
-		for i, value := range row {
-			row[i] = review.SafeText(value)
-			if aligned {
-				row[i] = strings.ReplaceAll(row[i], "\n", `\n`)
-			}
-		}
-		return row
-	}
-	if aligned {
-		for i := range widths {
-			widths[i] = len(header[i])
-		}
-		for _, run := range runs {
-			row := cells(run)
-			for i := range widths {
-				widths[i] = max(widths[i], utf8.RuneCountInString(row[i]))
-			}
-		}
-	}
-	line := func(row [6]string, heading bool) error {
-		var parts [6]string
-		for i, cell := range row {
-			part := cell
-			if !heading && i == 4 {
-				part = color.Text(statusStyle(cell), cell)
-			}
-			if aligned && i < len(widths) {
-				part += strings.Repeat(" ", widths[i]-utf8.RuneCountInString(cell))
-			}
-			parts[i] = part
-		}
-		text := strings.Join(parts[:], "  ")
-		if heading {
-			text = color.Text(termstyle.Heading, text)
-		}
-		_, err := fmt.Fprintln(out, text)
-		return err
-	}
-	if err := line(header, true); err != nil {
-		return err
-	}
-	for _, run := range runs {
-		if err := line(cells(run), false); err != nil {
-			return err
-		}
-	}
-	return nil
+	return renderList(out, runs, termstyle.For(destination), termstyle.IsTTY(destination))
 }
 
 func selectRun(ctx context.Context, g git.Client, id, path *string, warnings io.Writer) (savedRun, error) {

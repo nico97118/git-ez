@@ -78,12 +78,13 @@ for native Git. An empty guidance line returns to the menu. If the analysis
 raises a blocking question, enter guidance or explicitly let the model choose
 with `p`. If analysis fails, use `r` to retry or `p` to generate without analysis.
 
-While waiting for a model response, interactive progress names the configured
-model and provider and identifies the current phase (analysis or proposal).
-During a tool call, it describes the activity, such as reading a conflict
-version, searching files or editing a worktree file. Tool arguments, command
-lines and results stay out of progress messages. Use `--verbose` for registered
-tool names, model request outcomes and reported token counts.
+Interactive progress identifies the model, provider and phase. A capable
+terminal shows the current request number and elapsed time on a temporary line.
+Completed actions remain in the transcript, with worktree paths for file reads
+and edits and exit status or timeout for diagnostic commands. Known, exact Git
+diagnostics have descriptive labels. Raw commands, other tool arguments and
+tool output stay out of progress messages. Use `--verbose` for registered tool
+names, model request outcomes and reported token counts.
 
 The guidance stays with this conflict set through proposal revisions. The
 existing review and validation still apply before staging. Non-interactive

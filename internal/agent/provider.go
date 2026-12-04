@@ -184,6 +184,13 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 	r.Body = io.NopCloser(bytes.NewReader(raw))
 	r.ContentLength = int64(len(raw))
 	r.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(raw)), nil }
+	if s.interactive {
+		if index == 1 {
+			s.report.Info("git-ez: Model for %s: %s (%s)", s.phaseLabel(), s.config.Model, s.config.Provider)
+		}
+		done := s.report.BeginTransient(r.Context(), fmt.Sprintf("Waiting for model response · request %d", index))
+		defer done()
+	}
 	started := time.Now()
 	response, e := t.base.RoundTrip(r)
 	if e != nil {

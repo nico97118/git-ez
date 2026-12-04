@@ -395,7 +395,10 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			if s.config.Provider == "ollama" {
 				ctx = ollamaHistoryContext(ctx, p.Request)
 			}
-			waiting := s.report.Begin(ctx, s.modelProgress())
+			waiting := func() {}
+			if !s.interactive {
+				waiting = s.report.Begin(ctx, "Waiting for model response")
+			}
 			response, e := next(ctx, p)
 			waiting()
 			s.report.Detail("  Model request finished (failed: %t)", e != nil)
@@ -495,16 +498,25 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			activity, known := toolActivities[name]
 			if !known {
 				name = "filesystem tool"
-				activity = "Running a filesystem tool"
-			}
-			if !s.interactive {
-				activity = "Applying or investigating resolution"
+				activity = toolActivity{"Running a filesystem tool", "Filesystem tool completed"}
 			}
 			s.report.Detail("  Tool %d: %s", s.executed, name)
-			done := s.report.Begin(ctx, activity)
+			var done func()
+			if s.interactive {
+				done = s.report.BeginTransient(ctx, activity.running)
+			} else {
+				done = s.report.Begin(ctx, "Applying or investigating resolution")
+			}
 			var e error
 			result, e = next(ctx, effective)
 			done()
+			if s.interactive {
+				if e != nil {
+					s.report.Info("  %s did not complete", activity.running)
+				} else if name != "execute" {
+					s.report.Info("  %s", s.completedTool(name, activity.completed, effective.Request.Input))
+				}
+			}
 			if record := s.record("tool_result", map[string]any{"name": p.Request.Name, "response": result, "failed": e != nil}); record != nil {
 				return nil, record
 			}

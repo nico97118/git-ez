@@ -26,8 +26,11 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
        'uncertainties':'',
        'blocking_question':'',
       }
+     elif action=='accept' and number in (2,3):
+      name='execute'
+      arguments={'command':('git status --short' if number==2 else "printf 'private diagnostic payload'; exit 7")}
      else:
-      proposal,phase=divmod(number-2,3)
+      proposal,phase=divmod(number-(4 if action=='accept' else 2),3)
       name=('read_file','write_file','finish')[phase];arguments={'filePath':'file.txt'}
       if phase==1:arguments['content']='bad\n' if action=='validation' and proposal==0 else 'combined\n'
       if phase==2:arguments={'rationale':'Preserve both branch intents; independent checks requested where configured.','confidence':.95}
@@ -107,16 +110,23 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      assert all(code not in result.stderr for code in ('\x1b[0m','\x1b[1m','\x1b[31m','\x1b[32m','\x1b[33m')), result.stderr
     presentation=result.stdout+result.stderr
     for activity in (
-     f'Waiting for fixture ({provider}) — conflict analysis',
-     'Checking the submitted conflict analysis',
-     f'Waiting for fixture ({provider}) — resolution proposal',
-     'Reading a worktree file',
-     'Editing a worktree file for the proposal',
-     'Checking the submitted resolution',
+     f'Model for conflict analysis: fixture ({provider})',
+     'Checked the submitted conflict analysis',
+     f'Model for resolution proposal: fixture ({provider})',
+     'Read "file.txt"',
+     'Edited "file.txt"',
+     'Checked the submitted resolution',
     ):
      assert activity in presentation,(provider,action,activity,presentation)
      if action!='interrupt':
       assert activity not in result.stdout,(provider,action,activity,result.stdout)
+    if action=='accept':
+     assert '\x1b[2K  Waiting for model response · request 1 (0s)' in result.stderr, result.stderr
+     assert 'Git status finished (exit 0)' in presentation
+     assert 'Diagnostic command finished (exit 7)' in presentation
+     assert 'private diagnostic payload' not in presentation
+    else:
+     assert 'Waiting for model response' not in presentation
     assert 'Applying or investigating resolution' not in presentation
     assert 'filePath' not in presentation and 'read_file' not in presentation
     assert 'Agent confidence:' not in presentation,(provider,action,presentation)
@@ -130,7 +140,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      assert 'Acceptance unavailable because the check failed.' in first_review
      assert '[a] Accept proposal' not in first_review and '[r] Revise with feedback' in first_review
     success=action in ('accept','revise','validation');assert result.returncode==(-signal.SIGINT if action=='interrupt' else 0 if success else 1),(provider,action,result.stdout,result.stderr)
-    assert len(requests)==(7 if action in ('revise','validation') else 4),(provider,action,len(requests))
+    assert len(requests)==(7 if action in ('revise','validation') else 6 if action=='accept' else 4),(provider,action,len(requests))
     if success:assert git('status','--porcelain')=='' and file.read_text()=='combined\n'
     else:assert file.read_bytes()==marked and git('ls-files','--stage','-z')==index,(provider,action,marked,file.read_bytes(),index,git('ls-files','--stage','-z'),result.stdout,result.stderr)
     records=list((directory/'.git/ez/audits').glob('*/run.json'));assert len(records)==1;run=json.loads(records[0].read_text());reviews=run['reviews'];assert len(reviews)==(2 if action in ('revise','validation') else 1)

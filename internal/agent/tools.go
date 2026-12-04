@@ -316,6 +316,14 @@ func (s *session) shell(ctx context.Context, in shellInput) (shellResult, error)
 	if e != nil && !r.TimedOut {
 		return out, s.abort(e)
 	}
+	if s.interactive {
+		label := diagnosticLabel(in.Command)
+		if out.TimedOut {
+			s.report.Info("  %s timed out", label)
+		} else {
+			s.report.Info("  %s finished (exit %d)", label, out.ExitCode)
+		}
+	}
 	return out, nil
 }
 func (s *session) shellEnvironment() ([]string, error) {

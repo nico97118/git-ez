@@ -29,7 +29,7 @@ func TestExplicitChoicesAndFailedCheckCannotBeAccepted(t *testing.T) {
 			if strings.ContainsAny(out.String(), "\x1b\r") {
 				t.Fatal("terminal controls displayed")
 			}
-			if tc.failed && strings.Contains(out.String(), "Accept /") {
+			if tc.failed && strings.Contains(out.String(), "[a] Accept proposal") {
 				t.Fatal("failed check offered acceptance")
 			}
 		})

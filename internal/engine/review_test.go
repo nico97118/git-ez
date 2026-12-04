@@ -226,7 +226,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 			if !strings.Contains(presentation.String(), "Check in progress") || !strings.Contains(presentation.String(), "Validation failed") || strings.Contains(presentation.String(), key) {
 				t.Fatal(presentation.String())
 			}
-			if !success && (strings.Contains(presentation.String(), "[a] Accept") || !strings.Contains(presentation.String(), "cannot be accepted")) {
+			if !success && (strings.Contains(presentation.String(), "[a] Accept") || !strings.Contains(presentation.String(), "Acceptance unavailable because the check failed.")) {
 				t.Fatal(presentation.String())
 			}
 			metrics := summary(t, r)

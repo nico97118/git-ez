@@ -30,6 +30,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Use consistent interactive menus and explain unavailable acceptance next to
+  the available actions.
+
 - Align audit list columns in the terminal while keeping full audit IDs.
 
 - Show the model, current phase and tool activity during interactive conflict

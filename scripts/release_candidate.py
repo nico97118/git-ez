@@ -11,6 +11,9 @@ import pathlib
 import re
 import subprocess
 
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+MANIFEST = "cmd/git-ez/release-version.json"
+LEGACY_MANIFEST = ".release-please-manifest.json"
 BOT = "github-actions[bot]"
 RELEASE_BRANCH = "release-please--branches--main"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -20,7 +23,7 @@ VERSION = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}(?:-{IDENTIFIER}(?:\.{IDENTI
 
 
 def git(*args):
-    return subprocess.check_output(["git", *args], text=True)
+    return subprocess.check_output(["git", *args], cwd=ROOT, text=True)
 
 
 def gh_pages(endpoint):
@@ -106,7 +109,7 @@ def update_release_pr(repository):
     pr = matches[0]
     head = pr["head"]["sha"]
     base = pr["base"]["sha"]
-    version = manifest_version(read_remote_file(repository, ".release-please-manifest.json", head))
+    version = manifest_version(read_remote_file(repository, MANIFEST, head))
     original = read_remote_file(repository, "CHANGELOG.md", base)
     current = read_remote_file(repository, "CHANGELOG.md", head)
     published = re.search(rf"^## \[{re.escape(version)}\] - (\d{{4}}-\d{{2}}-\d{{2}})$", current, re.M)
@@ -141,6 +144,13 @@ def manifest_version(text):
     return manifest["."]
 
 
+def manifest_version_at_revision(revision):
+    paths = git("ls-tree", "-r", "--name-only", revision, "--", MANIFEST, LEGACY_MANIFEST).splitlines()
+    if len(paths) != 1:
+        raise ValueError("Expected exactly one release manifest at the selected revision")
+    return manifest_version(git("show", f"{revision}:{paths[0]}"))
+
+
 def find_candidate(sha, repository):
     if not SHA.fullmatch(sha):
         raise ValueError("Use a full source SHA")
@@ -155,15 +165,14 @@ def find_candidate(sha, repository):
         raise ValueError("Expected exactly one merged Release Please PR")
     number = matches[0]["number"]
     files = {f["filename"] for page in gh_pages(f"{repo}/pulls/{number}/files") for f in page}
-    required = {".release-please-manifest.json", "CHANGELOG.md"}
-    if files != required:
+    if files not in ({MANIFEST, "CHANGELOG.md"}, {LEGACY_MANIFEST, "CHANGELOG.md"}):
         raise ValueError("The release PR must change only the manifest and curated changelog")
     runs = gh_pages(f"{repo}/actions/workflows/main-ci.yml/runs?head_sha={sha}&event=push&branch=main&status=success")
     if not any(run["head_sha"] == sha and run["conclusion"] == "success"
                and run["head_repository"]["full_name"] == repository
                for page in runs for run in page["workflow_runs"]):
         raise ValueError("Main CI has not succeeded for this source SHA")
-    version = manifest_version(git("show", f"{sha}:.release-please-manifest.json"))
+    version = manifest_version_at_revision(sha)
     validate_changelog(git("show", f"{sha}:CHANGELOG.md"), version, repository)
     return number, f"v{version}"
 
@@ -180,11 +189,11 @@ def main():
         update_release_pr(repository)
     elif args.prepare_changelog:
         date = datetime.date.fromisoformat(args.prepare_changelog)
-        version = manifest_version(pathlib.Path(".release-please-manifest.json").read_text())
+        version = manifest_version(pathlib.Path(MANIFEST).read_text())
         path = pathlib.Path("CHANGELOG.md")
         path.write_text(render_changelog(path.read_text(), version, repository, date))
     elif args.check_changelog:
-        version = manifest_version(pathlib.Path(".release-please-manifest.json").read_text())
+        version = manifest_version(pathlib.Path(MANIFEST).read_text())
         validate_changelog(pathlib.Path("CHANGELOG.md").read_text(), version, repository)
     else:
         candidate = find_candidate(args.sha or "", repository)

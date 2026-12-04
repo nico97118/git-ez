@@ -58,7 +58,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 			return nil, err
 		}
 		start := time.Now()
-		done := s.engine.Report.Begin(s.ctx, "Analyzing conflicts (waiting for model or tools)")
+		done := s.engine.Report.Begin(s.ctx, "Preparing conflict analysis")
 		analysis, analysisErr := analyzer.Analyze(s.ctx, stop)
 		done()
 		elapsed := time.Since(start)

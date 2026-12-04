@@ -471,7 +471,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					check = "User check: failed"
 				}
 			}
-			action, user, e := review.Prompt(s.ctx, s.reviewInput, reviewOut, review.Proposal{Render: display, Confidence: decision.Confidence, ValidationFailed: failed, Diagnostic: diagnostic, Validation: check})
+			action, user, e := review.Prompt(s.ctx, s.reviewInput, reviewOut, review.Proposal{StageOnly: s.manual != nil, Render: display, Confidence: decision.Confidence, ValidationFailed: failed, Diagnostic: diagnostic, Validation: check})
 			record["decision"] = action
 			record["user_feedback"] = string(s.journal.Redact([]byte(user)))
 			if saveErr := s.journal.Save(); saveErr != nil {

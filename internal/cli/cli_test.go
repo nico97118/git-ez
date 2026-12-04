@@ -92,6 +92,23 @@ func TestUnsupportedArgumentsAndContinuationRestrictions(t *testing.T) {
 		}
 	}
 }
+func TestResolveSyntax(t *testing.T) {
+	r, err := Parse([]string{"resolve", "--repo", "path", "--interactive", "--quiet", "--verbose"})
+	if err != nil || r.Command != "resolve" || r.Repo != "path" || !r.Interactive || r.Quiet || !r.Verbose || r.Target != nil {
+		t.Fatal(r, err)
+	}
+	for _, args := range [][]string{{"main"}, {"--", "main"}, {"--continue"}, {"--check", "true"}, {"--onto", "base"}} {
+		if _, err := Parse(append([]string{"resolve"}, args...)); err == nil {
+			t.Fatalf("unexpectedly accepted %q", args)
+		}
+	}
+	var out, diagnostics bytes.Buffer
+	code := RunCLI(context.Background(), []string{"resolve", "--help"}, "test", Streams{Out: &out, Err: &diagnostics}, nil)
+	if code != 0 || !strings.Contains(out.String(), "Resolve and stage existing conflicts") || diagnostics.Len() != 0 {
+		t.Fatal(code, out.String(), diagnostics.String())
+	}
+}
+
 func TestHelpVersionAndEmptyChecks(t *testing.T) {
 	for _, args := range [][]string{{"--help"}, {"--version"}, {"rebase", "--help"}, {"audit"}, {"audit", "show", "--help"}, {"probe", "--help"}} {
 		var out, err bytes.Buffer

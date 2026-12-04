@@ -20,10 +20,25 @@ func (s *session) finalizeSummary(result Result, err error) {
 	if err == nil && result.NativeStatus != nil {
 		code = *result.NativeStatus
 	}
-	if errors.Is(err, context.Canceled) && !s.request.Continue && !s.request.Interactive {
+	if errors.Is(err, context.Canceled) && s.request.Operation != "resolve" && !s.request.Continue && !s.request.Interactive {
 		code = 1
 	}
 	s.journal.View["execution_summary"] = m.Finalize(s.journal.View["id"].(string), result.Integrated, code, err)
+}
+
+func (s *session) observeConflictSet(files int) {
+	if m := journal.ExecutionFrom(s.ctx); m != nil {
+		m.Summary.Conflicts.Encountered++
+		m.Summary.Conflicts.Files += files
+		m.Summary.Conflicts.Unresolved++
+	}
+}
+
+func (s *session) confirmResolution() {
+	if m := journal.ExecutionFrom(s.ctx); m != nil {
+		m.Summary.Conflicts.ResolvedByLLM++
+		m.Summary.Conflicts.Unresolved--
+	}
 }
 
 // Decision validation is distinct from configured executable checks and from

@@ -52,7 +52,8 @@ A reliable external consumer procedure is:
    consumer, not git-ez.
 
 Existing IDs identify a single retained invocation, not a persistent Git session.
-Separate `--continue` invocations get separate IDs if they require LLM assistance.
+Separate `resolve` and `--continue` invocations get separate IDs if they require
+LLM assistance.
 No durable cross-invocation correlation ID exists. Operation/worktree and existing
 Git metadata may help contextualize artifacts but do not establish session identity.
 Without isolation/exclusive discovery there is no universal one-to-one association
@@ -60,7 +61,8 @@ protocol, and this implementation does not invent one.
 
 ## Metadata, timing and outcomes
 
-`operation` records merge/rebase/cherry-pick, continuation and interactive mode.
+`operation` records merge, rebase, cherry-pick or resolve, plus continuation and
+interactive mode.
 `git_ez_version` comes from the linked CLI version (null for an embedding that did
 not supply it). `git_version` reuses the already required compatibility check;
 there is no additional metadata Git command. Model metadata records the selected
@@ -83,7 +85,8 @@ from the existing verified engine result independently of that status. A complet
 integration can subsequently fail validation. A generated/accepted/staged proposal
 is not an integrated result. Quit has status interrupted, unfinished integration,
 and the existing exit code 1. Cancellation preserves existing codes: 1 for initial
-noninteractive assisted integration, 130 for interactive/continuation cancellation.
+noninteractive assisted integration, 130 for manual resolve, interactive or
+continuation cancellation.
 No new exit code is introduced. Native foreground status retains its existing
 precedence; native-only invocations are not persisted.
 
@@ -102,14 +105,15 @@ failure. Panic evidence may retain the legacy failed state without a summary.
   path at successive rebase commits counts again. Retries do not create stops.
   A resumed rebase counts only the new stop reached after native Git continuation
   has positively advanced. The pre-existing manually owned stop is not counted.
-* `resolved_by_llm` requires successful assistance followed by native completion,
-  or verified advancement to a genuinely new rebase stop. Proposal acceptance
-  alone does not increment it. `unresolved` counts observed stops without that
-  confirmation at termination, including accepted proposals followed by failure.
-  These are complete counts for the stated observation boundary, **not** an exact
-  count of every conflict Git internally encountered. Native rerere may skip the
-  unmerged-index boundary entirely. `resolved_by_rerere` and `resolved_by_other`
-  are unavailable/null, not zero. Manual origin is not inferred from continuation.
+* `resolved_by_llm` requires successful assistance followed by native completion
+  or verified advancement to another stop for integration commands. For
+  `resolve`, it requires successful staging and verification that no unmerged
+  entries remain. The caller retains responsibility for any subsequent Git
+  operation, and `integration_completed` stays false. `unresolved` counts
+  observed stops without confirmation at the applicable boundary. These counters
+  reflect stops observed by the engine. Native rerere may skip the unmerged
+  boundary entirely. `resolved_by_rerere` and `resolved_by_other` are unavailable
+  and appear as null.
 * `resolution.attempts` counts actual engine `Resolver.Resolve` entries.
   `initial_attempts` counts the first entry per stop. `automatic_retries` counts
   validation-triggered retry transitions; `validation_driven_revisions` currently

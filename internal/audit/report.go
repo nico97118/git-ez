@@ -96,7 +96,11 @@ func renderTo(run savedRun, verbose bool, out io.Writer) error {
 	r.line("# git-ez — resolution journal\n")
 	r.line("Run: %s", text(d["id"]))
 	r.line("Recorded status: %s", text(d["status"]))
-	r.line("Operation: %s %s", text(d["operation"]), text(d["target"]))
+	operation := text(d["operation"])
+	if target, ok := d["target"].(string); ok && target != "" {
+		operation += " " + target
+	}
+	r.line("Operation: %s", operation)
 	r.line("Branch: %s", text(d["branch"]))
 	r.line("Provider/model: %s / %s", text(d["provider"]), text(d["model"]))
 	r.line("Started: %s", text(d["created_at"]))

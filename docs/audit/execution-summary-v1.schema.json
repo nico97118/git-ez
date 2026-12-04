@@ -247,7 +247,8 @@
           "enum": [
             "merge",
             "rebase",
-            "cherry-pick"
+            "cherry-pick",
+            "resolve"
           ]
         },
         "continuation": {

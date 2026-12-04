@@ -236,10 +236,7 @@ func (s *session) integrate(resumed bool) error {
 	pendingLLM := false
 	confirm := func() {
 		if pendingLLM {
-			if m := journal.ExecutionFrom(s.ctx); m != nil {
-				m.Summary.Conflicts.ResolvedByLLM++
-				m.Summary.Conflicts.Unresolved--
-			}
+			s.confirmResolution()
 			pendingLLM = false
 		}
 	}
@@ -268,11 +265,7 @@ func (s *session) integrate(resumed bool) error {
 				return stopped("Git stopped without resolvable conflicts; inspect Git state")
 			}
 		} else {
-			if m := journal.ExecutionFrom(s.ctx); m != nil {
-				m.Summary.Conflicts.Encountered++
-				m.Summary.Conflicts.Files += len(stages)
-				m.Summary.Conflicts.Unresolved++
-			}
+			s.observeConflictSet(len(stages))
 			rounds++
 			if rounds > s.engine.Config.MaxRounds {
 				return stopped("Maximum conflict rounds exceeded")
@@ -282,12 +275,8 @@ func (s *session) integrate(resumed bool) error {
 			}
 			pendingLLM = true
 		}
-		remaining, err := g.Conflicts(s.ctx)
-		if err != nil {
+		if err := s.verifyNoConflicts(); err != nil {
 			return err
-		}
-		if len(remaining) > 0 {
-			return stopped("Unmerged index entries remain")
 		}
 		if e = s.verifyPins(); e != nil {
 			return e

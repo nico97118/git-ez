@@ -116,7 +116,7 @@ invoked for this integration assessment.
 ## Audit storage admission
 
 Before native integration or continuation mutates Git state, the engine prepares
-`ez/runs` in the common Git directory and probes directory creation, file writing,
+`ez/audits` in the worktree’s Git directory and probes directory creation, file writing,
 synchronization and atomic publication. The probe is removed; model-free runs
 still leave no persistent run audit. An unusable audit destination stops admission.
 Existing audit directories may have group/other permissions or a different owner;

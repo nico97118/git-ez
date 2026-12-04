@@ -220,6 +220,7 @@ Consultation is offline and needs no provider credentials. Native Git pager
 conventions apply. Journals explain model requests, tools, proposals, checks,
 review and application status; they do not duplicate native Git command streams.
 Model-free operations do not create persistent LLM audit runs.
+Detailed audits are stored in the worktree’s own Git directory.
 
 **LLM shell commands run with your privileges and are not OS-sandboxed.** Use trusted
 repositories and endpoints, inspect proposed changes and validate independently.

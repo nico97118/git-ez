@@ -111,7 +111,7 @@ func TestScratchPromotionSeparatesSafetyAndPersistentEvidence(t *testing.T) {
 	if e = j.JSON("rebase-todo.txt.capture.json", map[string]any{"digest": "internal"}); e != nil {
 		t.Fatal(e)
 	}
-	if entries, err := os.ReadDir(filepath.Join(common, "ez", "runs")); err != nil || len(entries) != 0 {
+	if entries, err := os.ReadDir(filepath.Join(common, "ez", "audits")); err != nil || len(entries) != 0 {
 		t.Fatal("scratch created persistent run", entries, err)
 	}
 	if e = j.Promote(); e != nil {
@@ -169,7 +169,7 @@ func TestScratchCleanupRefusesReplacedDirectory(t *testing.T) {
 
 func TestExistingSharedJournalAndReplacement(t *testing.T) {
 	common := t.TempDir()
-	for _, path := range []string{filepath.Join(common, "ez"), filepath.Join(common, "ez", "runs")} {
+	for _, path := range []string{filepath.Join(common, "ez"), filepath.Join(common, "ez", "audits")} {
 		if err := os.Mkdir(path, 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -194,7 +194,7 @@ func TestExistingSharedJournalAndReplacement(t *testing.T) {
 	if err = j.Write("shared", []byte("evidence")); err != nil {
 		t.Fatal(err)
 	}
-	runs := filepath.Join(common, "ez", "runs")
+	runs := filepath.Join(common, "ez", "audits")
 	if err = os.Rename(runs, runs+"-old"); err != nil {
 		t.Fatal(err)
 	}

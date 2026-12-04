@@ -12,11 +12,15 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
  git('init','-b','main');git('config','ez.provider','invalid-provider');git('config','ez.endpoint','not-an-endpoint')
  destination=repo/'.git/ez/runs/python-v4';destination.parent.mkdir(parents=True);shutil.copytree(fixture,destination)
  before={str(p.relative_to(destination)):hashlib.sha256(p.read_bytes()).hexdigest() for p in destination.rglob('*') if p.is_file()}
- for argv in [['audit','list'],['audit','show'],['audit','show','python'],['audit','show','--verbose'],['audit','show','--path',str(destination),'--verbose']]:
-  result=subprocess.run([str(binary),*argv],cwd=repo,env=env,capture_output=True,text=True,timeout=15);assert result.returncode==0,(argv,result.stderr)
-  assert ('python-v4' in result.stdout) and ('synthetic-reference-secret' not in result.stdout)
-  if '--verbose' in argv:assert 'git diff' in result.stdout and 'langchain' in result.stdout
-  cases.append(dict(case='redirected '+' '.join(argv[:3]),exit_code=0,pager_invocations=0))
+ for argv in [['audit','list'],['audit','show'],['audit','show','python']]:
+  result=subprocess.run([str(binary),*argv],cwd=repo,env=env,capture_output=True,text=True,timeout=15)
+  assert 'python-v4' not in result.stdout and (result.returncode==0)==(argv[-1]=='list'),(argv,result.stdout,result.stderr)
+  cases.append(dict(case='shared audit excluded from '+' '.join(argv),exit_code=result.returncode,pager_invocations=0))
+ for flags in ([],['--verbose']):
+  result=subprocess.run([str(binary),'audit','show','--path',str(destination),*flags],cwd=repo,env=env,capture_output=True,text=True,timeout=15)
+  assert result.returncode==0 and 'python-v4' in result.stdout and 'synthetic-reference-secret' not in result.stdout,(flags,result.stdout,result.stderr)
+  if flags:assert 'git diff' in result.stdout and 'langchain' in result.stdout
+  cases.append(dict(case='redirected explicit audit '+' '.join(flags),exit_code=0,pager_invocations=0))
  outside=root/'outside';outside.mkdir();result=subprocess.run([str(binary),'audit','show','--path',str(destination)],cwd=outside,env=env,capture_output=True,text=True,timeout=15);assert result.returncode==0 and '0.95' in result.stdout
  cases.append(dict(case='copied path outside repository without provider configuration',exit_code=0))
  no_git=dict(env,PATH='/nonexistent');result=subprocess.run([str(binary),'audit','show','--path',str(destination)],cwd=outside,env=no_git,capture_output=True,text=True,timeout=15);assert result.returncode==0 and '0.95' in result.stdout;cases.append(dict(case='explicit path without Git executable or provider configuration',exit_code=0))
@@ -41,13 +45,13 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
   else:assert '# git-ez' not in output,'quitting pager replayed report'
   count=len(marker.read_text()) if marker.exists() else 0;assert count==pager_count,(argv,count,output)
   cases.append(dict(case='terminal '+' '.join(argv[1:4]),exit_code=code,pager_invocations=count))
- for options,count in [([],1),(['--no-pager'],0),(['--paginate'],1)]:terminal(['git',*options,'ez','audit','show'],'# git-ez',count)
- git('config','pager.ez','false');terminal([str(binary),'audit','show'],'# git-ez',0)
- override=dict(env,GIT_PAGER=command);terminal([str(binary),'audit','show'],'# git-ez',1,override)
- missing=dict(env,GIT_PAGER='git-ez-no-such-pager --options');terminal([str(binary),'audit','show'],'# git-ez',0,missing)
+ for options,count in [([],1),(['--no-pager'],0),(['--paginate'],1)]:terminal(['git',*options,'ez','audit','show','--path',str(destination)],'# git-ez',count)
+ git('config','pager.ez','false');terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',0)
+ override=dict(env,GIT_PAGER=command);terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',1,override)
+ missing=dict(env,GIT_PAGER='git-ez-no-such-pager --options');terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',0,missing)
  # Force stdin pipe pressure so an early pager exit cannot silently replay the report.
  data=json.loads((destination/'run.json').read_text());data['reviews'][0]['resolution']['rationale']='x'*200000;(destination/'run.json').write_text(json.dumps(data))
- quitting=dict(env,GIT_PAGER='exit 0');terminal([str(binary),'audit','show'],None,0,quitting)
+ quitting=dict(env,GIT_PAGER='exit 0');terminal([str(binary),'audit','show','--path',str(destination)],None,0,quitting)
  # Consultation itself never rewrote evidence; only this explicit fixture edit differs.
  after={str(p.relative_to(destination)):hashlib.sha256(p.read_bytes()).hexdigest() for p in destination.rglob('*') if p.is_file()};assert all(after[k]==v for k,v in before.items() if k!='run.json')
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps(dict(binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),real_model_requests=0,cases=cases),indent=2)+'\n');print(json.dumps(dict(audit_cases=len(cases),failures=0)))

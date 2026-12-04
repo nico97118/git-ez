@@ -89,7 +89,7 @@ func TestRequiredJournalCapturePrecedesStaging(t *testing.T) {
 				})
 			}
 			if kind == "finalization" {
-				q.Validation = []string{"sh", "-c", "chmod 500 .git/ez/runs/*"}
+				q.Validation = []string{"sh", "-c", "chmod 500 .git/ez/audits/*"}
 			}
 			r, e := newEngine(t, g, rr).Run(context.Background(), q)
 			if e == nil || r.Status == "succeeded" {

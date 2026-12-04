@@ -15,6 +15,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop, stopID string, position *position, verify func() error) (*resolver.Guidance, error) {
@@ -22,6 +23,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 	if out == nil {
 		out = io.Discard
 	}
+	color := termstyle.For(out)
 	display := func(value string) string { return review.SafeText(string(s.journal.Redact([]byte(value)))) }
 	evidence, err := s.journal.Child("analysis-" + stopID)
 	if err != nil {
@@ -43,7 +45,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 			return nil, err
 		}
 	}
-	if _, err = fmt.Fprintf(out, "Conflict detected — %s\n", terminal.Count(len(stop.Conflicts), "file")); err != nil {
+	if _, err = fmt.Fprintln(out, color.Text(termstyle.Warning, "Conflict detected — "+terminal.Count(len(stop.Conflicts), "file"))); err != nil {
 		return nil, err
 	}
 	for _, conflict := range stop.Conflicts {
@@ -72,7 +74,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 			analysis.BlockingQuestion = strings.TrimSpace(analysis.BlockingQuestion)
 			result = &analysis
 		}
-		action, guidance, inputErr := review.PromptAnalysis(s.ctx, s.reviewInput, out, result, display)
+		action, guidance, inputErr := review.PromptAnalysis(s.ctx, s.reviewInput, out, result, color, display)
 		record := map[string]any{"analysis": result, "decision": action, "terminal_user_instruction": guidance, "duration_ms": elapsed.Milliseconds()}
 		if analysisErr != nil {
 			record["error"] = analysisErr.Error()

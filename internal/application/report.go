@@ -12,6 +12,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r engine.Result, err error, report *terminal.Reporter, diagnostics io.Writer) {
@@ -21,9 +22,9 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 			return
 		}
 		if q.Command == "resolve" {
-			report.Info("git-ez: Resolutions staged. Review with git diff --cached.")
+			report.Highlight(termstyle.Success, "git-ez: Resolutions staged. Review with git diff --cached.")
 		} else {
-			report.Info("git-ez: %s completed successfully.", name)
+			report.Highlight(termstyle.Success, "git-ez: %s completed successfully.", name)
 		}
 		report.Info("  %s resolved (%s)", terminal.Count(r.ConflictSets, "conflict set"), terminal.Count(r.ConflictFiles, "file occurrence"))
 		report.Info("  Resolution time: %.1fs", r.ResolutionTime.Seconds())
@@ -33,16 +34,16 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 		return
 	}
 	if r.Integrated {
-		report.Diagnostic("git-ez: %s completed successfully.", name)
+		report.DiagnosticStyle(termstyle.Success, "git-ez: %s completed successfully.", name)
 		if r.FinalValidationFailed {
-			report.Diagnostic("git-ez: Final validation failed.")
+			report.DiagnosticStyle(termstyle.Failure, "git-ez: Final validation failed.")
 		}
 		report.Diagnostic("  Git integration is complete. Review the errors before proceeding.")
 	} else if r.ResolverCalls > 0 {
 		if errors.Is(err, context.Canceled) {
-			report.Diagnostic("git-ez: Conflict resolution interrupted.")
+			report.DiagnosticStyle(termstyle.Warning, "git-ez: Conflict resolution interrupted.")
 		} else {
-			report.Diagnostic("git-ez: Unable to resolve conflicts.")
+			report.DiagnosticStyle(termstyle.Failure, "git-ez: Unable to resolve conflicts.")
 		}
 	}
 	if r.Directory != "" {

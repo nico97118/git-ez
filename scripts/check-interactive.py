@@ -2,14 +2,14 @@
 # SPDX-FileCopyrightText: 2026 git-ez contributors
 # SPDX-License-Identifier: GPL-3.0-only
 """Smoke-test the installed interactive CLI with local scripted native protocols."""
-import argparse, hashlib, http.server, json, os, pathlib, select, signal, subprocess, tempfile, threading, time, types
+import argparse, errno, hashlib, http.server, json, os, pathlib, pty, select, signal, subprocess, tempfile, threading, time, types
 p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required=True);p.add_argument('--evidence',type=pathlib.Path,required=True);a=p.parse_args()
 binary=a.binary.resolve();results=[]
 with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporary:
  root=pathlib.Path(temporary)
  bin_dir=root/'bin';bin_dir.mkdir();(bin_dir/'git-ez').symlink_to(binary)
- env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','GENKIT_','OTEL_')) and k not in ('OPENAI_API_KEY','OLLAMA_API_KEY')}
- env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',PATH=str(bin_dir)+':'+env['PATH'])
+ env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','GENKIT_','OTEL_')) and k not in ('OPENAI_API_KEY','OLLAMA_API_KEY','NO_COLOR')}
+ env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',TERM='xterm-256color',PATH=str(bin_dir)+':'+env['PATH'])
  for provider in ('openai','ollama'):
   for action in ('accept','quit','revise','eof','validation','interrupt'):
    directory=root/(provider+'-'+action);directory.mkdir();requests=[]
@@ -58,7 +58,51 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      assert b'Review proposed resolution' in output and b'Choice: ' in output,(provider,output)
      child.send_signal(signal.SIGINT);child.wait(timeout=15);tail,_=child.communicate();output.extend(tail)
      result=types.SimpleNamespace(returncode=child.returncode,stdout=output.decode(errors='replace'),stderr='')
+    elif action=='accept':
+     # Attach stderr only: Git stdout and scripted answers still use pipes.
+     master, slave = pty.openpty()
+     chunks = []
+     def drain():
+      while True:
+       try:
+        data = os.read(master, 65536)
+       except OSError as error:
+        if error.errno == errno.EIO:
+         return
+        raise
+       if not data:
+        return
+       chunks.append(data)
+     run_env = dict(env)
+     if provider=='ollama':
+      run_env['NO_COLOR']='1'
+     try:
+      with subprocess.Popen(argv,cwd=directory,env=run_env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=slave,text=True) as child:
+       os.close(slave)
+       slave = None
+       reader = threading.Thread(target=drain, daemon=True)
+       reader.start()
+       try:
+        stdout, _ = child.communicate(answers, timeout=60)
+       except subprocess.TimeoutExpired:
+        child.kill()
+        child.communicate()
+        raise
+       finally:
+        reader.join(timeout=5)
+       assert not reader.is_alive(), provider
+      result=types.SimpleNamespace(returncode=child.returncode,stdout=stdout,stderr=b''.join(chunks).decode().replace('\r\n','\n'))
+     finally:
+      if slave is not None:
+       os.close(slave)
+      os.close(master)
     else:result=subprocess.run(argv,cwd=directory,env=env,input=answers,text=True,capture_output=True,timeout=60)
+    if action=='accept' and provider=='openai':
+     assert '\x1b[1mConflict analysis (model-reported)\x1b[0m' in result.stderr, result.stderr
+     assert '\x1b[33mConflict detected' in result.stderr, result.stderr
+     assert '\x1b[32m+combined\x1b[0m' in result.stderr, result.stderr
+    else:
+     assert all(code not in result.stderr for code in ('\x1b[0m','\x1b[1m','\x1b[31m','\x1b[32m','\x1b[33m')), result.stderr
     presentation=result.stdout+result.stderr
     assert 'Agent confidence:' not in presentation,(provider,action,presentation)
     analysis_title='Conflict analysis (model-reported)'

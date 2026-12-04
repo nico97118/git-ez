@@ -21,6 +21,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 const metadataLimit int64 = 16 << 20
@@ -229,10 +230,10 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 // Production CLI consultation uses ConsultTo and streams complete reports.
 func Consult(ctx context.Context, g git.Client, action string, id, path *string, verbose bool, warnings io.Writer) (string, error) {
 	var out strings.Builder
-	e := ConsultTo(ctx, g, action, id, path, verbose, warnings, &out)
+	e := ConsultTo(ctx, g, action, id, path, verbose, warnings, &out, false)
 	return out.String(), e
 }
-func ConsultTo(ctx context.Context, g git.Client, action string, id, path *string, verbose bool, warnings, out io.Writer) error {
+func ConsultTo(ctx context.Context, g git.Client, action string, id, path *string, verbose bool, warnings, out io.Writer, color termstyle.Color) error {
 	if out == nil {
 		return fmt.Errorf("Audit output is required")
 	}
@@ -241,7 +242,7 @@ func ConsultTo(ctx context.Context, g git.Client, action string, id, path *strin
 		if err != nil {
 			return err
 		}
-		return renderTo(run, verbose, out)
+		return renderTo(run, verbose, out, color)
 	}
 	runs, e := discover(ctx, g, warnings, true)
 	if e != nil {
@@ -251,12 +252,17 @@ func ConsultTo(ctx context.Context, g git.Client, action string, id, path *strin
 		_, e = io.WriteString(out, "No audit runs found.\n")
 		return e
 	}
-	if _, e = io.WriteString(out, "ID  Started  Operation  Branch  Status  Checkout\n"); e != nil {
+	if _, e = fmt.Fprintln(out, color.Text(termstyle.Heading, "ID  Started  Operation  Branch  Status  Checkout")); e != nil {
 		return e
 	}
 	for _, run := range runs {
 		d := run.data
-		if _, e = fmt.Fprintln(out, review.SafeText(strings.Join([]string{text(d["id"]), text(d["created_at"]), text(d["operation"]), text(d["branch"]), text(d["status"]), text(d["worktree"])}, "  "))); e != nil {
+		status := text(d["status"])
+		if _, e = fmt.Fprintln(out, strings.Join([]string{
+			review.SafeText(text(d["id"])), review.SafeText(text(d["created_at"])),
+			review.SafeText(text(d["operation"])), review.SafeText(text(d["branch"])),
+			color.Text(statusStyle(status), review.SafeText(status)), review.SafeText(text(d["worktree"])),
+		}, "  ")); e != nil {
 			return e
 		}
 	}

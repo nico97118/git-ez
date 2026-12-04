@@ -9,28 +9,29 @@ import (
 	"strings"
 
 	"github.com/nico97118/git-ez-go/internal/resolver"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 // PromptAnalysis handles the decision that precedes proposal generation.
-func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *resolver.Analysis, display func(string) string) (action, guidance string, err error) {
+func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *resolver.Analysis, color termstyle.Color, display func(string) string) (action, guidance string, err error) {
 	menu := "[Enter] Proceed with proposed strategy\n[g] Provide guidance\n[q] Stop assistance"
 	switch {
 	case analysis == nil:
 		menu = "[r] Retry analysis\n[p] Generate without analysis\n[q] Stop assistance"
-		if _, err = fmt.Fprintln(out, "\nConflict analysis failed. See the local audit for details."); err != nil {
+		if _, err = fmt.Fprintln(out, "\n"+color.Text(termstyle.Failure, "Conflict analysis failed.")+" See the local audit for details."); err != nil {
 			return "", "", err
 		}
 	default:
-		if _, err = fmt.Fprintf(out, "\nConflict analysis (model-reported)\n\nContext\n%s\n%s\n\nProposed strategy\n%s\n", display(analysis.Summary), display(analysis.Intent), display(analysis.Strategy)); err != nil {
+		if _, err = fmt.Fprintf(out, "\n%s\n\n%s\n%s\n%s\n\n%s\n%s\n", color.Text(termstyle.Heading, "Conflict analysis (model-reported)"), color.Text(termstyle.Heading, "Context"), display(analysis.Summary), display(analysis.Intent), color.Text(termstyle.Heading, "Proposed strategy"), display(analysis.Strategy)); err != nil {
 			return "", "", err
 		}
 		if analysis.Uncertainties != "" {
-			if _, err = fmt.Fprintf(out, "\nUncertainty\n%s\n", display(analysis.Uncertainties)); err != nil {
+			if _, err = fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Warning, "Uncertainty"), display(analysis.Uncertainties)); err != nil {
 				return "", "", err
 			}
 		}
 		if analysis.BlockingQuestion != "" {
-			if _, err = fmt.Fprintf(out, "\nDecision needed\n%s\n", display(analysis.BlockingQuestion)); err != nil {
+			if _, err = fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Warning, "Decision needed"), display(analysis.BlockingQuestion)); err != nil {
 				return "", "", err
 			}
 			menu = "[g] Provide guidance\n[p] Let the model choose\n[q] Stop assistance"

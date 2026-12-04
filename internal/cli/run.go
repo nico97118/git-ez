@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type Streams struct {
@@ -37,7 +38,7 @@ func RunCLI(ctx context.Context, args []string, version string, streams Streams,
 		return 0
 	}
 	if r.Action == Help {
-		if _, e = io.WriteString(streams.Out, HelpText(r)); e != nil {
+		if _, e = io.WriteString(streams.Out, helpText(r, termstyle.For(streams.Out))); e != nil {
 			return 2
 		}
 		return 0
@@ -75,7 +76,7 @@ func ExecutionExitCode(r Request, code int, err error) int {
 }
 
 func diagnostic(w io.Writer, e error) int {
-	_, _ = fmt.Fprintln(w, "git-ez: "+safeText(e.Error()))
+	_, _ = fmt.Fprintln(w, termstyle.For(w).Text(termstyle.Failure, "git-ez:")+" "+safeText(e.Error()))
 	return failure.ExitCode(e)
 }
 func safeText(s string) string {
@@ -90,6 +91,10 @@ func safeText(s string) string {
 	return b.String()
 }
 func HelpText(r Request) string {
+	return helpText(r, false)
+}
+
+func helpText(r Request, color termstyle.Color) string {
 	var b strings.Builder
 	path := "git ez"
 	if r.Command != "" {
@@ -98,7 +103,7 @@ func HelpText(r Request) string {
 	if r.AuditCommand != "" {
 		path += " " + r.AuditCommand
 	}
-	fmt.Fprintf(&b, "usage: %s", path)
+	fmt.Fprintf(&b, "%s %s", color.Text(termstyle.Heading, "usage:"), path)
 	switch r.Command {
 	case "":
 		b.WriteString(" {rebase,merge,cherry-pick,resolve,probe,audit} ...\n\nLocal Git integration with traceable AI conflict resolution.\n")
@@ -119,7 +124,7 @@ func HelpText(r Request) string {
 	default:
 		b.WriteString(" [options] <target> | --continue\n")
 	}
-	b.WriteString("\noptions:\n")
+	fmt.Fprintf(&b, "\n%s\n", color.Text(termstyle.Heading, "options:"))
 	for _, flag := range specs(r.Command, r.AuditCommand) {
 		fmt.Fprintf(&b, "  --%s", flag.name)
 		if flag.short != "" {

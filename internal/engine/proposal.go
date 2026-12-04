@@ -24,6 +24,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/sequence"
 	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type fileEvidence struct {
@@ -205,13 +206,13 @@ func (s *session) resolve(stages git.Conflicts, round int) (err error) {
 	started := time.Now()
 	s.result.ConflictSets++
 	s.result.ConflictFiles += len(stages)
-	s.engine.Report.Info("git-ez: Resolving conflict set %d (%s)", s.result.ConflictSets, terminal.Count(len(stages), "file"))
+	s.engine.Report.Highlight(termstyle.Warning, "git-ez: Resolving conflict set %d (%s)", s.result.ConflictSets, terminal.Count(len(stages), "file"))
 	s.engine.Report.Info("  Model: %s (%s)", s.engine.Config.Model, s.engine.Config.Provider)
 	defer func() {
 		elapsed := time.Since(started)
 		s.result.ResolutionTime += elapsed
 		if err == nil {
-			s.engine.Report.Info("git-ez: Conflict set resolved (%.1fs)", elapsed.Seconds())
+			s.engine.Report.Highlight(termstyle.Success, "git-ez: Conflict set resolved (%.1fs)", elapsed.Seconds())
 		}
 	}()
 

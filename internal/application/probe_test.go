@@ -13,7 +13,7 @@ func TestProbeTextUsesRecordedChecksOnly(t *testing.T) {
 		{`{"status":"failed","checks":[{"name":"chat","ok":true},{"name":"tool_call","ok":false,"response":"private payload"}]}`, "[FAIL] Native tool calling\n[NOT RUN] Response after tool execution"},
 		{`{"status":"failed","checks":[],"error":{"message":"Provider protocol compatibility failed","status_code":401,"type":"private type"}}`, "HTTP status: 401"},
 	} {
-		text, err := probeText([]byte(tc.raw))
+		text, err := probeText([]byte(tc.raw), false)
 		if err != nil || !strings.Contains(text, tc.want) || strings.Contains(text, "private") || !strings.Contains(text, "quality was not tested") {
 			t.Fatal(text, err)
 		}
@@ -21,7 +21,7 @@ func TestProbeTextUsesRecordedChecksOnly(t *testing.T) {
 			t.Fatal(text)
 		}
 	}
-	if _, err := probeText([]byte("invalid")); err == nil {
+	if _, err := probeText([]byte("invalid"), false); err == nil {
 		t.Fatal("invalid report accepted")
 	}
 }

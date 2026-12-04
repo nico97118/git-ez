@@ -6,6 +6,12 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Highlight interactive conflict review, proposed diffs, and check results in
+  capable terminals. Set `NO_COLOR` for plain review text.
+
+- Use consistent color and emphasis for audit listings and reports, provider
+  probe, help, and integration status in capable terminals.
+
 - Export a finalized audit as a compressed `.audit` file and inspect it
   outside the original repository.
 

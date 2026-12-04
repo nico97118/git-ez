@@ -17,6 +17,7 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 const archiveLimit = 256 << 20
@@ -227,7 +228,7 @@ func ShowArchive(ctx context.Context, path string, machine, verbose bool, output
 			return fmt.Errorf("Detailed audit identifier mismatch")
 		}
 		if verbose {
-			return renderTo(run, true, output)
+			return renderTo(run, true, output, termstyle.For(output))
 		}
 	}
 	return renderExecution(output, report, machine)

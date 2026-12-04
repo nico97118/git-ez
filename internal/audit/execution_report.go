@@ -14,6 +14,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 // ShowExecution uses a full ID as a direct lookup. The human-oriented
@@ -54,7 +55,7 @@ func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine,
 		if err != nil {
 			return true, err
 		}
-		return true, renderTo(detailed, true, out)
+		return true, renderTo(detailed, true, out, termstyle.For(out))
 	}
 	if machine || id == nil || report.AuditPath == nil {
 		return true, renderExecution(out, report, machine)
@@ -144,9 +145,24 @@ func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool
 		return json.NewEncoder(out).Encode(report)
 	}
 	s := report.Summary
-	_, err := fmt.Fprintf(out, "Audit ID: %s\nOperation: %s\nStatus: %s (exit %d)\nIntegration completed: %t\nFinal validation: %s\nConflicts: %d observed, %d resolved by the model, %d unconfirmed\n",
-		s.ExecutionID, review.SafeText(s.Operation.Type), review.SafeText(s.Outcome.Status),
-		s.Outcome.ExitCode, s.Outcome.IntegrationCompleted, review.SafeText(report.FinalValidation),
+	color := termstyle.For(out)
+	_, err := fmt.Fprintf(out, "%s %s\nOperation: %s\nStatus: %s (exit %d)\nIntegration completed: %t\nFinal validation: %s\nConflicts: %d observed, %d resolved by the model, %d unconfirmed\n",
+		color.Text(termstyle.Heading, "Audit ID:"), review.SafeText(s.ExecutionID), review.SafeText(s.Operation.Type),
+		color.Text(statusStyle(s.Outcome.Status), review.SafeText(s.Outcome.Status)),
+		s.Outcome.ExitCode, s.Outcome.IntegrationCompleted, color.Text(statusStyle(report.FinalValidation), review.SafeText(report.FinalValidation)),
 		s.Conflicts.Encountered, s.Conflicts.ResolvedByLLM, s.Conflicts.Unresolved)
 	return err
+}
+
+func statusStyle(status string) termstyle.Style {
+	switch status {
+	case "success", "succeeded", "native_completed", "passed":
+		return termstyle.Success
+	case "failed", "timed_out":
+		return termstyle.Failure
+	case "running", "interrupted":
+		return termstyle.Warning
+	default:
+		return ""
+	}
 }

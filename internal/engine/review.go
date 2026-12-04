@@ -238,6 +238,37 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 	if s.reviewInput == nil {
 		s.reviewInput = review.NewInput(s.engine.In)
 	}
+	if analyzer, ok := s.engine.Resolver.(resolver.Analyzer); ok {
+		if err := state.Restore(s.ctx); err != nil {
+			return err
+		}
+		verify := func() error {
+			if err := s.guard(head, branch, index, identity); err != nil {
+				return err
+			}
+			if err := state.VerifyControl(s.ctx); err != nil {
+				return err
+			}
+			current, err := s.baseline()
+			if err != nil {
+				return err
+			}
+			changes, err := state.Changed()
+			if err != nil {
+				return err
+			}
+			if len(changes) != 0 || !baselineEqual(baseline, current) {
+				return stopped("Worktree changed during conflict analysis")
+			}
+			return nil
+		}
+		stopID, _ := records[stop.Conflicts[0].Path]["stop_id"].(string)
+		guidance, err := s.guideResolution(analyzer, stop, stopID, identity, verify)
+		if err != nil {
+			return err
+		}
+		stop.Guidance = guidance
+	}
 	feedback := ""
 	previous := []resolver.ProposalEvidence{}
 	automatic := 0

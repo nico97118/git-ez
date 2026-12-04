@@ -1,0 +1,103 @@
+// SPDX-FileCopyrightText: 2026 git-ez contributors
+// SPDX-License-Identifier: GPL-3.0-only
+package engine
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/journal"
+	"github.com/nico97118/git-ez-go/internal/resolver"
+	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/terminal"
+)
+
+func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop, stopID string, position *position, verify func() error) (*resolver.Guidance, error) {
+	out := s.engine.Err
+	if out == nil {
+		out = io.Discard
+	}
+	display := func(value string) string { return review.SafeText(string(s.journal.Redact([]byte(value)))) }
+	evidence, err := s.journal.Child("analysis-" + stopID)
+	if err != nil {
+		return nil, err
+	}
+	defer evidence.Close()
+	if position != nil {
+		counter := "end"
+		if position.Backend == "rebase-apply" {
+			counter = "last"
+		}
+		raw, _ := s.metadata(position.Backend + "/" + counter)
+		total, _ := strconv.Atoi(raw)
+		progress := strconv.Itoa(position.Step)
+		if total >= position.Step {
+			progress += "/" + strconv.Itoa(total)
+		}
+		if _, err = fmt.Fprintf(out, "Rebasing commit %s — %.7s\n\n", progress, position.OID); err != nil {
+			return nil, err
+		}
+	}
+	if _, err = fmt.Fprintf(out, "Conflict detected — %s\n", terminal.Count(len(stop.Conflicts), "file")); err != nil {
+		return nil, err
+	}
+	for _, conflict := range stop.Conflicts {
+		if _, err = fmt.Fprintln(out, "  "+display(conflict.Path)); err != nil {
+			return nil, err
+		}
+	}
+	for attempt := 1; ; attempt++ {
+		if err := verify(); err != nil {
+			return nil, err
+		}
+		start := time.Now()
+		done := s.engine.Report.Begin(s.ctx, "Analyzing conflicts (waiting for model or tools)")
+		analysis, analysisErr := analyzer.Analyze(s.ctx, stop)
+		done()
+		elapsed := time.Since(start)
+		if s.ctx.Err() != nil || cleanupUncertain(analysisErr) || failure.IsKind(analysisErr, failure.Audit) {
+			return nil, errors.Join(analysisErr, s.ctx.Err())
+		}
+		if err := verify(); err != nil {
+			return nil, err
+		}
+		analysisErr = errors.Join(analysisErr, analysis.Validate())
+		var result *resolver.Analysis
+		if analysisErr == nil {
+			analysis.BlockingQuestion = strings.TrimSpace(analysis.BlockingQuestion)
+			result = &analysis
+		}
+		action, guidance, inputErr := review.PromptAnalysis(s.ctx, s.reviewInput, out, result, display)
+		record := map[string]any{"analysis": result, "decision": action, "terminal_user_instruction": guidance, "duration_ms": elapsed.Milliseconds()}
+		if analysisErr != nil {
+			record["error"] = analysisErr.Error()
+		}
+		if inputErr != nil {
+			record["decision"] = "interrupted"
+		}
+		if err = evidence.JSON(fmt.Sprintf("attempt-%04d.json", attempt), record); err != nil {
+			return nil, errors.Join(err, inputErr)
+		}
+		if inputErr != nil {
+			if s.ctx.Err() != nil {
+				return nil, s.ctx.Err()
+			}
+			return nil, stopped("Cannot read analysis input; conflict preserved")
+		}
+		switch action {
+		case "quit":
+			return nil, journal.Attribute(stopped("Assistance stopped after analysis; conflict preserved"), "interruption", "user_quit", "analysis")
+		case "retry":
+			continue
+		case "skip":
+			return nil, verify()
+		default:
+			return &resolver.Guidance{Analysis: *result, UserInstruction: string(s.journal.Redact([]byte(guidance))), AllowAssumption: action == "assume"}, verify()
+		}
+	}
+}

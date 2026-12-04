@@ -29,6 +29,36 @@ type ProposalEvidence struct {
 	Directory, Feedback, UserFeedback, ValidationDiagnostic string
 	Decision                                                *Decision
 }
+type Analysis struct {
+	Summary          string `json:"summary"`
+	Intent           string `json:"intent"`
+	Strategy         string `json:"strategy"`
+	Uncertainties    string `json:"uncertainties"`
+	BlockingQuestion string `json:"blocking_question"`
+}
+
+func (a Analysis) Validate() error {
+	if strings.TrimSpace(a.Summary) == "" || strings.TrimSpace(a.Intent) == "" || strings.TrimSpace(a.Strategy) == "" {
+		return failure.New(failure.Execution, "Conflict analysis requires a summary, intent and strategy")
+	}
+	for _, field := range []string{a.Summary, a.Intent, a.Strategy, a.Uncertainties, a.BlockingQuestion} {
+		if !utf8.ValidString(field) || len(field) > 2048 {
+			return failure.New(failure.Execution, "Conflict analysis field is invalid or too long")
+		}
+	}
+	return nil
+}
+
+type Guidance struct {
+	Analysis        Analysis `json:"model_analysis"`
+	UserInstruction string   `json:"terminal_user_instruction,omitempty"`
+	AllowAssumption bool     `json:"user_authorized_assumption,omitempty"`
+}
+
+type Analyzer interface {
+	Analyze(context.Context, Stop) (Analysis, error)
+}
+
 type Review struct {
 	Round    int
 	Feedback string
@@ -55,6 +85,7 @@ type Stop struct {
 	Validation                       []string // literal argv, never shell text
 	ArtifactDirectory                string
 	Review                           *Review
+	Guidance                         *Guidance
 }
 type Decision struct {
 	Rationale  string  `json:"rationale"`

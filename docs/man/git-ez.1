@@ -10,6 +10,9 @@ git-ez \- AI-assisted native Git integration
 .B git ez
 .RI "rebase|merge|cherry-pick --continue " [ options ]
 .br
+.B git ez resolve
+.RI [ options ]
+.br
 .B git ez
 .RI "audit list|show " [ options ]
 .br
@@ -74,6 +77,24 @@ The former Status/Git integration completed/Journal stdout block is replaced by
 human summaries on stderr. Scripts parsing those strings must adapt; exit-code,
 explicit probe JSON and offline audit contracts are unchanged.
 See docs/terminal.md for examples and statistics definitions.
+.SH RESOLVE
+.B git ez resolve
+uses the current unmerged index entries to propose and stage resolutions.
+It leaves HEAD and the current operation in place. The command accepts
+.BR --repo ,
+.BR --interactive ,
+.BR --quiet ,
+and
+.BR --verbose .
+With
+.BR --interactive ,
+review the proposal before it is staged.
+.PP
+After resolving a native rebase conflict, inspect the staged changes with
+.BR "git diff --cached" .
+Stage any edits you make to the resolution and invoke
+.BR "git rebase --continue" .
+Repeat at later stops if needed.
 .SH PROBE
 .B git ez probe
 prints a readable provider/model and compatibility-check report. Checks not reached

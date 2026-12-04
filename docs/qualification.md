@@ -9,6 +9,16 @@ uses actual isolated Git executables, not simulated version output. See
 [Git compatibility](git-compatibility.md)
 for the executed version evidence and accepted native signoff limitation.
 
+## Manual conflict resolution
+
+Deterministic tests start a native rebase, run `git ez resolve` at its conflict
+stop and verify that HEAD, the branch and the replayed commit stay in place.
+Coverage includes automatic staging, interactive acceptance and quit, and
+native continuation after the caller edits the staged result. A loopback
+Genkit fixture exercises a detached conflict with no active operation.
+Separate engine regressions verify preservation of existing staged and unstaged
+edits, audit counters and detection of operation metadata changes before staging.
+
 ## Material acceptance requirements still open
 
 * Successful representative semantic resolution with a sufficiently capable model,

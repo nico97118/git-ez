@@ -62,6 +62,19 @@ Compact report finalization records the dispatched command status independently
 of Git integration completion. For example, `resolve` can succeed after staging
 the resolution while leaving continuation to the caller.
 
+## Export and offline consultation
+
+`git ez audit export [<full-id>] --output result.audit` creates a ZIP-compressed
+snapshot of a finalized audit. With no ID it selects the worktree’s latest
+finalized audit. With no output path it creates `<id>.audit` in the current
+directory. Existing files are protected from replacement.
+
+Run `git ez audit show --path result.audit` from any directory. Use
+`--format=json` for the final report or `--verbose` for the detailed evidence
+when present. In archive JSON, `audit_path` is relative to the archive root.
+An archive includes the detailed evidence and may contain sensitive project
+data. Exports and reads are limited to 10,000 files and 256 MiB of expanded data.
+
 ## Metadata, timing and outcomes
 
 `operation` records merge, rebase, cherry-pick or resolve, plus continuation and

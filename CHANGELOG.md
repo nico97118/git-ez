@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Export a finalized audit as a compressed `.audit` file and inspect it
+  outside the original repository.
+
 - Query a final JSON report at `ez/audits/<id>/report.json` for each integration,
   including native successes. Use `--run-id-file` to identify the exact report
   in CI.

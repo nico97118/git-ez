@@ -118,4 +118,10 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     run(moved, 'ez', 'merge', 'feature', '--run-id-file', str(handoff), code=2)
     assert handoff.read_text().strip() == linked_id
     cases.append(dict(case='handoff refuses to replace an existing ID'))
+    archive = root / 'native.audit'
+    assert run(moved, 'ez', 'audit', 'export', '--output', str(archive)) == str(archive)
+    exported = report(root, '--path', str(archive))
+    assert exported['execution_summary']['execution_id'] == linked_id and exported['audit_path'] is None
+    run(moved, 'ez', 'audit', 'export', linked_id, '--output', str(archive), code=2)
+    cases.append(dict(case='compressed native audit opens offline and export protects existing files'))
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps(dict(binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),real_model_requests=0,cases=cases),indent=2)+'\n');print(json.dumps(dict(audit_cases=len(cases),failures=0)))

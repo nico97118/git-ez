@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"math/big"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -42,6 +43,7 @@ type Request struct {
 	MessageFile           *string
 	RunID, AuditPath      *string
 	RunIDFile             string
+	AuditOutput           string
 	Latest                bool
 	Verbose               bool
 	Quiet                 bool
@@ -63,6 +65,9 @@ func specs(command, subcommand string) []flagSpec {
 	}
 	if command == "audit" {
 		s = append(s, flagSpec{"repo", "", 1})
+		if subcommand == "export" {
+			return append(s, flagSpec{"output", "o", 1})
+		}
 		if subcommand == "show" {
 			return append(s, flagSpec{"path", "", 1}, flagSpec{"verbose", "", 0}, flagSpec{"format", "", 1}, flagSpec{"latest", "", 0})
 		}
@@ -228,6 +233,11 @@ func Parse(input []string) (Request, error) {
 				return usage("--run-id-file requires a file path")
 			}
 			r.RunIDFile = value
+		case "output":
+			if value == "" || filepath.Ext(value) != ".audit" {
+				return usage("--output requires a path ending in .audit")
+			}
+			r.AuditOutput = pathArgument(value)
 		case "path":
 			value = pathArgument(value)
 			r.AuditPath = &value
@@ -341,7 +351,7 @@ func Parse(input []string) (Request, error) {
 			continue
 		}
 		if r.Command == "audit" && r.AuditCommand == "" {
-			if arg != "list" && arg != "show" {
+			if arg != "list" && arg != "show" && arg != "export" {
 				return r, usage("Unsupported audit command: " + arg)
 			}
 			r.AuditCommand = arg
@@ -416,7 +426,7 @@ func (r Request) Prepare() (Request, error) {
 	if r.Format == "json" && r.AuditCommand == "show" && r.Verbose {
 		return r, usage("--verbose requires text audit output")
 	}
-	if r.AuditPath != nil && r.Format == "json" {
+	if r.AuditPath != nil && r.Format == "json" && filepath.Ext(*r.AuditPath) != ".audit" {
 		return r, usage("--path requires text audit output")
 	}
 	if r.AuditPath != nil && r.RunID != nil {

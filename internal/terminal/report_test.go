@@ -6,6 +6,9 @@ import (
 	"bytes"
 	"context"
 	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -68,4 +71,17 @@ func TestUnavailableReportingDoesNotBlockLifecycle(t *testing.T) {
 	stop()
 	r.Stop()
 	r.Diagnostic("Failure remains an operation result, not a reporting decision")
+}
+
+func TestCommandQuotingDoesNotExecuteShellSyntax(t *testing.T) {
+	marker := filepath.Join(t.TempDir(), "must-not-exist")
+	for _, value := range []string{"", "simple", "O'Reilly", "$(touch " + marker + ")", "line\nsecond", "semi;touch " + marker} {
+		raw, err := exec.Command("/bin/sh", "-c", "printf '%s' "+Command([]string{value})).Output()
+		if err != nil || string(raw) != value {
+			t.Fatal(string(raw), err, value)
+		}
+	}
+	if _, err := os.Stat(marker); !os.IsNotExist(err) {
+		t.Fatal("shell injection executed", err)
+	}
 }

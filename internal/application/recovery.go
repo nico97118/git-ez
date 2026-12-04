@@ -14,6 +14,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/terminal"
 )
 
 // Recovery advice observes current native state; it never resumes Git or a model.
@@ -83,15 +84,7 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 				arg = strings.ReplaceAll(arg, secret, "<redacted>")
 			}
 		}
-		args[i] = shellArgument(arg)
+		args[i] = arg
 	}
-	fmt.Fprintf(out, "%s is still in progress. Resolve the remaining conflicts manually and stage them, then resume with:\n  %s\nOr use native Git in the repository:\n  git %s --continue\n", q.Command, review.SafeText(strings.Join(args, " ")), q.Command)
-}
-func shellArgument(value string) string {
-	if value != "" && strings.IndexFunc(value, func(r rune) bool {
-		return !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || strings.ContainsRune("_@%+=:,./-", r))
-	}) < 0 {
-		return value
-	}
-	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
+	fmt.Fprintf(out, "%s is still in progress. Resolve the remaining conflicts manually and stage them, then resume with:\n  %s\nOr use native Git in the repository:\n  git %s --continue\n", q.Command, review.SafeText(terminal.Command(args)), q.Command)
 }

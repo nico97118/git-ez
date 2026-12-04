@@ -103,8 +103,27 @@ class ReleaseCandidateTests(unittest.TestCase):
             candidate.update_release_pr(REPO)
         read.assert_not_called()
 
+    def test_release_candidate_accepts_manifest_before_and_after_move(self):
+        run = {"head_sha": SHA, "conclusion": "success", "head_repository": {"full_name": REPO}}
+        for pr_path, source_path in (
+            (candidate.LEGACY_MANIFEST, candidate.LEGACY_MANIFEST),
+            (candidate.LEGACY_MANIFEST, candidate.MANIFEST),
+            (candidate.MANIFEST, candidate.MANIFEST),
+        ):
+            with self.subTest(pr_path=pr_path, source_path=source_path):
+                files = [[{"filename": name} for name in (pr_path, "CHANGELOG.md")]]
+                with patch.object(candidate.subprocess, "run") as git_run, patch.object(
+                    candidate, "gh_pages", side_effect=[[[pull_request()]], files, [{"workflow_runs": [run]}]],
+                ), patch.object(
+                    candidate, "git", side_effect=[source_path + "\n", '{".":"0.1.0-alpha.3"}', "changelog"],
+                ) as git, patch.object(candidate, "validate_changelog") as validate:
+                    git_run.return_value.returncode = 0
+                    self.assertEqual(candidate.find_candidate(SHA, REPO), (123, "v0.1.0-alpha.3"))
+                    git.assert_any_call("show", f"{SHA}:{source_path}")
+                    validate.assert_called_once_with("changelog", "0.1.0-alpha.3", REPO)
+
     def test_requires_successful_main_ci_for_exact_sha(self):
-        files = [[{"filename": name} for name in (".release-please-manifest.json", "CHANGELOG.md")]]
+        files = [[{"filename": name} for name in ("cmd/git-ez/release-version.json", "CHANGELOG.md")]]
         run = {"head_sha": "b" * 40, "conclusion": "success", "head_repository": {"full_name": REPO}}
         with patch.object(candidate.subprocess, "run") as git, patch.object(
             candidate, "gh_pages", side_effect=[[[pull_request()]], files, [{"workflow_runs": [run]}]],
@@ -115,7 +134,7 @@ class ReleaseCandidateTests(unittest.TestCase):
 
     def test_rejects_release_pr_that_also_changes_workflow(self):
         files = [[{"filename": name} for name in (
-            ".release-please-manifest.json", "CHANGELOG.md", ".github/workflows/release.yml",
+            "cmd/git-ez/release-version.json", "CHANGELOG.md", ".github/workflows/release.yml",
         )]]
         with patch.object(candidate.subprocess, "run") as git, patch.object(
             candidate, "gh_pages", side_effect=[[[pull_request()]], files],

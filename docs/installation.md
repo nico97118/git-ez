@@ -239,6 +239,11 @@ version:
 CGO_ENABLED=0 GOTOOLCHAIN=local GOPROXY=off GOSUMDB=off go build -mod=vendor -buildvcs=false -trimpath -ldflags "-s -w -buildid= -X main.version=VERSION" -o git-ez ./cmd/git-ez
 ```
 
+A plain `go build ./cmd/git-ez` uses the version declared in
+`cmd/git-ez/release-version.json`. In a Git checkout, an untagged commit adds
+`+dev.<commit>` and local modifications add `.dirty` to that suffix. The
+explicit linker version in the command above takes precedence.
+
 Production binaries omit linker symbols/DWARF. Rebuild without `-s -w` for debugging;
 use `-gcflags=all="-N -l"` when needed. Such a debugging binary intentionally differs
 from the production binary. See [release engineering](release-engineering.md).

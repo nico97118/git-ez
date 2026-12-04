@@ -26,7 +26,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version=$(jq -er '.["."]' .release-please-manifest.json)
+          version=$(jq -er '.["."]' cmd/git-ez/release-version.json)
           published=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" |
             jq -r --arg tag "v$version" 'flatten | any(.tag_name == $tag and (.draft | not))')
           if [[ "$published" != true ]]; then
@@ -39,6 +39,7 @@ jobs:
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           target-branch: main
+          manifest-file: cmd/git-ez/release-version.json
           skip-github-release: true
       - name: Move the curated entries into the release section
         if: steps.policy.outputs.ready == 'true'

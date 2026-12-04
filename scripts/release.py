@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
-from release_candidate import SHA, manifest_version
+from release_candidate import SHA, manifest_version_at_revision
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
@@ -50,7 +50,7 @@ else:
     tags = [t for t in tags if re.fullmatch('v\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?', t)]
     tag = tags[0] if len(tags) == 1 else None
     if a.candidate_tag:
-        expected = 'v' + manifest_version(git('show', revision + ':.release-please-manifest.json'))
+        expected = 'v' + manifest_version_at_revision(revision)
         tag_commit = subprocess.run(
             ['git', 'rev-parse', '--verify', '--quiet', f'refs/tags/{expected}^{{commit}}'],
             cwd=ROOT, capture_output=True, text=True, check=False,

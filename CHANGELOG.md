@@ -11,6 +11,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Source builds report the declared release version and identify untagged or modified Git checkouts in `--version`.
 - Use `nico97118/git-ez` for GitHub releases and installation.
 - Run native macOS release qualification on Apple silicon. Intel Mac archives
   remain available with build and static archive verification.

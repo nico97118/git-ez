@@ -16,6 +16,7 @@ import (
 	"sort"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
@@ -152,7 +153,7 @@ func decodeRun(directory string) (savedRun, error) {
 	}
 	return savedRun{directory, data}, nil
 }
-func discover(ctx context.Context, g git.Client, warnings io.Writer) ([]savedRun, error) {
+func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNative bool) ([]savedRun, error) {
 	gitdir, e := g.GitDir(ctx)
 	if e != nil {
 		return nil, e
@@ -185,6 +186,18 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer) ([]savedRun
 		}
 		directory := filepath.Join(path, entry.Name())
 		run, e := decodeRun(directory)
+		if os.IsNotExist(e) && includeNative && journal.IsExecutionID(entry.Name()) {
+			report, err := loadExecution(gitdir, entry.Name())
+			if err == nil {
+				runs = append(runs, savedRun{directory: directory, data: map[string]any{
+					"id": report.Summary.ExecutionID, "created_at": report.Summary.Timing.StartedAt.Format(time.RFC3339Nano),
+					"operation": report.Summary.Operation.Type, "branch": "-", "status": report.Summary.Outcome.Status,
+					"worktree": report.Worktree,
+				}})
+				continue
+			}
+			e = err
+		}
 		if os.IsNotExist(e) {
 			continue
 		}
@@ -202,11 +215,12 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer) ([]savedRun
 		runs = append(runs, run)
 	}
 	sort.Slice(runs, func(i, j int) bool {
-		a, b := text(runs[i].data["created_at"]), text(runs[j].data["created_at"])
-		if a == b {
+		a, _ := time.Parse(time.RFC3339Nano, text(runs[i].data["created_at"]))
+		b, _ := time.Parse(time.RFC3339Nano, text(runs[j].data["created_at"]))
+		if a.Equal(b) {
 			return text(runs[i].data["id"]) > text(runs[j].data["id"])
 		}
-		return a > b
+		return a.After(b)
 	})
 	return runs, nil
 }
@@ -229,7 +243,7 @@ func ConsultTo(ctx context.Context, g git.Client, action string, id, path *strin
 		}
 		return renderTo(run, verbose, out)
 	}
-	runs, e := discover(ctx, g, warnings)
+	runs, e := discover(ctx, g, warnings, true)
 	if e != nil {
 		return e
 	}
@@ -271,7 +285,7 @@ func selectRun(ctx context.Context, g git.Client, id, path *string, warnings io.
 		}
 		return run, nil
 	}
-	runs, err := discover(ctx, g, warnings)
+	runs, err := discover(ctx, g, warnings, false)
 	if err != nil {
 		return savedRun{}, err
 	}

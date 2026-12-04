@@ -45,7 +45,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-signal-')as temporary:
   else:assert child.returncode==-signal.SIGINT,(mode,child.returncode,stdout,stderr)
   assert 'waitpid' not in stdout+stderr,(mode,stdout,stderr)
   if master is None:assert 'Check in progress' in stderr and 'git-ez:' not in stdout and '\x1b' not in stderr,(mode,stdout,stderr)
-  assert 'Git integration is complete.' in stdout+stderr and 'git ez merge --continue' not in stdout+stderr,(mode,stdout,stderr)
+  assert 'Merge completed successfully.' in stdout+stderr and 'git ez merge --continue' not in stdout+stderr,(mode,stdout,stderr)
   # Preflight may retain an empty storage directory; no LLM run may exist.
   runs=repo/'.git/ez/audits'
   assert audit.returncode==0 and not audit.stderr,audit

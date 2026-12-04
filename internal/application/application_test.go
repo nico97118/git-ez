@@ -211,7 +211,7 @@ func TestInterruptedFinalValidationDoesNotRecommendContinuingCompletedGit(t *tes
 			if native {
 				expected = 130
 			}
-			if !<-done || code != expected || !strings.Contains(diag.String(), "Git integration is complete.") || !strings.Contains(diag.String(), "Final validation failed.") || strings.Contains(out.String(), "Git integration completed:") || strings.Contains(diag.String(), "git ez merge --continue") {
+			if !<-done || code != expected || !strings.Contains(diag.String(), "Merge completed successfully.") || !strings.Contains(diag.String(), "Final validation interrupted.") || strings.Contains(out.String(), "Git integration completed:") || strings.Contains(diag.String(), "git ez merge --continue") {
 				t.Fatal(code, out.String(), diag.String())
 			}
 			active, err := g.Active(context.Background())
@@ -234,7 +234,7 @@ func TestModelFreeValidationFailureKeepsDiagnosticsWithoutPersistentAudit(t *tes
 	testutil.Must(t, g, "config", "ez.apiKey", "diagnostic-secret")
 	var out, diag bytes.Buffer
 	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--repo", g.Dir, "--check", "sh", "-c", "printf native-check-diagnostic; printf diagnostic-secret >&2; exit 7"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
-	if code != 1 || !strings.Contains(diag.String(), "Git integration is complete.") || !strings.Contains(diag.String(), "Final validation failed.") || strings.Contains(out.String(), "Git integration completed:") || !strings.Contains(diag.String(), "native-check-diagnostic") || !strings.Contains(diag.String(), "<redacted>") || strings.Contains(diag.String(), "diagnostic-secret") {
+	if code != 1 || !strings.Contains(diag.String(), "Merge completed successfully.") || !strings.Contains(diag.String(), "Final validation failed.") || strings.Contains(out.String(), "Git integration completed:") || !strings.Contains(diag.String(), "native-check-diagnostic") || !strings.Contains(diag.String(), "<redacted>") || strings.Contains(diag.String(), "diagnostic-secret") {
 		t.Fatal(code, out.String(), diag.String())
 	}
 	if entries, err := filepath.Glob(filepath.Join(g.Dir, ".git/ez/audits/*/run.json")); err != nil || len(entries) != 0 {

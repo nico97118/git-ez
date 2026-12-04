@@ -22,9 +22,13 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 			return
 		}
 		if q.Command == "resolve" {
-			report.Highlight(termstyle.Success, "git-ez: Resolutions staged. Review with git diff --cached.")
+			report.Highlight(termstyle.Success, "git-ez: Resolutions staged.")
+			report.Info("  Review staged changes with git diff --cached.")
 		} else {
 			report.Highlight(termstyle.Success, "git-ez: %s completed successfully.", name)
+			if r.FinalValidation == "passed" {
+				report.Highlight(termstyle.Success, "  Final validation passed.")
+			}
 		}
 		report.Info("  %s resolved (%s)", terminal.Count(r.ConflictSets, "conflict set"), terminal.Count(r.ConflictFiles, "file occurrence"))
 		report.Info("  Resolution time: %.1fs", r.ResolutionTime.Seconds())
@@ -35,10 +39,19 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 	}
 	if r.Integrated {
 		report.DiagnosticStyle(termstyle.Success, "git-ez: %s completed successfully.", name)
-		if r.FinalValidationFailed {
-			report.DiagnosticStyle(termstyle.Failure, "git-ez: Final validation failed.")
+		switch r.FinalValidation {
+		case "interrupted":
+			report.DiagnosticStyle(termstyle.Warning, "  Final validation interrupted.")
+		case "timed_out":
+			report.DiagnosticStyle(termstyle.Failure, "  Final validation timed out.")
+		case "not_started":
+			report.DiagnosticStyle(termstyle.Failure, "  Final validation could not start.")
+		case "failed":
+			report.DiagnosticStyle(termstyle.Failure, "  Final validation failed.")
+		case "passed":
+			report.DiagnosticStyle(termstyle.Success, "  Final validation passed.")
 		}
-		report.Diagnostic("  Git integration is complete. Review the errors before proceeding.")
+		report.Diagnostic("  Review the diagnostics before proceeding.")
 	} else if r.ResolverCalls > 0 {
 		if errors.Is(err, context.Canceled) {
 			report.DiagnosticStyle(termstyle.Warning, "git-ez: Conflict resolution interrupted.")

@@ -116,7 +116,7 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	g := testutil.Conflicted(t)
 	testutil.Must(t, g, "merge", "--abort")
 	testutil.Must(t, g, "config", "ez.model", "fixture")
-	linked := filepath.Join(t.TempDir(), "assisted")
+	linked := filepath.Join(t.TempDir(), "assisted worktree")
 	testutil.Must(t, g, "worktree", "add", "-b", "assisted", linked)
 	gitdir := testutil.Must(t, g, "-C", linked, "rev-parse", "--absolute-git-dir")
 	text := "combined\n"
@@ -133,7 +133,8 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	report := readExecutionReport(t, app, linked, id)
 	if report.AuditPath == nil || *report.AuditPath != filepath.Join(gitdir, "ez", "audits", id, "run.json") ||
 		report.Summary.Conflicts.Encountered != 1 || report.Summary.Conflicts.ResolvedByLLM != 1 ||
-		!strings.Contains(diagnostics.String(), "Audit ID: "+id) {
+		!strings.Contains(diagnostics.String(), "Audit ID: "+id) ||
+		!strings.Contains(diagnostics.String(), "View audit: git ez audit show "+id+" --repo '"+linked+"'") {
 		t.Fatalf("%+v\n%s", report, diagnostics.String())
 	}
 	if _, err := os.Stat(*report.AuditPath); err != nil {

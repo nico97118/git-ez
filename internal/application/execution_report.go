@@ -17,6 +17,8 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type reportData struct {
@@ -48,13 +50,27 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	id, publishErr := saveExecution(publishCtx, q, data, metrics, exitCode, err)
-	if publishErr == nil && handoff != "" {
-		publishErr = writeRunID(handoff, id)
-	}
 	if publishErr != nil {
-		fmt.Fprintln(streams.Err, "git-ez: Warning: could not deliver execution report ID ("+review.SafeText(publishErr.Error())+").")
-	} else if !q.Quiet && (exitCode != 0 || data.result.ResolverCalls > 0) {
-		fmt.Fprintln(streams.Err, "git-ez: Audit ID: "+id)
+		fmt.Fprintln(streams.Err, "git-ez: Warning: could not publish the execution report ("+review.SafeText(publishErr.Error())+").")
+		return code, err
+	}
+	if handoff != "" {
+		if handoffErr := writeRunID(handoff, id); handoffErr != nil {
+			fmt.Fprintln(streams.Err, "git-ez: Warning: could not write --run-id-file ("+review.SafeText(handoffErr.Error())+").")
+		}
+	}
+	if !q.Quiet && (exitCode != 0 || data.result.ResolverCalls > 0) {
+		report := terminal.New(streams.Err, terminal.Default, data.secret)
+		report.Highlight(termstyle.Heading, "git-ez: Audit ID: %s", id)
+		args := []string{"git", "ez", "audit", "show", id}
+		if q.Repo != "." {
+			repo := q.Repo
+			if data.secret != "" {
+				repo = strings.ReplaceAll(repo, data.secret, "<redacted>")
+			}
+			args = append(args, "--repo", repo)
+		}
+		report.Info("  View audit: %s", terminal.Command(args))
 	}
 	return code, err
 }

@@ -41,5 +41,5 @@ for system in ('linux','freebsd','darwin'):
     offset+=size
    assert all(x.startswith(('/usr/lib/','/System/Library/')) for x in libs);record['shared_libraries']=libs
   records.append(record)
-(a.evidence/'distribution-inventory.json').write_text(json.dumps({'builds':records,'license_texts':len(notices),'runtime_prerequisites':['native Git','host OS'],'not_bundled':['Python reference SDKs','ssh-keygen (signature tests only)'],'release_approval':False},indent=2)+'\n')
+(a.evidence/'distribution-inventory.json').write_text(json.dumps({'builds':records,'license_texts':len(notices),'runtime_prerequisites':['native Git','host OS'],'not_bundled':['ssh-keygen (signature tests only)'],'release_approval':False},indent=2)+'\n')
 print(json.dumps({'targets':len(records),'linked_modules':sorted({x['linked_external_modules'] for x in records}),'license_texts':len(notices)}))

@@ -29,8 +29,8 @@ func fixture(t *testing.T) (git.Client, *journal.Journal) {
 	t.Cleanup(func() { j.Close() })
 	return g, j
 }
-func TestPythonAndLegacyGoOfflineConsultation(t *testing.T) {
-	path, e := filepath.Abs("testdata/python-v4")
+func TestSchemaV4OfflineConsultation(t *testing.T) {
+	path, e := filepath.Abs("testdata/schema-v4")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -42,7 +42,7 @@ func TestPythonAndLegacyGoOfflineConsultation(t *testing.T) {
 		if strings.Contains(text, "synthetic-reference-secret") {
 			t.Fatal("reference credential escaped writer")
 		}
-		if verbose && (!strings.Contains(text, "langchain") || !strings.Contains(text, "git diff")) {
+		if verbose && (!strings.Contains(text, "fixture-message") || !strings.Contains(text, "git diff")) {
 			t.Fatal("legacy traces missing")
 		}
 	}

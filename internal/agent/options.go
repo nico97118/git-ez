@@ -9,8 +9,8 @@ import (
 	"strings"
 )
 
-// Normalize the pinned reference's JSON-expressible provider fields. LangChain
-// identity/log metadata stays local; transport/client overrides remain forbidden.
+// Normalize native provider options. Identity and logging metadata stay local,
+// and transport and client overrides are rejected.
 func nativeValue(key string, value any) (any, error) {
 	if value == nil {
 		return nil, nil
@@ -118,7 +118,7 @@ func nativeValue(key string, value any) (any, error) {
 		}
 		return b, nil
 	case "rate_limiter", "custom_get_token_ids":
-		return nil, fail("This reference field requires a non-JSON Python object")
+		return nil, fail("This option cannot be configured through JSON")
 	}
 	return value, nil
 }

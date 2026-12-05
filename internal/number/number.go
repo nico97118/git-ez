@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: 2026 git-ez contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Package number preserves the reference's Python decimal argument grammar.
+// Package number parses decimal command-line arguments.
 // Native Git remains responsible for Git configuration integer/boolean syntax.
 package number
 

@@ -1,6 +1,6 @@
 # git-ez — resolution journal
 
-Run: python-v4
+Run: schema-v4
 Recorded status: **succeeded**
 Operation: merge feature
 Branch: main
@@ -33,4 +33,4 @@ Validation: passed
 Command: \["test-command"\]
 Exit code: 0
 
-Files: internal/audit/testdata/python-v4
+Files: internal/audit/testdata/schema-v4

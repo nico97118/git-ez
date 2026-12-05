@@ -107,6 +107,35 @@ if desired and if your platform does not already search those directories.
 `git ez --help` uses the installed manual. The installer verifies the executable
 through its direct destination path even if that directory is not on PATH.
 
+## Shell completion
+
+The binary prints shell scripts for Bash and Zsh. Once loaded, they complete
+Git-Ez commands and options for both `git ez` and `git-ez`. The scripts use the
+shell's existing Git completion when invoked as `git ez`.
+
+For Bash, load the Git project's `git-completion.bash` first, then load the
+Git-Ez script. Replace the first path with the location used by your Git
+installation. Using a file also works with macOS Bash 3.2.
+
+```bash
+source /path/to/git-completion.bash
+git ez completion bash > "$HOME/.git-ez-completion.bash"
+source "$HOME/.git-ez-completion.bash"
+```
+
+For Zsh, load the Git-Ez script after `compinit`:
+
+```zsh
+autoload -Uz compinit
+compinit
+source <(git ez completion zsh)
+```
+
+Add the relevant `source` line to your shell startup file to load it in future
+sessions. Git-Ez completes command names and options. For example, try
+`git ez audit sh<Tab>` or `git ez merge --ass<Tab>`. It leaves the shell command
+passed to `--check` alone and resumes suggesting Git-Ez options after it.
+
 ## Upgrades, downgrades and existing files
 
 Run the same installer again for the latest selected release. Use `--version` for

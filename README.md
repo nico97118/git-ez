@@ -130,6 +130,7 @@ See [terminal behavior and output conventions](docs/terminal.md) for examples.
 `git-ez --help` lists the commands. Use `git-ez rebase --help` or
 `git-ez audit show --help` for the supported options. Arbitrary Git option
 forwarding, automatic fetch/push/stash and automatic worktree creation are not provided.
+See [shell completion setup](docs/installation.md#shell-completion) for Bash and Zsh.
 
 ## OpenRouter
 

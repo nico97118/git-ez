@@ -106,9 +106,14 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      assert '\x1b[1mConflict analysis (model-reported)\x1b[0m' in result.stderr, result.stderr
      assert '\x1b[33mConflict detected' in result.stderr, result.stderr
      assert '\x1b[32m+combined\x1b[0m' in result.stderr, result.stderr
+     assert '\n\n\x1b[1mResolution summary and uncertainties:\x1b[0m\n(model-reported, not independently verified)\n\n' in result.stderr, result.stderr
+     assert '\n\n\x1b[1mValidation (git-ez):\x1b[0m' in result.stderr, result.stderr
     else:
      assert all(code not in result.stderr for code in ('\x1b[0m','\x1b[1m','\x1b[31m','\x1b[32m','\x1b[33m')), result.stderr
     presentation=result.stdout+result.stderr
+    if action!='accept' or provider!='openai':
+     assert '\n\nResolution summary and uncertainties:\n(model-reported, not independently verified)\n\n' in presentation, presentation
+     assert '\n\nValidation (git-ez):' in presentation, presentation
     for activity in (
      f'Model for conflict analysis: fixture ({provider})',
      'Checked the submitted conflict analysis',

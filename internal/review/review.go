@@ -111,7 +111,7 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 	case "User check: failed":
 		checkStyle = termstyle.Failure
 	}
-	if _, err = fmt.Fprintf(out, "%s\n  Proposal content and conflict-marker checks passed.\n  %s\n",
+	if _, err = fmt.Fprintf(out, "\n%s\n  Proposal content and conflict-marker checks passed.\n  %s\n",
 		p.Color.Text(termstyle.Heading, "Validation (git-ez):"), p.Color.Text(checkStyle, SafeText(p.Validation))); err != nil {
 		return
 	}

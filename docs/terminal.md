@@ -105,10 +105,15 @@ its existing admission policy, but is not displayed as an objective quality scor
 git-ez: Review proposed resolution
 Conflict set 1 | 1 file | Attempt 1
   src/network.c
+
 Proposed diff:
 ...
-Resolution summary and uncertainties (model-reported, not independently verified):
+
+Resolution summary and uncertainties:
+(model-reported, not independently verified)
+
 Preserved configuration validation. Runtime behavior has not been verified.
+
 Validation (git-ez):
   Proposal content and conflict-marker checks passed.
   User check: passed

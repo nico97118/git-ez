@@ -164,31 +164,25 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 	}
 	render := func(out io.Writer) error {
 		color := termstyle.For(out)
-		for _, name := range []string{"worktree.diff"} {
-			if _, e := fmt.Fprintln(out, color.Text(termstyle.Heading, "Proposed diff:")); e != nil {
-				return e
-			}
-			source, e := j.OpenEvidence(name)
-			if e != nil {
-				return e
-			}
-			e = errors.Join(review.WriteDiff(out, source, color), source.Close())
-			if e != nil {
-				return e
-			}
-			if _, e := fmt.Fprintln(out); e != nil {
-				return e
-			}
+		if _, e := fmt.Fprintln(out, "\n"+color.Text(termstyle.Heading, "Proposed diff:")); e != nil {
+			return e
+		}
+		source, e := j.OpenEvidence("worktree.diff")
+		if e != nil {
+			return e
+		}
+		if e = errors.Join(review.WriteDiff(out, source, color), source.Close()); e != nil {
+			return e
 		}
 		for _, file := range withoutDiff {
 			path := review.SafeText(string(j.Redact([]byte(file.path))))
 			if file.artifact == "" {
-				if _, err := fmt.Fprintf(out, "Proposed deletion: %s\n", path); err != nil {
+				if _, err := fmt.Fprintln(out, "\n"+color.Text(termstyle.Heading, "Proposed deletion:")+" "+path); err != nil {
 					return err
 				}
 				continue
 			}
-			if _, err := fmt.Fprintf(out, "Proposed file contents: %s\n", path); err != nil {
+			if _, err := fmt.Fprintln(out, "\n"+color.Text(termstyle.Heading, "Proposed file contents:")+" "+path); err != nil {
 				return err
 			}
 			source, err := j.OpenEvidence(file.artifact)
@@ -202,7 +196,9 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 				return err
 			}
 		}
-		_, e := fmt.Fprintln(out, review.SafeText(string(j.Redact([]byte("Resolution summary and uncertainties (model-reported, not independently verified):\n"+decision.Rationale)))))
+		_, e = fmt.Fprintf(out, "\n%s\n(model-reported, not independently verified)\n\n%s\n",
+			color.Text(termstyle.Heading, "Resolution summary and uncertainties:"),
+			review.SafeText(string(j.Redact([]byte(decision.Rationale)))))
 		return e
 	}
 	return render, hashes, nil
@@ -494,7 +490,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				reviewOut = io.Discard
 			}
 			color := termstyle.For(reviewOut)
-			fmt.Fprintf(reviewOut, "%s\nConflict set %d | %s | Attempt %d\n", color.Text(termstyle.Heading, "git-ez: Review proposed resolution"), s.result.ConflictSets, terminal.Count(len(stop.Conflicts), "file"), len(previous)+1)
+			fmt.Fprintf(reviewOut, "\n%s\nConflict set %d | %s | Attempt %d\n", color.Text(termstyle.Heading, "git-ez: Review proposed resolution"), s.result.ConflictSets, terminal.Count(len(stop.Conflicts), "file"), len(previous)+1)
 			for _, c := range stop.Conflicts {
 				fmt.Fprintln(reviewOut, review.SafeText(string(s.journal.Redact([]byte("  "+c.Path)))))
 			}

@@ -27,6 +27,9 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Separate the proposed diff, model summary, and validation in interactive
+  reviews with whitespace and styled headings.
+
 - During assisted resolution, show the model and phase, display request waits on a
   temporary terminal line, and keep a transcript of completed tool actions.
 

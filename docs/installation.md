@@ -109,7 +109,7 @@ through its direct destination path even if that directory is not on PATH.
 
 ## Shell completion
 
-The binary prints shell scripts for Bash and Zsh. Once loaded, they complete
+The binary prints shell scripts for Bash, Fish and Zsh. Once loaded, they complete
 Git-Ez commands and options for both `git ez` and `git-ez`. The scripts use the
 shell's existing Git completion when invoked as `git ez`.
 
@@ -123,6 +123,21 @@ git ez completion bash > "$HOME/.git-ez-completion.bash"
 source "$HOME/.git-ez-completion.bash"
 ```
 
+For Fish 4.0.2 or newer, load the script in the current session. Older Fish
+versions can lose quoting when delegating completion from `git ez` to `git-ez`.
+
+```fish
+git ez completion fish | source
+```
+
+For future sessions, save the script as `git-ez.fish` in your Fish completion
+directory:
+
+```fish
+mkdir -p $__fish_config_dir/completions
+git ez completion fish > $__fish_config_dir/completions/git-ez.fish
+```
+
 For Zsh, load the Git-Ez script after `compinit`:
 
 ```zsh
@@ -131,8 +146,8 @@ compinit
 source <(git ez completion zsh)
 ```
 
-Add the relevant `source` line to your shell startup file to load it in future
-sessions. Git-Ez completes command names and options. For example, try
+For Bash or Zsh, add the relevant `source` line to your shell startup file to
+load it in future sessions. Git-Ez completes command names and options. For example, try
 `git ez audit sh<Tab>` or `git ez merge --ass<Tab>`. It leaves the shell command
 passed to `--check` alone and resumes suggesting Git-Ez options after it.
 

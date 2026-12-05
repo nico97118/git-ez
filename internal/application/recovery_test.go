@@ -26,13 +26,13 @@ func TestNativeRecoveryHintRedactsCredentialsBeforeShellQuoting(t *testing.T) {
 		if loaded {
 			c.APIKey = &configured
 		}
-		q := cli.Request{Command: "merge", Continue: true, Interactive: true, Repo: "path's space", Check: []string{"validate", "--token", direct, "--env", environment, "--selected", configured}}
+		q := cli.Request{Command: "merge", Continue: true, Repo: "path's space", Check: "validate --token \"" + direct + "\" --env \"" + environment + "\" --selected \"" + configured + "\""}
 		var out bytes.Buffer
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		continuationHint(ctx, g, c, q, &out)
 		text := out.String()
-		if !strings.Contains(text, "git ez merge --continue --interactive --repo 'path'\"'\"'s space'") || strings.Contains(text, direct) || strings.Contains(text, environment) || strings.Contains(text, "native'\"'\"'credential") || strings.Contains(text, "environment") {
+		if !strings.Contains(text, "git ez merge --continue --assume-yes --repo 'path'\"'\"'s space'") || strings.Contains(text, direct) || strings.Contains(text, environment) || strings.Contains(text, "native'\"'\"'credential") || strings.Contains(text, "environment") {
 			t.Fatal(text)
 		}
 		if loaded && strings.Contains(text, configured) {

@@ -124,7 +124,7 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	app := application.Application{Version: "test", Resolver: fake}
 	file := filepath.Join(t.TempDir(), "run-id")
 	var out, diagnostics bytes.Buffer
-	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--repo", linked, "--run-id-file", file}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--repo", linked, "-y", "--run-id-file", file}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
 	raw, err := os.ReadFile(file)
 	if code != 0 || err != nil {
 		t.Fatal(code, err, diagnostics.String())

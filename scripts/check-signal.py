@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 git-ez contributors
 # SPDX-License-Identifier: GPL-3.0-only
 """Qualify direct and actual Git-extension cancellation using synthetic validation."""
-import argparse,fcntl,hashlib,json,os,pathlib,pty,select,signal,subprocess,sys,tempfile,termios,time
+import argparse,fcntl,hashlib,json,os,pathlib,pty,select,shlex,signal,subprocess,sys,tempfile,termios,time
 p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required=True);p.add_argument('--evidence',type=pathlib.Path,required=True);a=p.parse_args();binary=a.binary.resolve();cases=[]
 with tempfile.TemporaryDirectory(prefix='git-ez-signal-')as temporary:
  root=pathlib.Path(temporary);bindir=root/'bin';bindir.mkdir();(bindir/'git-ez').symlink_to(binary)
@@ -12,7 +12,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-signal-')as temporary:
   def git(*args):return subprocess.run(['git',*args],cwd=repo,env=env,capture_output=True,text=True,check=True)
   git('init','-b','main');git('config','user.name','Qualification');git('config','user.email','qualification@example.invalid');git('config','ez.provider','ollama');git('config','ez.model','unused');(repo/'file').write_text('base\n');git('add','.');git('commit','-m','base')
   ready=root/(mode+'-ready');late=root/(mode+'-late');helper='import pathlib,time;pathlib.Path('+repr(str(ready))+').write_text("ready");time.sleep(1.5);pathlib.Path('+repr(str(late))+').write_text("late")'
-  args=([str(binary)]if mode=='direct'else['git','ez'])+['merge','HEAD','--check',sys.executable,'-B','-c',helper]
+  args=([str(binary)]if mode=='direct'else['git','ez'])+['merge','HEAD','--assume-yes','--check','exec '+shlex.quote(sys.executable)+' -B -c '+shlex.quote(helper)]
   master=slave=None
   if mode=='git-terminal':
    master,slave=pty.openpty();original_terminal=termios.tcgetattr(master)

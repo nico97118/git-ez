@@ -105,7 +105,7 @@ func saveExecution(ctx context.Context, q cli.Request, data reportData, metrics 
 	}
 	if report.FinalValidation == "" {
 		report.FinalValidation = "not_requested"
-		if len(q.Check) != 0 {
+		if q.Check != "" {
 			report.FinalValidation = "not_reached"
 		}
 	}

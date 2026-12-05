@@ -109,36 +109,46 @@ func helpText(r Request, color termstyle.Color) string {
 		b.WriteString(" {rebase,merge,cherry-pick,resolve,probe,audit} ...\n\nLocal Git integration with traceable AI conflict resolution.\n")
 	case "audit":
 		if r.AuditCommand == "" {
-			b.WriteString(" {list,show,export} ...\n")
+			b.WriteString(" [--repo DIRECTORY] [list | show [options] | export [options]]\n\nWithout a subcommand, show the latest execution report.\n")
 		} else if r.AuditCommand == "show" {
-			b.WriteString(" [run-id | --latest | --path directory-or-file.audit] [--format text|json] [--verbose]\n")
+			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit] [--format text|json] [--verbose]\n")
 		} else if r.AuditCommand == "export" {
-			b.WriteString(" [run-id] [--output file.audit]\n")
+			b.WriteString(" [--repo DIRECTORY] [run-id] [--output file.audit]\n")
 		} else {
-			b.WriteByte('\n')
+			b.WriteString(" [--repo DIRECTORY]\n")
 		}
 	case "resolve":
 		b.WriteString(" [options]\n\nResolve and stage existing conflicts. Resume the Git operation yourself.\n")
 	case "probe":
-		b.WriteString("\n\nWrite a readable compatibility report to stdout; use --format=json for JSON. Diagnostics use stderr.\n")
+		b.WriteString(" [--format text|json]\n\nWrite a readable compatibility report to stdout; use --format=json for JSON. Diagnostics use stderr.\n")
 	default:
-		b.WriteString(" [options] <target> | --continue\n")
+		fmt.Fprintf(&b, " [options] <target> [--check SHELL-COMMAND]\n       %s --continue [--repo DIRECTORY] [--assume-yes] [--quiet] [--verbose] [--run-id-file PATH] [--check SHELL-COMMAND]\n", path)
 	}
 	fmt.Fprintf(&b, "\n%s\n", color.Text(termstyle.Heading, "options:"))
 	for _, flag := range specs(r.Command, r.AuditCommand) {
+		if flag.name == "gpg-sign" {
+			fmt.Fprintf(&b, "  --%s[=KEY], -%s[KEY]\n", flag.name, flag.short)
+			continue
+		}
 		fmt.Fprintf(&b, "  --%s", flag.name)
 		if flag.short != "" {
 			fmt.Fprintf(&b, ", -%s", flag.short)
 		}
-		if flag.arity == 1 {
+		switch {
+		case flag.name == "check":
+			b.WriteString(" SHELL-COMMAND")
+		case flag.name == "log":
+			b.WriteString("[=N]")
+		case flag.arity == 1:
 			b.WriteString(" VALUE")
-		} else if flag.arity == 2 {
-			b.WriteString("[=KEY]")
 		}
 		b.WriteByte('\n')
 	}
+	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" || r.Command == "resolve" {
+		b.WriteString("\nConflict proposals are reviewed by default. Use --assume-yes to apply eligible proposals automatically.\n")
+	}
 	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" {
-		b.WriteString("\n--check must be final; following arguments are literal executable arguments.\n")
+		b.WriteString("\nPass --check a single command string, for example --check 'go test ./...'. It runs with sh -c.\n")
 		b.WriteString("--quiet also requests native quiet mode where supported; --verbose controls git-ez reporting.\n")
 	}
 	return b.String()

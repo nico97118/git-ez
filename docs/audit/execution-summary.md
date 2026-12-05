@@ -24,7 +24,7 @@ worktree if the pipeline needs to retain it.
   discovery. Existing records there are left in place.
 - `--run-id-file <path>` publishes the exact full ID and a newline to a new
   file after saving the report, including on integration failure. Use a fresh
-  path per invocation and put the option before `--check`. The file is never
+  path per invocation. The file is never
   replaced. Git output, validation output and the operation exit code retain
   their meanings. Missing ID or report means data is unavailable. Invalid CLI
   syntax, an unusable repository, abrupt termination and storage failure can
@@ -33,7 +33,7 @@ worktree if the pipeline needs to retain it.
 ```sh
 report_dir=$(mktemp -d)
 status=0
-git ez merge topic --run-id-file "$report_dir/id" --check make test || status=$?
+git ez merge topic --run-id-file "$report_dir/id" --check 'make test' || status=$?
 if test -s "$report_dir/id"; then
     git ez audit show "$(cat "$report_dir/id")" --format=json > "$report_dir/report.json"
 fi

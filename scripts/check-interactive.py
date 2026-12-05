@@ -46,10 +46,10 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
     answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':''}[action]
     handoff=root/(provider+'-'+action+'.id')
-    argv=[str(binary),'merge','feature','--interactive','--run-id-file',str(handoff)]
+    argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
      git('config','ez.validationAttempts','1')
-     argv+=['--check','/bin/sh','-c','printf check-feedback; grep -qx combined file.txt']
+     argv+=['--check','printf check-feedback && grep -qx combined file.txt']
     if action=='interrupt':
      child=subprocess.Popen(['git','ez',*argv[1:]],cwd=directory,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
      output=bytearray();deadline=time.monotonic()+60

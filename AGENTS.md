@@ -16,6 +16,11 @@ under Added, Changed, Deprecated, Removed, Fixed or Security; omit empty categor
 Pure refactoring, test-only changes and documentation-only edits need no entry
 unless they change documented behavior or compatibility guarantees.
 
+When a change affects installation, configuration, commands, platform support
+or documentation links shown on the website, check `docs/index.html` and update
+the affected English and French copy. See [website preview](CONTRIBUTING.md#website)
+for local checks.
+
 Use Conventional Commits for PR titles and commits that land on `main`
 (`type(scope): subject`, with optional scope). Preserve any `BREAKING CHANGE:`
 and `Release-As:` footers in the final commit message, including after a squash

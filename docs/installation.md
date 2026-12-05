@@ -18,12 +18,12 @@ No old assets are modified and no compatibility fallback is included.
 ## Requirements
 
 Use native Git **2.38 or newer**, a supported Unix OS/CPU and standard platform
-utilities. See [platform compatibility](platforms.md) for runtime floors and actual
+utilities. See [platform compatibility](compatibility.md#platforms-and-qualification) for runtime floors and actual
 qualification. Go, Python, Node.js and an agent-framework runtime are not needed
 for binary installation or use. Resolving conflicts requires your configured model
 endpoint; offline audit consultation does not. Your own validation command may
 require additional tools. Prefer a recent Git; see the accepted
-[native rebase signoff limitation](git-compatibility.md).
+[native rebase signoff limitation](compatibility.md#signoff-and-cryptographic-signatures).
 
 ## Recommended installer
 
@@ -290,7 +290,7 @@ explicit linker version in the command above takes precedence.
 
 Production binaries omit linker symbols/DWARF. Rebuild without `-s -w` for debugging;
 use `-gcflags=all="-N -l"` when needed. Such a debugging binary intentionally differs
-from the production binary. See [release engineering](release-engineering.md).
+from the production binary. See [release engineering](maintainers/release-engineering.md).
 
 ## Uninstallation of standalone installations
 

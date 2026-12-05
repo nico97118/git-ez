@@ -6,8 +6,8 @@ have deterministic regression coverage. Native arm64 qualification exists for
 Linux, macOS and FreeBSD, including installed CLI and pager/cancellation checks.
 Six targets compile without CGO. Git 2.38.0 is the supported minimum; qualification
 uses actual isolated Git executables, not simulated version output. See
-[Git compatibility](git-compatibility.md)
-for the executed version evidence and accepted native signoff limitation.
+[Git compatibility](../compatibility.md#git-behavior)
+for the version floor and native signoff limitation.
 
 ## Manual conflict resolution
 
@@ -51,59 +51,44 @@ Do not claim full functional parity or unconditional production readiness. Repos
 hosting, deterministic CI and packaging preparation can proceed independently of
 the open real-model gate. No official release is authorized by these checks.
 
-## Native CI evidence (2026-11-29)
+## Native CI coverage
 
-[CI run 46220079605](https://github.com/nico97118/git-ez/actions/runs/46220079605)
-executed main commit `c96500756e4aa3454798c4fb6423c32593a80e52`.
-Linux amd64/arm64, macOS Intel/ARM, FreeBSD amd64 VM and the isolated Git 2.38.0
-Linux job passed. The Intel job used Git 2.55.0 and Go 1.27.4 `darwin/amd64`. The native jobs include complete ordinary and race suites,
-installed CLI interactive/audit/signal/path checks and installer/manual checks.
-All six production compilation targets passed. FreeBSD arm64 is compilation-only
-in this run; historical native arm64 evidence above is separate.
-
-The overall run failed only at `go mod tidy -diff`: the schema-4 audit regression
-imports `gojsonschema` directly but go.mod still classified it as indirect.
-Declaring the existing pinned dependency directly restores the module contract;
-it adds no dependency, changes no version and relaxes no CI check.
-The native results above apply to the recorded main SHA, not automatically to
-the branch correcting that declaration.
-
-Recent red Intel runs had distinct causes:
-
-* [45943105691](https://github.com/nico97118/git-ez/actions/runs/45943105691):
-  the 100 ms timeout fixture expected stdout before a loaded helper had started.
-  Commit `7ae3605` separates startup-inclusive timeout coverage from cancellation
-  after explicit helper/descendant readiness, retaining output and cleanup checks.
-* [46024239091](https://github.com/nico97118/git-ez/actions/runs/46024239091) and
-  [46033329657](https://github.com/nico97118/git-ez/actions/runs/46033329657):
-  the multi-stop rerere fixture encountered `MERGE_RR.lock` contention. Commit
-  `9ae15d5` isolates it from automatic maintenance as described below. Earlier
-  runs 45941304305 and 46005127942 failed in the same test with an incomplete
-  rebase state; their logs alone do not prove the same maintenance race.
-* [46132580600](https://github.com/nico97118/git-ez/actions/runs/46132580600):
-  ordinary and race suites passed on Intel, but `check-signal.py` rejected an
-  empty audit storage directory on all six native/compatibility environments.
-  Audit preflight may create that directory without creating an LLM run.
-  Commit `017bab8` verifies empty storage and the exact empty audit response,
-  while retaining cancellation, child cleanup and clean-worktree assertions.
-
-No tests or Intel target were removed. One green hosted run does not establish
-long-term flake freedom. Cross-compilation is not native execution, and scripted
-model fixtures do not qualify live-model semantic quality.
-
-## Rerere fixture isolation
+See [CI organization](ci.md) for the native matrix, installed CLI checks and
+minimum Git job. Check the workflow run for the commit being qualified.
+Cross-compilation and native execution cover different requirements.
 
 The multi-stop rebase rerere regression disables automatic maintenance in its
-temporary repository. Git 2.55.0 can run background `rerere gc` between picks,
-colliding on `MERGE_RR.lock` before the next conflict stop is fully written.
-The regression requires exact native exit codes at each training stop and still
-exercises both rerere autoupdate overrides. It does not qualify concurrent
-maintenance; production Git configuration and failure handling remain native.
+temporary repository to avoid contention on `MERGE_RR.lock`. It exercises both
+rerere autoupdate overrides. Production Git configuration remains native.
+
+## Git compatibility regression checks
+
+Use actual executables on PATH, with recorded versions and source provenance.
+Version-parser/installer fixtures test admission boundaries only; they do not
+establish native compatibility. Do not replace system Git or global configuration.
+
+* Run the complete deterministic Go suite on stock Git 2.38.0 and current Git.
+* Run relevant engine compatibility/differential scenarios on stock 2.38.5,
+  2.43.0 and 2.46.0, plus the Git, options and installer suites.
+* Compare equivalent native and assisted conflicted rebases: continuation status,
+  message/trailers, author, tree, direct parent, branch, replay count, clean index
+  and worktree, removed operation metadata, and cryptographic verification.
+  On 2.46+ additionally require the expected trailer. Do not skip older Git.
+* Keep retained-empty signoff/signature assertions and all integrity, recovery,
+  staging and hook checks. Qualify installed interactive CLI, audit, signals,
+  repository paths, installer and manual with minimum Git.
+
+CI has one Linux amd64 `git-minimum` job. It builds the official 2.38.0 source
+archive under an isolated prefix, verifies its SHA-256 and selected executable,
+and runs the full standard Go and race suites plus installed CLI checks. Native
+platform jobs keep their normal Git. Release qualification reuses the entire CI
+workflow, so publication depends on the minimum-version job as well. Workflow
+validation alone is not an executed Linux qualification.
 
 ## OpenRouter qualification
 
 OpenRouter is configured through the existing OpenAI-compatible provider; see the
-[assessment](openrouter.md) and [opt-in real-conflict procedure](../README.md#opt-in-local-smoke-test).
+[OpenRouter setup and smoke test](../configuration.md#opt-in-local-smoke-test).
 Loopback scripted coverage verifies Git-loaded configuration, vendor-prefixed model
 IDs, selected credentials, native routing/token options, tool-result references and
 application of a proposal to a real temporary Git conflict. It does not establish
@@ -142,7 +127,7 @@ streams and refusal to continue after evidence replacement.
 Terminal changes must preserve native Git routing/continuation, check and
 interactive admission policies, structured engine results and schema-4 evidence.
 The explicitly changed human stdout/review contracts are described in
-[terminal behavior](terminal.md).
+[terminal behavior](../usage.md).
 
 `TestAssistedTerminalLevelsAndStreams`,
 `TestInteractiveTerminalReviewIsOnStderrAndQuietStillReviews`,
@@ -169,7 +154,7 @@ checks silent native success and unchanged default output in real repositories;
 merge, rebase and cherry-pick without invoking a resolver. Assisted regressions
 also check direct commit quietness and signoff preservation. Native continuation
 messages and unsupported cherry-pick quiet behavior remain Git-owned limitations,
-as documented in [terminal behavior](terminal.md).
+as documented in [terminal behavior](../usage.md).
 
 ## Assisted proposal and provider boundaries
 
@@ -199,8 +184,8 @@ as documented in [terminal behavior](terminal.md).
 
 ## Execution observability
 
-The [public execution summary](audit/execution-summary.md) is versioned separately
-inside the existing schema-4 journal. Acceptance uses deterministic temporary Git
+The [public execution summary](../audit/execution-summary.md#read-the-report-in-ci)
+is versioned separately from the detailed schema-4 journal. Acceptance uses deterministic temporary Git
 repositories, scripted local provider fixtures and synthetic Genkit models. Tests
 must establish per-model-action counting across tool loops and context compression,
 field-specific missing/partial usage, streaming without double counting, preserved
@@ -208,7 +193,7 @@ exit codes, separate integration completion, proposal revisions, check retries,
 interruption and compact native-only reporting. The public JSON Schema and
 all examples are validated using the existing test dependency graph. No real or
 paid model is required. Unsupported paths must remain explicit in the
-[availability matrix](audit/implementation-report.md).
+[audit guide](../audit/execution-summary.md#read-the-report-in-ci).
 
 ## Distribution acceptance
 
@@ -219,9 +204,9 @@ the corresponding tarballs and reject incomplete inventories. Keep generation,
 static inspection, native manager installation and native execution distinct.
 Release package gates include upgrades/downgrades with scripted fixtures and
 actual product version/help/manual checks. Never substitute cross-compilation for
-native evidence or publish an unqualified pkg ABI as supported. See
-[release packaging qualification](release-packaging-qualification.md) for the
-current evidence and unresolved gates. No real model call is needed for packaging.
+native evidence or publish an unqualified pkg ABI as supported. See the
+[release qualification procedure](release-engineering.md#integrity-and-qualification-phases).
+Packaging qualification uses deterministic fixtures.
 
 The release packaging matrix now requires four FreeBSD package results: major 14
 and 15, each on amd64/arm64. The same two tarball executables must be reused; all
@@ -229,8 +214,8 @@ four manifests, native manager installs/removals and conflict-free Git smoke tes
 must pass. Current release gates execute macOS tests and install archives on
 Apple silicon. Intel macOS archives are cross-compiled and statically verified.
 Homebrew uses local archives on Linux amd64/arm64 and macOS arm64 without
-publishing a release or formula. See the
-[targeted follow-up review](release-packaging-review.md) for current evidence.
+publishing a release or formula. Verify the native jobs and consolidated
+asset inventory on the release candidate.
 
 
 ### Guided interactive resolution

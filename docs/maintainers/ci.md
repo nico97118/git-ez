@@ -35,7 +35,7 @@ matrix uses `fail-fast: false`.
 
 The minimum-Git job adds one Linux amd64 runner with a 40-minute budget, without
 expanding the native platform matrix. It is part of the reusable workflow required
-by release qualification. See [Git compatibility](git-compatibility.md).
+by release qualification. See [Git compatibility](qualification.md#git-compatibility-regression-checks).
 
 Each native platform and the minimum-Git job runs:
 
@@ -59,17 +59,8 @@ Available CLI JSON diagnostics are retained on failure for seven days. FreeBSD
 keeps grouped logs and disabled copyback. FreeBSD arm64 qualification remains
 available locally; only its unsupported race detector is explicitly skipped.
 
-## Why the selector and profiles were removed
+## Test budgets
 
-The former standard normal profile saved only three pure tests on each secondary
-platform, while its six family steps prevented Go from running agent and engine
-packages concurrently. Focused race selection saved some fixture work but required
-an inventory, exemption policy, profile inputs and dedicated regression tests.
-The maintenance cost and lost normal-test parallelism outweighed those savings.
-
-All native environments now use complete normal/race suites. This restores broad
-qualification and conventional Go discovery without custom coverage accounting.
-The CI simplification itself did not change production or Go test sources.
 The native job budget is 35 minutes and the VM budget is 40 minutes.
 Normal tests have a 15-minute timeout and race tests have a 20-minute timeout.
 
@@ -96,7 +87,7 @@ regression and `-count=1` to intentionally bypass valid Go test result caching.
 Reproduce native failures with the corresponding OS/CPU, Git and SDK. Containers
 need an init/subreaper for descendant cleanup tests, and native manual qualification
 requires `man` plus its formatter. Missing prerequisites must fail qualification.
-See [CONTRIBUTING](../CONTRIBUTING.md). No tracked development hooks are added.
+See [CONTRIBUTING](../../CONTRIBUTING.md). No tracked development hooks are added.
 
 ## Release gates and hosted validation
 

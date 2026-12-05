@@ -29,5 +29,5 @@ session is automatically resumed.
 
 CI runs untrusted pull requests with read-only permissions and no provider/release
 credentials. Publication requires an explicitly enabled repository setting and a
-protected release environment; see the required [repository settings](docs/release-engineering.md).
+protected release environment; see the required [repository settings](docs/maintainers/release-engineering.md).
 Checksums alone authenticate neither a publisher nor a source revision.

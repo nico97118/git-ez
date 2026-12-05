@@ -4,6 +4,8 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+## [0.1.0-alpha.3] - 2026-12-05
+
 ### Added
 
 - Add a bilingual project website with terminal demos and a standalone
@@ -152,6 +154,7 @@ First public prerelease of the standalone Go implementation of git-ez.
 - Native qualification and minimum-OS coverage vary by platform. Cross-compilation
   alone does not establish native execution or production readiness.
 
-[Unreleased]: https://github.com/nico97118/git-ez/compare/v0.1.0-alpha.2...main
+[Unreleased]: https://github.com/nico97118/git-ez/compare/v0.1.0-alpha.3...main
+[0.1.0-alpha.3]: https://github.com/nico97118/git-ez/releases/tag/v0.1.0-alpha.3
 [0.1.0-alpha.2]: https://github.com/nico97118/git-ez/releases/tag/v0.1.0-alpha.2
 [0.1.0-alpha.1]: https://github.com/nico97118/git-ez/releases/tag/v0.1.0-alpha.1

@@ -56,6 +56,8 @@ type session struct {
 	stop                                               resolver.Stop
 	g                                                  git.Client
 	evidence                                           *journal.Journal
+	events, stdout, stderr, toolResults                *journal.AppendLog
+	artifacts                                          map[string]journal.StreamRange
 	mu                                                 sync.Mutex
 	toolMu                                             sync.Mutex
 	calls, tools, executed, eventID, artifactID, bytes int
@@ -74,22 +76,25 @@ func fail(message string) error { return failure.New(failure.Execution, message)
 func (s *session) record(kind string, value any) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.eventID++
-	data := map[string]any{"event": kind, "at": time.Now().UTC().Format(time.RFC3339Nano), "data": value}
+	data := map[string]any{"sequence": s.eventID + 1, "event": kind, "at": time.Now().UTC().Format(time.RFC3339Nano), "data": value}
 	if s.evidence == nil {
 		b, e := json.Marshal(data)
 		if e != nil {
 			return e
 		}
+		s.eventID++
 		s.bytes += len(b)
 		return nil
 	}
-	written, e := s.evidence.JSONEvidence(fmt.Sprintf("event-%06d.json", s.eventID), data)
+	span, e := s.events.JSON(data)
 	if e != nil {
-		s.fatal = e
+		if !failure.IsKind(s.fatal, failure.Cleanup) {
+			s.fatal = e
+		}
 		return e
 	}
-	s.bytes += written
+	s.eventID++
+	s.bytes += int(span.Length)
 	return nil
 }
 func (s *session) failure() error      { s.mu.Lock(); defer s.mu.Unlock(); return s.fatal }
@@ -144,7 +149,16 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 	}
 	defer j.Close()
 	s := &session{analysisOnly: analysis != nil, report: a.Report, config: a.Config, stop: stop, g: git.Client{Dir: stop.Worktree, Env: environmentFor(stop)}, evidence: j}
+	s.events = j.AppendLog("events.jsonl")
+	s.stdout = j.AppendLog("stdout")
+	s.stderr = j.AppendLog("stderr")
+	s.toolResults = j.AppendLog("tool-results.jsonl")
+	s.artifacts = make(map[string]journal.StreamRange)
+
 	defer func() {
+		if closeErr := errors.Join(s.events.Close(), s.stdout.Close(), s.stderr.Close(), s.toolResults.Close()); closeErr != nil {
+			err = errors.Join(err, failure.Wrap(failure.Audit, "Cannot close session audit files", closeErr))
+		}
 		if s.closeTransport != nil {
 			s.closeTransport()
 		}
@@ -504,7 +518,13 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			} else if name != "execute" {
 				s.report.Info("  %s", s.completedTool(name, activity.completed, effective.Request.Input))
 			}
-			if record := s.record("tool_result", map[string]any{"name": p.Request.Name, "response": result, "failed": e != nil}); record != nil {
+			recordedResult := map[string]any{"name": p.Request.Name, "failed": e != nil}
+			if p.Request.Name == "execute" {
+				recordedResult["command_id"] = s.executed
+			} else {
+				recordedResult["response"] = result
+			}
+			if record := s.record("tool_result", recordedResult); record != nil {
 				return nil, record
 			}
 			recorded = true

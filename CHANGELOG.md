@@ -31,6 +31,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Keep audit events, repeated analysis attempts and tool evidence in shared
+  files. Command output is retained in up to two files per agent session, with
+  byte ranges in the event log for scripts and exported audits.
+
 - Pass validation as one shell command, for example `--check 'go test ./...'`.
   Git-Ez runs it with `/bin/sh -c` and accepts Git-Ez options after it.
 

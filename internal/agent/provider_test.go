@@ -146,7 +146,7 @@ func TestLargeOutputArtifactRetrieval(t *testing.T) {
 	if e != nil || !r.Integrated {
 		t.Fatal(r, e)
 	}
-	paths, _ := filepath.Glob(filepath.Join(r.Directory, "agent-*", "command-000002.stdout"))
+	paths, _ := filepath.Glob(filepath.Join(r.Directory, "agent-*", "stdout"))
 	if len(paths) != 1 {
 		t.Fatal(paths)
 	}

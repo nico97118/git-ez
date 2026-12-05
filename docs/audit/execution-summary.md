@@ -272,3 +272,32 @@ Representative synthetic summaries:
 
 See the [implementation report and availability matrix](implementation-report.md)
 for qualification and remaining coverage limits.
+
+## Detailed agent evidence
+
+Each `agent-*/events.jsonl` contains UTF-8 JSON records with a one-based
+`sequence`, UTC `at` timestamp, `event` name and `data` payload. Analysis
+decisions are stored in `analysis-<stop-id>.jsonl`, with one record per attempt
+and explicit `stop_id` and `attempt` fields.
+
+Within a session, `command_started` and `command_finished` share a numeric
+`command_id`. The start identifies the command and its working directory. The
+finish records the timeout, elapsed time and captured streams. It includes an
+exit status when the process started and cleanup was confirmed.
+A nonempty stream has a `stdout` or `stderr` object with a session-relative
+`file`, zero-based byte `offset` and byte `length`. Read exactly that many
+bytes from the indicated offset. The files are raw filtered bytes and may
+contain non-UTF-8 data. An omitted stream has no captured bytes.
+`stdout_complete` and `stderr_complete` distinguish complete captures from
+incomplete process output. Model-facing previews are limited separately.
+
+Oversized tool responses share an optional `tool-results.jsonl` file. A
+`tool_artifact` event maps the artifact name to a byte range in that file,
+including the record's terminating newline. The artifact names passed to the
+model are handles, while ranges in the audit use actual file names.
+
+Use only newline-terminated event records. An interrupted write can leave a
+partial final record or bytes beyond the last published output range. A start
+without a corresponding finish records an incomplete command. Archive export
+preserves the relative paths and byte ranges, and the archive can be opened
+directly with `git ez audit show --path`.

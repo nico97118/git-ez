@@ -18,18 +18,19 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop, stopID string, position *position, verify func() error) (*resolver.Guidance, error) {
+func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop, stopID string, position *position, verify func() error) (_ *resolver.Guidance, err error) {
 	out := s.engine.Err
 	if out == nil {
 		out = io.Discard
 	}
 	color := termstyle.For(out)
 	display := func(value string) string { return review.SafeText(string(s.journal.Redact([]byte(value)))) }
-	evidence, err := s.journal.Child("analysis-" + stopID)
-	if err != nil {
-		return nil, err
-	}
-	defer evidence.Close()
+	evidence := s.journal.AppendLog("analysis-" + stopID + ".jsonl")
+	defer func() {
+		if closeErr := evidence.Close(); closeErr != nil {
+			err = errors.Join(err, failure.Wrap(failure.Audit, "Cannot close analysis audit records", closeErr))
+		}
+	}()
 	if position != nil {
 		counter := "end"
 		if position.Backend == "rebase-apply" {
@@ -75,14 +76,14 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 			result = &analysis
 		}
 		action, guidance, inputErr := review.PromptAnalysis(s.ctx, s.reviewInput, out, result, color, display)
-		record := map[string]any{"analysis": result, "decision": action, "terminal_user_instruction": guidance, "duration_ms": elapsed.Milliseconds()}
+		record := map[string]any{"attempt": attempt, "stop_id": stopID, "analysis": result, "decision": action, "terminal_user_instruction": guidance, "duration_ms": elapsed.Milliseconds()}
 		if analysisErr != nil {
 			record["error"] = analysisErr.Error()
 		}
 		if inputErr != nil {
 			record["decision"] = "interrupted"
 		}
-		if err = evidence.JSON(fmt.Sprintf("attempt-%04d.json", attempt), record); err != nil {
+		if _, err = evidence.JSON(record); err != nil {
 			return nil, errors.Join(err, inputErr)
 		}
 		if inputErr != nil {

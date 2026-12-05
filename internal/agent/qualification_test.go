@@ -129,34 +129,34 @@ func TestCommandEvidenceKeepsExitStreamsAndTiming(t *testing.T) {
 			if err != nil || !r.Integrated {
 				t.Fatal(r, err)
 			}
-			paths, _ := filepath.Glob(filepath.Join(r.Directory, "agent-*", "event-*.json"))
+			logs, err := filepath.Glob(filepath.Join(r.Directory, "agent-*", "events.jsonl"))
+			if err != nil || len(logs) != 1 {
+				t.Fatal(logs, err)
+			}
+			path := logs[0]
 			starts, finishes, modelDurations := 0, 0, 0
-			id := ""
-			for _, path := range paths {
-				raw, err := os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
+			var id any
+			for _, raw := range readAuditEvents(t, path) {
 				var event map[string]any
-				if err = json.Unmarshal(raw, &event); err != nil {
+				if err := json.Unmarshal(raw, &event); err != nil {
 					t.Fatal(err)
 				}
 				data, _ := event["data"].(map[string]any)
 				if event["event"] == "command_started" {
 					starts++
-					id, _ = data["command_id"].(string)
+					id = data["command_id"]
 				}
 				if event["event"] == "command_finished" {
 					finishes++
 					duration, ok := data["duration_seconds"].(float64)
-					if !ok || duration < 0 || data["command_id"] != id || id == "" {
+					if !ok || duration < 0 || data["command_id"] != id || id == nil {
 						t.Fatal("command timing/link missing", data)
 					}
-					result := data["result"].(map[string]any)
-					if result["exit_code"] != float64(expected) || result["TimedOut"] != (kind == "timeout") {
+					result := data
+					if result["exit_code"] != float64(expected) || result["timed_out"] != (kind == "timeout") {
 						t.Fatal(result)
 					}
-					stdout, err := os.ReadFile(filepath.Join(filepath.Dir(path), result["StdoutArtifact"].(string)))
+					stdout, err := os.ReadFile(filepath.Join(filepath.Dir(path), "stdout"))
 					if err != nil {
 						t.Fatal("stdout artifact missing", err)
 					}
@@ -166,7 +166,7 @@ func TestCommandEvidenceKeepsExitStreamsAndTiming(t *testing.T) {
 						t.Fatalf("unexpected stdout evidence: %q", stdout)
 					}
 					if kind == "nonzero" {
-						stderr, err := os.ReadFile(filepath.Join(filepath.Dir(path), result["StderrArtifact"].(string)))
+						stderr, err := os.ReadFile(filepath.Join(filepath.Dir(path), "stderr"))
 						if err != nil || string(stderr) != "diagnostic" {
 							t.Fatal(string(stderr), err)
 						}

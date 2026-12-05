@@ -1,4 +1,17 @@
-# git-ez
+<p align="center">
+  <img src="docs/assets/favicon.svg" alt="" width="96" height="72">
+</p>
+
+<h1 align="center">git-ez</h1>
+
+<p align="center"><strong>Resolve conflicts. Preserve intent.</strong></p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/configuration.md">Configuration</a> ·
+  <a href="#audit-and-trust">Audit and trust</a>
+</p>
 
 AI-assisted Git integration, implemented in Go and licensed GPL-3.0-only.
 Git performs merges, rebases and cherry-picks. When eligible text conflicts remain,
@@ -16,8 +29,8 @@ requirement; complete Python parity and unconditional production readiness are n
 open acceptance requirements. Alpha releases are published on
 [GitHub Releases](https://github.com/nico97118/git-ez/releases).
 
-Requires **Git 2.38+** and a [compatible platform](docs/platforms.md).
-A recent Git is recommended; see the [native rebase signoff limitation](docs/git-compatibility.md).
+Requires **Git 2.38+** and a [compatible platform](docs/compatibility.md#platforms-and-qualification).
+A recent Git is recommended; see the [native rebase signoff limitation](docs/compatibility.md#signoff-and-cryptographic-signatures).
 Installation for releases adopting the new standalone archive format
 (executable and manual under `~/.local`):
 
@@ -77,6 +90,7 @@ git ez probe
 for structured output. It invokes the configured model and can incur provider charges. The Responses
 API is not supported. Both providers support explicit CA bundles and intentional
 transport settings; see the [configuration reference](docs/configuration.md).
+The configuration guide also covers [OpenRouter](docs/configuration.md#openrouter).
 
 ```sh
 git ez merge main --check 'go test ./...'
@@ -125,90 +139,12 @@ Assistance reports progress and concise results on stderr. Native-only success a
 no git-ez summary. Use `--quiet` to suppress assistance progress and request native quiet mode where
 supported, or `--verbose`
 for bounded execution metadata. Interactive reviews and failures remain visible.
-See [terminal behavior and output conventions](docs/terminal.md) for examples.
+See [terminal behavior and output conventions](docs/usage.md) for examples.
 
 `git-ez --help` lists the commands. Use `git-ez rebase --help` or
 `git-ez audit show --help` for the supported options. Arbitrary Git option
 forwarding, automatic fetch/push/stash and automatic worktree creation are not provided.
 See [shell completion setup](docs/installation.md#shell-completion) for Bash, Fish and Zsh.
-
-## OpenRouter
-
-OpenRouter uses the existing `openai` provider through Genkit's native
-OpenAI-compatible Chat Completions adapter. No extra plugin or dependency is needed.
-Use the exact OpenRouter model ID, including its vendor prefix:
-
-```sh
-git config --local ez.provider openai
-git config --local ez.endpoint https://openrouter.ai/api/v1/chat/completions
-git config --local ez.model openai/gpt-4o-mini
-git config --local ez.apiKeyEnv OPENROUTER_API_KEY
-git config --local ez.modelContextTokens 32768
-git config --local ez.modelMaxOutputTokens 8192
-git config --local ez.requestOptions '{"max_completion_tokens":null,"max_tokens":8192,"provider":{"require_parameters":true}}'
-```
-
-Supply `OPENROUTER_API_KEY` privately in the process environment through your secret
-manager; never put its value in commands, Git configuration, logs or commits. An
-existing `ez.apiKey` takes precedence: use a fresh repository for isolated tests.
-`OPENROUTER_API_KEY` is used only when selected by `ez.apiKeyEnv`.
-The explicit token options replace the adapter's OpenAI default with OpenRouter's
-`max_tokens` budget. Match the declared context/output capacities to the selected
-model. Change `ez.model` to test another ID; no built-in catalog restricts it.
-
-Choose a model and upstream endpoint supporting native tools, tool choice and
-multi-turn tool results. `provider.require_parameters` requests routing that honors
-the supplied parameters. Availability, pricing and resolution quality depend on the
-model/upstream; a successful `probe` establishes protocol compatibility only.
-Reasoning models requiring opaque `reasoning_details` replay are not qualified:
-Genkit v1.14.0's shared adapter handles textual reasoning but does not preserve that
-OpenRouter-specific field. The official plugin uses the same conversion path and
-would not remove this limitation. Prefer a non-reasoning model for the first test.
-See [OpenRouter protocol and integration assessment](docs/openrouter.md).
-
-### Opt-in local smoke test
-
-Run only after explicitly approving the selected model's cost and source disclosure.
-Both `probe` and conflict resolution invoke the remote model and may incur charges.
-With `git-ez` installed on PATH and the key supplied privately, create an isolated
-repository (no global Git settings, remote or publication):
-
-```sh
-smoke_dir=$(mktemp -d)
-cd "$smoke_dir"
-git init -b main
-git config --local user.name 'Smoke Test'
-git config --local user.email 'smoke@example.invalid'
-git config --local commit.gpgSign false
-printf 'apple\n' > fruit.txt
-git add fruit.txt
-git commit -m 'Add base fruit'
-git switch -c feature
-printf 'apple\nbanana\n' > fruit.txt
-git commit -am 'Add banana'
-git switch main
-printf 'apple\ncherry\n' > fruit.txt
-git commit -am 'Add cherry'
-```
-
-Apply the OpenRouter configuration above **inside this temporary repository**.
-Then, after cost approval:
-
-```sh
-git ez probe
-git ez merge feature --check 'test "$(LC_ALL=C sort fruit.txt)" = "$(printf "apple\nbanana\ncherry")"'
-git status --short
-git log -1 --oneline
-cat fruit.txt
-git ez audit show
-```
-
-Review that each fruit appears exactly once and accept only a correct proposal
-with successful validation. The merge itself creates the real Git conflict; no
-separate `git merge` is needed. A successful smoke test has a merge commit, a clean
-working tree, all three fruits and an audit showing validated, accepted application.
-On failure, inspect the exit status and local audit; do not equate HTTP success or
-compilation with semantic correctness. Keep any private traces local and untracked.
 
 ## Audit and trust
 
@@ -245,12 +181,11 @@ CGO_ENABLED=0 go build -trimpath -o bin/git-ez ./cmd/git-ez
 ```
 
 Go 1.27 or newer is required; release engineering pins its exact toolchain separately.
-See [development/testing](CONTRIBUTING.md) and [release engineering](docs/release-engineering.md).
-Six targets are built: Linux, FreeBSD and macOS, each amd64 and arm64. Local native
-qualification covers arm64 on all three OSes; amd64 execution awaits CI or native
-qualification. Compilation and workflow definitions are not evidence of native execution.
-[Current acceptance gaps](docs/qualification.md).
+See [development/testing](CONTRIBUTING.md) and [release engineering](docs/maintainers/release-engineering.md).
+Six targets are built: Linux, FreeBSD and macOS, each amd64 and arm64.
+See [CI coverage](docs/maintainers/ci.md) for the native test matrix and
+[qualification](docs/maintainers/qualification.md) for open acceptance requirements.
 
 The Go implementation is based on the Python git-ez functional reference pinned to
-`69693f61ea5a1d668f103eb3dec0309efde08dbe`. [Python migration](docs/migration.md),
+`69693f61ea5a1d668f103eb3dec0309efde08dbe`. See
 [attribution and third-party terms](NOTICE), [GPL-3.0-only license](LICENSE).

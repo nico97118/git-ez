@@ -2,7 +2,7 @@
 
 Use Go 1.27+, Git 2.38+ and a supported Unix platform. Release/tool checks pin Go
 in `.go-version`. Normal Go tests use native Git, a POSIX shell, `awk` and standard Unix utilities.
-See [Git compatibility](docs/git-compatibility.md) for minimum-version qualification
+See [Git compatibility](docs/maintainers/qualification.md#git-compatibility-regression-checks) for minimum-version qualification
 and the accepted native signoff limitation. SSH signing tests use `ssh-keygen`; Python 3.12+ is used only by
 build/packaging and optional installed-CLI checks. No provider account is needed.
 
@@ -30,7 +30,7 @@ never permit acceptance after failed checks or restore files while cleanup is un
 Use gofmt and explicit contexts/errors. Do not add a dependency without a concrete
 purpose and license review. Do not translate implementation-specific Python tests
 mechanically. Local migration evidence is not a prerequisite for contributing.
-See the [qualification status](docs/qualification.md) for open acceptance requirements.
+See the [qualification status](docs/maintainers/qualification.md) for open acceptance requirements.
 
 Installed CLI checks accept explicit binary/evidence paths:
 
@@ -51,7 +51,7 @@ private traces are archived outside this repository, not product dependencies.
 Prepare changes with their behavior, rationale, regression results and limitations.
 Never include credentials, private repositories/model traces, local environment
 paths or generated binaries. [Architecture](docs/architecture.md),
-[release engineering](docs/release-engineering.md), [security](SECURITY.md).
+[release engineering](docs/maintainers/release-engineering.md), [security](SECURITY.md).
 
 Installer regression tests run with `go test ./scripts` (also included in `./...`).
 They use local release fixtures and real shell/archive/checksum tools, with mocked
@@ -82,13 +82,33 @@ normal/race tests as above. Run the shared build utility for platform/process/bu
 changes. Workflow changes also require pinned actionlint and shell/Python syntax
 checks. The local convenience script does not run actionlint, govulncheck or
 cross-builds; CI runs them separately. No tracked development hooks are installed.
-See [CI organization](docs/ci.md) for job/platform coverage and diagnostics, and
-[release engineering](docs/release-engineering.md) for packaging and the complete
+See [CI organization](docs/maintainers/ci.md) for job/platform coverage and diagnostics, and
+[release engineering](docs/maintainers/release-engineering.md) for packaging and the complete
 native qualification gate on the exact packaged commit before publication.
 
 Release packaging changes must also run the fast `scripts/test-packaging.py` and
 `scripts/test-homebrew.py` policy checks (Ruby is needed for the latter). Native
 DEB/RPM/pkg install tests are destructive and belong only in disposable containers
 or VMs; `--isolated` is an explicit acknowledgement, not OS sandboxing. See
-[release engineering](docs/release-engineering.md) for separate, nonpublishing
+[release engineering](docs/maintainers/release-engineering.md) for separate, nonpublishing
 asset generation and release qualification commands.
+
+## Website
+
+From the repository root, serve the static files in `docs/`:
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
+
+Open [the showcase](http://127.0.0.1:8000/) or
+[the presentation](http://127.0.0.1:8000/presentation/). To check relative paths
+under a prefix, serve the repository root and visit `/docs/` and
+`/docs/presentation/` on the local server. Run `node --check` on any modified
+scripts. In the browser, check the language switch, provider tabs, command
+copying and demo playback on the showcase. In the presentation, check slide
+navigation, speaker notes and playback position when switching languages.
+
+In [GitHub Pages settings](https://github.com/nico97118/git-ez/settings/pages),
+select **Deploy from a branch**, then **main** and **/docs**. GitHub Pages
+publishes changes to that branch at `/git-ez/` and `/git-ez/presentation/`.

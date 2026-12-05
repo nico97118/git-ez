@@ -22,7 +22,34 @@ env:
   GOTOOLCHAIN: local
   GOTELEMETRY: 'off'
 jobs:
+  scope:
+    name: Classify PR changes
+    if: github.event_name == 'pull_request' && inputs.revision == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      documentation_only: ${{ steps.classify.outputs.documentation_only }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Check changed files
+        id: classify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          documentation_only=false
+          if git show "$BASE_SHA:scripts/ci-scope.py" > "$RUNNER_TEMP/ci-scope.py"; then
+            if result=$(python3 "$RUNNER_TEMP/ci-scope.py" "$BASE_SHA" "$HEAD_SHA"); then
+              documentation_only=$result
+            fi
+          fi
+          echo "documentation_only=$documentation_only" >> "$GITHUB_OUTPUT"
   quality:
+    needs: scope
+    if: ${{ !cancelled() }}
     name: Code quality and workflow syntax
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -31,21 +58,31 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.revision || github.ref }}
+      - name: Validate documentation and website
+        if: ${{ (github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') }}
+        run: python3 scripts/check-docs.py
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        if: &full_quality ${{ !(github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') }}
         with:
           go-version-file: .go-version
           cache: ${{ inputs.revision == '' }}
       - name: Verify Go formatting
+        if: *full_quality
         run: test -z "$(gofmt -l cmd internal scripts)"
       - name: Verify module tidy state
+        if: *full_quality
         run: go mod tidy -diff
       - name: Install pinned actionlint
+        if: *full_quality
         run: go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
       - name: Validate GitHub Actions workflows
+        if: *full_quality
         run: actionlint
       - name: Test release candidate policy
+        if: *full_quality
         run: python3 scripts/test-release-candidate.py
       - name: Verify shell and Python syntax
+        if: *full_quality
         run: |
           sh -n scripts/ci.sh
           bash -n scripts/stage-release.sh
@@ -55,8 +92,11 @@ jobs:
           python3 scripts/test-native-integrity.py
           python3 scripts/test-packaging.py
           python3 scripts/test-homebrew.py
+          python3 scripts/test-ci-scope.py
           python3 -m compileall -q scripts
   dependencies:
+    needs: scope
+    if: &run_full ${{ !cancelled() && !(github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') }}
     name: Dependency integrity and vulnerabilities
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -75,15 +115,13 @@ jobs:
         run: go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
       - name: Check dependency vulnerabilities
         run: govulncheck ./...
-  native:
-    name: Native (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: ${{ fromJSON(inputs.include_macos_arm && '["ubuntu-24.04","ubuntu-24.04-arm","macos-latest"]' || '["ubuntu-24.04","ubuntu-24.04-arm"]') }}
-    runs-on: ${{ matrix.os }}
+  native-linux:
+    name: Native (ubuntu-24.04)
+    needs: scope
+    if: *run_full
+    runs-on: ubuntu-24.04
     timeout-minutes: 35
-    steps:
+    steps: &native_steps
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
@@ -93,7 +131,7 @@ jobs:
           go-version-file: .go-version
           cache: ${{ inputs.revision == '' }}
       - name: Verify Apple silicon runner
-        if: matrix.os == 'macos-latest'
+        if: runner.os == 'macOS'
         run: test "$(uname -m)" = arm64
       - name: Verify native Git minimum and record toolchain
         run: |
@@ -133,11 +171,27 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: cli-diagnostics-${{ matrix.os }}
+          name: cli-diagnostics-${{ runner.os }}-${{ runner.arch }}
           path: ${{ runner.temp }}/cli-evidence/
           if-no-files-found: ignore
           retention-days: 7
+  native-linux-arm:
+    name: Native (ubuntu-24.04-arm)
+    needs: scope
+    if: *run_full
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 35
+    steps: *native_steps
+  native-macos:
+    name: Native (macos-latest)
+    needs: scope
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') && inputs.include_macos_arm }}
+    runs-on: macos-latest
+    timeout-minutes: 35
+    steps: *native_steps
   git-minimum:
+    needs: scope
+    if: *run_full
     name: Compatibility (Linux amd64, Git 2.38.0)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -207,6 +261,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   freebsd:
+    needs: scope
+    if: *run_full
     name: Native (FreeBSD amd64 VM)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -229,7 +285,8 @@ jobs:
           run: |
             su -m qualifier -c 'env HOME=/home/qualifier GOPATH=/home/qualifier/go GOCACHE=/home/qualifier/cache GOTOOLCHAIN=local GOTELEMETRY=off sh scripts/ci.sh --native'
   builds:
-    if: inputs.revision == ''
+    needs: scope
+    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') && inputs.revision == '' }}
     name: Six production compilation targets (CGO disabled)
     runs-on: ubuntu-24.04
     timeout-minutes: 30

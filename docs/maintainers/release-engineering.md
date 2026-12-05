@@ -210,7 +210,8 @@ minimum constraint; Git 2.38+ remains a runtime prerequisite. See
 FreeBSD 14.4 and 15.1 package jobs reuse the same two static Go binaries. The
 running host chooses the package major ABI; no ABI override is accepted and
 CURRENT is rejected. Both major branches require successful native qualification
-before their packages can be published. See the [follow-up review](release-packaging-review.md).
+before their packages can be published. Use the job results and evidence
+artifacts for the exact release candidate.
 
 ## Integrity and qualification phases
 

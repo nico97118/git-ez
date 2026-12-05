@@ -1,4 +1,4 @@
-# Terminal behavior
+# Using git-ez
 
 Git-ez keeps native Git stdout and stderr on their original streams. When Git
 succeeds without model assistance, git-ez adds no success summary. An explicitly

@@ -14,6 +14,22 @@ standard/extended profile to maintain.
   successful Main CI, or a full SHA selected for manual qualification.
   Release qualification uses the reusable CI workflow and adds native Apple silicon qualification.
 
+## Documentation-only pull requests
+
+PR CI uses a lightweight check when every changed path is recognized prose or
+an existing static website file. It checks local documentation links, site
+resources under the Pages prefix and JavaScript syntax. The required quality
+check still reports the result, and the native, dependency and compilation jobs
+keep their existing names so GitHub can record them as skipped.
+
+Go sources, toolchain files, scripts, workflows, the installed manual, audit
+fixtures and unrecognized paths select full CI. Deleting a packaged document or
+a website entry file also selects full CI. Classification uses the PR's
+three-dot diff with rename detection disabled. It runs the classifier from the
+PR base commit, so a change to the classifier is itself reviewed with full CI.
+If classification is unavailable, CI uses the full path. Manual dispatch,
+release qualification and Main CI keep their existing coverage.
+
 ## Jobs and meaningful steps
 
 | Job | Checks |

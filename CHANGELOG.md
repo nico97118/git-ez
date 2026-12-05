@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Add a bilingual project website with terminal demos and a standalone
+  42-slide conference presentation.
+
 - Complete Git-Ez commands and options in Bash and Zsh with scripts generated
   by `git ez completion`.
 - Generate Git-Ez completion for Fish 4.0.2 or newer with `git ez completion fish`.

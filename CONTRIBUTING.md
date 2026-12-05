@@ -92,3 +92,23 @@ DEB/RPM/pkg install tests are destructive and belong only in disposable containe
 or VMs; `--isolated` is an explicit acknowledgement, not OS sandboxing. See
 [release engineering](docs/maintainers/release-engineering.md) for separate, nonpublishing
 asset generation and release qualification commands.
+
+## Website
+
+From the repository root, serve the static files in `docs/`:
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
+```
+
+Open [the showcase](http://127.0.0.1:8000/) or
+[the presentation](http://127.0.0.1:8000/presentation/). To check relative paths
+under a prefix, serve the repository root and visit `/docs/` and
+`/docs/presentation/` on the local server. Run `node --check` on any modified
+scripts. In the browser, check the language switch, provider tabs, command
+copying and demo playback on the showcase. In the presentation, check slide
+navigation, speaker notes and playback position when switching languages.
+
+In [GitHub Pages settings](https://github.com/nico97118/git-ez/settings/pages),
+select **Deploy from a branch**, then **main** and **/docs**. GitHub Pages
+publishes changes to that branch at `/git-ez/` and `/git-ez/presentation/`.

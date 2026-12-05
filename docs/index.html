@@ -1,0 +1,822 @@
+<!doctype html>
+<html lang="en"
+  ><head
+    ><meta charset="utf-8" /><meta
+      name="viewport"
+      content="width=device-width,initial-scale=1"
+    /><title>git-ez — Resolve conflicts. Preserve intent.</title>
+    <link rel="stylesheet" href="styles.css" />
+    <link rel="icon" href="assets/favicon.svg" />
+    <script defer src="assets/casts.js"></script>
+    <script defer src="app.js"></script> </head
+  ><body
+    ><header
+      ><a class="brand" href="#home"
+        ><svg viewBox="0 0 64 48" width="38" height="29" aria-hidden="true">
+          <g fill="none" stroke-width="4" stroke-linecap="round">
+            <path stroke="#58A6FF" d="M7 7h10q10 0 10 10v1q0 6 10 6h20" />
+            <path stroke="#3DDC97" d="M7 41h10q10 0 10-10v-1q0-6 10-6h20" />
+          </g>
+          <circle cx="7" cy="7" r="4" fill="#58A6FF" />
+          <circle cx="7" cy="41" r="4" fill="#3DDC97" />
+          <circle cx="57" cy="24" r="4" fill="#3DDC97" /></svg
+        >git<span>-ez</span></a
+      ><nav
+        ><a href="#install"
+          ><span data-fr="Installation" data-en="Get started"
+            >Get started</span
+          ></a
+        ><a href="#demos"
+          ><span data-fr="Démonstrations" data-en="Demos">Demos</span></a
+        ><a href="#trust"
+          ><span data-fr="Sécurité" data-en="Security">Security</span></a
+        ><a href="#documentation"
+          ><span data-fr="Documentation" data-en="Documentation"
+            >Documentation</span
+          ></a
+        ><a
+          href="https://github.com/nico97118/git-ez"
+          target="_blank"
+          rel="noopener"
+          >GitHub ↗</a
+        ></nav
+      ><select id="lang" aria-label="Language"
+        ><option value="en">EN</option
+        ><option value="fr">FR</option></select
+      ></header
+    ><main id="home"
+      ><section class="hero"
+        ><div class="eyebrow">OPEN SOURCE · GIT · LLM</div
+        ><h1>Resolve conflicts.<br /><em>Preserve intent.</em></h1
+        ><p
+          ><span
+            data-fr="Résolution assistée des conflits Git. Examinez, validez et intégrez vos modifications avec Git natif."
+            data-en="AI-assisted Git conflict resolution. Review, validate and integrate changes with native Git."
+            >An assistant specialized in Git integrations. Understand. Resolve.
+            Verify.</span
+          ></p
+        ><div class="actions"
+          ><a class="primary" href="#install"
+            ><span data-fr="Installer git-ez" data-en="Get started"
+              >Get started</span
+            ></a
+          ><a class="secondary" href="#demos"
+            ><span data-fr="Voir les démonstrations" data-en="Watch demos"
+              >Watch demos</span
+            >
+            →</a
+          ></div
+        ><div class="hero-grid"
+          ><div
+            ><svg
+              class="gitgraph"
+              viewBox="0 0 360 180"
+              role="img"
+              aria-label="Git branch graph"
+            >
+              <g fill="none" stroke-width="2.5">
+                <path stroke="#3DDC97" d="M25 50H275" />
+                <path
+                  stroke="#58A6FF"
+                  d="M75 50C100 50 100 115 125 115H225C250 115 250 50 275 50"
+                />
+              </g>
+              <g stroke-width="2" fill="#161B22">
+                <circle cx="25" cy="50" r="6" stroke="#3DDC97" />
+                <circle cx="75" cy="50" r="6" stroke="#3DDC97" />
+                <circle cx="125" cy="50" r="6" stroke="#3DDC97" />
+                <circle cx="175" cy="50" r="6" stroke="#3DDC97" />
+                <circle cx="225" cy="50" r="6" stroke="#3DDC97" />
+                <circle cx="275" cy="50" r="6" stroke="#3DDC97" />
+                <circle cx="125" cy="115" r="6" stroke="#58A6FF" />
+                <circle cx="175" cy="115" r="6" stroke="#58A6FF" />
+                <circle cx="225" cy="115" r="6" stroke="#58A6FF" />
+              </g>
+              <text x="288" y="54" fill="#3DDC97" font-size="12">main</text>
+              <text
+                x="225"
+                y="150"
+                fill="#58A6FF"
+                text-anchor="middle"
+                font-size="12"
+              >
+                feature
+              </text>
+            </svg></div
+          ><div>
+            <pre>$ git ez rebase main</pre
+            ><h3
+              ><span
+                data-fr="Pas de conflit ? Pas de LLM."
+                data-en="No conflict? No LLM."
+                >No conflict? No LLM.</span
+              ></h3
+            ><p
+              ><span
+                data-fr="Git reste maître de l’intégration. Vous restez maître de la décision."
+                data-en="Git remains in charge of integration. You remain in charge of the decision."
+                >Git remains in charge of integration. You remain in charge of
+                the decision.</span
+              ></p
+            ></div
+          ></div
+        ><div class="facts"
+          ><span>GPL-3.0-only</span><span>Go</span
+          ><span>Linux · macOS · FreeBSD</span><span>Alpha</span></div
+        ></section
+      >
+      <section id="how" class="features"
+        ><div class="eyebrow"
+          ><span data-fr="L’OUTIL" data-en="THE TOOL">THE TOOL</span></div
+        ><h2
+          ><span
+            data-fr="Git reste aux commandes."
+            data-en="Git stays in control."
+            >Git stays in control.</span
+          ></h2
+        ><div class="feature-grid"
+          ><div
+            ><div class="feature-icon">↳</div
+            ><h3
+              ><span data-fr="Intégration native" data-en="Git-native"
+                >Git-native</span
+              ></h3
+            ><p
+              ><span
+                data-fr="Merge, rebase et cherry-pick avec Git. Le modèle intervient uniquement sur les conflits textuels éligibles."
+                data-en="Merge, rebase and cherry-pick with Git. The model intervenes only on eligible text conflicts."
+                >Merge, rebase and cherry-pick with Git. The model intervenes
+                only on eligible text conflicts.</span
+              ></p
+            ></div
+          ><div
+            ><div class="feature-icon">✓</div
+            ><h3
+              ><span data-fr="Contrôle humain" data-en="Human control"
+                >Human control</span
+              ></h3
+            ><p
+              ><span
+                data-fr="Examinez la proposition, demandez une révision ou arrêtez. Ajoutez vos propres tests de validation."
+                data-en="Review the proposal, request a revision or stop. Add your own validation tests."
+                >Review the proposal, request a revision or stop. Add your own
+                validation tests.</span
+              ></p
+            ></div
+          ><div
+            ><div class="feature-icon">⌘</div
+            ><h3
+              ><span data-fr="Votre modèle" data-en="Your model"
+                >Your model</span
+              ></h3
+            ><p
+              ><span
+                data-fr="Ollama local ou endpoint OpenAI-compatible. Configuration Git native et journal d’audit local."
+                data-en="Local Ollama or an OpenAI-compatible endpoint. Native Git configuration and a local audit journal."
+                >Local Ollama or an OpenAI-compatible endpoint. Native Git
+                configuration and a local audit journal.</span
+              ></p
+            ></div
+          ></div
+        ></section
+      ><section id="install"
+        ><div class="eyebrow">QUICK START</div
+        ><h2
+          ><span data-fr="Premiers pas" data-en="Get started"
+            >Get started</span
+          ></h2
+        ><p
+          ><span
+            data-fr="Git 2.38+ requis. Linux, macOS et FreeBSD (amd64 / arm64) : consultez les plateformes et qualifications disponibles. Aucun runtime Go, Python ou Node.js nécessaire."
+            data-en="Requires Git 2.38+. Linux, macOS and FreeBSD (amd64 / arm64): see supported platforms and qualification status. No Go, Python or Node.js runtime required."
+            >Requires Git 2.38+. Linux, macOS and FreeBSD (amd64 / arm64): see
+            supported platforms and qualification status. No Go, Python or
+            Node.js runtime required.</span
+          ></p
+        ><div class="step"
+          ><span class="stepnum">01</span
+          ><div
+            ><h3
+              ><span data-fr="Installer git-ez" data-en="Install git-ez"
+                >Install git-ez</span
+              ></h3
+            ><div class="snippet"
+              ><button class="copy" type="button" aria-label="Copy command"
+                ><span data-fr="Copier" data-en="Copy">Copy</span></button
+              ><pre>
+curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez/main/install.sh | sh
+
+git ez --version</pre></div
+            ><p
+              ><span
+                data-fr="Le programme d’installation utilise ~/.local ; ajoutez ~/.local/bin au PATH si nécessaire. Il sélectionne la dernière version stable, ou avertit avant d’utiliser une préversion."
+                data-en="The installer uses ~/.local; add ~/.local/bin to PATH if needed. It selects the latest stable release or warns before using a pre-release."
+                >The installer uses ~/.local; add ~/.local/bin to PATH if
+                needed. It selects the latest stable release or warns before
+                using a pre-release.</span
+              ></p
+            ><div class="doclinks"
+              ><a
+                href="https://github.com/nico97118/git-ez/releases"
+                target="_blank"
+                rel="noopener"
+                ><span data-fr="Téléchargements" data-en="Downloads"
+                  >Downloads</span
+                >
+                ↗</a
+              ><a
+                href="https://github.com/nico97118/git-ez/blob/main/docs/installation.md"
+                target="_blank"
+                rel="noopener"
+                ><span
+                  data-fr="Installation hors ligne et paquets"
+                  data-en="Offline install and packages"
+                  >Offline install and packages</span
+                >
+                ↗</a
+              ><a
+                href="https://github.com/nico97118/git-ez/blob/main/docs/compatibility.md#platforms-and-qualification"
+                target="_blank"
+                rel="noopener"
+                ><span data-fr="Plateformes" data-en="Platforms"
+                  >Platforms</span
+                >
+                ↗</a
+              ></div
+            ></div
+          ></div
+        ><div class="step"
+          ><span class="stepnum">02</span
+          ><div
+            ><h3
+              ><span data-fr="Configurer un modèle" data-en="Configure a model"
+                >Configure a model</span
+              ></h3
+            ><p
+              ><span
+                data-fr="Utilisez la configuration Git dans votre dépôt, ou --global pour les valeurs par défaut. Choisissez un modèle compatible avec les appels d’outils."
+                data-en="Use Git configuration in your repository, or --global for defaults. Choose a model that supports tool calls."
+                >Use Git configuration in your repository, or --global for
+                defaults. Choose a model that supports tool calls.</span
+              ></p
+            ><div class="provider-tabs" role="group" aria-label="Provider"
+              ><button type="button" data-provider="ollama" aria-pressed="true"
+                >Ollama</button
+              ><button type="button" data-provider="openai" aria-pressed="false"
+                >OpenAI-compatible</button
+              ><button
+                type="button"
+                data-provider="openrouter"
+                aria-pressed="false"
+                >OpenRouter</button
+              ></div
+            ><div data-panel="ollama"
+              ><div class="snippet"
+                ><button class="copy" type="button" aria-label="Copy command"
+                  ><span data-fr="Copier" data-en="Copy">Copy</span></button
+                ><pre>
+git config ez.provider ollama
+git config ez.model qwen3:8b
+git config ez.endpoint http://localhost:11434/api/chat
+git config ez.modelContextTokens 32768
+git config ez.modelMaxOutputTokens 8192
+git config ez.requestOptions '{&quot;num_ctx&quot;:32768,&quot;reasoning&quot;:true}'
+git ez probe</pre></div
+              ><p class="small"
+                ><span
+                  data-fr="Exemple de configuration du README ; Qwen3 8B ne constitue pas une preuve de qualité sémantique. Adaptez le contexte aux capacités réelles du modèle."
+                  data-en="README configuration example; Qwen3 8B is not evidence of semantic resolution quality. Match context settings to actual model capacity."
+                  >README configuration example; Qwen3 8B is not evidence of
+                  semantic resolution quality. Match context settings to actual
+                  model capacity.</span
+                ></p
+              ></div
+            ><div data-panel="openai" hidden
+              ><div class="snippet"
+                ><button class="copy" type="button" aria-label="Copy command"
+                  ><span data-fr="Copier" data-en="Copy">Copy</span></button
+                ><pre>
+git config ez.provider openai
+git config ez.model YOUR_MODEL
+git config ez.endpoint https://YOUR_SERVER/v1/chat/completions
+git config ez.apiKeyEnv MY_MODEL_TOKEN
+git ez probe</pre></div
+              ><p class="small"
+                ><span
+                  data-fr="Fournissez MY_MODEL_TOKEN dans l’environnement, sans enregistrer le secret dans Git. Remplacez les paramètres par ceux de votre fournisseur."
+                  data-en="Supply MY_MODEL_TOKEN in the environment without storing the secret in Git. Replace placeholders with your provider settings."
+                  >Supply MY_MODEL_TOKEN in the environment without storing the
+                  secret in Git. Replace placeholders with your provider
+                  settings.</span
+                ></p
+              ></div
+            ><div data-panel="openrouter" hidden
+              ><div class="snippet"
+                ><button class="copy" type="button" aria-label="Copy command"
+                  ><span data-fr="Copier" data-en="Copy">Copy</span></button
+                ><pre>
+git config --local ez.provider openai
+git config --local ez.endpoint https://openrouter.ai/api/v1/chat/completions
+git config --local ez.model openai/gpt-4o-mini
+git config --local ez.apiKeyEnv OPENROUTER_API_KEY
+git config --local ez.modelContextTokens 32768
+git config --local ez.modelMaxOutputTokens 8192
+git config --local ez.requestOptions '{&quot;max_completion_tokens&quot;:null,&quot;max_tokens&quot;:8192,&quot;provider&quot;:{&quot;require_parameters&quot;:true}}'
+git ez probe</pre></div
+              ><p class="small"
+                ><span
+                  data-fr="Fournissez OPENROUTER_API_KEY en privé dans l’environnement. Un probe réussi vérifie le protocole, pas la qualité de résolution."
+                  data-en="Supply OPENROUTER_API_KEY privately in the environment. A successful probe verifies protocol compatibility, not resolution quality."
+                  >Supply OPENROUTER_API_KEY privately in the environment. A
+                  successful probe verifies protocol compatibility, not
+                  resolution quality.</span
+                ></p
+              ></div
+            ><p class="small"
+              ><span
+                data-fr="probe appelle le modèle configuré et peut entraîner des frais."
+                data-en="probe invokes the configured model and may incur charges."
+                >probe invokes the configured model and may incur charges.</span
+              >
+              ·
+              <a
+                href="https://github.com/nico97118/git-ez/blob/main/docs/configuration.md"
+                target="_blank"
+                rel="noopener"
+                ><span
+                  data-fr="Référence de configuration"
+                  data-en="Configuration reference"
+                  >Configuration reference</span
+                >
+                ↗</a
+              >
+              ·
+              <a
+                href="https://github.com/nico97118/git-ez/blob/main/docs/configuration.md#openrouter"
+                target="_blank"
+                rel="noopener"
+                ><span data-fr="OpenRouter" data-en="OpenRouter"
+                  >OpenRouter</span
+                >
+                ↗</a
+              ></p
+            ></div
+          ></div
+        ><div class="step"
+          ><span class="stepnum">03</span
+          ><div
+            ><h3
+              ><span
+                data-fr="Lancer une intégration"
+                data-en="Run an integration"
+                >Run an integration</span
+              ></h3
+            ><div class="snippet"
+              ><button class="copy" type="button" aria-label="Copy command"
+                ><span data-fr="Copier" data-en="Copy">Copy</span></button
+              ><pre>
+git ez merge main
+git ez rebase main
+git ez cherry-pick COMMIT</pre></div
+            ><p
+              ><span
+                data-fr="La revue est interactive par défaut. Pour automatiser, utilisez --assume-yes ; --check exécute votre commande de validation."
+                data-en="Review is interactive by default. Use --assume-yes for automation; --check runs your validation command."
+                >Review is interactive by default. Use --assume-yes for
+                automation; --check runs your validation command.</span
+              ></p
+            ><div class="snippet"
+              ><button class="copy" type="button" aria-label="Copy command"
+                ><span data-fr="Copier" data-en="Copy">Copy</span></button
+              ><pre>
+git ez rebase main --assume-yes --check 'make test'</pre></div
+            ><details
+              ><summary
+                ><span
+                  data-fr="Résoudre un conflit Git déjà en cours"
+                  data-en="Resolve an existing Git conflict"
+                  >Resolve an existing Git conflict</span
+                ></summary
+              ><div class="snippet"
+                ><button class="copy" type="button" aria-label="Copy command"
+                  ><span data-fr="Copier" data-en="Copy">Copy</span></button
+                ><pre>
+git ez resolve
+git diff --cached
+git rebase --continue</pre></div
+              ><p
+                ><span
+                  data-fr="Exemple pour un rebase interrompu ; Git conserve la maîtrise de la continuation."
+                  data-en="Example for an interrupted rebase; Git retains control of continuation."
+                  >Example for an interrupted rebase; Git retains control of
+                  continuation.</span
+                ></p
+              ></details
+            ><details
+              ><summary
+                ><span data-fr="Consulter l’audit" data-en="Inspect the audit"
+                  >Inspect the audit</span
+                ></summary
+              ><div class="snippet"
+                ><button class="copy" type="button" aria-label="Copy command"
+                  ><span data-fr="Copier" data-en="Copy">Copy</span></button
+                ><pre>
+git ez audit list
+git ez audit show
+git ez audit show --verbose</pre>
+              </div></details
+            ></div
+          ></div
+        ></section
+      ><section id="demos"
+        ><div class="eyebrow">DEMONSTRATIONS</div
+        ><h2
+          ><span
+            data-fr="De la résolution à l’audit"
+            data-en="From resolution to audit"
+            >From resolution to audit</span
+          ></h2
+        ><p
+          ><span
+            data-fr="Un conflit réel dans un dépôt de démonstration : trois fichiers, deux intentions à préserver."
+            data-en="A real conflict in a demo repository: three files, two intentions to preserve."
+            >A real conflict in a demo repository: three files, two intentions
+            to preserve.</span
+          ></p
+        ><figure class="demo-git-graph"
+          ><svg
+            viewBox="0 0 640 182"
+            role="img"
+            aria-labelledby="demo-graph-title"
+          >
+            <title
+              id="demo-graph-title"
+              data-fr="Historique Git de la démo automatique du scénario 007 : ancêtre commun et deux branches divergentes"
+              data-en="Git history of the automatic demo for scenario 007: common ancestor and two divergent branches"
+            >
+              Git history of the automatic demo for scenario 007: common ancestor
+              and two divergent branches
+            </title>
+            <g fill="none" stroke-width="2.5" stroke-linecap="round">
+              <path d="M66 91H112C147 91 147 45 182 45H255" stroke="#3DDC97" />
+              <path d="M112 91C147 91 147 137 182 137H255" stroke="#58A6FF" />
+            </g>
+            <g stroke-width="2.5" fill="#161B22">
+              <circle cx="66" cy="91" r="6" stroke="#8B949E" />
+              <circle cx="261" cy="45" r="6" stroke="#3DDC97" />
+              <circle cx="261" cy="137" r="6" stroke="#58A6FF" />
+            </g>
+            <g
+              font-family="'JetBrains Mono',ui-monospace,monospace"
+              font-size="12"
+              fill="#8B949E"
+            >
+              <text x="66" y="115" text-anchor="middle">d71dbf6</text>
+              <text x="261" y="66" text-anchor="middle">f968b59</text>
+              <text x="261" y="158" text-anchor="middle">95fbfa9</text>
+              <text
+                x="282"
+                y="31"
+                font-size="15"
+                font-weight="700"
+                fill="#3DDC97"
+              >
+                main
+              </text>
+              <text
+                x="282"
+                y="123"
+                font-size="15"
+                font-weight="700"
+                fill="#58A6FF"
+              >
+                feature
+              </text>
+            </g>
+            <g
+              font-family="Inter,system-ui,sans-serif"
+              font-size="16"
+              fill="#F0F6FC"
+            >
+              <text
+                x="282"
+                y="53"
+                data-fr="Déduire le stock réservé"
+                data-en="Subtract reserved stock"
+              >
+                Subtract reserved stock
+              </text>
+              <text
+                x="282"
+                y="145"
+                data-fr="Imposer un minimum de commande"
+                data-en="Enforce minimum order quantity"
+              >
+                Enforce minimum order quantity
+              </text>
+              <text
+                x="66"
+                y="75"
+                text-anchor="middle"
+                font-size="11"
+                fill="#8B949E"
+                data-fr="Ancêtre commun"
+                data-en="Common ancestor"
+              >
+                Common ancestor
+              </text>
+            </g>
+          </svg></figure
+        ><p class="context"
+          ><span
+            data-fr="Le graphe montre les commits de la démo automatique. Les deux rebases utilisent le modèle simulé demo-fixture."
+            data-en="The graph shows the commits from the automatic demo. Both rebases use the simulated model demo-fixture."
+            >The graph shows the commits from the automatic demo. Both rebases use
+            the simulated model demo-fixture.</span
+          ></p
+        ><div class="story"
+          ><h3
+            ><span data-fr="Rebase automatique" data-en="Automatic rebase"
+              >Automatic rebase</span
+            ></h3
+          ><p
+            ><span data-fr="Rebase automatique" data-en="Automatic rebase"
+              >Automatic rebase</span
+            >
+            · <code>git ez rebase main --assume-yes</code></p
+          ><div class="player" data-cast="0"
+            ><div class="terminal-head"
+              >● ● ● &nbsp;
+              <span
+                data-fr="Terminal · enregistrement original"
+                data-en="Terminal · original recording"
+                >Terminal · original recording</span
+              ></div
+            ><pre class="terminal" tabindex="0"></pre
+            ><div class="controls"
+              ><button data-play
+                ><span data-fr="Lire" data-en="Play">Play</span></button
+              ><button data-reset aria-label="Restart">↺</button
+              ><input
+                data-seek
+                type="range"
+                min="0"
+                step=".001"
+                value="0"
+                aria-label="Position"
+              /><span data-clock></span
+              ><select data-speed aria-label="Playback speed"
+                ><option value=".5">0.5×</option
+                ><option value="1" selected>1×</option
+                ><option value="2">2×</option></select
+              ></div
+            ><div class="controls"
+              ><label
+                ><input data-pause type="checkbox" checked />
+                <span data-fr="Pause aux marqueurs" data-en="Pause at markers"
+                  >Pause at markers</span
+                ></label
+              ><select data-chapter aria-label="Chapter"
+                ><option value="-1"
+                  ><span
+                    data-fr="Aller à un chapitre…"
+                    data-en="Jump to a chapter…"
+                    >Jump to a chapter…</span
+                  ></option
+                ></select
+              ><span data-marker></span></div></div
+          ><p class="context"
+            ><span
+              data-fr="Git détecte le conflit dans trois fichiers, git-ez propose une résolution, puis Git reprend le rebase. Les trois contrôles finaux donnent 0, 0, 1."
+              data-en="Git detects the conflict across three files, git-ez proposes a resolution, and Git resumes the rebase. The three final checks return 0, 0, 1."
+              >Git detects the conflict across three files, git-ez proposes a
+              resolution, and Git resumes the rebase. The three final checks
+              return 0, 0, 1.</span
+            ></p
+          ></div
+        ><div class="story"
+          ><h3
+            ><span data-fr="Rebase interactif" data-en="Interactive rebase"
+              >Interactive rebase</span
+            ></h3
+          ><p
+            ><span data-fr="Rebase interactif" data-en="Interactive rebase"
+              >Interactive rebase</span
+            >
+            · <code>git ez rebase main</code></p
+          ><div class="player" data-cast="1"
+            ><div class="terminal-head"
+              >● ● ● &nbsp;
+              <span
+                data-fr="Terminal · enregistrement original"
+                data-en="Terminal · original recording"
+                >Terminal · original recording</span
+              ></div
+            ><pre class="terminal" tabindex="0"></pre
+            ><div class="controls"
+              ><button data-play
+                ><span data-fr="Lire" data-en="Play">Play</span></button
+              ><button data-reset aria-label="Restart">↺</button
+              ><input
+                data-seek
+                type="range"
+                min="0"
+                step=".001"
+                value="0"
+                aria-label="Position"
+              /><span data-clock></span
+              ><select data-speed aria-label="Playback speed"
+                ><option value=".5">0.5×</option
+                ><option value="1" selected>1×</option
+                ><option value="2">2×</option></select
+              ></div
+            ><div class="controls"
+              ><label
+                ><input data-pause type="checkbox" checked />
+                <span data-fr="Pause aux marqueurs" data-en="Pause at markers"
+                  >Pause at markers</span
+                ></label
+              ><select data-chapter aria-label="Chapter"
+                ><option value="-1"
+                  ><span
+                    data-fr="Aller à un chapitre…"
+                    data-en="Jump to a chapter…"
+                    >Jump to a chapter…</span
+                  ></option
+                ></select
+              ><span data-marker></span></div></div
+          ><p class="context"
+            ><span
+              data-fr="L’analyse repère le stock réservé, mais la première proposition oublie de le déduire. Le retour utilisateur conduit à un diff corrigé, puis accepté. Aucune commande de validation utilisateur n’est demandée ; les trois contrôles sont exécutés après intégration."
+              data-en="The analysis identifies reserved stock, but the first proposal omits the deduction. Revision feedback leads to a corrected diff, which is then accepted. No user-defined validation command is requested; the three checks are run after integration."
+              >The analysis identifies reserved stock, but the first proposal
+              omits the deduction. Revision feedback leads to a corrected
+              diff, which is then
+              accepted. No user-defined validation command is requested; the
+              three checks are run after integration.</span
+            ></p
+          ></div
+        ><div class="story"
+          ><h3
+            ><span data-fr="Audit de résolution" data-en="Resolution audit"
+              >Resolution audit</span
+            ></h3
+          ><p
+            >Audit · <code>git ez audit list</code>
+            <span data-fr="puis" data-en="then">then</span>
+            <code>git ez audit show</code>
+            <span data-fr="et" data-en="and">and</span>
+            <code>--verbose</code></p
+          ><div class="player" data-cast="2"
+            ><div class="terminal-head"
+              >● ● ● &nbsp;
+              <span
+                data-fr="Terminal · enregistrement original"
+                data-en="Terminal · original recording"
+                >Terminal · original recording</span
+              ></div
+            ><pre class="terminal" tabindex="0"></pre
+            ><div class="controls"
+              ><button data-play
+                ><span data-fr="Lire" data-en="Play">Play</span></button
+              ><button data-reset aria-label="Restart">↺</button
+              ><input
+                data-seek
+                type="range"
+                min="0"
+                step=".001"
+                value="0"
+                aria-label="Position"
+              /><span data-clock></span
+              ><select data-speed aria-label="Playback speed"
+                ><option value=".5">0.5×</option
+                ><option value="1" selected>1×</option
+                ><option value="2">2×</option></select
+              ></div
+            ><div class="controls"
+              ><label
+                ><input data-pause type="checkbox" checked />
+                <span data-fr="Pause aux marqueurs" data-en="Pause at markers"
+                  >Pause at markers</span
+                ></label
+              ><select data-chapter aria-label="Chapter"
+                ><option value="-1"
+                  ><span
+                    data-fr="Aller à un chapitre…"
+                    data-en="Jump to a chapter…"
+                    >Jump to a chapter…</span
+                  ></option
+                ></select
+              ><span data-marker></span></div></div
+          ><p class="context"
+            ><span
+              data-fr="L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers."
+              data-en="The audit covers the automatic rebase: successful resolution, completed integration, and no final validation requested. The detailed journal shows the automatic decision, calls, and diffs for all three files."
+              >The audit covers the automatic rebase: successful resolution,
+              completed integration, and no final validation requested. The
+              detailed journal shows the automatic decision, calls, and diffs
+              for all three files.</span
+            ></p
+          ></div
+        ><p class="small"
+          ><span
+            data-fr="Chaque démo exécute et réussit trois des huit tests fonctionnels du scénario."
+            data-en="Both demos pass the three functional checks shown out of eight in the scenario."
+            >Both demos pass the three functional checks shown out of eight in the
+            scenario.</span
+          ></p
+        ></section
+      >
+      <section id="trust" class="trust"
+        ><div class="eyebrow"
+          ><span data-fr="TRANSPARENCE" data-en="TRANSPARENCY"
+            >TRANSPARENCY</span
+          ></div
+        ><h2
+          ><span
+            data-fr="Un outil expérimental, des limites explicites."
+            data-en="Experimental software, explicit limits."
+            >Experimental software, explicit limits.</span
+          ></h2
+        ><p
+          ><span
+            data-fr="git-ez est en alpha. Les propositions du modèle peuvent être incorrectes ; la qualité sémantique et la préparation à la production restent à qualifier. Les commandes shell du LLM s’exécutent avec vos privilèges, sans sandbox système. Le contenu du dépôt peut être transmis au fournisseur configuré."
+            data-en="git-ez is in alpha. Model proposals can be wrong; semantic quality and production readiness remain open acceptance requirements. LLM shell commands run with your privileges, without OS sandboxing. Repository contents may be sent to the configured endpoint."
+            >git-ez is in alpha. Model proposals can be wrong; semantic quality
+            and production readiness remain open acceptance requirements. LLM
+            shell commands run with your privileges, without OS sandboxing.
+            Repository contents may be sent to the configured endpoint.</span
+          ></p
+        ><div class="doclinks"
+          ><a
+            href="https://github.com/nico97118/git-ez/blob/main/SECURITY.md"
+            target="_blank"
+            rel="noopener"
+            ><span data-fr="Sécurité" data-en="Security">Security</span> ↗</a
+          ><a
+            href="https://github.com/nico97118/git-ez/blob/main/docs/architecture.md"
+            target="_blank"
+            rel="noopener"
+            ><span data-fr="Architecture" data-en="Architecture"
+              >Architecture</span
+            >
+            ↗</a
+          ><a
+            href="https://github.com/nico97118/git-ez/blob/main/docs/maintainers/qualification.md"
+            target="_blank"
+            rel="noopener"
+            ><span data-fr="Qualification" data-en="Qualification"
+              >Qualification</span
+            >
+            ↗</a
+          ></div
+        ></section
+
+      ><section id="documentation"
+        ><h2>Documentation</h2>
+        <div class="doclinks">
+          <a href="https://github.com/nico97118/git-ez/blob/main/docs/installation.md"
+            target="_blank" rel="noopener"
+            ><span data-fr="Installation et mises à jour" data-en="Installation and upgrades">Installation and upgrades</span> ↗</a
+          >
+          <a href="https://github.com/nico97118/git-ez/blob/main/docs/configuration.md"
+            target="_blank" rel="noopener"
+            ><span data-fr="Configuration des modèles" data-en="Model configuration">Model configuration</span> ↗</a
+          >
+          <a href="https://github.com/nico97118/git-ez/blob/main/docs/usage.md"
+            target="_blank" rel="noopener"
+            ><span data-fr="Utiliser git-ez" data-en="Using git-ez">Using git-ez</span> ↗</a
+          >
+          <a href="https://github.com/nico97118/git-ez/blob/main/docs/compatibility.md"
+            target="_blank" rel="noopener"
+            ><span data-fr="Compatibilité Git et plateformes" data-en="Git and platform compatibility">Git and platform compatibility</span> ↗</a
+          >
+          <a href="https://github.com/nico97118/git-ez/blob/main/docs/audit/execution-summary.md"
+            target="_blank" rel="noopener"
+            ><span data-fr="Audits et rapports pour la CI" data-en="Audits and CI reports">Audits and CI reports</span> ↗</a
+          >
+        </div></section
+      ><footer
+        ><div class="brand"
+          ><svg viewBox="0 0 64 48" width="38" height="29" aria-hidden="true">
+            <g fill="none" stroke-width="4" stroke-linecap="round">
+              <path stroke="#58A6FF" d="M7 7h10q10 0 10 10v1q0 6 10 6h20" />
+              <path stroke="#3DDC97" d="M7 41h10q10 0 10-10v-1q0-6 10-6h20" />
+            </g>
+            <circle cx="7" cy="7" r="4" fill="#58A6FF" />
+            <circle cx="7" cy="41" r="4" fill="#3DDC97" />
+            <circle cx="57" cy="24" r="4" fill="#3DDC97" /></svg
+          >git<span>-ez</span></div
+        ><p
+          >GPL-3.0-only ·
+          <a
+            href="https://github.com/nico97118/git-ez"
+            target="_blank"
+            rel="noopener"
+            >GitHub ↗</a
+          ></p
+        ></footer
+      ></main
+    ></body
+  ></html
+>

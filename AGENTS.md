@@ -2,7 +2,7 @@
 
 Communicate with the maintainer in French. Use English for code, documentation,
 terminal messages and commit subjects. Project-owned sources are GPL-3.0-only.
-Retain LICENSE, Python reference attribution and all third-party terms.
+Retain LICENSE, NOTICE and all third-party terms.
 
 The functional reference is Python git-ez commit
 69693f61ea5a1d668f103eb3dec0309efde08dbe. Keep any reference checkout read-only.

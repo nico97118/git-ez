@@ -28,8 +28,7 @@ scripted providers for protocol behavior. Preserve the framework-independent res
 boundary. Test stdout/stderr failures independently from mandatory evidence loss;
 never permit acceptance after failed checks or restore files while cleanup is uncertain.
 Use gofmt and explicit contexts/errors. Do not add a dependency without a concrete
-purpose and license review. Do not translate implementation-specific Python tests
-mechanically. Local migration evidence is not a prerequisite for contributing.
+purpose and license review.
 See the [qualification status](docs/maintainers/qualification.md) for open acceptance requirements.
 
 Installed CLI checks accept explicit binary/evidence paths:

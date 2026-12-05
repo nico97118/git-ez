@@ -24,4 +24,4 @@ if not match:
     raise SystemExit('Move the applicable Unreleased entries to the exact dated release section first')
 a.output.write_text(match[1].strip() + '\n\nComplete Corresponding Source (GPL-3.0-only section 6(d)): '
                     + f'`git-ez_{a.tag}_source.tar.gz` in this same release, at no additional charge alongside all binary formats. '
-                    + '`source.txt` and `build.json` identify its checksum; LICENSE, NOTICE and third_party preserve project and Python reference attribution and dependency terms.\n')
+                    + '`source.txt` and `build.json` identify its checksum; LICENSE, NOTICE and third_party preserve project attribution and dependency terms.\n')

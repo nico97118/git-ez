@@ -21,7 +21,7 @@ and records the additional LLM activity in a local audit journal.
 
 This is an integration tool, not a replacement for Git or a generic agent framework.
 Model output can be wrong. Semantic resolution quality remains an open acceptance
-requirement; complete Python parity and unconditional production readiness are not claimed.
+requirement; unconditional production readiness is not claimed.
 
 ## Install
 
@@ -186,6 +186,4 @@ Six targets are built: Linux, FreeBSD and macOS, each amd64 and arm64.
 See [CI coverage](docs/maintainers/ci.md) for the native test matrix and
 [qualification](docs/maintainers/qualification.md) for open acceptance requirements.
 
-The Go implementation is based on the Python git-ez functional reference pinned to
-`69693f61ea5a1d668f103eb3dec0309efde08dbe`. See
-[attribution and third-party terms](NOTICE), [GPL-3.0-only license](LICENSE).
+See the [GPL-3.0-only license](LICENSE) and [third-party notices](NOTICE).

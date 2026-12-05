@@ -1,4 +1,17 @@
-# git-ez
+<p align="center">
+  <img src="docs/assets/favicon.svg" alt="" width="96" height="72">
+</p>
+
+<h1 align="center">git-ez</h1>
+
+<p align="center"><strong>Resolve conflicts. Preserve intent.</strong></p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="docs/configuration.md">Configuration</a> ·
+  <a href="#audit-and-trust">Audit and trust</a>
+</p>
 
 AI-assisted Git integration, implemented in Go and licensed GPL-3.0-only.
 Git performs merges, rebases and cherry-picks. When eligible text conflicts remain,
@@ -169,10 +182,9 @@ CGO_ENABLED=0 go build -trimpath -o bin/git-ez ./cmd/git-ez
 
 Go 1.27 or newer is required; release engineering pins its exact toolchain separately.
 See [development/testing](CONTRIBUTING.md) and [release engineering](docs/maintainers/release-engineering.md).
-Six targets are built: Linux, FreeBSD and macOS, each amd64 and arm64. Local native
-qualification covers arm64 on all three OSes; amd64 execution awaits CI or native
-qualification. Compilation and workflow definitions are not evidence of native execution.
-[Current acceptance gaps](docs/maintainers/qualification.md).
+Six targets are built: Linux, FreeBSD and macOS, each amd64 and arm64.
+See [CI coverage](docs/maintainers/ci.md) for the native test matrix and
+[qualification](docs/maintainers/qualification.md) for open acceptance requirements.
 
 The Go implementation is based on the Python git-ez functional reference pinned to
 `69693f61ea5a1d668f103eb3dec0309efde08dbe`. See

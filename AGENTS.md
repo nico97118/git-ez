@@ -22,7 +22,7 @@ and `Release-As:` footers in the final commit message, including after a squash
 or rebase merge. Release Please uses the landed commits to propose the version.
 
 Use SemVer for release versions and prefix release tags with `v`, for example
-`v0.1.0` or `v0.1.0-rc.1`. See [release engineering](docs/release-engineering.md)
+`v0.1.0` or `v0.1.0-rc.1`. See [release engineering](docs/maintainers/release-engineering.md)
 for prerelease policy and release approval.
 
 When preparing a release, move the applicable `Unreleased` entries into a section
@@ -51,7 +51,7 @@ Use real temporary Git repositories, self-process helpers and scripted model
 fixtures. Normal tests must not change global Git settings or invoke real models.
 Keep local migration traceability in ignored assessment/; do not track private
 evidence or require it for normal builds/tests. Public acceptance requirements
-belong in docs/qualification.md. Related primitives alone do not establish coverage.
+belong in docs/maintainers/qualification.md. Related primitives alone do not establish coverage.
 Preserve the approved lexical metadata/no-follow deviation and its regression.
 
 Real-model testing is explicitly opt-in and separately authorized. Do not repeat

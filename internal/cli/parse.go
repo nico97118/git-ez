@@ -398,7 +398,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 	}
 	if r.Command == "completion" {
 		if r.Target == nil || !slices.Contains(completionShells, *r.Target) {
-			return r, usage("completion requires bash or zsh")
+			return r, usage("completion requires one of: " + strings.Join(completionShells, ", "))
 		}
 		return r, nil
 	}

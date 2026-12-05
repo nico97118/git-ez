@@ -16,13 +16,20 @@ var bashCompletion string
 //go:embed completion.zsh
 var zshCompletion string
 
-var completionShells = []string{"bash", "zsh"}
+//go:embed completion.fish
+var fishCompletion string
+
+var completionShells = []string{"bash", "fish", "zsh"}
 
 func completionScript(shell string) string {
-	if shell == "bash" {
+	switch shell {
+	case "bash":
 		return bashCompletion
+	case "fish":
+		return fishCompletion
+	default:
+		return zshCompletion
 	}
-	return zshCompletion
 }
 
 // The last word is the prefix at the cursor. The preceding words are parsed

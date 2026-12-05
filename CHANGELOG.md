@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Complete Git-Ez commands and options in Bash and Zsh with scripts generated
   by `git ez completion`.
+- Generate Git-Ez completion for Fish 4.0.2 or newer with `git ez completion fish`.
 
 - Highlight interactive review, proposed diffs, validation, audit reports,
   provider probe and help in capable terminals. Set `NO_COLOR` for plain text.

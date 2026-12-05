@@ -6,6 +6,7 @@ package cli
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,6 +33,7 @@ func TestCompletionCandidates(t *testing.T) {
 		{[]string{"merge", "--continue", "--run"}, []string{"--run-id-file"}},
 		{[]string{"rebase", "-qSkey", "--fo"}, []string{"--force-rebase", "--fork-point"}},
 		{[]string{"completion", "z"}, []string{"zsh"}},
+		{[]string{"completion", "f"}, []string{"fish"}},
 	} {
 		if got := completionCandidates(tc.words); !slices.Equal(got, tc.want) {
 			t.Errorf("completion for %q = %q, want %q", tc.words, got, tc.want)
@@ -47,8 +49,9 @@ func TestCompletionDoesNotDispatch(t *testing.T) {
 	}{
 		{[]string{"completion", "bash"}, "_git_ez", 0},
 		{[]string{"completion", "zsh"}, "compdef _git-ez git-ez", 0},
-		{[]string{"completion", "--help"}, "{bash,zsh}", 0},
-		{[]string{"completion", "fish"}, "completion requires bash or zsh", 2},
+		{[]string{"completion", "fish"}, "complete -c git-ez", 0},
+		{[]string{"completion", "--help"}, "{bash,fish,zsh}", 0},
+		{[]string{"completion", "tcsh"}, "completion requires one of: bash, fish, zsh", 2},
 		{[]string{"__complete", "merge", "--ch"}, "--check\n", 0},
 	} {
 		var out, diagnostics bytes.Buffer
@@ -84,6 +87,12 @@ compadd() { printf '%s\n' "$2"; }
 words=(ez merge main --check '"echo --help"' --ass ignored)
 CURRENT=6 PREFIX=--ass
 `, "_git-ez"},
+		{"fish", "fish", "", `complete -C 'git-ez merge main --check "echo --help" --ass'`},
+		{"fish-git", "fish", `
+if not set -q fish_complete_path[1]
+    set -g fish_complete_path $__fish_data_dir/completions
+end
+`, `complete -C 'git ez merge main --check "echo --help" --ass'`},
 		{"zsh-git-contrib", "zsh", `
 compdef() { :; }
 compadd() { printf '%s\n' "$2"; }
@@ -96,8 +105,27 @@ cword=6 __git_cmd_idx=1 CURRENT=6 PREFIX=--ass
 			if err != nil {
 				t.Skipf("%s is unavailable", tc.shell)
 			}
-			cmd := exec.Command(shell, "-c", tc.setup+completionScript(tc.shell)+"\n"+tc.invoke)
-			cmd.Env = append(os.Environ(), "PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+			args := []string{"-c", tc.setup + completionScript(tc.shell) + "\n" + tc.invoke}
+			if tc.shell == "fish" {
+				version, err := exec.Command(shell, "--version").Output()
+				if err != nil {
+					t.Fatal(err)
+				}
+				var major, minor, patch int
+				_, _ = fmt.Sscanf(string(version), "fish, version %d.%d.%d", &major, &minor, &patch)
+				if major < 4 || major == 4 && minor == 0 && patch < 2 {
+					t.Skipf("the Git completion requires Fish 4.0.2 or newer, found %s", strings.TrimSpace(string(version)))
+				}
+				args = append([]string{"--no-config"}, args...)
+			}
+			cmd := exec.Command(shell, args...)
+			cmd.Env = append(os.Environ(),
+				"PATH="+dir+string(os.PathListSeparator)+os.Getenv("PATH"),
+				"XDG_CONFIG_HOME="+dir,
+				"XDG_DATA_HOME="+dir,
+				"GIT_CONFIG_GLOBAL="+os.DevNull,
+				"GIT_CONFIG_NOSYSTEM=1",
+			)
 			out, err := cmd.CombinedOutput()
 			if err != nil || string(out) != "--assume-yes\n" {
 				t.Fatalf("completion output %q, error %v", out, err)

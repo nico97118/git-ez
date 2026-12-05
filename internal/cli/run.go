@@ -27,6 +27,9 @@ type Handler interface {
 }
 
 func RunCLI(ctx context.Context, args []string, version string, streams Streams, handler Handler) int {
+	if len(args) != 0 && args[0] == "__complete" {
+		return writeCompletion(streams.Out, completionCandidates(args[1:]))
+	}
 	r, e := Parse(args)
 	if e != nil {
 		return diagnostic(streams.Err, e)
@@ -39,6 +42,12 @@ func RunCLI(ctx context.Context, args []string, version string, streams Streams,
 	}
 	if r.Action == Help {
 		if _, e = io.WriteString(streams.Out, helpText(r, termstyle.For(streams.Out))); e != nil {
+			return 2
+		}
+		return 0
+	}
+	if r.Command == "completion" {
+		if _, e = io.WriteString(streams.Out, completionScript(*r.Target)); e != nil {
 			return 2
 		}
 		return 0
@@ -106,10 +115,10 @@ func helpText(r Request, color termstyle.Color) string {
 	fmt.Fprintf(&b, "%s %s", color.Text(termstyle.Heading, "usage:"), path)
 	switch r.Command {
 	case "":
-		b.WriteString(" {rebase,merge,cherry-pick,resolve,probe,audit} ...\n\nLocal Git integration with traceable AI conflict resolution.\n")
+		fmt.Fprintf(&b, " {%s} ...\n\nLocal Git integration with traceable AI conflict resolution.\n", strings.Join(commands, ","))
 	case "audit":
 		if r.AuditCommand == "" {
-			b.WriteString(" [--repo DIRECTORY] [list | show [options] | export [options]]\n\nWithout a subcommand, show the latest execution report.\n")
+			fmt.Fprintf(&b, " [--repo DIRECTORY] {%s} ...\n\nWithout a subcommand, show the latest execution report.\n", strings.Join(auditCommands, ","))
 		} else if r.AuditCommand == "show" {
 			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit] [--format text|json] [--verbose]\n")
 		} else if r.AuditCommand == "export" {
@@ -117,6 +126,8 @@ func helpText(r Request, color termstyle.Color) string {
 		} else {
 			b.WriteString(" [--repo DIRECTORY]\n")
 		}
+	case "completion":
+		fmt.Fprintf(&b, " {%s}\n\nPrint a shell completion script.\n", strings.Join(completionShells, ","))
 	case "resolve":
 		b.WriteString(" [options]\n\nResolve and stage existing conflicts. Resume the Git operation yourself.\n")
 	case "probe":

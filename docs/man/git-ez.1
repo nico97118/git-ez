@@ -18,6 +18,9 @@ git-ez \- AI-assisted native Git integration
 .br
 .B git ez probe
 .RI [ options ]
+.br
+.B git ez completion
+.RI { bash | zsh }
 .SH DESCRIPTION
 Git-ez delegates integration operations to native Git. When an eligible textual
 conflict needs assistance, an agent investigates the repository and proposes
@@ -142,6 +145,13 @@ one. Use
 .B git ez audit show --path file.audit
 reads the archive offline, with --format=json for the compact report or
 --verbose for any detailed evidence.
+.SH SHELL COMPLETION
+.B git ez completion bash
+and
+.B git ez completion zsh
+print scripts for completing Git-Ez commands and options. Load the script
+after Git completion for Bash or after compinit for Zsh. The scripts support
+both git ez and git-ez. See docs/installation.md for setup examples.
 .SH SAFETY
 Git remains responsible for operation state and recovery. Inspect the reported
 failure and native Git status before continuing or aborting an interrupted

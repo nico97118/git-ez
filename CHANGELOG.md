@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Complete Git-Ez commands and options in Bash and Zsh with scripts generated
+  by `git ez completion`.
+
 - Highlight interactive review, proposed diffs, validation, audit reports,
   provider probe and help in capable terminals. Set `NO_COLOR` for plain text.
 

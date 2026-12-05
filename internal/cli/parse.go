@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -59,6 +60,17 @@ type flagSpec struct {
 
 const optionalValue = 2
 
+var commands = []string{"rebase", "merge", "cherry-pick", "resolve", "probe", "audit", "completion"}
+var auditCommands = []string{"list", "show", "export"}
+
+func continuationOption(name string) bool {
+	switch name {
+	case "help", "continue", "repo", "assume-yes", "quiet", "verbose", "run-id-file", "check":
+		return true
+	}
+	return false
+}
+
 // Arity 0 is a switch and 1 requires a single value.
 func specs(command, subcommand string) []flagSpec {
 	s := []flagSpec{{"help", "h", 0}}
@@ -73,6 +85,9 @@ func specs(command, subcommand string) []flagSpec {
 		if subcommand == "show" {
 			return append(s, flagSpec{"path", "", 1}, flagSpec{"verbose", "", 0}, flagSpec{"format", "", 1}, flagSpec{"latest", "", 0})
 		}
+		return s
+	}
+	if command == "completion" {
 		return s
 	}
 	if command == "probe" {
@@ -117,9 +132,14 @@ func longFlag(name string, spec []flagSpec) (flagSpec, error) {
 	}
 	return flagSpec{}, nil
 }
-func Parse(input []string) (Request, error) {
+func Parse(args []string) (Request, error) {
+	return parse(args, nil)
+}
+
+// When completing a prefix, leave the current command context unnormalized
+// and skip the checks that require a complete invocation.
+func parse(args []string, optionsEnded *bool) (Request, error) {
 	r := Request{Repo: "."}
-	args := input
 	var unknown []string
 	literal := false
 	apply := func(name, value string) error {
@@ -332,20 +352,16 @@ func Parse(input []string) (Request, error) {
 			continue
 		}
 		if r.Command == "" {
-			switch arg {
-			case "rebase", "merge", "cherry-pick", "resolve":
-				r.Interactive = true
-				fallthrough
-			case "audit", "probe":
-				r.Command = arg
-				literal = false
-			default:
+			if !slices.Contains(commands, arg) {
 				return r, usage("Unsupported command: " + arg)
 			}
+			r.Command = arg
+			r.Interactive = arg == "rebase" || arg == "merge" || arg == "cherry-pick" || arg == "resolve"
+			literal = false
 			continue
 		}
 		if r.Command == "audit" && r.AuditCommand == "" {
-			if arg != "list" && arg != "show" && arg != "export" {
+			if !slices.Contains(auditCommands, arg) {
 				return r, usage("Unsupported audit command: " + arg)
 			}
 			r.AuditCommand = arg
@@ -370,11 +386,21 @@ func Parse(input []string) (Request, error) {
 			unknown = append(unknown, arg)
 		}
 	}
-	if r.Command == "" {
+	if r.Command == "" && optionsEnded == nil {
 		return r, usage("A command is required")
 	}
 	if len(unknown) > 0 {
 		return r, usage("Unsupported arguments: " + strings.Join(unknown, " "))
+	}
+	if optionsEnded != nil {
+		*optionsEnded = literal
+		return r, nil
+	}
+	if r.Command == "completion" {
+		if r.Target == nil || !slices.Contains(completionShells, *r.Target) {
+			return r, usage("completion requires bash or zsh")
+		}
+		return r, nil
 	}
 	if r.Command == "audit" {
 		if r.AuditCommand == "" {

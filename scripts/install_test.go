@@ -663,7 +663,20 @@ func TestInstallerNativeBinary(t *testing.T) {
 	cmd = exec.Command("git", "-c", "help.format=man", "ez", "--help")
 	cmd.Env = append(nativeEnv, "PATH="+prefix+"/bin"+string(os.PathListSeparator)+os.Getenv("PATH"), "MANPATH="+prefix+"/share/man", "MANPAGER=cat", "GIT_PAGER=cat", "PAGER=cat")
 	output, err = cmd.CombinedOutput()
-	if err != nil || !strings.Contains(string(output), "AI-assisted native Git integration") {
+	if err != nil || !strings.Contains(string(output), "AI-assisted native Git integration") ||
+		!strings.Contains(string(output), "completing Git-Ez commands and options") {
+		t.Fatal(string(output), err)
+	}
+	cmd = exec.Command(prefix+"/bin/git-ez", "merge", "--help")
+	cmd.Env = nativeEnv
+	output, err = cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(output), "--check SHELL-COMMAND") {
+		t.Fatal(string(output), err)
+	}
+	cmd = exec.Command("git", "ez", "completion", "bash")
+	cmd.Env = append(nativeEnv, "PATH="+prefix+"/bin"+string(os.PathListSeparator)+os.Getenv("PATH"))
+	output, err = cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(output), "_git_ez ()") {
 		t.Fatal(string(output), err)
 	}
 }

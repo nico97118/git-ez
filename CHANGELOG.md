@@ -27,6 +27,13 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Pass validation as one shell command, for example `--check 'go test ./...'`.
+  Git-Ez runs it with `/bin/sh -c` and accepts Git-Ez options after it.
+
+- Review assisted conflict resolutions by default. Scripts that apply eligible
+  proposals automatically must pass `--assume-yes` (`-y`). The former
+  `--interactive` option has been removed.
+
 - Separate the proposed diff, model summary, and validation in interactive
   reviews with whitespace and styled headings.
 

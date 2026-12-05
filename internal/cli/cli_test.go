@@ -16,35 +16,75 @@ import (
 	"github.com/nico97118/git-ez-go/internal/options"
 )
 
-func TestCheckArgumentsRemainLiteral(t *testing.T) {
+func TestCheckAcceptsOneShellCommand(t *testing.T) {
+	const command = `printf '%s' "--help" && go test ./...`
 	for _, op := range []string{"rebase", "merge", "cherry-pick"} {
-		for _, flag := range []string{"--check", "--chec", "--ch", "--c"} {
-			for _, attached := range []bool{false, true} {
-				name := op + flag
-				if attached {
-					name += "=command"
-				}
-				t.Run(name, func(t *testing.T) {
-					args := []string{op, "main"}
-					if attached {
-						args = append(args, flag+"=command")
-					} else {
-						args = append(args, flag, "command")
-					}
-					tail := []string{"-S", "--gpg-sign", "--no-gpg-sign", "--ff", "--", "--check"}
-					args = append(args, tail...)
-					r, e := Parse(args)
-					if e != nil {
-						t.Fatal(e)
-					}
-					if !reflect.DeepEqual(r.Check, append([]string{"command"}, tail...)) || r.Commit.Signing.Policy != options.Unspecified {
-						t.Fatalf("literal args changed: %+v", r)
-					}
-				})
+		for _, option := range [][]string{{"--check", command}, {"--check=" + command}, {"--ch", command}} {
+			args := append([]string{op, "main"}, option...)
+			r, err := Parse(append(args, "-y", "--quiet"))
+			if err != nil || r.Check != command || r.Action != Run || r.Interactive || !r.Quiet {
+				t.Fatalf("Parse(%q): %+v, %v", args, r, err)
 			}
 		}
 	}
 }
+
+func TestCheckOptionContext(t *testing.T) {
+	for _, tc := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--check", "echo", "merge", "main"}, "--check is only supported"},
+		{[]string{"merge", "--repo", "--check", "feature"}, "--repo requires a value"},
+		{[]string{"merge", "main", "--c", "tool"}, "Ambiguous option --c"},
+		{[]string{"merge", "main", "--check="}, "--check requires a non-empty shell command"},
+		{[]string{"merge", "main", "--check", ""}, "--check requires a non-empty shell command"},
+		{[]string{"merge", "main", "--check", "go", "test"}, "Unsupported arguments: test"},
+	} {
+		if _, err := Parse(tc.args); err == nil || !strings.Contains(err.Error(), tc.want) {
+			t.Errorf("Parse(%q) error = %v, want %q", tc.args, err, tc.want)
+		}
+	}
+	r, err := Parse([]string{"merge", "--repo=--check", "-m--check", "main", "--check=tool --help", "--verbose"})
+	if err != nil || r.Repo != "--check" || !reflect.DeepEqual(r.MessageParagraphs, []string{"--check"}) ||
+		r.Check != "tool --help" || !r.Verbose || r.Action != Run {
+		t.Fatalf("option values changed: %+v, %v", r, err)
+	}
+	r, err = Parse([]string{"merge", "--", "--check"})
+	if err != nil || r.Target == nil || *r.Target != "--check" || r.Check != "" {
+		t.Fatalf("literal target changed: %+v, %v", r, err)
+	}
+}
+
+func TestAssumeYesAlias(t *testing.T) {
+	for _, op := range []string{"rebase", "merge", "cherry-pick", "resolve"} {
+		args := []string{op}
+		if op != "resolve" {
+			args = append(args, "--continue")
+		}
+		defaultRequest, err := Parse(args)
+		if err != nil || !defaultRequest.Interactive {
+			t.Fatalf("%s default: %+v, %v", op, defaultRequest, err)
+		}
+		for _, flag := range []string{"-i", "--interactive"} {
+			if _, err := Parse(append(args, flag)); err == nil {
+				t.Errorf("%s unexpectedly accepts %s", op, flag)
+			}
+		}
+		long, err := Parse(append(args, "--assume-yes", "--quiet"))
+		if err != nil || long.Interactive {
+			t.Fatalf("%s --assume-yes: %+v, %v", op, long, err)
+		}
+		short, err := Parse(append(args, "-yq"))
+		if err != nil || !reflect.DeepEqual(short, long) {
+			t.Fatalf("%s -yq: %+v, %v", op, short, err)
+		}
+		if !strings.Contains(HelpText(Request{Command: op}), "--assume-yes, -y") {
+			t.Errorf("%s help omits interactive alias", op)
+		}
+	}
+}
+
 func TestSupportedSyntaxAndPresence(t *testing.T) {
 	for _, op := range []string{"rebase", "merge", "cherry-pick"} {
 		t.Run(op, func(t *testing.T) {
@@ -86,14 +126,14 @@ func TestUnsupportedArgumentsAndContinuationRestrictions(t *testing.T) {
 		})
 	}
 	for _, op := range []string{"rebase", "merge", "cherry-pick"} {
-		r, e := Parse([]string{op, "--continue", "--interactive", "--repo", "path", "--check", "cmd", "--"})
+		r, e := Parse([]string{op, "--continue", "--check", "cmd --", "--repo", "path"})
 		if e != nil || !r.Continue || !r.Interactive || r.Target != nil {
 			t.Fatalf("valid continuation %+v %v", r, e)
 		}
 	}
 }
 func TestResolveSyntax(t *testing.T) {
-	r, err := Parse([]string{"resolve", "--repo", "path", "--interactive", "--quiet", "--verbose"})
+	r, err := Parse([]string{"resolve", "--repo", "path", "--quiet", "--verbose"})
 	if err != nil || r.Command != "resolve" || r.Repo != "path" || !r.Interactive || r.Quiet || !r.Verbose || r.Target != nil {
 		t.Fatal(r, err)
 	}
@@ -227,13 +267,13 @@ func TestMessageFilePreservesPhysicalParentSemantics(t *testing.T) {
 	}
 }
 
-func TestReportingFlagsAreLocalAndCheckArgvRemainsLiteral(t *testing.T) {
+func TestReportingFlagsAreLocalAndFollowCheck(t *testing.T) {
 	for _, op := range []string{"merge", "rebase", "cherry-pick"} {
 		for _, tail := range [][]string{{"main"}, {"--continue"}} {
-			args := append([]string{op, "--quiet", "--verbose"}, tail...)
-			args = append(args, "--check", "tool", "--quiet", "--verbose")
+			args := append([]string{op, "--quiet"}, tail...)
+			args = append(args, "--check", "tool --quiet --verbose", "--verbose")
 			q, err := Parse(args)
-			if err != nil || !q.Verbose || q.Quiet || len(q.Check) != 3 || q.Check[1] != "--quiet" {
+			if err != nil || !q.Verbose || q.Quiet || q.Check != "tool --quiet --verbose" {
 				t.Fatal(q, err)
 			}
 			q, err = Parse(append([]string{op, "-vq"}, tail...))

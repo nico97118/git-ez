@@ -79,19 +79,20 @@ API is not supported. Both providers support explicit CA bundles and intentional
 transport settings; see the [configuration reference](docs/configuration.md).
 
 ```sh
-git ez merge main --interactive --check go test ./...
-git ez rebase main --interactive --check go test ./...
-git ez cherry-pick COMMIT --interactive --check go test ./...
+git ez merge main --check 'go test ./...'
+git ez rebase main --check 'go test ./...'
+git ez cherry-pick COMMIT --check 'go test ./...'
 ```
 
-The arguments following `--check` are a literal executable/argument vector, not
-integration options. Interactive review covers the whole proposal: accept,
+Pass a single shell command to `--check`. Git-Ez runs it with `/bin/sh -c`.
+By default, review covers the whole proposal: accept,
 reject/reprompt with feedback, or quit. Failed validation cannot be accepted;
 validation feedback can trigger another attempt. Rejection and cancellation restore
 the original tracked conflict state when process cleanup is confirmed. If cleanup
 is uncertain, git-ez preserves recovery data and requires manual intervention.
 
-Without `--interactive`, final validation can fail after native Git has completed;
+Use `--assume-yes` (`-y`) to apply eligible proposals automatically in scripts.
+Final validation can fail after native Git has completed;
 the command reports failure and retains the actual native result. Missing optional
 validation output causes a warning, not a false check failure. Mandatory proposal
 evidence and integrity checks still precede staging.
@@ -107,8 +108,8 @@ git diff --cached
 git rebase --continue
 ```
 
-Add `--interactive` to review the proposal before staging. If you edit a staged
-resolution after review, stage your edits before continuing. Repeat
+Review the proposal before staging. If you edit a staged resolution after review,
+stage your edits before continuing. Repeat
 `git ez resolve` if Git stops at another conflict.
 
 Native Git retains ownership of recovery and continuation:
@@ -126,7 +127,8 @@ supported, or `--verbose`
 for bounded execution metadata. Interactive reviews and failures remain visible.
 See [terminal behavior and output conventions](docs/terminal.md) for examples.
 
-`git-ez --help` and each command's help show supported options. Arbitrary Git option
+`git-ez --help` lists the commands. Use `git-ez rebase --help` or
+`git-ez audit show --help` for the supported options. Arbitrary Git option
 forwarding, automatic fetch/push/stash and automatic worktree creation are not provided.
 
 ## OpenRouter
@@ -193,7 +195,7 @@ Then, after cost approval:
 
 ```sh
 git ez probe
-git ez merge feature --interactive --check sh -c 'test "$(LC_ALL=C sort fruit.txt)" = "$(printf "apple\nbanana\ncherry")"'
+git ez merge feature --check 'test "$(LC_ALL=C sort fruit.txt)" = "$(printf "apple\nbanana\ncherry")"'
 git status --short
 git log -1 --oneline
 cat fruit.txt

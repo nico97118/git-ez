@@ -46,8 +46,8 @@ func TestResolveLeavesNativeRebaseAtItsCurrentStop(t *testing.T) {
 			f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Combine both changes", Confidence: .95}}
 			var out, diagnostics bytes.Buffer
 			args := []string{"resolve", "--repo", g.Dir}
-			if tc.input != "" {
-				args = append(args, "--interactive")
+			if tc.input == "" {
+				args = append(args, "--assume-yes")
 			}
 			code := cli.RunCLI(ctx, args, "test", cli.Streams{In: strings.NewReader(tc.input), Out: &out, Err: &diagnostics}, application.Application{Resolver: f})
 			if len(f.Calls) != 1 || f.Calls[0].HeadOID != head || f.Calls[0].Branch != "feature" {

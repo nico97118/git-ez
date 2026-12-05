@@ -19,6 +19,10 @@ import (
 	"time"
 )
 
+func shellQuote(value string) string {
+	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
+}
+
 func TestProductionDispatchUsesNativeConfigurationAndGit(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -72,7 +76,7 @@ func TestNativeContinuationPreflightsOnlyLocalCheckSettings(t *testing.T) {
 			index := testutil.Must(t, g, "ls-files", "--stage")
 			marker := filepath.Join(t.TempDir(), "check-ran")
 			var out, diagnostics bytes.Buffer
-			args := []string{"merge", "--continue", "--repo", g.Dir, "--check", "/bin/sh", "-c", `printf checked > "$1"`, "check", marker}
+			args := []string{"merge", "--continue", "--repo", g.Dir, "--check", "printf checked > " + shellQuote(marker)}
 			code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, application.Application{})
 			if code != tc.wantCode {
 				t.Fatalf("exit %d, want %d: %s %s", code, tc.wantCode, out.String(), diagnostics.String())
@@ -143,10 +147,10 @@ func TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy(t *tes
 				secret := "synthetic'credential with spaces"
 				testutil.Must(t, g, "config", "ez.apiKey", secret)
 				args := []string{op, "feature", "--repo", g.Dir}
-				if interactive {
-					args = append(args, "--interactive")
+				if !interactive {
+					args = append(args, "--assume-yes")
 				}
-				args = append(args, "--check", "validation-tool", "--token", secret)
+				args = append(args, "--check", "validation-tool --token "+secret)
 				var out, diag bytes.Buffer
 				code := cli.RunCLI(context.Background(), args, "test", cli.Streams{In: strings.NewReader(""), Out: &out, Err: &diag}, application.Application{Resolver: interruptedResolver{}})
 				expected := 1
@@ -185,10 +189,10 @@ func TestInterruptedFinalValidationDoesNotRecommendContinuingCompletedGit(t *tes
 				args = append(args, "--continue")
 			} else {
 				testutil.Must(t, g, "merge", "--abort")
-				args = append(args, "feature")
+				args = append(args, "feature", "--assume-yes")
 			}
 			marker := filepath.Join(t.TempDir(), "validation-started")
-			args = append(args, "--repo", g.Dir, "--check", "sh", "-c", `printf started > "$1"; sleep 20`, "sh", marker)
+			args = append(args, "--repo", g.Dir, "--check", "printf started > "+shellQuote(marker)+"; exec sleep 20")
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan bool, 1)
@@ -233,7 +237,7 @@ func TestModelFreeValidationFailureKeepsDiagnosticsWithoutPersistentAudit(t *tes
 	testutil.Must(t, g, "config", "ez.model", "unused")
 	testutil.Must(t, g, "config", "ez.apiKey", "diagnostic-secret")
 	var out, diag bytes.Buffer
-	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--repo", g.Dir, "--check", "sh", "-c", "printf native-check-diagnostic; printf diagnostic-secret >&2; exit 7"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--repo", g.Dir, "--check", "printf native-check-diagnostic; printf diagnostic-secret >&2; exit 7"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
 	if code != 1 || !strings.Contains(diag.String(), "Merge completed successfully.") || !strings.Contains(diag.String(), "Final validation failed.") || strings.Contains(out.String(), "Git integration completed:") || !strings.Contains(diag.String(), "native-check-diagnostic") || !strings.Contains(diag.String(), "<redacted>") || strings.Contains(diag.String(), "diagnostic-secret") {
 		t.Fatal(code, out.String(), diag.String())
 	}

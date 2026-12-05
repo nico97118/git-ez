@@ -33,7 +33,7 @@ type Request struct {
 	Target                *string
 	Continue, Interactive bool
 	Repo                  string
-	Check                 []string
+	Check                 string
 	Onto                  *string
 	Rebase                options.Rebase
 	Commit                options.Commit
@@ -57,7 +57,9 @@ type flagSpec struct {
 	arity       int
 }
 
-// arity 0 is a switch, 1 requires a value, 2 is optional signing input.
+const optionalValue = 2
+
+// Arity 0 is a switch and 1 requires a single value.
 func specs(command, subcommand string) []flagSpec {
 	s := []flagSpec{{"help", "h", 0}}
 	if command == "" {
@@ -76,11 +78,11 @@ func specs(command, subcommand string) []flagSpec {
 	if command == "probe" {
 		return append(s, flagSpec{"format", "", 1})
 	}
-	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"interactive", "", 0}, flagSpec{"run-id-file", "", 1})
+	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"run-id-file", "", 1})
 	if command == "resolve" {
 		return append(s, flagSpec{"repo", "", 1})
 	}
-	s = append(s, flagSpec{"continue", "", 0}, flagSpec{"repo", "", 1}, flagSpec{"check", "", 1}, flagSpec{"gpg-sign", "S", 2}, flagSpec{"no-gpg-sign", "", 0}, flagSpec{"signoff", "", 0}, flagSpec{"no-signoff", "", 0}, flagSpec{"rerere-autoupdate", "", 0}, flagSpec{"no-rerere-autoupdate", "", 0})
+	s = append(s, flagSpec{"continue", "", 0}, flagSpec{"repo", "", 1}, flagSpec{"check", "", 1}, flagSpec{"gpg-sign", "S", optionalValue}, flagSpec{"no-gpg-sign", "", 0}, flagSpec{"signoff", "", 0}, flagSpec{"no-signoff", "", 0}, flagSpec{"rerere-autoupdate", "", 0}, flagSpec{"no-rerere-autoupdate", "", 0})
 	if command == "rebase" {
 		s = append(s, flagSpec{"onto", "", 1}, flagSpec{"empty", "", 1}, flagSpec{"force-rebase", "f", 0}, flagSpec{"no-ff", "", 0}, flagSpec{"ff", "", 0})
 		for _, name := range []string{"keep-base", "fork-point", "autosquash", "keep-empty", "reapply-cherry-picks"} {
@@ -117,33 +119,7 @@ func longFlag(name string, spec []flagSpec) (flagSpec, error) {
 }
 func Parse(input []string) (Request, error) {
 	r := Request{Repo: "."}
-	args := append([]string(nil), input...)
-	var check []string
-	checkSet := false
-	// This deliberately preserves the reference pre-pass, including abbreviated
-	// --check and literal arguments after it, before any other flag interpretation.
-	for i, arg := range args {
-		if arg == "--" {
-			break
-		}
-		opt, value, attached := strings.Cut(arg, "=")
-		if strings.HasPrefix(opt, "--") && strings.HasPrefix("--check", opt) {
-			checkSet = true
-			check = []string{}
-			if attached {
-				check = append(check, value)
-			}
-			check = append(check, args[i+1:]...)
-			args = args[:i]
-			break
-		}
-		if arg == "--log" {
-			args[i] = "--log=20"
-		}
-		if arg == "--gpg-sign" || arg == "-S" {
-			args[i] = "--gpg-sign="
-		}
-	}
+	args := input
 	var unknown []string
 	literal := false
 	apply := func(name, value string) error {
@@ -156,10 +132,15 @@ func Parse(input []string) (Request, error) {
 			r.Action = Help
 		case "version":
 			r.Action = Version
-		case "interactive":
-			r.Interactive = true
+		case "assume-yes":
+			r.Interactive = false
 		case "continue":
 			r.Continue = true
+		case "check":
+			if strings.TrimSpace(value) == "" {
+				return usage("--check requires a non-empty shell command")
+			}
+			r.Check = value
 		case "repo":
 			r.Repo = pathArgument(value)
 		case "onto":
@@ -272,18 +253,28 @@ func Parse(input []string) (Request, error) {
 					return r, e
 				}
 				if flag.name == "" {
+					if name == "check" {
+						return r, usage("--check is only supported after rebase, merge or cherry-pick")
+					}
 					unknown = append(unknown, arg)
 					continue
 				}
 				if flag.arity == 0 && attached {
 					return r, usage("Option --" + name + " takes no value")
 				}
-				if !attached && flag.arity > 0 {
-					if i+1 < len(args) && !isOption(args[i+1]) && args[i+1] != "--" {
-						i++
-						value = args[i]
-					} else if flag.arity == 1 {
-						return r, usage("Option --" + name + " requires a value")
+				if !attached {
+					switch {
+					case name == "log":
+						value = "20"
+					case name == "gpg-sign":
+						// A bare signing option uses the default key.
+					case flag.arity > 0:
+						if i+1 < len(args) && !isOption(args[i+1]) {
+							i++
+							value = args[i]
+						} else if flag.arity == 1 {
+							return r, usage("Option --" + name + " requires a value")
+						}
 					}
 				}
 				if e = apply(flag.name, value); e != nil {
@@ -313,7 +304,7 @@ func Parse(input []string) (Request, error) {
 					value := ""
 					if flag.arity > 0 {
 						value = cluster[j+1:]
-						if value == "" && i+1 < len(args) && !isOption(args[i+1]) && args[i+1] != "--" {
+						if value == "" && arg != "-S" && i+1 < len(args) && !isOption(args[i+1]) {
 							i++
 							value = args[i]
 						} else if value == "" && flag.arity == 1 {
@@ -342,7 +333,10 @@ func Parse(input []string) (Request, error) {
 		}
 		if r.Command == "" {
 			switch arg {
-			case "rebase", "merge", "cherry-pick", "resolve", "audit", "probe":
+			case "rebase", "merge", "cherry-pick", "resolve":
+				r.Interactive = true
+				fallthrough
+			case "audit", "probe":
 				r.Command = arg
 				literal = false
 			default:
@@ -382,12 +376,6 @@ func Parse(input []string) (Request, error) {
 	if len(unknown) > 0 {
 		return r, usage("Unsupported arguments: " + strings.Join(unknown, " "))
 	}
-	if checkSet {
-		if r.Command != "rebase" && r.Command != "merge" && r.Command != "cherry-pick" {
-			return r, usage("--check is only supported for rebase, merge and cherry-pick")
-		}
-		r.Check = check
-	}
 	if r.Command == "audit" {
 		if r.AuditCommand == "" {
 			r.AuditCommand = "show"
@@ -402,7 +390,7 @@ func Parse(input []string) (Request, error) {
 			return r, usage("--continue cannot be combined with a target")
 		}
 		if r.Onto != nil || r.Rebase.Present() || r.Commit.Present() || r.MergeFF != "" || r.RerereAutoupdate.Present() || r.MessageFile != nil || len(r.MessageParagraphs) > 0 {
-			return r, usage("--continue only accepts --repo, --interactive, --quiet, --verbose, --run-id-file and --check")
+			return r, usage("--continue only accepts --repo, --assume-yes, --quiet, --verbose, --run-id-file and --check")
 		}
 	} else if r.Target == nil {
 		return r, usage("A target or --continue is required")
@@ -416,9 +404,6 @@ func Parse(input []string) (Request, error) {
 func (r Request) Prepare() (Request, error) {
 	if r.Action != Run {
 		return r, nil
-	}
-	if r.Check != nil && len(r.Check) == 0 {
-		return r, usage("--check requires an executable")
 	}
 	if r.Latest && (r.RunID != nil || r.AuditPath != nil) {
 		return r, usage("--latest cannot be combined with --path or a run identifier")

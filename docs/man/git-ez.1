@@ -28,25 +28,27 @@ Use
 .B git-ez --help
 or
 .B git-ez COMMAND --help
-for the complete option list supplied by the installed executable.
+for the complete option list supplied by the installed executable. For nested
+commands, use e.g.
+.B git-ez audit show --help .
 .SH COMMON OPTIONS
 .TP
 .BI --repo " directory"
 Select the repository. Filesystem symbolic links and parent components retain
 native path semantics.
 .TP
-.B --interactive
-Review a read-only analysis and optionally give guidance before generating a
-proposal. Review the complete proposal before accepting it, request a revision
-with feedback, or quit to restore the original tracked conflict state.
+.BR --assume-yes ", " -y
+Apply eligible conflict proposals automatically. By default, git-ez shows an
+analysis and asks for approval before applying each proposal. Validation and
+proposal integrity checks apply in both modes.
 .TP
-.BI --check " command arguments..."
-Validate with literal command arguments. Place this option last; the remaining
-arguments belong to the validation command.
+.BI --check " shell-command"
+Validate during rebase, merge or cherry-pick by running one command string with
+/bin/sh -c. For example, use --check 'go test ./...'.
 .TP
 .BI --run-id-file " path"
 Write the execution report identifier to a new file after publishing the report.
-Use a distinct path for each invocation. Place this option before --check.
+Use a distinct path for each invocation.
 .TP
 .B --continue
 Continue an existing native operation. Assistance eligibility follows the current
@@ -85,15 +87,10 @@ See docs/terminal.md for examples and statistics definitions.
 .SH RESOLVE
 .B git ez resolve
 uses the current unmerged index entries to propose and stage resolutions.
-It leaves HEAD and the current operation in place. The command accepts
-.BR --repo ,
-.BR --interactive ,
-.BR --quiet ,
-and
-.BR --verbose .
-With
-.BR --interactive ,
-review the proposal before it is staged.
+It leaves HEAD and the current operation in place. By default, review the
+proposal before it is staged. Use
+.B git-ez resolve --help
+for supported options.
 .PP
 After resolving a native rebase conflict, inspect the staged changes with
 .BR "git diff --cached" .
@@ -140,7 +137,8 @@ writes the selected execution report to stdout without a pager.
 .PP
 .B git ez audit export
 writes a compressed .audit file for the selected finalized audit or the latest
-one. Use --output to set the destination.
+one. Use
+.BR --output " (" -o ") to set the destination."
 .B git ez audit show --path file.audit
 reads the archive offline, with --format=json for the compact report or
 --verbose for any detailed evidence.

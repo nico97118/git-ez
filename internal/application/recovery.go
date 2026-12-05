@@ -41,15 +41,14 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 	} else if q.Verbose {
 		args = append(args, "--verbose")
 	}
-	if q.Interactive {
-		args = append(args, "--interactive")
+	if !q.Interactive {
+		args = append(args, "--assume-yes")
 	}
 	if q.Repo != "." {
 		args = append(args, "--repo", q.Repo)
 	}
-	if len(q.Check) > 0 {
-		args = append(args, "--check")
-		args = append(args, q.Check...)
+	if q.Check != "" {
+		args = append(args, "--check="+q.Check)
 	}
 	lookup := func(key string) (string, bool) {
 		if g.Env == nil {

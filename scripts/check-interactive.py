@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 git-ez contributors
 # SPDX-License-Identifier: GPL-3.0-only
 """Smoke-test the installed interactive CLI with local scripted native protocols."""
-import argparse, errno, hashlib, http.server, json, os, pathlib, pty, select, signal, subprocess, tempfile, threading, time, types
+import argparse, errno, hashlib, http.server, json, os, pathlib, pty, select, signal, subprocess, tempfile, threading, time, types, zipfile
 p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required=True);p.add_argument('--evidence',type=pathlib.Path,required=True);a=p.parse_args()
 binary=a.binary.resolve();results=[]
 with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporary:
@@ -28,7 +28,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
       }
      elif action=='accept' and number in (2,3):
       name='execute'
-      arguments={'command':('git status --short' if number==2 else "printf 'private diagnostic payload'; exit 7")}
+      arguments={'command':('git status --short' if number==2 else "printf 'private diagnostic payload'; printf 'diagnostic stderr' >&2; exit 7")}
      else:
       proposal,phase=divmod(number-(4 if action=='accept' else 2),3)
       name=('read_file','write_file','finish')[phase];arguments={'filePath':'file.txt'}
@@ -157,6 +157,35 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      assert summary['outcome']['integration_completed']==success and summary['conflicts']['resolved_by_llm']==int(success),report
      assert summary['llm']['model_calls']==len(requests),report
      assert json.loads(git('ez','audit','show','--format=json'))['execution_summary']['execution_id']==run_id
+    audit_dir=records[0].parent
+    sessions=list(audit_dir.glob('agent-*'));assert len(sessions)==len(reviews)+1
+    for session in sessions:
+     raw=(session/'events.jsonl').read_bytes();assert raw.endswith(b'\n')
+     events=[json.loads(line) for line in raw.split(b'\n')[:-1]]
+     assert [event['sequence'] for event in events]==list(range(1,len(events)+1))
+     assert not list(session.glob('event-*.json')) and not list(session.glob('command-*.std*'))
+    if action=='accept':
+     archive=root/(provider+'.audit')
+     git('ez','audit','export',run_id,'--output',str(archive))
+     offline=subprocess.run([str(binary),'audit','show','--path',str(archive),'--format=json'],cwd=root,env=env,capture_output=True,text=True,check=True)
+     assert json.loads(offline.stdout)['execution_summary']['execution_id']==run_id
+     with zipfile.ZipFile(archive) as exported:
+      captured=[]
+      for session in sessions:
+       events_name=f'{session.name}/events.jsonl'
+       event_bytes=exported.read(events_name);assert event_bytes==(session/'events.jsonl').read_bytes()
+       commands=[event['data'] for event in map(json.loads,event_bytes.splitlines()) if event['event']=='command_finished']
+       if commands:
+        assert len(commands)==2 and 'stderr' not in commands[0]
+        stderr=commands[1]['stderr'];assert stderr=={'file':'stderr','offset':0,'length':len(b'diagnostic stderr')}
+        assert exported.read(f'{session.name}/stderr')==(session/'stderr').read_bytes()==b'diagnostic stderr'
+        output=exported.read(f'{session.name}/stdout');assert output==(session/'stdout').read_bytes()
+        position=0
+        for command in commands:
+         span=command['stdout'];assert span['file']=='stdout' and span['offset']==position
+         position+=span['length'];captured.append(output[span['offset']:position])
+        assert position==len(output)
+      assert len(captured)==2 and b'file.txt' in captured[0] and captured[1]==b'private diagnostic payload'
     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':len(reviews),'result':'passed','native_conflict_restored':not success})
    finally:server.shutdown();server.server_close();thread.join()
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps({'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'real_model_requests':0,'cases':results},indent=2)+'\n');print(json.dumps({'installed_interactive_cases':len(results),'failures':0}))

@@ -252,13 +252,30 @@ func TestProductionResolverAnalysisQuitAndRecovery(t *testing.T) {
 			if !scenario.resolve && (result.ResolverCalls != 0 || testutil.Must(t, g, "ls-files", "--unmerged") != before) {
 				t.Fatal("Quitting analysis changed the original conflict")
 			}
-			attempts, err := filepath.Glob(filepath.Join(result.Directory, "analysis-*", "attempt-*.json"))
+			logs, err := filepath.Glob(filepath.Join(result.Directory, "analysis-*.jsonl"))
+			if err != nil || len(logs) != 1 {
+				t.Fatal(logs, err)
+			}
+			raw, err := os.ReadFile(logs[0])
+			if err != nil {
+				t.Fatal(err)
+			}
+			attempts := strings.Split(strings.TrimSuffix(string(raw), "\n"), "\n")
 			want := 1
 			if scenario.name == "retry" {
 				want = 2
 			}
 			if err != nil || len(attempts) != want {
 				t.Fatal(attempts, err)
+			}
+			for i, line := range attempts {
+				var record struct {
+					Attempt int    `json:"attempt"`
+					StopID  string `json:"stop_id"`
+				}
+				if err := json.Unmarshal([]byte(line), &record); err != nil || record.Attempt != i+1 || record.StopID == "" {
+					t.Fatal(record, err)
+				}
 			}
 		})
 	}
@@ -283,18 +300,10 @@ func TestAuditRetainsEffectiveConfigurationWithoutDuplicateHistory(t *testing.T)
 			t.Fatal(name, string(raw), e)
 		}
 	}
-	events, e := filepath.Glob(filepath.Join(sessions[0], "event-*.json"))
-	if e != nil {
-		t.Fatal(e)
-	}
 	wireRequests, wireResponses := 0, 0
-	for _, name := range events {
-		raw, e := os.ReadFile(name)
-		if e != nil {
-			t.Fatal(e)
-		}
+	for _, raw := range readAuditEvents(t, filepath.Join(sessions[0], "events.jsonl")) {
 		var event map[string]any
-		if e = json.Unmarshal(raw, &event); e != nil {
+		if e := json.Unmarshal(raw, &event); e != nil {
 			t.Fatal(e)
 		}
 		if event["event"] == "history" {

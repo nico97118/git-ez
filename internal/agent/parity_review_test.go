@@ -4,8 +4,6 @@ package agent
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -56,18 +54,10 @@ func TestDiscoveryHistoryAndRejectedFinishReachNextModelRequest(t *testing.T) {
 			if feedback := outputs(5); !strings.Contains(strings.ToLower(feedback), "conflict markers") {
 				t.Fatal("finish rejection not delivered before repair", feedback)
 			}
-			events, e := filepath.Glob(filepath.Join(result.Directory, "agent-*", "event-*.json"))
-			if e != nil {
-				t.Fatal(e)
-			}
 			started, finished, rejected := 0, 0, 0
-			for _, path := range events {
-				raw, e := os.ReadFile(path)
-				if e != nil {
-					t.Fatal(e)
-				}
+			for _, raw := range runAuditEvents(t, result.Directory) {
 				var event map[string]any
-				if e = json.Unmarshal(raw, &event); e != nil {
+				if e := json.Unmarshal(raw, &event); e != nil {
 					t.Fatal(e)
 				}
 				if event["event"] == "tool_started" {

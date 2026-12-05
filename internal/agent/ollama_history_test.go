@@ -5,8 +5,6 @@ package agent
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,16 +46,8 @@ func TestOllamaReasoningRemainsSeparateAcrossNativeToolCalls(t *testing.T) {
 			t.Fatal("Native thinking history was lost")
 		}
 	}
-	files, err := filepath.Glob(filepath.Join(result.Directory, "agent-*", "event-*.json"))
-	if err != nil || len(files) == 0 {
-		t.Fatal(files, err)
-	}
 	found := false
-	for _, file := range files {
-		raw, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
+	for _, raw := range runAuditEvents(t, result.Directory) {
 		found = found || strings.Contains(string(raw), first.thinking)
 	}
 	if !found {

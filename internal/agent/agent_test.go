@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -212,15 +213,10 @@ func TestFinishErrorsAndFeedback(t *testing.T) {
 				}
 			}
 
-			events, _ := filepath.Glob(filepath.Join(r.Directory, "agent-*", "event-*.json"))
 			started, results := 0, 0
-			for _, path := range events {
-				raw, err := os.ReadFile(path)
-				if err != nil {
-					t.Fatal(err)
-				}
+			for _, raw := range runAuditEvents(t, r.Directory) {
 				var event map[string]any
-				if err = json.Unmarshal(raw, &event); err != nil {
+				if err := json.Unmarshal(raw, &event); err != nil {
 					t.Fatal(err)
 				}
 				if event["event"] == "tool_started" {
@@ -368,18 +364,10 @@ func TestCompressionRetainsMissionAndCountsNestedRequests(t *testing.T) {
 					t.Fatal("permanent mission lost")
 				}
 			}
-			events, e := filepath.Glob(filepath.Join(r.Directory, "agent-*", "event-*.json"))
-			if e != nil {
-				t.Fatal(e)
-			}
 			compressed := false
-			for _, name := range events {
-				raw, e := os.ReadFile(name)
-				if e != nil {
-					t.Fatal(e)
-				}
+			for _, raw := range runAuditEvents(t, r.Directory) {
 				var event map[string]any
-				if e = json.Unmarshal(raw, &event); e != nil {
+				if e := json.Unmarshal(raw, &event); e != nil {
 					t.Fatal(e)
 				}
 				if event["event"] == "context_compression" {
@@ -457,4 +445,38 @@ func TestNativeAgentAndEngineAgreeOnHintedEditsAndOpaqueSymlinks(t *testing.T) {
 	if got := testutil.Must(t, g, "ls-tree", "HEAD", "alias.txt"); !strings.HasPrefix(got, "120000 ") {
 		t.Fatalf("native symlink was not preserved: %s", got)
 	}
+}
+
+func runAuditEvents(t *testing.T, directory string) [][]byte {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(directory, "agent-*", "events.jsonl"))
+	if err != nil || len(paths) == 0 {
+		t.Fatal(paths, err)
+	}
+	var events [][]byte
+	for _, path := range paths {
+		events = append(events, readAuditEvents(t, path)...)
+	}
+	return events
+}
+
+func readAuditEvents(t *testing.T, path string) [][]byte {
+	t.Helper()
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(raw) == 0 || raw[len(raw)-1] != '\n' {
+		t.Fatalf("Incomplete event log: %s", path)
+	}
+	lines := bytes.Split(raw[:len(raw)-1], []byte{'\n'})
+	for i, line := range lines {
+		var event struct {
+			Sequence int `json:"sequence"`
+		}
+		if err := json.Unmarshal(line, &event); err != nil || event.Sequence != i+1 {
+			t.Fatalf("Invalid event %d in %s: sequence %d, error %v", i+1, path, event.Sequence, err)
+		}
+	}
+	return lines
 }

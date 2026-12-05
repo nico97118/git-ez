@@ -131,6 +131,12 @@ Regression coverage includes existing 0755 parents, writable shared run director
 restrictive new artifacts, rejection of unsafe/unwritable storage, unchanged Git
 HEAD/index/worktree on admission failure, and ancestor replacement during a run.
 
+Installed interactive qualification also exports real scripted session evidence,
+reopens the archive outside the originating repository, and checks that two
+commands share one byte stream with exact, contiguous ranges and ordered JSONL
+records. Tests cover binary bytes, streaming credential filtering, empty
+streams and refusal to continue after evidence replacement.
+
 ## Terminal presentation qualification
 
 Terminal changes must preserve native Git routing/continuation, check and

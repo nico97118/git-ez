@@ -206,18 +206,22 @@ func (s *session) offloadResult(result *ai.MultipartToolResponse) error {
 	s.artifactID++
 	name := fmt.Sprintf("tool-%06d.json", s.artifactID)
 	s.mu.Lock()
-	written, saveErr := s.evidence.JSONEvidence(name, result)
+	span, saveErr := s.toolResults.JSON(result)
 	if saveErr == nil {
-		s.bytes += written
+		s.bytes += int(span.Length)
 	}
 	s.mu.Unlock()
 	if saveErr != nil {
 		return s.abort(saveErr)
 	}
+	s.artifacts[name] = span
+	if err := s.record("tool_artifact", map[string]any{"artifact": name, "range": span}); err != nil {
+		return err
+	}
 	result.Content = nil
 	preview := s.evidence.Redact(b[:min(len(b), s.config.ToolOutputBytes)])
 	for {
-		result.Output = map[string]any{"artifact": name, "bytes": len(b), "truncated": true, "preview": string(preview)}
+		result.Output = map[string]any{"artifact": name, "bytes": span.Length - 1, "truncated": true, "preview": string(preview)}
 		encoded, _ := json.Marshal(result)
 		if len(encoded) <= s.config.ToolOutputBytes {
 			break
@@ -255,21 +259,8 @@ func (s *session) shell(ctx context.Context, in shellInput) (shellResult, error)
 	if in.Timeout > 0 {
 		timeout = time.Duration(in.Timeout * float64(time.Second))
 	}
-	out.StdoutArtifact = fmt.Sprintf("command-%06d.stdout", s.executed)
-	out.StderrArtifact = fmt.Sprintf("command-%06d.stderr", s.executed)
-	stdout, err := s.evidence.Capture(out.StdoutArtifact)
-	if err != nil {
-		return out, s.abort(err)
-	}
-	stderr, err := s.evidence.Capture(out.StderrArtifact)
-	if err != nil {
-		stdout.Abort()
-		return out, s.abort(err)
-	}
-	defer stdout.Close()
-	defer stderr.Close()
 	started := time.Now()
-	commandID := strings.TrimSuffix(out.StdoutArtifact, ".stdout")
+	commandID := s.executed
 	if e := s.record("command_started", map[string]any{"command_id": commandID, "command": in.Command, "cwd": s.g.Dir, "timeout": timeout.Seconds()}); e != nil {
 		return out, e
 	}
@@ -277,8 +268,10 @@ func (s *session) shell(ctx context.Context, in shellInput) (shellResult, error)
 	if envErr != nil {
 		return out, s.abort(envErr)
 	}
+	stdout, stderr := s.stdout.Capture(), s.stderr.Capture()
 	r, e := process.Run(ctx, process.Request{Args: []string{"/bin/sh", "-c", in.Command}, Dir: s.g.Dir, Env: environment, Stdout: stdout, Stderr: stderr, Timeout: timeout})
-	if failure.IsKind(e, failure.Cleanup) {
+	cleanupUncertain := failure.IsKind(e, failure.Cleanup)
+	if cleanupUncertain {
 		s.abort(e)
 	}
 	out.ExitCode = r.ExitCode
@@ -286,28 +279,45 @@ func (s *session) shell(ctx context.Context, in shellInput) (shellResult, error)
 	if out.TimedOut {
 		out.ExitCode = 124
 	}
-	if save := errors.Join(stdout.Close(), stderr.Close()); save != nil {
+	stdoutRange, stdoutErr := stdout.Finish()
+	stderrRange, stderrErr := stderr.Finish()
+	if save := errors.Join(stdoutErr, stderrErr); save != nil {
 		return out, s.abort(errors.Join(e, save))
 	}
 	s.mu.Lock()
-	s.bytes += int(stdout.Bytes + stderr.Bytes)
+	s.bytes += int(stdoutRange.Length + stderrRange.Length)
 	s.mu.Unlock()
-	stdoutPreview, readErr := s.evidence.Window(out.StdoutArtifact, 0, int64(s.config.ToolOutputBytes))
-	if readErr != nil {
-		return out, s.abort(readErr)
+
+	var previewErr error
+	out.Stdout, out.StdoutArtifact, previewErr = s.commandPreview(commandID, stdoutRange)
+	if previewErr != nil {
+		return out, s.abort(previewErr)
 	}
-	stderrPreview, readErr := s.evidence.Window(out.StderrArtifact, 0, int64(s.config.ToolOutputBytes))
-	if readErr != nil {
-		return out, s.abort(readErr)
+	out.Stderr, out.StderrArtifact, previewErr = s.commandPreview(commandID, stderrRange)
+	if previewErr != nil {
+		return out, s.abort(previewErr)
 	}
-	out.Stdout = string(stdoutPreview)
-	out.Stderr = string(stderrPreview)
-	out.StdoutTruncated = r.StdoutTruncated || stdout.Bytes > int64(len(stdoutPreview))
-	out.StderrTruncated = r.StderrTruncated || stderr.Bytes > int64(len(stderrPreview))
-	if save := s.record("command_finished", map[string]any{"command_id": commandID, "duration_seconds": time.Since(started).Seconds(), "command": in.Command, "result": out, "stdout_bytes": stdout.Bytes, "stderr_bytes": stderr.Bytes}); save != nil {
+	out.StdoutTruncated = r.StdoutTruncated || stdoutRange.Length > int64(len(out.Stdout))
+	out.StderrTruncated = r.StderrTruncated || stderrRange.Length > int64(len(out.Stderr))
+	record := map[string]any{
+		"command_id": commandID, "duration_seconds": time.Since(started).Seconds(),
+		"timed_out": out.TimedOut, "process_started": r.Started, "cleanup_uncertain": cleanupUncertain,
+		"stdout_complete": r.Started && !cleanupUncertain && !r.StdoutTruncated,
+		"stderr_complete": r.Started && !cleanupUncertain && !r.StderrTruncated,
+	}
+	if r.Started && !cleanupUncertain {
+		record["exit_code"] = out.ExitCode
+	}
+	if stdoutRange.Length > 0 {
+		record["stdout"] = stdoutRange
+	}
+	if stderrRange.Length > 0 {
+		record["stderr"] = stderrRange
+	}
+	if save := s.record("command_finished", record); save != nil {
 		return out, save
 	}
-	if failure.IsKind(e, failure.Cleanup) {
+	if cleanupUncertain {
 		return out, s.abort(e)
 	}
 	if ctx.Err() != nil {
@@ -324,6 +334,23 @@ func (s *session) shell(ctx context.Context, in shellInput) (shellResult, error)
 	}
 	return out, nil
 }
+func (s *session) commandPreview(commandID int, span journal.StreamRange) (preview, artifact string, err error) {
+	if span.Length == 0 {
+		return "", "", nil
+	}
+	length := min(int64(s.config.ToolOutputBytes), span.Length)
+	b, err := s.evidence.Window(span.File, span.Offset, length)
+	if err != nil {
+		return "", "", err
+	}
+	if int64(len(b)) != length {
+		return "", "", failure.New(failure.Audit, "Command stream is shorter than its recorded range")
+	}
+	artifact = fmt.Sprintf("command-%06d.%s", commandID, span.File)
+	s.artifacts[artifact] = span
+	return string(b), artifact, nil
+}
+
 func (s *session) shellEnvironment() ([]string, error) {
 	base := s.g.Env
 	if base == nil {
@@ -366,8 +393,13 @@ func (s *session) readArtifact(in artifactInput) (string, error) {
 	if filepath.Base(in.Path) != in.Path || in.Offset < 0 || !strings.HasPrefix(in.Path, "tool-") && !strings.HasPrefix(in.Path, "command-") {
 		return "", tool.Fail(context.Background(), fail("Invalid artifact name or offset"))
 	}
-	b, e := s.evidence.Window(in.Path, in.Offset, int64(max(1, s.config.ToolOutputBytes/8)))
-	if e != nil {
+	span, ok := s.artifacts[in.Path]
+	if !ok || in.Offset > span.Length {
+		return "", tool.Fail(context.Background(), fail("Artifact unavailable or offset outside retained bytes"))
+	}
+	length := min(int64(max(1, s.config.ToolOutputBytes/8)), span.Length-in.Offset)
+	b, e := s.evidence.Window(span.File, span.Offset+in.Offset, length)
+	if e != nil || int64(len(b)) != length {
 		return "", tool.Fail(context.Background(), fail("Artifact unavailable or offset outside retained bytes"))
 	}
 	return string(b), nil

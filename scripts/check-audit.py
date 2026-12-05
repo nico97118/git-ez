@@ -4,22 +4,22 @@
 """Exercise offline schema-4 consultation and native pager conventions via a PTY."""
 import argparse, hashlib, json, os, pathlib, pty, select, shutil, subprocess, sys, tempfile, time
 p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required=True);p.add_argument('--evidence',type=pathlib.Path,required=True);a=p.parse_args();binary=a.binary.resolve();cases=[]
-fixture=pathlib.Path(__file__).resolve().parents[1]/'internal/audit/testdata/python-v4'
+fixture=pathlib.Path(__file__).resolve().parents[1]/'internal/audit/testdata/schema-v4'
 with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
  root=pathlib.Path(temporary);repo=root/'repo';repo.mkdir();bin_dir=root/"bin space's";bin_dir.mkdir();shutil.copy2(binary,bin_dir/'git-ez')
  env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','GENKIT_','OTEL_')) and k not in ('OPENAI_API_KEY','OLLAMA_API_KEY','PAGER','LESS')};env.update(HOME=str(root),PATH=str(bin_dir)+':'+env['PATH'],GIT_CONFIG_NOSYSTEM='1',GIT_CONFIG_GLOBAL='/dev/null',GENKIT_ENV='dev',GENKIT_REFLECTION_SERVER='true')
  def git(*argv):return subprocess.run(['git',*argv],cwd=repo,env=env,capture_output=True,text=True,check=True)
  git('init','-b','main');git('config','ez.provider','invalid-provider');git('config','ez.endpoint','not-an-endpoint')
- destination=repo/'.git/ez/runs/python-v4';destination.parent.mkdir(parents=True);shutil.copytree(fixture,destination)
+ destination=repo/'.git/ez/runs/schema-v4';destination.parent.mkdir(parents=True);shutil.copytree(fixture,destination)
  before={str(p.relative_to(destination)):hashlib.sha256(p.read_bytes()).hexdigest() for p in destination.rglob('*') if p.is_file()}
- for argv in [['audit','list'],['audit','show'],['audit','show','python']]:
+ for argv in [['audit','list'],['audit','show'],['audit','show','schema']]:
   result=subprocess.run([str(binary),*argv],cwd=repo,env=env,capture_output=True,text=True,timeout=15)
-  assert 'python-v4' not in result.stdout and (result.returncode==0)==(argv[-1]=='list'),(argv,result.stdout,result.stderr)
+  assert 'schema-v4' not in result.stdout and (result.returncode==0)==(argv[-1]=='list'),(argv,result.stdout,result.stderr)
   cases.append(dict(case='shared audit excluded from '+' '.join(argv),exit_code=result.returncode,pager_invocations=0))
  for flags in ([],['--verbose']):
   result=subprocess.run([str(binary),'audit','show','--path',str(destination),*flags],cwd=repo,env=env,capture_output=True,text=True,timeout=15)
-  assert result.returncode==0 and 'python-v4' in result.stdout and 'synthetic-reference-secret' not in result.stdout,(flags,result.stdout,result.stderr)
-  if flags:assert 'git diff' in result.stdout and 'langchain' in result.stdout
+  assert result.returncode==0 and 'schema-v4' in result.stdout and 'synthetic-reference-secret' not in result.stdout,(flags,result.stdout,result.stderr)
+  if flags:assert 'git diff' in result.stdout and 'fixture-message' in result.stdout
   cases.append(dict(case='redirected explicit audit '+' '.join(flags),exit_code=0,pager_invocations=0))
  outside=root/'outside';outside.mkdir();result=subprocess.run([str(binary),'audit','show','--path',str(destination)],cwd=outside,env=env,capture_output=True,text=True,timeout=15);assert result.returncode==0 and '0.95' in result.stdout
  cases.append(dict(case='copied path outside repository without provider configuration',exit_code=0))

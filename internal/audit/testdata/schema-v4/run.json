@@ -64,7 +64,7 @@
     "status": "passed",
     "returncode": 0
   },
-  "id": "python-v4",
+  "id": "schema-v4",
   "schema_version": 4,
   "status": "succeeded",
   "integrated": true,

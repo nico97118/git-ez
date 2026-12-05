@@ -23,7 +23,7 @@ edits, audit counters and detection of operation metadata changes before staging
 
 * Successful representative semantic resolution with a sufficiently capable model,
   preserving both branches' intent and passing independent checks. Qwen3 8B did not
-  establish this, and small samples do not rank Genkit against Deep Agents.
+  establish this. Small samples do not establish comparative model quality.
 * Real-model long-context/summarization quality when genuinely needed. Native
   framework compression and physical request accounting pass scripted regressions;
   token-anchor metadata is not evidence that a real compression occurred.
@@ -40,14 +40,11 @@ retain actual status/available previews, and do not relax mandatory proposal evi
 
 Remaining combinations of authorship/signing/hooks, editor/empty/autosquash policies,
 CLI aliases/messages, Git configuration overrides and diagnostics are individually
-identified as partial; not every cross-product is a release blocker. Deep Agents
-backend classes/private scratch storage, exact historical report layout and every
-old internal resource limit are not automatically Go product requirements.
-Historical Python writer compatibility remains optional; read compatibility is
-best-effort. Manifest/discovery limits and sequence/file-policy coupling remain
-explicit engineering restrictions, not silently complete resource-limit parity.
+identified as partial. These combinations do not all block a release.
+Audit format compatibility, manifest/discovery limits and sequence/file-policy
+constraints remain bounded.
 
-Do not claim full functional parity or unconditional production readiness. Repository
+Do not claim unconditional production readiness. Repository
 hosting, deterministic CI and packaging preparation can proceed independently of
 the open real-model gate. No official release is authorized by these checks.
 

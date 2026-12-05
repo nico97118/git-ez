@@ -3,7 +3,7 @@
     "lc": 1,
     "type": "constructor",
     "id": [
-      "langchain",
+      "fixture-message",
       "schema",
       "AIMessage"
     ],

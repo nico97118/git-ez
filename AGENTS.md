@@ -2,11 +2,9 @@
 
 Communicate with the maintainer in French. Use English for code, documentation,
 terminal messages and commit subjects. Project-owned sources are GPL-3.0-only.
-Retain LICENSE, Python reference attribution and all third-party terms.
+Retain LICENSE, NOTICE and all third-party terms.
 
-The functional reference is Python git-ez commit
-69693f61ea5a1d668f103eb3dec0309efde08dbe. Keep any reference checkout read-only.
-Normal builds and tests must be autonomous; optional reference comparisons are separate.
+Normal builds and tests must be autonomous.
 
 Maintain `CHANGELOG.md` in English. Every functional change must include a concise
 entry under `Unreleased` in the same commit: features, behavior changes, bug fixes,
@@ -54,9 +52,9 @@ Run gofmt, go vet ./..., go mod verify, CGO_ENABLED=0 go test ./... and native
 race tests where supported. Run scripts/build.py for platform/process changes.
 Use real temporary Git repositories, self-process helpers and scripted model
 fixtures. Normal tests must not change global Git settings or invoke real models.
-Keep local migration traceability in ignored assessment/; do not track private
-evidence or require it for normal builds/tests. Public acceptance requirements
-belong in docs/maintainers/qualification.md. Related primitives alone do not establish coverage.
+Keep private qualification evidence local and optional for normal builds and tests.
+Public acceptance requirements belong in docs/maintainers/qualification.md.
+Related primitives alone do not establish coverage.
 Preserve the approved lexical metadata/no-follow deviation and its regression.
 
 Real-model testing is explicitly opt-in and separately authorized. Do not repeat

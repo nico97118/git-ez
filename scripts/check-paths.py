@@ -21,7 +21,7 @@ env.update(GIT_CONFIG_GLOBAL='/dev/null', GIT_CONFIG_NOSYSTEM='1', GIT_EDITOR='t
 results = []
 implementations = [('go', a.binary.resolve())]
 if a.reference_binary:
-    implementations.append(('python', a.reference_binary.resolve()))
+    implementations.append(('reference', a.reference_binary.resolve()))
 with tempfile.TemporaryDirectory(prefix='git-ez-path-check-') as temporary:
     for label, binary in implementations:
         for absolute in (False, True):

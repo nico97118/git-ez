@@ -1,12 +1,4 @@
 {
-  "reference": "69693f61ea5a1d668f103eb3dec0309efde08dbe",
-  "versions": {
-    "langchain-ollama": "1.1.0",
-    "langchain-core": "1.8.4",
-    "ollama": "0.6.3",
-    "pydantic": "2.14.4"
-  },
-  "model_requests": 0,
   "cases": [
     {
       "request_options": {},

@@ -189,29 +189,20 @@ article svg.architecture {
   width: min(100%, 33rem, 61vh);
   margin: 0.75rem auto;
 }
-.distribution {
-  max-width: 39rem;
+.closing {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: min(45dvh, 23rem);
+  gap: 0.8rem;
+  text-align: center;
 }
-.distribution h2 {
-  margin-bottom: 0.3em;
+.closing h1 {
+  margin: 0;
+  font-family: var(--mono);
 }
-.distribution h2:not(:first-child) {
-  margin-top: 1.15em;
-}
-.distribution ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3em 1.35em;
-  list-style: none;
-  padding: 0;
-  margin: 0 0 0.25em;
-  font-weight: 650;
-}
-.distribution-license {
-  border-top: 1px solid var(--line);
-  padding-top: 0.7em;
-  margin-top: 1.4em;
-  font-size: 0.85em;
+.closing a {
+  overflow-wrap: anywhere;
 }
 .steps {
   padding-left: 1.7em;

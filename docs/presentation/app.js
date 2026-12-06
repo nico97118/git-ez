@@ -203,18 +203,6 @@ function switchPart(k, slideIndex = 0) {
       note: "Probe vérifie la compatibilité technique, pas la qualité.",
     },
     {
-      title: "Distribution et plateformes",
-      body: ["GPL-3.0-only, Go, Linux/macOS/FreeBSD amd64 et arm64."],
-      note: "Six cibles de compilation, distinguer qualification et disponibilité.",
-    },
-    {
-      title: "État du projet",
-      body: [
-        "Disponible : intégration native, revue, validation, automatisation, audit, providers. À approfondir : qualité sémantique, benchmarks, contextes longs, scénarios complexes.",
-      ],
-      note: "Préciser la date du bilan : 5 décembre 2026.",
-    },
-    {
       title: "On lance un rebase ?",
       body: [
         "On va rejouer le même conflit. La première fois, git-ez applique la proposition automatiquement. La seconde, on examine le diff et on demande une retouche.",
@@ -512,27 +500,6 @@ function switchPart(k, slideIndex = 0) {
           "<p>Confidentialité, coûts, performances : à vous de choisir le compromis.</p>";
         break;
       case 18:
-        b = `<div class="distribution">
-          <h2>Binaire natif compilé en Go</h2>
-          <p>Pas de runtime Python, Node.js ou Go nécessaire.</p>
-          <h2>Plateformes</h2>
-          <ul aria-label="Platforms">
-            <li>Linux</li>
-            <li>macOS</li>
-            <li>FreeBSD</li>
-          </ul>
-          <p><code>amd64</code> <span data-en="and">et</span> <code>arm64</code> pour chaque système, soit 6 cibles de compilation.</p>
-          <p class="distribution-license">Logiciel libre sous licence <code>GPL-3.0-only</code><span data-en=" license.">.</span></p>
-        </div>`;
-        break;
-      case 19:
-        b =
-          tiles([
-            '<b class="green">Disponible</b><p>Intégration Git native<br>Analyse et revue interactives<br>Validation et automatisation<br>Audit local<br>Providers locaux et distants</p>',
-            '<b class="amber">À approfondir</b><p>Qualité sémantique<br>Benchmark représentatif<br>Contextes longs<br>Scénarios complexes</p>',
-          ]) + "<small>État de main au 5 décembre 2026.</small>";
-        break;
-      case 20:
         b = pre("$ git ez rebase main") + md(s.body[0]);
         break;
     }
@@ -930,6 +897,11 @@ function switchPart(k, slideIndex = 0) {
       "\u003cp>96 réussites sur 99 dans cette campagne.\u003c/p>\u003cdiv class='tile'>Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.\u003c/div>\u003cp>Prochaine étape : enrichir le corpus et répéter les campagnes.\u003c/p>",
       "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.",
     ],
+    [
+      "CLÔTURE",
+      "git-ez",
+      '<a href="https://github.com/nico97118/git-ez">github.com/nico97118/git-ez</a>',
+    ],
   ];
   let i = 0;
   const $ = (x) => root.querySelector(`[data-${x}]`);
@@ -943,7 +915,14 @@ function switchPart(k, slideIndex = 0) {
     $("section").textContent = s[0].startsWith("SCÉNARIO") ? s[0] : "";
     if (active === 2) updateGlobal(2, i);
     $("bar").style.width = ((i + 1) / slides.length) * 100 + "%";
-    $("slide").innerHTML = "<h1>" + s[1] + "</h1>" + s[2];
+    const heading = "<h1>" + s[1] + "</h1>";
+    $("slide").innerHTML =
+      s[0] === "CLÔTURE"
+        ? '<div class="closing"><img src="../assets/favicon.svg" alt="" width="96" height="72">' +
+          heading +
+          s[2] +
+          "</div>"
+        : heading + s[2];
     $("next").disabled = i === slides.length - 1;
   }
   controllers[2] = {
@@ -1022,11 +1001,6 @@ const dictionary = {
   Acceptée: "Accepted",
   "La commande peut utiliser tout le stock restant si le minimum est atteint.":
     "The order can use all remaining stock if it meets the minimum.",
-  "Binaire natif compilé en Go": "Native binary built with Go",
-  Plateformes: "Platforms",
-  " pour chaque système, soit 6 cibles de compilation.":
-    " on each operating system, for 6 build targets.",
-  "Logiciel libre sous licence ": "Free software under the ",
   "Responsabilités du moteur git-ez, de Git natif et du Resolver":
     "Responsibilities of the git-ez engine, native Git and the Resolver",
   "État de l’intégration": "Integration state",
@@ -1064,8 +1038,6 @@ const dictionary = {
   "On lance un rebase ?": "Shall we run a rebase?",
   "On va rejouer le même conflit. La première fois, git-ez applique la proposition automatiquement. La seconde, on examine le diff et on demande une retouche.":
     "We’ll replay the same conflict. The first time, git-ez applies the proposal automatically. The second time, we review the diff and ask for a revision.",
-  "État du projet": "Project status",
-  "Distribution et plateformes": "Distribution and platforms",
   "Choix du modèle": "Choosing a model",
   "Contrôles et validation": "Checks and validation",
   "Architecture de git-ez": "git-ez architecture",

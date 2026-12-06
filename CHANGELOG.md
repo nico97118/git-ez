@@ -15,6 +15,9 @@ All notable changes to this project will be documented in this file.
   reports the last reported input size and the `ez.modelContextTokens` value
   to lower, and the in-progress merge, rebase, or cherry-pick remains in place
   to resume.
+- Announce context compression in the terminal when the conversation is
+  summarized to fit the model context, so the action is visible in default
+  interactive mode, not only in the audit log.
 
 ### Changed
 

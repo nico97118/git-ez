@@ -9,6 +9,12 @@ All notable changes to this project will be documented in this file.
 - Read the manual page from any installation with `git ez man`, which prints
   the embedded page in roff format. View it with `git ez man | man -l -` when
   the man search path does not cover the installation prefix.
+- Recover from providers that reject a model request as longer than their
+  context: git-ez compresses the conversation natively and resends it from the
+  last completed turn, up to two times. When recovery is exhausted, the error
+  reports the last reported input size and the `ez.modelContextTokens` value
+  to lower, and the in-progress merge, rebase, or cherry-pick remains in place
+  to resume.
 
 ### Changed
 

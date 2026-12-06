@@ -61,6 +61,10 @@ type session struct {
 	mu                                                 sync.Mutex
 	toolMu                                             sync.Mutex
 	calls, tools, executed, eventID, artifactID, bytes int
+	wallRejection                                      *contextWallRejection
+	wallAttempts                                       int
+	lastInputTokens                                    int
+	compressionTrigger                                 int
 	fatal                                              error
 	finish                                             *resolver.Decision
 	analysis                                           *resolver.Analysis
@@ -303,17 +307,49 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 	} else {
 		registered = s.resolutionTools(g, artifact)
 	}
-	// Pass terminal and model text verbatim, without interpreting prompt template syntax.
-	opts := []ai.GenerateOption{
-		ai.WithModel(ref),
-		ai.WithSystemParts(ai.NewTextPart(s.permanent)),
-		ai.WithPromptParts(ai.NewTextPart(string(b))),
-		ai.WithTools(registered...),
-		ai.WithMaxTurns(a.Config.AgentMaxTurns + 1),
-		ai.WithUse(&middleware.Filesystem{RootDir: stop.Worktree, AllowWriteAccess: analysis == nil}, s.compression(ref), s),
+	// Pass terminal and model text verbatim, without interpreting prompt
+	// template syntax. On a recovery resend the history is the failed call's
+	// conversation at its last turn seam, system prompt and mission included,
+	// followed by a note about what did not survive the restart.
+	buildOptions := func(threshold int, history []*ai.Message) []ai.GenerateOption {
+		options := []ai.GenerateOption{ai.WithModel(ref)}
+		if len(history) > 0 {
+			// A previous recovery may already have appended the note; resend
+			// the history as is in that case.
+			if last := history[len(history)-1]; last == nil || last.Role != ai.RoleUser || last.Text() != contextWallRecoveryNote {
+				history = append(history, ai.NewUserMessage(ai.NewTextPart(contextWallRecoveryNote)))
+			}
+			options = append(options, ai.WithMessages(history...))
+		} else {
+			options = append(options,
+				ai.WithSystemParts(ai.NewTextPart(s.permanent)),
+				ai.WithPromptParts(ai.NewTextPart(string(b))),
+			)
+		}
+		s.setTrigger(s.compressionLimit(threshold))
+		return append(options,
+			ai.WithTools(registered...),
+			ai.WithMaxTurns(a.Config.AgentMaxTurns+1),
+			ai.WithUse(&middleware.Filesystem{RootDir: stop.Worktree, AllowWriteAccess: analysis == nil}, s.compression(ref, threshold), s),
+		)
 	}
 	journal.ExecutionFrom(ctx).Generation()
-	response, e := genkit.Generate(ctx, g, opts...)
+	response, e := genkit.Generate(ctx, g, buildOptions(0, nil)...)
+	var wall *contextWallRejection
+	for e != nil {
+		wall = s.takeContextWall()
+		if wall == nil || s.wallAttempts >= maxContextWallAttempts || response == nil || len(response.History()) == 0 {
+			break
+		}
+		s.wallAttempts++
+		threshold := s.recoveryThreshold(s.wallAttempts)
+		history := response.History()
+		s.report.Info("git-ez: Provider rejected the request as too long (HTTP %d); compressing context and retrying (recovery %d of %d)", wall.status, s.wallAttempts, maxContextWallAttempts)
+		if err := s.record("context_recovery", map[string]any{"attempt": s.wallAttempts, "status_code": wall.status, "detail": wall.message, "last_input_tokens": s.lastInput(), "threshold": threshold}); err != nil {
+			return decision, err
+		}
+		response, e = genkit.Generate(ctx, g, buildOptions(threshold, history)...)
+	}
 	if response != nil {
 		for i, message := range response.History() {
 			if metadata, ok := message.Metadata["contextCompression"]; ok {
@@ -324,6 +360,11 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		}
 	}
 	if e != nil {
+		if wall != nil {
+			failure := s.contextWallFailure(wall)
+			s.report.Info("git-ez: %s", failure)
+			return decision, failure
+		}
 		return decision, providerFailure(e)
 	}
 	if err = s.failure(); err != nil {
@@ -380,14 +421,103 @@ func conflictNames(stop resolver.Stop) []string {
 	}
 	return out
 }
-func (s *session) compression(ref ai.ModelRef) *mx.ContextCompression {
+
+// compressionLimit is Genkit's compression trigger: the configured output
+// capacity reserved from the model's context window, or a lower positive
+// threshold supplied by context-wall recovery.
+func (s *session) compressionLimit(threshold int) int {
+	max := s.config.ModelContextTokens - s.config.ModelMaxOutputTokens
+	if threshold > 0 && threshold < max {
+		max = threshold
+	}
+	return max
+}
+func (s *session) compression(ref ai.ModelRef, threshold int) *mx.ContextCompression {
 	// Genkit owns token accounting, compression triggers and history replacement.
-	// Reserve the configured output capacity from the model's context window.
 	return &mx.ContextCompression{
-		MaxInputTokens: s.config.ModelContextTokens - s.config.ModelMaxOutputTokens,
+		MaxInputTokens: s.compressionLimit(threshold),
 		Summarize:      &mx.CompressionSummarizer{Model: ref},
 		ReplaceHistory: true,
 	}
+}
+
+// recoveryThreshold lowers the compression trigger for a recovery attempt
+// (1-based). The limit anchors on the newest reported input tokens (falling
+// back to the declared window) and halves per attempt, so every recovery
+// strictly shrinks the context Genkit targets.
+func (s *session) recoveryThreshold(attempt int) int {
+	limit := s.compressionLimit(0)
+	if last := s.lastInput(); last > 0 && last < limit {
+		limit = last
+	}
+	for i := 0; i < attempt; i++ {
+		limit /= 2
+	}
+	const floor = 8192
+	if limit < floor {
+		limit = floor
+	}
+	return limit
+}
+
+// contextWallFailure reports that the provider's usable context is below the
+// declared configuration: recovery is exhausted, so the user must lower
+// ez.modelContextTokens. The merge and the worktree remain intact.
+func (s *session) contextWallFailure(wall *contextWallRejection) error {
+	message := fmt.Sprintf("Provider rejected the model request as longer than its context limit (HTTP %d)", wall.status)
+	if wall.message != "" {
+		message += ": " + wall.message
+	}
+	if s.wallAttempts > 0 {
+		message += fmt.Sprintf(" %d context recovery attempt(s) did not bring the request under the limit.", s.wallAttempts)
+	}
+	message += fmt.Sprintf(" The provider's usable context is below the declared ez.modelContextTokens (%d); lower ez.modelContextTokens", s.config.ModelContextTokens)
+	if last := s.lastInput(); last > 0 {
+		message += fmt.Sprintf(" below the last reported input (%d tokens)", last)
+	}
+	message += " and resume."
+	return journal.Attribute(fail(message), "provider", "context_wall_exceeded", "resolution")
+}
+func (s *session) noteContextWall(wall *contextWallRejection) {
+	s.mu.Lock()
+	s.wallRejection = wall
+	s.mu.Unlock()
+}
+
+// takeContextWall returns and clears the context rejection the transport most
+// recently recorded, or nil when the latest failure was not a context wall.
+func (s *session) takeContextWall() *contextWallRejection {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wall := s.wallRejection
+	s.wallRejection = nil
+	return wall
+}
+func (s *session) noteInputTokens(tokens int) {
+	if tokens <= 0 {
+		return
+	}
+	s.mu.Lock()
+	s.lastInputTokens = tokens
+	s.mu.Unlock()
+}
+
+// lastInput is the input token count reported by the newest successful model
+// call: the context size the provider's usable limit must exceed.
+func (s *session) lastInput() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.lastInputTokens
+}
+func (s *session) setTrigger(tokens int) {
+	s.mu.Lock()
+	s.compressionTrigger = tokens
+	s.mu.Unlock()
+}
+func (s *session) trigger() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.compressionTrigger
 }
 func (s *session) Name() string { return "git-ez/domain-policy" }
 func (s *session) New(context.Context) (*ai.Hooks, error) {
@@ -414,6 +544,10 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 				u := response.Usage
 				if u.InputTokens != 0 || u.OutputTokens != 0 || u.TotalTokens != 0 {
 					s.report.Detail("  Reported tokens: input %d, output %d, total %d", u.InputTokens, u.OutputTokens, u.TotalTokens)
+				}
+				if e == nil {
+					s.noteInputTokens(u.InputTokens)
+					s.report.Detail("  Compression trigger: %d input tokens", s.trigger())
 				}
 			}
 			s.batched = false

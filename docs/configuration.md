@@ -24,7 +24,7 @@ the continuation needs assisted resolution.
 | maxFileBytes | 131072 | Eligible automatic text-file policy, 1–10000000 |
 | validationAttempts | 3 | Independent check/repair policy, 1–1000 |
 | maxRounds | 100 | Integration conflict-stop budget, 1–10000 |
-| modelContextTokens | 32768 | Declared model context capacity, 4096–2000000 |
+| modelContextTokens | 32768 | Declared model context capacity, 4096–2000000; keep it at or below what the provider actually accepts |
 | modelMaxOutputTokens | 8192 | Output reservation/default generation capacity, 1–128000 and below context capacity |
 | agentMaxTurns | 40 | Actual model requests, including nested summarization, 1–1000 |
 | agentMaxToolCalls | 100 | Tool execution policy, including grouped calls, 1–10000 |
@@ -54,6 +54,14 @@ Genkit configures its native input threshold as context capacity minus output
 reservation. Configure actual Ollama `num_ctx` consistently with the declaration;
 explicit native generation options otherwise retain precedence. No custom token
 estimation, compression or byte admission policy is used for model context.
+
+Some providers reject prompts longer than the window they advertise. When a
+provider rejects a request as too long, git-ez records the rejection locally,
+lowers the native compression threshold, and resends the conversation from its
+last completed turn, bounded to two recoveries. If the limit is still exceeded,
+the failure reports the last reported input size and the
+`ez.modelContextTokens` value to lower; the merge, rebase, or cherry-pick and
+its worktree remain in place to resume.
 
 `ez.agentMaxContextBytes` is retired and ignored, including malformed old values.
 Other unknown settings are errors. Large diffs,

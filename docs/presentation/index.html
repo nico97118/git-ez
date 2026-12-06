@@ -1,70 +1,48 @@
 <!doctype html>
-<html lang="en"
-  ><head
-    ><meta charset="utf-8" /><meta
-      name="viewport"
-      content="width=device-width,initial-scale=1"
-    />
-    <title>git-ez — Conference presentation</title
-    ><link rel="stylesheet" href="styles.css" />
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>git-ez — Conference presentation</title>
+    <link rel="stylesheet" href="styles.css" />
     <link rel="icon" href="../assets/favicon.svg" />
     <script defer src="../assets/casts.js"></script>
-    <script defer src="app.js"></script> </head
-  ><body
-    ><div class="top"
-      ><div
-        ><div class="brand">git-ez</div
-        ><div class="tag">Resolve conflicts. Preserve intent.</div></div
-      ><div class="tabs"
-        ><button data-part="0">I · Comprendre</button
-        ><button data-part="1">II · Démontrer</button
-        ><button data-part="2">III · Mesurer</button></div
-      ><span class="global" id="globalcount">1 / 42</span
-      ><div class="language-switch"
-        ><select id="language-select" aria-label="Language"
-          ><option value="en" selected>EN</option
-          ><option value="fr">FR</option></select
-        ></div
-      ></div
-    ><section id="part0" class="deckpart"
-      ><main
-        ><header><span id="section"></span><span id="count"></span></header
-        ><div id="progress"><div id="bar"></div></div
-        ><article id="slide"></article
-        ><nav
-          ><button id="prev">‹ Précédent</button
-          ><select id="jump" aria-label="Choisir une slide"></select
-          ><button id="next">Suivant ›</button></nav
-        ><nav
-          ><button id="toggle">Notes orateur</button
-          ><button id="restart">Recommencer</button></nav
-        ><aside id="notes" hidden></aside></main></section
-    ><section id="part1" class="deckpart" hidden
-      ><main
-        ><header
-          ><span>GIT-EZ · PARTIE II · DÉMONSTRATION</span
-          ><span id="count"></span></header
-        ><div id="progress"><div id="fill"></div></div
-        ><article id="slide"></article
-        ><nav
-          ><button id="prev">‹ Précédent</button
-          ><select id="jump"></select
-          ><button id="next">Suivant ›</button></nav
-        ><nav
-          ><button id="notes">Notes orateur</button
-          ><button id="reset">Recommencer</button></nav
-        ><aside id="note" hidden></aside></main></section
-    ><section id="part2" class="deckpart" hidden
-      ><main
-        ><header><span id="sec"></span><span id="count"></span></header
-        ><div id="progress"><div id="fill"></div></div
-        ><article id="slide"></article
-        ><nav
-          ><button id="prev">‹ Précédent</button
-          ><select id="jump"></select
-          ><button id="next">Suivant ›</button></nav
-        ><nav
-          ><button id="notes">Notes orateur</button
-          ><button id="reset">Recommencer</button></nav
-        ><aside id="note" hidden></aside></main></section></body
-></html>
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <a class="brand" href="../">git<span>-ez</span></a>
+      <nav class="tabs" aria-label="Presentation parts">
+        <button type="button" data-part="0">I · Comprendre</button>
+        <button type="button" data-part="1">II · Démontrer</button>
+        <button type="button" data-part="2">III · Mesurer</button>
+      </nav>
+      <span class="global" id="globalcount"></span>
+      <button type="button" id="fullscreen" aria-pressed="false">
+        Projeter
+      </button>
+      <select id="language-select" aria-label="Language">
+        <option value="en" selected>EN</option>
+        <option value="fr">FR</option>
+      </select>
+    </header>
+    <main>
+      <section id="part0" class="deckpart"></section>
+      <section id="part1" class="deckpart" hidden></section>
+      <section id="part2" class="deckpart" hidden></section>
+    </main>
+    <template id="part-template">
+      <div class="progress" aria-hidden="true"><div data-bar></div></div>
+      <p class="scenario-label" data-section></p>
+      <article data-slide></article>
+      <footer class="slide-footer">
+        <nav class="slide-nav" aria-label="Slide navigation">
+          <button type="button" data-prev>‹ Précédent</button>
+          <select data-jump aria-label="Choose a slide"></select>
+          <button type="button" data-next>Suivant ›</button>
+          <button type="button" data-reset>Recommencer</button>
+        </nav>
+      </footer>
+    </template>
+  </body>
+</html>

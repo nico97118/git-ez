@@ -1,21 +1,42 @@
 let active = 0;
 const controllers = [];
-const offsets = [0, 21, 26];
+const partSections = [...document.querySelectorAll(".deckpart")];
+const template = document.getElementById("part-template");
+for (const part of partSections) part.append(template.content.cloneNode(true));
+
+function slideNumber(partIndex, slideIndex) {
+  return controllers
+    .slice(0, partIndex)
+    .reduce((total, part) => total + part.length, slideIndex + 1);
+}
+function bindNavigation(root, titles, move, reset) {
+  const jump = root.querySelector("[data-jump]");
+  const partIndex = partSections.indexOf(root);
+  titles.forEach((title, i) =>
+    jump.add(new Option(`${slideNumber(partIndex, i)}. ${title}`, i)),
+  );
+  jump.onchange = () => move(Number(jump.value));
+  root.querySelector("[data-prev]").onclick = () =>
+    move(Number(jump.value) - 1);
+  root.querySelector("[data-next]").onclick = () =>
+    move(Number(jump.value) + 1);
+  root.querySelector("[data-reset]").onclick = reset;
+}
 function updateGlobal(k, n) {
   document.getElementById("globalcount").textContent =
-    offsets[k] + n + 1 + " / 42";
+    slideNumber(k, n) +
+    " / " +
+    controllers.reduce((total, part) => total + part.length, 0);
 }
 function switchPart(k, last = false) {
-  if (k < 0 || k > 2) return;
+  if (k < 0 || k >= controllers.length) return;
   controllers[active]?.stop();
   active = k;
-  document
-    .querySelectorAll(".deckpart")
-    .forEach((el, i) => (el.hidden = i !== k));
+  partSections.forEach((el, i) => (el.hidden = i !== k));
   document
     .querySelectorAll("[data-part]")
     .forEach((el, i) => el.setAttribute("aria-current", String(i === k)));
-  controllers[k].go(last ? [20, 4, 15][k] : 0);
+  controllers[k].go(last ? controllers[k].length - 1 : 0);
 }
 {
   const root = document.querySelector("#part0");
@@ -25,7 +46,7 @@ function switchPart(k, last = false) {
       body: [
         "Et si l’IA nous aidait à intégrer du code plutôt qu’à en écrire toujours plus ?",
       ],
-      note: "Graphe conventionnel main/feature avec merge, courbes raccordées aux bords des commits. Introduire le problème sans présenter le produit.",
+      note: "Ouvrir sur le travail d’intégration de code. Garder git-ez pour après l’exemple C.",
     },
     {
       title: "Ça ne devait prendre que cinq minutes.",
@@ -39,17 +60,17 @@ function switchPart(k, last = false) {
       body: [
         "Maintenance de forks, backports, rebases complexes, intégrations quotidiennes. Un conflit résolu aujourd’hui. Le prochain dans un mois.",
       ],
-      note: "Graphe upstream/main et fork/main, trois merges successifs, conflits orange, apparition progressive, sans légende. Courbes raccordées à la périphérie des commits.",
+      note: "Prendre le cas d’un fork FreeBSD : un correctif arrive en amont et il faut le réintégrer sans perdre les changements du fork.",
     },
     {
-      title: "Git sait où ça coince. Pas pourquoi.",
+      title: "Ce que Git détecte",
       body: [
         "Les marqueurs ne sont pas le problème : comprendre ce qu’il faut conserver entre eux.",
       ],
       note: "Git détecte des incompatibilités textuelles, pas les intentions.",
     },
     {
-      title: "Deux développeurs. Deux bonnes intentions.",
+      title: "Deux modifications indépendantes",
       body: [
         "Ancêtre commun :",
         "```c\nchar buf[4096];\n/* Lecture des données */\nreturn parse_data(buf);\n```",
@@ -62,7 +83,7 @@ function switchPart(k, last = false) {
       note: "Extraits simplifiés.",
     },
     {
-      title: "Git a besoin de vous.",
+      title: "Le conflit dans parser.c",
       body: [
         "```text\n\u003c\u003c\u003c\u003c\u003c\u003c\u003c HEAD\nif (!validate_data(buf))\n    return -EINVAL;\nreturn parse_data(buf);\n=======\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;\n>>>>>>> feature\n```",
       ],
@@ -77,7 +98,7 @@ function switchPart(k, last = false) {
       note: "Faire identifier la fuite par le public avant révélation. Compilation hypothétique.",
     },
     {
-      title: "Il faut comprendre avant de résoudre.",
+      title: "Combiner les deux modifications",
       body: [
         "```c\nif (!validate_data(buf)) {\n    free(buf);\n    return -EINVAL;\n}\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;\n```",
       ],
@@ -88,10 +109,10 @@ function switchPart(k, last = false) {
       body: [
         "Explorer l’historique, comprendre le contexte, identifier les interactions, proposer une résolution.",
       ],
-      note: "Sans déléguer aveuglément la décision.",
+      note: "Demander au public quelle partie de l’investigation lui prend le plus de temps.",
     },
     {
-      title: "Voici git-ez.",
+      title: "git-ez",
       body: [
         "Un assistant spécialisé dans les intégrations Git. `git ez rebase main`. Comprendre. Résoudre. Vérifier.",
       ],
@@ -105,7 +126,7 @@ function switchPart(k, last = false) {
       note: "Une fusion automatique peut introduire une régression. Pas de réparation automatique hors conflit.",
     },
     {
-      title: "Vous connaissez déjà les commandes.",
+      title: "Utiliser git-ez",
       body: [
         "`git ez merge main`",
         "`git ez rebase main`",
@@ -115,26 +136,26 @@ function switchPart(k, last = false) {
       note: "resolve laisse la continuation native à l’utilisateur.",
     },
     {
-      title: "Un copilote, pas un pilote automatique.",
+      title: "Résolution interactive",
       body: [
         "Analyse → orientation → proposition → validation → accepter, réviser ou arrêter.",
       ],
       note: "Mode interactif par défaut, analyse préalable en lecture seule.",
     },
     {
-      title: "Votre prochain rebase peut commencer sans vous.",
+      title: "Automatiser une intégration",
       body: ["`git ez rebase upstream/main --assume-yes --check 'make test'`"],
       note: "Tâches planifiées, CI, tests, rapports. Contrôles d’intégrité maintenus.",
     },
     {
-      title: "Chacun son métier.",
+      title: "Architecture de git-ez",
       body: [
         "CLI/Application → moteur git-ez → interface Resolver → Genkit + LLM.",
       ],
-      note: "Le LLM propose. Le moteur contrôle. Git intègre.",
+      note: "Expliquer que le moteur contrôle l’indexation et que Git exécute la continuation.",
     },
     {
-      title: "La confiance n’exclut pas les tests.",
+      title: "Contrôles et validation",
       body: [
         "Contrôles d’intégrité, validation indépendante, revue humaine, vérification finale.",
       ],
@@ -148,10 +169,10 @@ function switchPart(k, last = false) {
         "`git ez audit export --output result.audit`",
         "Requêtes, outils, décisions, résultats.",
       ],
-      note: "Audit local potentiellement sensible. Moins de divination, plus de traçabilité.",
+      note: "Rappeler que l’audit est local et peut contenir des informations sensibles.",
     },
     {
-      title: "Votre modèle, vos règles.",
+      title: "Choix du modèle",
       body: [
         "Ollama local ou endpoint OpenAI-compatible.",
         "`git config ez.provider ollama`",
@@ -161,29 +182,29 @@ function switchPart(k, last = false) {
       note: "Probe vérifie la compatibilité technique, pas la qualité.",
     },
     {
-      title: "Open source. Et pas seulement sur Linux.",
+      title: "Distribution et plateformes",
       body: ["GPL-3.0-only, Go, Linux/macOS/FreeBSD amd64 et arm64."],
       note: "Six cibles de compilation, distinguer qualification et disponibilité.",
     },
     {
-      title: "Alpha. Et on l’assume.",
+      title: "État du projet",
       body: [
         "Disponible : intégration native, revue, validation, automatisation, audit, providers. À approfondir : qualité sémantique, benchmarks, contextes longs, scénarios complexes.",
       ],
-      note: "État de main au 5 décembre 2026. Moins de promesses, plus de qualification.",
+      note: "Préciser la date du bilan : 5 décembre 2026.",
     },
     {
-      title: "Assez parlé.",
+      title: "On lance un rebase ?",
       body: [
-        "Un véritable dépôt. Un véritable conflit. Une résolution assistée.",
+        "On va rejouer le même conflit. La première fois, git-ez applique la proposition automatiquement. La seconde, on examine le diff et on demande une retouche.",
       ],
-      note: "Git reste maître de l’intégration. Vous restez maître de la décision.",
+      note: "Passer au scénario de stock. Inviter le public à repérer ce que la première proposition interactive a oublié.",
     },
   ];
   let index = 0,
     step = 3,
     reveal = false;
-  const $ = (id) => root.querySelector("#" + id);
+  const $ = (id) => root.querySelector(`[data-${id}], #${id}`);
   const esc = (s) =>
     s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const pre = (s) => "<pre>" + esc(s) + "</pre>";
@@ -191,6 +212,10 @@ function switchPart(k, last = false) {
     '<div class="grid">' +
     a.map((x) => '<div class="tile">' + x + "</div>").join("") +
     "</div>";
+  const steps = (items) =>
+    '<ol class="steps">' +
+    items.map((item) => "<li>" + item + "</li>").join("") +
+    "</ol>";
   const line = (x, y, X, Y, c) =>
     '<path d="M' +
     x +
@@ -289,36 +314,12 @@ function switchPart(k, last = false) {
   }
   function render() {
     const s = slides[index];
-    $("section").textContent =
-      index === 0
-        ? "PROLOGUE"
-        : index < 3
-          ? "LE CONSTAT"
-          : index < 7
-            ? "LA PROBLÉMATIQUE"
-            : index < 9
-              ? "L’OPPORTUNITÉ"
-              : index < 12
-                ? "LA SOLUTION"
-                : index < 14
-                  ? "L’EXPÉRIENCE"
-                  : index < 18
-                    ? "LA CONFIANCE"
-                    : index < 20
-                      ? "LE PROJET"
-                      : "LA DÉMONSTRATION";
-    $("count").textContent = index + 1 + " / 21";
-    if (active === 0) updateGlobal(0, index);
-    $("bar").style.width = ((index + 1) / 21) * 100 + "%";
+    if (active === 0 && controllers[0]) updateGlobal(0, index);
+    $("bar").style.width = ((index + 1) / slides.length) * 100 + "%";
     let b = s.body.map(md).join("");
     switch (index) {
       case 0:
-        b =
-          "<h2>" +
-          esc(s.body[0]) +
-          "</h2>" +
-          graph(false) +
-          "<small>GIT · INTÉGRATION LOGICIELLE · INTELLIGENCE ARTIFICIELLE</small>";
+        b = "<h2>" + esc(s.body[0]) + "</h2>" + graph(false);
         break;
       case 1:
         b =
@@ -330,13 +331,7 @@ function switchPart(k, last = false) {
       case 2:
         b =
           graph(true) +
-          tiles([
-            "Maintenance de forks",
-            "Backports de correctifs",
-            "Rebases complexes",
-            "Intégrations quotidiennes",
-          ]) +
-          '<h2 class="amber">Un conflit résolu aujourd’hui. Le prochain dans un mois.</h2><nav><button id="replay">Rejouer</button><span>' +
+          '<nav><button id="replay">Rejouer</button><span>' +
           step +
           ' / 3</span><button id="advance" ' +
           (step === 3 ? "disabled" : "") +
@@ -347,17 +342,13 @@ function switchPart(k, last = false) {
           pre(
             "<<<<<<< HEAD\nVotre code\n=======\nLe code de quelqu’un d’autre\n>>>>>>> feature",
           ) +
-          "<h2>Le problème n’est pas de supprimer les marqueurs. C’est de comprendre ce qu’il faut conserver entre eux.</h2>";
+          "<p>Les marqueurs délimitent les lignes en conflit. L’historique aide à comprendre pourquoi elles ont changé.</p>";
         break;
       case 4:
         b =
           md(s.body[0]) +
           md(s.body[1]) +
-          tiles([
-            md(s.body[2]) + md(s.body[3]),
-            md(s.body[4]) + md(s.body[5]),
-          ]) +
-          '<h2 class="amber">Et maintenant, c’est votre problème.</h2>';
+          tiles([md(s.body[2]) + md(s.body[3]), md(s.body[4]) + md(s.body[5])]);
         break;
       case 5:
         b =
@@ -386,40 +377,36 @@ function switchPart(k, last = false) {
             "✓ Validation préservée",
             "✓ Tampon libéré sur les chemins présentés",
           ]) +
-          "<h2>Préserver les intentions, pas simplement les lignes de code.</h2><small>Résolution théorique.</small>";
+          "<small>Résolution théorique.</small>";
         break;
       case 8:
-        b =
-          tiles([
-            "Explorer l’historique",
-            "Comprendre le contexte",
-            "Identifier les interactions",
-            "Proposer une résolution",
-          ]) + "<h2>Sans déléguer aveuglément la décision.</h2>";
+        b = steps([
+          "Explorer l’historique",
+          "Comprendre le contexte",
+          "Identifier les interactions",
+          "Proposer une résolution",
+        ]);
         break;
       case 9:
         b =
-          '<h2 style="font-size:48px;text-align:center">git-ez</h2><p>Un assistant spécialisé dans les intégrations Git.</p>' +
-          pre("$ git ez rebase main") +
-          "<h2>Comprendre. Résoudre. Vérifier.</h2>";
+          "<p>Un assistant spécialisé dans les intégrations Git.</p>" +
+          pre("$ git ez rebase main");
         break;
       case 10:
         b =
-          '<div class="tile" style="text-align:center">Intégration Git native<br>↓<br>Conflit ?</div>' +
+          '<div class="flow">Intégration Git native<br>↓<br>Conflit ?</div>' +
           tiles([
             '<b class="green">Oui, éligible</b><p>Assistance LLM → proposition → contrôles → continuation</p>',
             "<b>Non</b><p>Git uniquement · validation éventuelle</p>",
           ]) +
-          '<p class="amber">Une fusion automatique peut néanmoins introduire une régression sémantique.</p><h2>Un assistant de résolution, pas un outil de revue de code.</h2>';
+          '<p class="amber">Une fusion automatique peut néanmoins introduire une régression sémantique.</p>';
         break;
       case 11:
-        b =
-          pre(s.body.map((x) => "$ " + x.replace(/`/g, "")).join("\n\n")) +
-          "<h2>Deux lettres de plus. Une autre manière de gérer les conflits.</h2>";
+        b = pre(s.body.map((x) => "$ " + x.replace(/`/g, "")).join("\n\n"));
         break;
       case 12:
         b =
-          tiles([
+          steps([
             "Analyse · comprendre avant de modifier",
             "Orientation · apporter du contexte",
             "Proposition · examiner le diff",
@@ -428,50 +415,69 @@ function switchPart(k, last = false) {
           "<h2>Accepter · Réviser · Arrêter</h2><small>Mode interactif par défaut.</small>";
         break;
       case 13:
-        b =
-          pre(
-            "$ git ez rebase upstream/main \\\n    --assume-yes \\\n    --check 'make test'",
-          ) +
-          tiles([
-            "Tâches planifiées",
-            "Pipelines CI",
-            "Tests automatisés",
-            "Rapports d’exécution",
-          ]) +
-          "<h2>Automatiser l’effort. Pas la confiance aveugle.</h2>";
+        b = pre(
+          "$ git ez rebase upstream/main \\\n    --assume-yes \\\n    --check 'make test'",
+        );
         break;
       case 14:
-        b =
-          [
-            "CLI / Application",
-            "Moteur git-ez · Git natif · Validation · Index · Continuation",
-            "Interface Resolver · Investigation et proposition",
-            "Genkit + LLM · Contexte · Outils · Inférence",
-          ]
-            .map(
-              (x) =>
-                '<div class="tile" style="text-align:center">' + x + "</div>",
-            )
-            .join('<div style="text-align:center;color:#8B949E">↓</div>') +
-          "<h2>Le LLM propose. Le moteur contrôle. Git intègre.</h2>";
+        b = `<svg class="architecture" viewBox="0 0 340 350" role="img" aria-labelledby="architecture-title"
+          font-family="system-ui, sans-serif" fill="currentColor" text-anchor="middle">
+          <title id="architecture-title">Responsabilités du moteur git-ez, de Git natif et du Resolver</title>
+          <rect x="100" y="12" width="140" height="37" rx="4" fill="#8b949e15" stroke="#8b949e"/>
+          <text x="170" y="35" font-size="12" font-weight="600">CLI git-ez</text>
+          <path d="M170 49 V73" stroke="currentColor" opacity=".6" stroke-width="1.5"/>
+          <rect x="17" y="73" width="306" height="105" rx="5" fill="#58a6ff0b" stroke="#58a6ff"/>
+          <text x="170" y="94" fill="var(--blue)" font-size="13" font-weight="600">Moteur git-ez</text>
+          <g fill="#58a6ff16">
+            <rect x="28" y="108" width="136" height="25" rx="3"/>
+            <rect x="176" y="108" width="136" height="25" rx="3"/>
+            <rect x="28" y="140" width="136" height="25" rx="3"/>
+            <rect x="176" y="140" width="136" height="25" rx="3"/>
+          </g>
+          <g font-size="10">
+            <text x="96" y="124">État de l’intégration</text>
+            <text x="244" y="124" data-en="Checks">Contrôles</text>
+            <text x="96" y="156">Index et continuation</text>
+            <text x="244" y="156">Audit</text>
+          </g>
+          <path d="M85 178 V211 M252 178 V211" stroke="currentColor" opacity=".6" stroke-width="1.5"/>
+          <rect x="15" y="211" width="140" height="90" rx="4" stroke="#8b949e" fill="#8b949e09"/>
+          <rect x="182" y="211" width="143" height="90" rx="4" stroke="#3ddc97" fill="#3ddc970b"/>
+          <g font-weight="600" font-size="13">
+            <text x="85" y="233">Git natif</text>
+            <text x="253" y="233" fill="var(--green)">Resolver / LLM</text>
+          </g>
+          <g font-size="11">
+            <text x="85" y="254">Merge / rebase</text>
+            <text x="85" y="272">Index</text>
+            <text x="85" y="289">Continuation</text>
+            <text x="253" y="254">Investigation</text>
+            <text x="253" y="272" data-en="Context">Contexte</text>
+            <text x="253" y="289" data-en="Proposal">Proposition</text>
+          </g>
+          <path d="M172 193 V321" stroke="#8b949e" stroke-dasharray="4 4"/>
+          <g font-size="10">
+            <text x="85" y="335">Opérations Git</text>
+            <text x="253" y="335">Assistance probabiliste</text>
+          </g>
+        </svg>`;
         break;
       case 15:
         b =
-          tiles([
+          steps([
             "Contrôles d’intégrité",
             "Validation indépendante",
             "Revue humaine",
             "Vérification finale",
           ]) +
-          '<p class="amber">Pas de garantie de correction sémantique. Pas de sandbox système pour les commandes du modèle.</p><h2>Une proposition n’est pas une preuve de correction.</h2>';
+          '<p class="amber">Pas de garantie de correction sémantique. Pas de sandbox système pour les commandes du modèle.</p>';
         break;
       case 16:
         b =
           pre(
             "$ git ez audit list\n$ git ez audit show\n$ git ez audit export --output result.audit",
           ) +
-          tiles(["Requêtes", "Outils", "Décisions", "Résultats"]) +
-          "<h2>Moins de divination. Plus de traçabilité.</h2>";
+          "<p>Le journal local consigne les requêtes, les outils appelés, les décisions et les résultats.</p>";
         break;
       case 17:
         b =
@@ -485,36 +491,33 @@ function switchPart(k, last = false) {
           "<p>Confidentialité, coûts, performances : à vous de choisir le compromis.</p>";
         break;
       case 18:
-        b =
-          tiles([
-            "GPL-3.0-only · Code source libre",
-            "Go · Binaire natif",
-            "Linux · amd64 / arm64",
-            "macOS · amd64 / arm64",
-            "FreeBSD · amd64 / arm64",
-          ]) +
-          "<h2>6 cibles de compilation.</h2><small>Pas de runtime Python, Node.js ou Go nécessaire.</small>";
+        b = `<div class="distribution">
+          <h2>Binaire natif compilé en Go</h2>
+          <p>Pas de runtime Python, Node.js ou Go nécessaire.</p>
+          <h2>Plateformes</h2>
+          <ul aria-label="Platforms">
+            <li>Linux</li>
+            <li>macOS</li>
+            <li>FreeBSD</li>
+          </ul>
+          <p><code>amd64</code> <span data-en="and">et</span> <code>arm64</code> pour chaque système, soit 6 cibles de compilation.</p>
+          <p class="distribution-license">Logiciel libre sous licence <code>GPL-3.0-only</code><span data-en=" license.">.</span></p>
+        </div>`;
         break;
       case 19:
         b =
           tiles([
             '<b class="green">Disponible</b><p>Intégration Git native<br>Analyse et revue interactives<br>Validation et automatisation<br>Audit local<br>Providers locaux et distants</p>',
             '<b class="amber">À approfondir</b><p>Qualité sémantique<br>Benchmark représentatif<br>Contextes longs<br>Scénarios complexes</p>',
-          ]) +
-          "<h2>Moins de promesses. Plus de qualification.</h2><small>État de main au 5 décembre 2026.</small>";
+          ]) + "<small>État de main au 5 décembre 2026.</small>";
         break;
       case 20:
-        b =
-          "<p>Un véritable dépôt. Un véritable conflit. Une résolution assistée.</p>" +
-          pre("$ git ez rebase main\n▌") +
-          '<h2>Git reste maître de l’intégration. Vous restez maître de la décision.</h2><a href="https://github.com/nico97118/git-ez">github.com/nico97118/git-ez</a>';
+        b = pre("$ git ez rebase main") + md(s.body[0]);
         break;
     }
     $("slide").innerHTML = "<h1>" + esc(s.title) + "</h1>" + b;
-    $("notes").textContent = s.note;
     $("jump").value = index;
     $("prev").disabled = index === 0;
-    $("next").disabled = false;
     if ($("replay"))
       $("replay").onclick = () => {
         step = 0;
@@ -532,79 +535,70 @@ function switchPart(k, last = false) {
       };
   }
   function go(n) {
-    if (n < 0 && 0 > 0) {
-      switchPart(0 - 1, true);
+    if (n >= slides.length) {
+      switchPart(1);
       return;
     }
-    if (n > 20 && 0 < 2) {
-      switchPart(0 + 1, false);
-      return;
-    }
-    index = Math.max(0, Math.min(20, n));
+    index = Math.max(0, n);
     render();
   }
-  slides.forEach((s, i) => {
-    let o = document.createElement("option");
-    o.value = i;
-    o.textContent = i + 1 + ". " + s.title;
-    $("jump").append(o);
-  });
-  $("jump").onchange = (e) => go(+e.target.value);
-  $("prev").onclick = () => go(index - 1);
-  $("next").onclick = () => go(index + 1);
-  $("toggle").onclick = () => {
-    $("notes").hidden = !$("notes").hidden;
-  };
-  $("restart").onclick = () => {
-    step = 3;
-    reveal = false;
-    go(0);
-  };
-  document.addEventListener("keydown", (e) => {
-    if (active !== 0) return;
-    if (e.target.tagName === "SELECT") return;
-    if (e.key === "ArrowRight") go(index + 1);
-    if (e.key === "ArrowLeft") go(index - 1);
-  });
+  bindNavigation(
+    root,
+    slides.map((slide) => slide.title),
+    go,
+    () => {
+      step = 3;
+      reveal = false;
+      go(0);
+    },
+  );
   render();
-  controllers[0] = { go, stop: () => {} };
+  controllers[0] = { go, length: slides.length, stop: () => {} };
 }
 {
   const root = document.querySelector("#part1");
 
   const slides = [
     [
-      "Place à la pratique.",
-      "<h2>Un conflit réel dans un dépôt de démonstration.</h2><div class='grid'><div class='tile'>main<br><b>Stock déjà réservé</b></div><div class='tile'>feature<br><b>Minimum de commande</b></div></div><p>Trois fichiers conflictuels. Deux intentions à préserver.</p><p class='small'>Exécutions enregistrées · provider de démonstration demo-fixture.</p>",
+      "Deux règles de stock dans le même conflit",
+      "<h2>Un conflit réel dans un dépôt de démonstration.</h2><div class='grid'><div class='tile'>main<br><b>Stock déjà réservé</b></div><div class='tile'>feature<br><b>Minimum de commande</b></div></div><p>Trois fichiers conflictuels. Deux intentions à préserver.</p><p class='small'>Les deux rebases sont exécutés avec git-ez et le modèle simulé demo-fixture.</p>",
       "Introduire le scénario C : stock disponible et minimum de commande. Les deux rebases utilisent une fixture, pas un modèle réel.",
       -1,
     ],
     [
-      "Laissez git-ez travailler.",
-      "<p>Rebase automatique · <code>git ez rebase main --assume-yes</code></p>",
+      "Rebase automatique",
+      "<p><code>git ez rebase main --assume-yes</code></p>",
       "Montrer le conflit natif, les trois fichiers, la proposition et la reprise de Git. Les trois contrôles finaux donnent 0, 0, 1.",
       0,
     ],
     [
-      "Gardez la main sur la décision.",
-      "<p>Rebase interactif · <code>git ez rebase main</code></p>",
+      "Rebase interactif",
+      "<p><code>git ez rebase main</code></p>",
       "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le check utilisateur n’est pas demandé ; les trois contrôles sont exécutés après intégration.",
       1,
     ],
     [
-      "Et après ? Demandez les preuves.",
-      "<p>Audit · <code>git ez audit list</code> puis <code>git ez audit show</code> et <code>--verbose</code></p>",
+      "Journal d’audit",
+      "<p><code>git ez audit list</code> puis <code>git ez audit show</code> et <code>--verbose</code></p>",
       "L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers.",
       2,
     ],
     [
-      "Automatiser. Contrôler. Tracer.",
-      "<div class='grid'><div class='tile'><h2>0 · 0 · 1</h2>Trois contrôles fonctionnels conformes dans les deux démos.</div><div class='tile'><h2>1 conflit</h2>Résolu dans trois fichiers, puis Git termine le rebase.</div></div><p>Une démo réussie ne prouve pas la fiabilité d’un LLM. Comment la mesurer ?</p>",
+      "Résultats des démonstrations",
+      `<p>Les deux rebases se terminent. Les mêmes trois tests métier passent après chaque rebase.</p>
+      <table class="demo-results">
+        <thead><tr><th scope="col">Commande testée</th><th scope="col">Résultat observé</th><th scope="col">Règle vérifiée</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">4 unités demandées, 2 disponibles</th><td class="demo-outcome"><strong>Refusée</strong></td><td>Le stock réservé ne peut pas être vendu.</td></tr>
+          <tr><th scope="row">2 unités demandées, minimum de 4</th><td class="demo-outcome"><strong>Refusée</strong></td><td>La commande doit atteindre le minimum.</td></tr>
+          <tr><th scope="row">5 unités demandées, 5 disponibles, minimum de 5</th><td class="demo-outcome green"><strong>Acceptée</strong></td><td>La commande peut utiliser tout le stock restant si le minimum est atteint.</td></tr>
+        </tbody>
+      </table>`,
       "Conclusion : la fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Les trois contrôles ne couvrent pas les huit tests du scénario.",
       -1,
     ],
   ];
-  const $ = (id) => root.querySelector("#" + id);
+  const $ = (id) => root.querySelector(`[data-${id}], #${id}`);
   let idx = 0,
     pos = 0,
     playing = false,
@@ -743,25 +737,21 @@ function switchPart(k, last = false) {
     raf = requestAnimationFrame(tick);
   }
   function go(n) {
-    if (n < 0 && 1 > 0) {
-      switchPart(1 - 1, true);
+    if (n < 0) {
+      switchPart(0, true);
       return;
     }
-    if (n > 4 && 1 < 2) {
-      switchPart(1 + 1, false);
+    if (n >= slides.length) {
+      switchPart(2);
       return;
     }
     stop();
-    idx = Math.max(0, Math.min(slides.length - 1, n));
+    idx = n;
     let s = slides[idx];
-    $("count").textContent = idx + 1 + " / " + slides.length;
     if (active === 1) updateGlobal(1, idx);
-    $("fill").style.width = ((idx + 1) / slides.length) * 100 + "%";
+    $("bar").style.width = ((idx + 1) / slides.length) * 100 + "%";
     $("slide").innerHTML = "<h1>" + s[0] + "</h1>" + s[1];
-    $("note").textContent = s[2];
     $("jump").value = idx;
-    $("prev").disabled = false;
-    $("next").disabled = false;
     if (s[3] >= 0) {
       events = casts[s[3]];
       duration = events.at(-1)[0];
@@ -771,14 +761,16 @@ function switchPart(k, last = false) {
       rate = 1;
       $("slide").insertAdjacentHTML(
         "beforeend",
-        '<div class="term"><div class="bar">● ● ● &nbsp; Terminal · enregistrement original</div><pre id="terminal"></pre><div class="controls"><button id="play">Lire</button><button id="restart">↺</button><input id="seek" type="range" min="0" max="' +
+        '<div class="term"><div class="bar">Terminal · enregistrement original</div><pre id="terminal"></pre><div class="controls"><button id="play">Lire</button><button id="restart">↺</button><input id="seek" type="range" min="0" max="' +
           duration +
-          '" step="0.001" value="0" aria-label="Position"><span id="clock" class="small"></span><select id="speed" aria-label="Vitesse"><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div></div><p class="small">Lecture Asciinema v3 · pause automatique aux marqueurs · défilement disponible en pause.</p>',
+          '" step="0.001" value="0" aria-label="Position"><span id="clock" class="small"></span><select id="speed" aria-label="Vitesse"><option value=".25">0,25×</option><option value=".5">0,5×</option><option value="1" selected>1×</option><option value="2">2×</option></select></div></div>',
       );
-      $("slide").insertAdjacentHTML(
-        "beforeend",
-        '<div class="controls"><label><input id="autopause" type="checkbox" checked> Pause aux marqueurs</label><select id="chapter" aria-label="Chapitre"><option value="-1">Aller à un chapitre…</option></select><span id="markerlabel" class="small"></span></div>',
-      );
+      root
+        .querySelector(".term")
+        .insertAdjacentHTML(
+          "beforeend",
+          '<div class="controls"><label><input id="autopause" type="checkbox" checked> Pause aux marqueurs</label><select id="chapter" aria-label="Chapitre"><option value="-1">Aller à un chapitre…</option></select><span id="markerlabel" class="small"></span></div>',
+        );
       markers.forEach((m, i) => {
         let o = document.createElement("option");
         o.value = i;
@@ -814,29 +806,14 @@ function switchPart(k, last = false) {
       render(0);
     }
   }
-  slides.forEach((s, i) => {
-    let o = document.createElement("option");
-    o.value = i;
-    o.textContent = i + 1 + ". " + s[0];
-    $("jump").append(o);
-  });
-  $("jump").onchange = (e) => go(+e.target.value);
-  $("prev").onclick = () => go(idx - 1);
-  $("next").onclick = () => go(idx + 1);
-  $("reset").onclick = () => go(0);
-  $("notes").onclick = () => ($("note").hidden = !$("note").hidden);
-  document.addEventListener("keydown", (e) => {
-    if (active !== 1) return;
-    if (["SELECT", "INPUT", "BUTTON"].includes(e.target.tagName)) return;
-    if (e.key === "ArrowRight") go(idx + 1);
-    if (e.key === "ArrowLeft") go(idx - 1);
-    if (e.code === "Space" && $("play")) {
-      e.preventDefault();
-      play();
-    }
-  });
+  bindNavigation(
+    root,
+    slides.map((slide) => slide[0]),
+    go,
+    () => go(0),
+  );
   go(0);
-  controllers[1] = { go, stop: stop };
+  controllers[1] = { go, length: slides.length, stop, play };
 }
 {
   const root = document.querySelector("#part2");
@@ -844,31 +821,31 @@ function switchPart(k, last = false) {
     [
       "L’AMBITION",
       "Une démo réussie. Et ensuite ?",
-      "\u003ch2>Montrer l’outil ≠ qualifier le modèle\u003c/h2>\u003cp>Nous avons vu deux rebases avec demo-fixture. Comment mesurer la capacité de vrais modèles à préserver les deux intentions ?\u003c/p>",
+      "\u003cp>Nous avons vu deux rebases avec demo-fixture. Comment mesurer la capacité de vrais modèles à préserver les deux intentions ?\u003c/p>",
       "Rappeler les démonstrations de la partie II et la fuite mémoire de la partie I.",
     ],
     [
       "L’AMBITION",
-      "Construire des conflits dont on connaît les intentions.",
+      "Construction du corpus",
       "\u003cdiv class='grid'>\u003cdiv>main\u003cbr>\u003cb>Intention A\u003c/b>\u003c/div>\u003cdiv>feature\u003cbr>\u003cb>Intention B\u003c/b>\u003c/div>\u003c/div>\u003ch2>↓ Conflit Git réel ↓\u003c/h2>\u003cdiv class='tile'>Résolution git-ez → vérifier A + B + leurs interactions\u003c/div>",
       "Construire des historiques Git synthétiques et définir les attentes avant la résolution.",
     ],
     [
       "L’AMBITION",
-      "Pas de corrigé dans la poche.",
-      "\u003cdiv class='tile'>1 · Résolution : dépôt frais + git-ez + LLM\u003c/div>\u003chr>\u003cdiv class='tile'>2 · Évaluation indépendante : copie jetable + tests cachés, hors réseau\u003c/div>\u003ch2>Le modèle ne reçoit pas les réponses attendues.\u003c/h2>",
+      "Séparer résolution et évaluation",
+      "\u003cdiv class='tile'>1 · Résolution : dépôt frais + git-ez + LLM\u003c/div>\u003chr>\u003cdiv class='tile'>2 · Évaluation indépendante : copie jetable + tests cachés, hors réseau\u003c/div>\u003cp>Les tests cachés restent hors de l’environnement du modèle. Les scénarios publics peuvent lui être connus.\u003c/p>",
       "Les références et tests cachés ne sont pas montés pendant la résolution. Les fixtures publiques peuvent néanmoins être connues du modèle.",
     ],
     [
       "L’AMBITION",
       "Avant de tester l’IA, testons les tests.",
-      "\u003cdiv class='grid'>\u003cdiv>\u003cstrong>33\u003c/strong> références correctes\u003c/div>\u003cdiv>\u003cstrong>86\u003c/strong> contrôles négatifs\u003c/div>\u003c/div>\u003ch2>119 intégrations de contrôle qualifiées\u003c/h2>\u003cp>Les bonnes passent. Les mauvaises sont rejetées.\u003c/p>",
+      "\u003cdiv class='grid'>\u003cdiv>\u003cstrong>33\u003c/strong> références correctes\u003c/div>\u003cdiv>\u003cstrong>86\u003c/strong> contrôles négatifs\u003c/div>\u003c/div>\u003ch2>119 intégrations de contrôle qualifiées\u003c/h2>",
       "Qualification documentée du corpus, distincte des résultats des modèles.",
     ],
     [
       "SCÉNARIO 007 · C",
-      "Deux branches. Un stock à ne pas vendre deux fois.",
-      "\u003cdiv class='grid'>\u003cdiv>main\u003cbr>\u003cb>Déduire le stock réservé\u003c/b>\u003c/div>\u003cdiv>feature\u003cbr>\u003cb>Imposer un minimum de commande\u003c/b>\u003c/div>\u003c/div>\u003ch2>Les deux règles doivent survivre.\u003c/h2>\u003cp>Le même scénario que dans notre démonstration.\u003c/p>",
+      "Stock disponible et quantité minimale",
+      "\u003cdiv class='grid'>\u003cdiv>main\u003cbr>\u003cb>Déduire le stock réservé\u003c/b>\u003c/div>\u003cdiv>feature\u003cbr>\u003cb>Imposer un minimum de commande\u003c/b>\u003c/div>\u003c/div>\u003cp>Le même scénario que dans notre démonstration.\u003c/p>",
       "Reprendre le scénario C montré en partie II : migration d’API, niveau 3.",
     ],
     [
@@ -879,19 +856,19 @@ function switchPart(k, last = false) {
     ],
     [
       "SCÉNARIO 007 · C",
-      "Compiler, c’est bien. Ne pas survendre, c’est mieux.",
+      "Vérifier les règles de stock",
       "\u003cdiv class='stock'>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#718096'>\u003c/i>\u003ci style='background:#3DDC97'>\u003c/i>\u003ci style='background:#3DDC97'>\u003c/i>\u003c/div>\u003cp>12 en stock · 10 réservés · 2 disponibles\u003c/p>\u003cdiv class='grid'>\u003cdiv>Demande 4, minimum 1\u003cbr>\u003cb class='red'>Refus\u003c/b>\u003c/div>\u003cdiv>Demande 2, minimum 4\u003cbr>\u003cb class='red'>Refus\u003c/b>\u003c/div>\u003c/div>\u003cbutton onclick='this.nextElementSibling.hidden=false'>Révéler le piège\u003c/button>\u003cp hidden class='amber'>Ignorer le stock réservé peut compiler et autoriser une vente impossible.\u003c/p>",
       "Contrôle négatif ignore-held ; exemple de test fonctionnel, pas un échec observé de modèle.",
     ],
     [
       "SCÉNARIO 008 · C++",
-      "Réessayer, oui. Indéfiniment, non.",
-      "\u003cdiv class='grid'>\u003cdiv>main\u003cbr>\u003cb>Backoff exponentiel plafonné\u003c/b>\u003cp>100 → 200 → 350 ms\u003c/p>\u003c/div>\u003cdiv>feature\u003cbr>\u003cb>HTTP 429 et budget total\u003c/b>\u003cp>1 000 ms maximum\u003c/p>\u003c/div>\u003c/div>\u003ch2>Deux règles qui interagissent.\u003c/h2>",
+      "Tentatives HTTP et budget total",
+      "\u003cdiv class='grid'>\u003cdiv>main\u003cbr>\u003cb>Backoff exponentiel plafonné\u003c/b>\u003cp>100 → 200 → 350 ms\u003c/p>\u003c/div>\u003cdiv>feature\u003cbr>\u003cb>HTTP 429 et budget total\u003c/b>\u003cp>1 000 ms maximum\u003c/p>\u003c/div>\u003c/div>",
       "Le délai augmente entre tentatives ; le budget doit tenir compte du délai réellement calculé.",
     ],
     [
       "SCÉNARIO 008 · C++",
-      "Deux intentions, un algorithme.",
+      "Vérifier le délai réellement calculé",
       "\u003cpre>&lt;&lt;&lt;&lt;&lt;&lt;&lt; main\n// calcul du délai exponentiel plafonné\n=======\n// HTTP 429 + contrôle du budget\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature\u003c/pre>\u003cp>Conflits attendus dans retry.cpp et retry.hpp.\u003c/p>\u003cpre>if (elapsed + delay > p.budget_ms)\n    return -1;\u003c/pre>",
       "Reconstitution pédagogique, pas le diff exact. Le contrôle doit utiliser le délai calculé et non le délai de base.",
     ],
@@ -903,13 +880,13 @@ function switchPart(k, last = false) {
     ],
     [
       "LES RÉSULTATS",
-      "Changer d’échelle.",
+      "Composition du corpus",
       "\u003cdiv class='grid three'>\u003cdiv>\u003cstrong>17\u003c/strong> scénarios\u003c/div>\u003cdiv>\u003cstrong>33\u003c/strong> cas merge/rebase\u003c/div>\u003cdiv>\u003cstrong>11\u003c/strong> langages/templates\u003c/div>\u003c/div>\u003cp>31 cas avec conflit attendu · 2 contrôles sans conflit\u003c/p>",
       "Corpus synthétique, difficultés 1 à 4.",
     ],
     [
       "LES RÉSULTATS",
-      "Même terrain. Même arbitre. Trois modèles.",
+      "Protocole expérimental",
       "\u003cdiv class='tile'>GPT-6.1 Sol · Qwen 3.8 27B · Gemini 3.8 Flash\u003c/div>\u003ch2>33 cas × 3 configurations = 99 exécutions\u003c/h2>\u003cp>git-ez v0.1.0-alpha.3 · OpenRouter · température 0 · contexte 32 768 · sortie max. 4 096\u003c/p>",
       "Une seule répétition par cas et modèle. Identifiants exacts dans le rapport.",
     ],
@@ -921,74 +898,170 @@ function switchPart(k, last = false) {
     ],
     [
       "LES RÉSULTATS",
-      "Vous vous souvenez du scénario C++ ?",
+      "Les trois échecs de la campagne",
       "\u003ctable>\u003ctr>\u003cth>Cas\u003c/th>\u003cth>GPT\u003c/th>\u003cth>Qwen\u003c/th>\u003cth>Gemini\u003c/th>\u003c/tr>\u003ctr>\u003ctd>007 C · merge\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003c/tr>\u003ctr>\u003ctd>007 C · rebase\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003c/tr>\u003ctr>\u003ctd>008 C++ · merge\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='red'>Résolution\u003c/td>\u003c/tr>\u003ctr>\u003ctd>008 C++ · rebase\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='red'>Fonctionnel\u003c/td>\u003c/tr>\u003ctr>\u003ctd>009 Python · rebase\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='red'>Résolution\u003c/td>\u003c/tr>\u003c/table>\u003cp>008 rebase : les huit contrôles fonctionnels échouent.\u003c/p>",
       "008 merge : index non résolu, retry.cpp et retry.hpp. 009 rebase : résolution interrompue. Cause précise du 008 rebase non établie.",
     ],
     [
       "LES RÉSULTATS",
-      "Plus rapide ou moins gourmand ?",
+      "Temps d’exécution et consommation de tokens",
       "\u003cdiv class='grid'>\u003cdiv>\u003cb>Durée médiane des succès\u003c/b>\u003cp>Qwen · 14.77 s\u003c/p>\u003cdiv class='bar'>\u003ci style='width:27.245895591219334%;background:#58A6FF'>\u003c/i>\u003c/div>\u003cp>GPT · 25.37 s\u003c/p>\u003cdiv class='bar'>\u003ci style='width:46.799483490130974%;background:#58A6FF'>\u003c/i>\u003c/div>\u003cp>Gemini · 54.21 s\u003c/p>\u003cdiv class='bar'>\u003ci style='width:100%;background:#58A6FF'>\u003c/i>\u003c/div>\u003c/div>\u003cdiv>\u003cb>Tokens médians complets\u003c/b>\u003cp>GPT · 23 973\u003c/p>\u003cdiv class='bar'>\u003ci style='width:34.81816069249986%;background:#3DDC97'>\u003c/i>\u003c/div>\u003cp>Qwen · 50 556\u003c/p>\u003cdiv class='bar'>\u003ci style='width:73.42706094231104%;background:#3DDC97'>\u003c/i>\u003c/div>\u003cp>Gemini · 68 852\u003c/p>\u003cdiv class='bar'>\u003ci style='width:100%;background:#3DDC97'>\u003c/i>\u003c/div>\u003c/div>\u003c/div>\u003cp>Couverture tokens : GPT et Qwen 33/33, Gemini 31/33. Coût financier non mesuré.\u003c/p>",
       "Durées des succès uniquement ; tokens sur mesures complètes. Comparaison descriptive, pas de supériorité statistique.",
     ],
     [
       "CONCLUSION",
-      "Ne pas croire le LLM. Le mesurer.",
-      "\u003ch2>96/99 : un signal encourageant, pas une garantie.\u003c/h2>\u003cdiv class='tile'>Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.\u003c/div>\u003cp>Prochaine étape : enrichir le corpus et répéter les campagnes.\u003c/p>\u003cp>Comprendre le conflit. Garder la main. Mesurer la correction.\u003c/p>",
+      "Conclusions et limites",
+      "\u003cp>96 réussites sur 99 dans cette campagne.\u003c/p>\u003cdiv class='tile'>Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.\u003c/div>\u003cp>Prochaine étape : enrichir le corpus et répéter les campagnes.\u003c/p>",
       "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.",
     ],
   ];
   let i = 0;
-  const $ = (x) => root.querySelector("#" + x);
+  const $ = (x) => root.querySelector(`[data-${x}]`);
   function go(n) {
-    if (n < 0 && 2 > 0) {
-      switchPart(2 - 1, true);
-      return;
-    }
-    if (n > 15 && 2 < 2) {
-      switchPart(2 + 1, false);
+    if (n < 0) {
+      switchPart(1, true);
       return;
     }
     i = Math.max(0, Math.min(slides.length - 1, n));
     let s = slides[i];
-    $("sec").textContent = "GIT-EZ · PARTIE III · " + s[0];
-    $("count").textContent = i + 1 + " / " + slides.length;
+    $("section").textContent = s[0].startsWith("SCÉNARIO") ? s[0] : "";
     if (active === 2) updateGlobal(2, i);
-    $("fill").style.width = ((i + 1) / slides.length) * 100 + "%";
+    $("bar").style.width = ((i + 1) / slides.length) * 100 + "%";
     $("slide").innerHTML = "<h1>" + s[1] + "</h1>" + s[2];
-    $("note").textContent = s[3];
     $("jump").value = i;
-    $("prev").disabled = false;
-    $("next").disabled = i === 15;
+    $("next").disabled = i === slides.length - 1;
   }
-  slides.forEach((s, j) => {
-    let o = document.createElement("option");
-    o.value = j;
-    o.textContent = j + 1 + ". " + s[1];
-    $("jump").append(o);
-  });
-  $("jump").onchange = (e) => go(+e.target.value);
-  $("prev").onclick = () => go(i - 1);
-  $("next").onclick = () => go(i + 1);
-  $("notes").onclick = () => {
-    $("note").hidden = !$("note").hidden;
-  };
-  $("reset").onclick = () => go(0);
-  document.addEventListener("keydown", (e) => {
-    if (active !== 2) return;
-    if (e.target.tagName === "SELECT") return;
-    if (e.key === "ArrowRight") go(i + 1);
-    if (e.key === "ArrowLeft") go(i - 1);
-  });
+  bindNavigation(
+    root,
+    slides.map((slide) => slide[1]),
+    go,
+    () => go(0),
+  );
   go(0);
-  controllers[2] = { go, stop: () => {} };
+  controllers[2] = { go, length: slides.length, stop: () => {} };
 }
 document
   .querySelectorAll("[data-part]")
   .forEach((b) => (b.onclick = () => switchPart(+b.dataset.part)));
+document.addEventListener("keydown", (event) => {
+  if (event.target.closest("select, input")) return;
+  const part = controllers[active];
+  const index = Number(partSections[active].querySelector("[data-jump]").value);
+  if (event.key === "ArrowRight") part.go(index + 1);
+  if (event.key === "ArrowLeft") part.go(index - 1);
+  if (
+    event.code === "Space" &&
+    !event.target.closest("button, a") &&
+    part.play &&
+    partSections[active].querySelector("#play")
+  ) {
+    event.preventDefault();
+    part.play();
+  }
+});
+const fullscreen = document.getElementById("fullscreen");
+const projection = document.documentElement;
+function updateProjectionButton() {
+  const projecting =
+    Boolean(document.fullscreenElement) ||
+    projection.classList.contains("projection");
+  fullscreen.textContent = projecting ? "Quitter la projection" : "Projeter";
+  fullscreen.setAttribute("aria-pressed", String(projecting));
+}
+fullscreen.onclick = async () => {
+  if (document.fullscreenElement) {
+    await document.exitFullscreen();
+  } else if (projection.classList.contains("projection")) {
+    projection.classList.remove("projection");
+  } else {
+    try {
+      await projection.requestFullscreen();
+    } catch {
+      projection.classList.add("projection");
+    }
+  }
+  updateProjectionButton();
+};
+document.addEventListener("fullscreenchange", updateProjectionButton);
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && projection.classList.contains("projection")) {
+    projection.classList.remove("projection");
+    updateProjectionButton();
+  }
+});
 switchPart(0);
 let language = "en";
 const dictionary = {
+  "Les deux rebases se terminent. Les mêmes trois tests métier passent après chaque rebase.":
+    "Both rebases complete. The same three business-rule tests pass after each rebase.",
+  "Commande testée": "Order tested",
+  "Résultat observé": "Observed outcome",
+  "Règle vérifiée": "Rule checked",
+  "4 unités demandées, 2 disponibles": "4 units requested, 2 available",
+  Refusée: "Rejected",
+  "Le stock réservé ne peut pas être vendu.": "Reserved stock cannot be sold.",
+  "2 unités demandées, minimum de 4": "2 units requested, minimum of 4",
+  "La commande doit atteindre le minimum.":
+    "The order must meet the minimum quantity.",
+  "5 unités demandées, 5 disponibles, minimum de 5":
+    "5 units requested, 5 available, minimum of 5",
+  Acceptée: "Accepted",
+  "La commande peut utiliser tout le stock restant si le minimum est atteint.":
+    "The order can use all remaining stock if it meets the minimum.",
+  "Binaire natif compilé en Go": "Native binary built with Go",
+  Plateformes: "Platforms",
+  " pour chaque système, soit 6 cibles de compilation.":
+    " on each operating system, for 6 build targets.",
+  "Logiciel libre sous licence ": "Free software under the ",
+  "Responsabilités du moteur git-ez, de Git natif et du Resolver":
+    "Responsibilities of the git-ez engine, native Git and the Resolver",
+  "État de l’intégration": "Integration state",
+  "Index et continuation": "Staging and continuation",
+  "Opérations Git": "Git operations",
+  "Assistance probabiliste": "Probabilistic assistance",
+  "Moteur git-ez": "git-ez engine",
+  "Git natif": "Native Git",
+  "96 réussites sur 99 dans cette campagne.":
+    "96 successes out of 99 runs in this campaign.",
+  "Les tests cachés restent hors de l’environnement du modèle. Les scénarios publics peuvent lui être connus.":
+    "Hidden tests stay outside the model environment. The model may already know the public scenarios.",
+  "Le journal local consigne les requêtes, les outils appelés, les décisions et les résultats.":
+    "The local journal records requests, tool calls, decisions and outcomes.",
+  "Les marqueurs délimitent les lignes en conflit. L’historique aide à comprendre pourquoi elles ont changé.":
+    "Conflict markers identify overlapping lines. The history helps explain why they changed.",
+  "Quitter la projection": "Exit projection",
+  Projeter: "Project",
+  "Conclusions et limites": "Conclusions and limitations",
+  "Temps d’exécution et consommation de tokens": "Runtime and token usage",
+  "Les trois échecs de la campagne": "The three failures in this run",
+  "Protocole expérimental": "Experimental protocol",
+  "Composition du corpus": "Corpus composition",
+  "Vérifier le délai réellement calculé": "Checking the computed delay",
+  "Tentatives HTTP et budget total": "HTTP retries and the total budget",
+  "Vérifier les règles de stock": "Checking the stock rules",
+  "Stock disponible et quantité minimale":
+    "Available stock and minimum order quantity",
+  "Séparer résolution et évaluation": "Separating resolution and evaluation",
+  "Construction du corpus": "Building the corpus",
+  "Résultats des démonstrations": "Demo results",
+  "Journal d’audit": "Audit journal",
+  "Deux règles de stock dans le même conflit":
+    "Two stock rules in one conflict",
+  "On lance un rebase ?": "Shall we run a rebase?",
+  "On va rejouer le même conflit. La première fois, git-ez applique la proposition automatiquement. La seconde, on examine le diff et on demande une retouche.":
+    "We’ll replay the same conflict. The first time, git-ez applies the proposal automatically. The second time, we review the diff and ask for a revision.",
+  "État du projet": "Project status",
+  "Distribution et plateformes": "Distribution and platforms",
+  "Choix du modèle": "Choosing a model",
+  "Contrôles et validation": "Checks and validation",
+  "Architecture de git-ez": "git-ez architecture",
+  "Automatiser une intégration": "Automating an integration",
+  "Résolution interactive": "Interactive resolution",
+  "Utiliser git-ez": "Using git-ez",
+  "Combiner les deux modifications": "Combining the two changes",
+  "Le conflit dans parser.c": "The conflict in parser.c",
+  "Deux modifications indépendantes": "Two independent changes",
+  "Ce que Git détecte": "What Git detects",
   "Au-delà des conflits Git.": "Beyond Git conflicts.",
   "Et si l’IA nous aidait à intégrer du code plutôt qu’à en écrire toujours plus ?":
     "What if AI helped us integrate code instead of just writing more of it?",
@@ -1007,21 +1080,16 @@ const dictionary = {
   Rejouer: "Replay",
   "Intégration suivante ›": "Next integration ›",
   "Mois ": "Month ",
-  "Git sait où ça coince. Pas pourquoi.":
-    "Git knows where it conflicts. Not why.",
   "Votre code": "Your code",
   "Le code de quelqu’un d’autre": "Someone else’s code",
   "Le problème n’est pas de supprimer les marqueurs. C’est de comprendre ce qu’il faut conserver entre eux.":
     "The problem is not removing the markers. It is understanding what must survive between them.",
-  "Deux développeurs. Deux bonnes intentions.":
-    "Two developers. Two good intentions.",
   "Ancêtre commun :": "Common ancestor:",
   "correctif de sécurité": "security fix",
   "allocation dynamique": "dynamic allocation",
   "Lecture des données": "Read data",
   "Allocation et lecture": "Allocate and read",
   "Et maintenant, c’est votre problème.": "And now it is your problem.",
-  "Git a besoin de vous.": "Git needs you.",
   "Comment combiner les deux modifications ?":
     "How do we combine both changes?",
   "Extrait reconstitué à des fins pédagogiques.":
@@ -1035,7 +1103,6 @@ const dictionary = {
   "Le tampon n’est pas libéré en cas d’erreur.":
     "The buffer is not freed on error.",
   "Quel est le problème ?": "What is wrong?",
-  "Il faut comprendre avant de résoudre.": "Understand before resolving.",
   "Validation préservée": "Validation preserved",
   "Tampon libéré sur les chemins présentés": "Buffer freed on the paths shown",
   "Préserver les intentions, pas simplement les lignes de code.":
@@ -1049,7 +1116,6 @@ const dictionary = {
   "Proposer une résolution": "Propose a resolution",
   "Sans déléguer aveuglément la décision.":
     "Do not blindly delegate the decision.",
-  "Voici git-ez.": "Introducing git-ez.",
   "Un assistant spécialisé dans les intégrations Git.":
     "An assistant built for Git integrations.",
   "Comprendre. Résoudre. Vérifier.": "Understand. Resolve. Verify.",
@@ -1065,10 +1131,8 @@ const dictionary = {
     "An automatic merge can still introduce a semantic regression.",
   "Un assistant de résolution, pas un outil de revue de code.":
     "A conflict resolution assistant, not a code review tool.",
-  "Vous connaissez déjà les commandes.": "You already know the commands.",
   "Deux lettres de plus. Une autre manière de gérer les conflits.":
     "Two extra letters. A different way to handle conflicts.",
-  "Un copilote, pas un pilote automatique.": "A copilot, not an autopilot.",
   "Analyse · comprendre avant de modifier":
     "Analysis · understand before editing",
   "Orientation · apporter du contexte": "Guidance · provide context",
@@ -1076,15 +1140,12 @@ const dictionary = {
   "Validation · consulter les contrôles": "Validation · review checks",
   "Accepter · Réviser · Arrêter": "Accept · Revise · Stop",
   "Mode interactif par défaut.": "Interactive by default.",
-  "Votre prochain rebase peut commencer sans vous.":
-    "Your next rebase can start without you.",
   "Tâches planifiées": "Scheduled tasks",
   "Pipelines CI": "CI pipelines",
   "Tests automatisés": "Automated tests",
   "Rapports d’exécution": "Execution reports",
   "Automatiser l’effort. Pas la confiance aveugle.":
     "Automate the work, not blind trust.",
-  "Chacun son métier.": "Clear separation of responsibilities.",
   "Moteur git-ez · Git natif · Validation · Index · Continuation":
     "git-ez engine · Native Git · Validation · Index · Continuation",
   "Interface Resolver · Investigation et proposition":
@@ -1093,7 +1154,6 @@ const dictionary = {
     "Genkit + LLM · Context · Tools · Inference",
   "Le LLM propose. Le moteur contrôle. Git intègre.":
     "The LLM proposes. The engine checks. Git integrates.",
-  "La confiance n’exclut pas les tests.": "Trust does not replace testing.",
   "Contrôles d’intégrité": "Integrity checks",
   "Validation indépendante": "Independent validation",
   "Revue humaine": "Human review",
@@ -1109,17 +1169,14 @@ const dictionary = {
   Résultats: "Results",
   "Moins de divination. Plus de traçabilité.":
     "Less guesswork. More traceability.",
-  "Votre modèle, vos règles.": "Your model, your rules.",
   Distant: "Remote",
   "Confidentialité, coûts, performances : à vous de choisir le compromis.":
     "Privacy, cost, performance: choose your trade-off.",
-  "Open source. Et pas seulement sur Linux.": "Open source. Not just on Linux.",
   "Code source libre": "Free software",
   "Binaire natif": "Native binary",
   "6 cibles de compilation.": "6 build targets.",
   "Pas de runtime Python, Node.js ou Go nécessaire.":
     "No Python, Node.js or Go runtime required.",
-  "Alpha. Et on l’assume.": "Alpha. And we own it.",
   Disponible: "Available",
   "Analyse et revue interactives": "Interactive analysis and review",
   "Validation et automatisation": "Validation and automation",
@@ -1133,26 +1190,20 @@ const dictionary = {
   "Moins de promesses. Plus de qualification.":
     "Fewer promises. More evidence.",
   "État de main au 5 décembre 2026.": "Main branch as of December 5, 2026.",
-  "Assez parlé.": "Enough talk.",
   "Un véritable dépôt. Un véritable conflit. Une résolution assistée.":
     "A real repository. A real conflict. Assisted resolution.",
   "Git reste maître de l’intégration. Vous restez maître de la décision.":
     "Git controls integration. You control the decision.",
-  "Place à la pratique.": "Time to see it in action.",
   "Un conflit réel dans un dépôt de démonstration.":
     "A real conflict in a demonstration repository.",
   "Stock déjà réservé": "Already reserved stock",
   "Minimum de commande": "Minimum order quantity",
   "Trois fichiers conflictuels. Deux intentions à préserver.":
     "Three conflicting files. Two intentions to preserve.",
-  "Exécutions enregistrées · provider de démonstration demo-fixture.":
+  "Les deux rebases sont exécutés avec git-ez et le modèle simulé demo-fixture.":
     "Recorded runs · scripted demo-fixture provider.",
-  "Laissez git-ez travailler.": "Let git-ez do the work.",
   "Rebase automatique": "Automatic rebase",
-  "Gardez la main sur la décision.": "Stay in control of the decision.",
   "Rebase interactif": "Interactive rebase",
-  "Et après ? Demandez les preuves.": "What next? Ask for the evidence.",
-  "Automatiser. Contrôler. Tracer.": "Automate. Control. Trace.",
   "Trois contrôles fonctionnels conformes dans les deux démos.":
     "Three functional checks pass in both demos.",
   "1 conflit": "1 conflict",
@@ -1165,12 +1216,9 @@ const dictionary = {
     "Demonstrating the tool ≠ qualifying the model",
   "Nous avons vu deux rebases avec demo-fixture. Comment mesurer la capacité de vrais modèles à préserver les deux intentions ?":
     "We saw two rebases with demo-fixture. How can we measure real models’ ability to preserve both intentions?",
-  "Construire des conflits dont on connaît les intentions.":
-    "Build conflicts with known intentions.",
   "Conflit Git réel": "Real Git conflict",
   "Résolution git-ez → vérifier A + B + leurs interactions":
     "git-ez resolution → verify A + B + their interactions",
-  "Pas de corrigé dans la poche.": "No answer key in the model’s pocket.",
   "1 · Résolution : dépôt frais + git-ez + LLM":
     "1 · Resolution: fresh repository + git-ez + LLM",
   "2 · Évaluation indépendante : copie jetable + tests cachés, hors réseau":
@@ -1185,8 +1233,6 @@ const dictionary = {
     "119 qualified control integrations",
   "Les bonnes passent. Les mauvaises sont rejetées.":
     "Correct solutions pass. Incorrect ones are rejected.",
-  "Deux branches. Un stock à ne pas vendre deux fois.":
-    "Two branches. Stock you cannot sell twice.",
   "Déduire le stock réservé": "Deduct reserved stock",
   "Imposer un minimum de commande": "Enforce a minimum order quantity",
   "Les deux règles doivent survivre.": "Both rules must survive.",
@@ -1198,8 +1244,6 @@ const dictionary = {
   "Header + implémentation + CLI": "Header + implementation + CLI",
   "Extrait pédagogique condensé, pas une capture Git.":
     "Condensed illustration, not a Git capture.",
-  "Compiler, c’est bien. Ne pas survendre, c’est mieux.":
-    "Compiling is good. Not overselling is better.",
   "12 en stock · 10 réservés · 2 disponibles":
     "12 in stock · 10 reserved · 2 available",
   "Demande 4, minimum 1": "Request 4, minimum 1",
@@ -1208,12 +1252,10 @@ const dictionary = {
   "Révéler le piège": "Reveal the trap",
   "Ignorer le stock réservé peut compiler et autoriser une vente impossible.":
     "Ignoring reserved stock can compile and allow an impossible sale.",
-  "Réessayer, oui. Indéfiniment, non.": "Retry, yes. Forever, no.",
   "Backoff exponentiel plafonné": "Capped exponential backoff",
   "HTTP 429 et budget total": "HTTP 429 and total budget",
   "1 000 ms maximum": "1,000 ms maximum",
   "Deux règles qui interagissent.": "Two interacting rules.",
-  "Deux intentions, un algorithme.": "Two intentions, one algorithm.",
   "calcul du délai exponentiel plafonné": "calculate capped exponential delay",
   "HTTP 429 + contrôle du budget": "HTTP 429 + budget check",
   "Conflits attendus dans retry.cpp et retry.hpp.":
@@ -1227,14 +1269,11 @@ const dictionary = {
   "Verdict du test": "Test verdict",
   "Refuser la tentative : dépassement de 50 ms.":
     "Reject the retry: 50 ms over budget.",
-  "Changer d’échelle.": "Scaling up.",
   scénarios: "scenarios",
   "cas merge/rebase": "merge/rebase cases",
   "langages/templates": "languages/templates",
   "31 cas avec conflit attendu · 2 contrôles sans conflit":
     "31 expected-conflict cases · 2 clean controls",
-  "Même terrain. Même arbitre. Trois modèles.":
-    "Same playing field. Same referee. Three models.",
   "33 cas × 3 configurations = 99 exécutions":
     "33 cases × 3 configurations = 99 runs",
   "température 0 · contexte 32 768 · sortie max. 4 096":
@@ -1242,18 +1281,15 @@ const dictionary = {
   "99 exécutions. 96 réussites.": "99 runs. 96 successes.",
   "Réussite fonctionnelle parmi les évaluables":
     "Functional success among evaluable runs",
-  "Vous vous souvenez du scénario C++ ?": "Remember the C++ scenario?",
   Cas: "Case",
   Résolution: "Resolution",
   Fonctionnel: "Functional",
   "008 rebase : les huit contrôles fonctionnels échouent.":
     "008 rebase: all eight functional checks fail.",
-  "Plus rapide ou moins gourmand ?": "Faster or more token-efficient?",
   "Durée médiane des succès": "Median successful duration",
   "Tokens médians complets": "Median complete token counts",
   "Couverture tokens : GPT et Qwen 33/33, Gemini 31/33. Coût financier non mesuré.":
     "Token coverage: GPT and Qwen 33/33, Gemini 31/33. Monetary cost not measured.",
-  "Ne pas croire le LLM. Le mesurer.": "Do not just trust the LLM. Measure it.",
   "96/99 : un signal encourageant, pas une garantie.":
     "96/99: an encouraging signal, not a guarantee.",
   "Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.":
@@ -1406,7 +1442,10 @@ function localize() {
     let record = originals.get(n);
     if (!record || n.nodeValue !== record.last)
       record = { source: n.nodeValue, last: n.nodeValue };
-    let value = translate(record.source);
+    let value =
+      language === "en" && n.parentElement.dataset.en
+        ? n.parentElement.dataset.en
+        : translate(record.source);
     if (n.nodeValue !== value) n.nodeValue = value;
     record.last = value;
     originals.set(n, record);

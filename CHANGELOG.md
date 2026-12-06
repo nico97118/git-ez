@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- Add fullscreen projection to the conference presentation and keep speaker
+  notes out of the audience view.
+
+### Fixed
+
+- Keep slide numbers continuous across parts in the presentation selector.
+
 ## [0.1.0-alpha.3] - 2026-12-05
 
 ### Added

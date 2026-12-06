@@ -106,7 +106,9 @@ under a prefix, serve the repository root and visit `/docs/` and
 `/docs/presentation/` on the local server. Run `node --check` on any modified
 scripts. In the browser, check the language switch, provider tabs, command
 copying and demo playback on the showcase. In the presentation, check slide
-navigation, speaker notes and playback position when switching languages.
+navigation across parts, fullscreen mode, and playback position when switching
+languages. Speaker notes remain in the slide source and are excluded from the
+audience view.
 
 In [GitHub Pages settings](https://github.com/nico97118/git-ez/settings/pages),
 select **Deploy from a branch**, then **main** and **/docs**. GitHub Pages

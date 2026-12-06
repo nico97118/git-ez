@@ -25,6 +25,12 @@ func TestSnapshotRestoresOnlyTrackedFilesAndIndex(t *testing.T) {
 			if e != nil || r.ExitCode == 0 {
 				t.Fatal(r, e)
 			}
+			// Git creates worktree files as 0666 & ~umask; normalize the mode
+			// so the restored-mode expectation does not depend on the
+			// developer's umask.
+			if e = os.Chmod(filepath.Join(g.Dir, "file.txt"), 0644); e != nil {
+				t.Fatal(e)
+			}
 			if dirty {
 				binary = []byte("dirty tracked resource")
 				testutil.Write(t, g, "support.bin", string(binary))

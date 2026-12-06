@@ -24,6 +24,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/sequence"
+	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
@@ -395,6 +396,43 @@ func TestCompressionRetainsMissionAndCountsNestedRequests(t *testing.T) {
 				t.Fatal("native compression evidence was not retained")
 			}
 
+		})
+	}
+}
+
+func TestProactiveCompressionIsAnnouncedInDefaultMode(t *testing.T) {
+	for _, provider := range []string{"openai", "ollama"} {
+		t.Run(provider, func(t *testing.T) {
+			steps := []step{read("file.txt")}
+			for i := 0; i < 16; i++ {
+				steps = append(steps, command("printf investigate"))
+			}
+			steps = append(steps, write("file.txt", "combined\n"), finish(.95))
+			c, g, f, closeServer := setup(t, provider, steps...)
+			defer closeServer()
+			c.AgentMaxTurns = 60
+			f.tokenInput = c.ModelContextTokens - c.ModelMaxOutputTokens + 1
+			var progress bytes.Buffer
+			adapter := New(c)
+			adapter.Report = terminal.New(&progress, terminal.Default, "")
+			testutil.Must(t, g, "merge", "--abort")
+			en, e := engine.New(context.Background(), g, c, adapter)
+			if e != nil {
+				t.Fatal(e)
+			}
+			r, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "feature"})
+			if e != nil || !r.Integrated {
+				t.Fatal(r, e)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.summaries == 0 {
+				t.Fatal("nested summarization absent", f.summaries)
+			}
+			out := progress.String()
+			if !strings.Contains(out, "Compressing conversation history to fit the model context") {
+				t.Fatal("proactive compression was not announced", out)
+			}
 		})
 	}
 }

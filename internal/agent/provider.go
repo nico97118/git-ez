@@ -30,6 +30,11 @@ import (
 
 const maxModelResponseBytes = 16 << 20
 
+// summarizeRequestMarker identifies Genkit's nested summarization requests so
+// the terminal can announce context compression. It matches Genkit's default
+// summarization prompt, which this adapter never overrides.
+var summarizeRequestMarker = []byte("Summarize the following conversation concisely")
+
 var localInstrumentation sync.Once
 
 func baseURL(endpoint, provider string) string {
@@ -187,6 +192,9 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 	if s.report != nil {
 		if index == 1 {
 			s.report.Info("git-ez: Model for %s: %s (%s)", s.phaseLabel(), s.config.Model, s.config.Provider)
+		}
+		if bytes.Contains(raw, summarizeRequestMarker) {
+			s.report.Info("git-ez: Compressing conversation history to fit the model context (trigger: %d input tokens)", s.trigger())
 		}
 		done := s.report.BeginTransient(r.Context(), fmt.Sprintf("Waiting for model response · request %d", index))
 		defer done()

@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Add fullscreen projection to the conference presentation and keep speaker
   notes out of the audience view.
+- Jump to any slide from the presentation selector, grouped by part.
 
 ### Fixed
 

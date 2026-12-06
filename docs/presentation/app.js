@@ -1,42 +1,63 @@
 let active = 0;
 const controllers = [];
 const partSections = [...document.querySelectorAll(".deckpart")];
+const partTabs = [...document.querySelectorAll("[data-part]")];
 const template = document.getElementById("part-template");
 for (const part of partSections) part.append(template.content.cloneNode(true));
 
 function slideNumber(partIndex, slideIndex) {
   return controllers
     .slice(0, partIndex)
-    .reduce((total, part) => total + part.length, slideIndex + 1);
+    .reduce((total, part) => total + part.titles.length, slideIndex + 1);
 }
-function bindNavigation(root, titles, move, reset) {
+function bindNavigation(root, part) {
   const jump = root.querySelector("[data-jump]");
-  const partIndex = partSections.indexOf(root);
-  titles.forEach((title, i) =>
-    jump.add(new Option(`${slideNumber(partIndex, i)}. ${title}`, i)),
-  );
-  jump.onchange = () => move(Number(jump.value));
+  controllers.forEach((chapter, partIndex) => {
+    const group = document.createElement("optgroup");
+    group.label = partTabs[partIndex].textContent.trim();
+    chapter.titles.forEach((title, slideIndex) => {
+      const number = slideNumber(partIndex, slideIndex);
+      const option = new Option(`${number}. ${title}`, number);
+      option.dataset.partIndex = partIndex;
+      option.dataset.slideIndex = slideIndex;
+      group.append(option);
+    });
+    jump.append(group);
+  });
+  jump.onchange = () => {
+    const selected = jump.selectedOptions[0];
+    const partIndex = Number(selected.dataset.partIndex);
+    const slideIndex = Number(selected.dataset.slideIndex);
+    if (partIndex === active) {
+      part.go(slideIndex);
+    } else {
+      switchPart(partIndex, slideIndex);
+      partSections[partIndex]
+        .querySelector("[data-jump]")
+        .focus({ preventScroll: true });
+    }
+  };
   root.querySelector("[data-prev]").onclick = () =>
-    move(Number(jump.value) - 1);
+    part.go(Number(jump.selectedOptions[0].dataset.slideIndex) - 1);
   root.querySelector("[data-next]").onclick = () =>
-    move(Number(jump.value) + 1);
-  root.querySelector("[data-reset]").onclick = reset;
+    part.go(Number(jump.selectedOptions[0].dataset.slideIndex) + 1);
+  root.querySelector("[data-reset]").onclick = part.reset;
 }
 function updateGlobal(k, n) {
+  const number = slideNumber(k, n);
+  partSections[k].querySelector("[data-jump]").value = number;
   document.getElementById("globalcount").textContent =
-    slideNumber(k, n) +
+    number +
     " / " +
-    controllers.reduce((total, part) => total + part.length, 0);
+    controllers.reduce((total, part) => total + part.titles.length, 0);
 }
-function switchPart(k, last = false) {
+function switchPart(k, slideIndex = 0) {
   if (k < 0 || k >= controllers.length) return;
   controllers[active]?.stop();
   active = k;
   partSections.forEach((el, i) => (el.hidden = i !== k));
-  document
-    .querySelectorAll("[data-part]")
-    .forEach((el, i) => el.setAttribute("aria-current", String(i === k)));
-  controllers[k].go(last ? controllers[k].length - 1 : 0);
+  partTabs.forEach((el, i) => el.setAttribute("aria-current", String(i === k)));
+  controllers[k].go(slideIndex);
 }
 {
   const root = document.querySelector("#part0");
@@ -516,7 +537,6 @@ function switchPart(k, last = false) {
         break;
     }
     $("slide").innerHTML = "<h1>" + esc(s.title) + "</h1>" + b;
-    $("jump").value = index;
     $("prev").disabled = index === 0;
     if ($("replay"))
       $("replay").onclick = () => {
@@ -542,18 +562,16 @@ function switchPart(k, last = false) {
     index = Math.max(0, n);
     render();
   }
-  bindNavigation(
-    root,
-    slides.map((slide) => slide.title),
+  controllers[0] = {
     go,
-    () => {
+    titles: slides.map((slide) => slide.title),
+    stop: () => {},
+    reset: () => {
       step = 3;
       reveal = false;
       go(0);
     },
-  );
-  render();
-  controllers[0] = { go, length: slides.length, stop: () => {} };
+  };
 }
 {
   const root = document.querySelector("#part1");
@@ -738,7 +756,7 @@ function switchPart(k, last = false) {
   }
   function go(n) {
     if (n < 0) {
-      switchPart(0, true);
+      switchPart(0, controllers[0].titles.length - 1);
       return;
     }
     if (n >= slides.length) {
@@ -751,7 +769,6 @@ function switchPart(k, last = false) {
     if (active === 1) updateGlobal(1, idx);
     $("bar").style.width = ((idx + 1) / slides.length) * 100 + "%";
     $("slide").innerHTML = "<h1>" + s[0] + "</h1>" + s[1];
-    $("jump").value = idx;
     if (s[3] >= 0) {
       events = casts[s[3]];
       duration = events.at(-1)[0];
@@ -806,14 +823,13 @@ function switchPart(k, last = false) {
       render(0);
     }
   }
-  bindNavigation(
-    root,
-    slides.map((slide) => slide[0]),
+  controllers[1] = {
     go,
-    () => go(0),
-  );
-  go(0);
-  controllers[1] = { go, length: slides.length, stop, play };
+    titles: slides.map((slide) => slide[0]),
+    stop,
+    play,
+    reset: () => go(0),
+  };
 }
 {
   const root = document.querySelector("#part2");
@@ -919,7 +935,7 @@ function switchPart(k, last = false) {
   const $ = (x) => root.querySelector(`[data-${x}]`);
   function go(n) {
     if (n < 0) {
-      switchPart(1, true);
+      switchPart(1, controllers[1].titles.length - 1);
       return;
     }
     i = Math.max(0, Math.min(slides.length - 1, n));
@@ -928,25 +944,23 @@ function switchPart(k, last = false) {
     if (active === 2) updateGlobal(2, i);
     $("bar").style.width = ((i + 1) / slides.length) * 100 + "%";
     $("slide").innerHTML = "<h1>" + s[1] + "</h1>" + s[2];
-    $("jump").value = i;
     $("next").disabled = i === slides.length - 1;
   }
-  bindNavigation(
-    root,
-    slides.map((slide) => slide[1]),
+  controllers[2] = {
     go,
-    () => go(0),
-  );
-  go(0);
-  controllers[2] = { go, length: slides.length, stop: () => {} };
+    titles: slides.map((slide) => slide[1]),
+    stop: () => {},
+    reset: () => go(0),
+  };
 }
-document
-  .querySelectorAll("[data-part]")
-  .forEach((b) => (b.onclick = () => switchPart(+b.dataset.part)));
+partSections.forEach((root, index) => bindNavigation(root, controllers[index]));
+partTabs.forEach((button, index) => (button.onclick = () => switchPart(index)));
 document.addEventListener("keydown", (event) => {
   if (event.target.closest("select, input")) return;
   const part = controllers[active];
-  const index = Number(partSections[active].querySelector("[data-jump]").value);
+  const selected =
+    partSections[active].querySelector("[data-jump]").selectedOptions[0];
+  const index = Number(selected.dataset.slideIndex);
   if (event.key === "ArrowRight") part.go(index + 1);
   if (event.key === "ArrowLeft") part.go(index - 1);
   if (
@@ -1449,6 +1463,11 @@ function localize() {
     if (n.nodeValue !== value) n.nodeValue = value;
     record.last = value;
     originals.set(n, record);
+  }
+  for (const root of partSections) {
+    root.querySelectorAll("[data-jump] optgroup").forEach((group, index) => {
+      group.label = partTabs[index].textContent.trim();
+    });
   }
   document.getElementById("language-select").value = language;
 }

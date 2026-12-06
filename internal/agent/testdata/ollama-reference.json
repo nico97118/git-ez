@@ -4,7 +4,7 @@
       "request_options": {},
       "wire": {
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         }
       }
@@ -17,7 +17,7 @@
       },
       "wire": {
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192,
           "temperature": 0.2
         }
@@ -32,7 +32,7 @@
       },
       "wire": {
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192,
           "temperature": 0.4
         }
@@ -45,7 +45,7 @@
       "wire": {
         "think": false,
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         }
       }
@@ -57,7 +57,7 @@
       "wire": {
         "think": "low",
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         }
       }
@@ -70,7 +70,7 @@
       "wire": {
         "think": false,
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         }
       }
@@ -98,7 +98,7 @@
       },
       "wire": {
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192,
           "seed": 42,
           "stop": [
@@ -118,7 +118,7 @@
         "logprobs": true,
         "top_logprobs": 2,
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         }
       }
@@ -131,7 +131,7 @@
         "logprobs": true,
         "top_logprobs": 2,
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         }
       }
@@ -149,7 +149,7 @@
       },
       "wire": {
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         },
         "keep_alive": "5m"
@@ -161,7 +161,7 @@
       },
       "wire": {
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         },
         "keep_alive": 0
@@ -174,7 +174,7 @@
       },
       "wire": {
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 512,
           "temperature": 0.2
         }
@@ -189,7 +189,7 @@
       },
       "wire": {
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         }
       }
@@ -210,7 +210,7 @@
           "mirostat": 1,
           "mirostat_eta": 0.1,
           "mirostat_tau": 5.0,
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_gpu": 0,
           "num_thread": 2,
           "num_predict": 8192,
@@ -238,7 +238,7 @@
       },
       "wire": {
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         }
       }
@@ -284,7 +284,7 @@
       "wire": {
         "logprobs": true,
         "options": {
-          "num_ctx": 32768,
+          "num_ctx": 65536,
           "num_predict": 8192
         }
       }

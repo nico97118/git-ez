@@ -235,9 +235,9 @@ git ez --version</pre
 git config --local ez.provider ollama
 git config --local ez.model qwen3:8b
 git config --local ez.endpoint http://localhost:11434/api/chat
-git config --local ez.modelContextTokens 32768
+git config --local ez.modelContextTokens 65536
 git config --local ez.modelMaxOutputTokens 8192
-git config --local ez.requestOptions '{&quot;num_ctx&quot;:32768,&quot;reasoning&quot;:true}'
+git config --local ez.requestOptions '{&quot;num_ctx&quot;:65536,&quot;reasoning&quot;:true}'
 git ez probe</pre
               >
             </div>
@@ -290,7 +290,7 @@ git config --local ez.provider openai
 git config --local ez.endpoint https://openrouter.ai/api/v1/chat/completions
 git config --local ez.model openai/gpt-4o-mini
 git config --local ez.apiKeyEnv OPENROUTER_API_KEY
-git config --local ez.modelContextTokens 32768
+git config --local ez.modelContextTokens 65536
 git config --local ez.modelMaxOutputTokens 8192
 git config --local ez.requestOptions '{&quot;max_completion_tokens&quot;:null,&quot;max_tokens&quot;:8192,&quot;provider&quot;:{&quot;require_parameters&quot;:true}}'
 git ez probe</pre

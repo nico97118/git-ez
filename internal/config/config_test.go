@@ -22,7 +22,7 @@ func TestDefaultsAndBounds(t *testing.T) {
 	if e := c.Validate(); e != nil {
 		t.Fatal(e)
 	}
-	if c.MaxFileBytes != 131072 || c.ModelContextTokens != 32768 || c.ToolOutputBytes != 32768 || c.ResolvedAPIKey(func(string) (string, bool) { return "token", true }) != "token" {
+	if c.MaxFileBytes != 131072 || c.ModelContextTokens != 65536 || c.ToolOutputBytes != 32768 || c.ResolvedAPIKey(func(string) (string, bool) { return "token", true }) != "token" {
 		t.Fatal("default drift")
 	}
 	changes := []struct {

@@ -24,7 +24,7 @@ the continuation needs assisted resolution.
 | maxFileBytes | 131072 | Eligible automatic text-file policy, 1–10000000 |
 | validationAttempts | 3 | Independent check/repair policy, 1–1000 |
 | maxRounds | 100 | Integration conflict-stop budget, 1–10000 |
-| modelContextTokens | 32768 | Declared model context capacity, 4096–2000000; keep it at or below what the provider actually accepts |
+| modelContextTokens | 65536 | Declared model context capacity, 4096–2000000; keep it at or below what the provider actually accepts |
 | modelMaxOutputTokens | 8192 | Output reservation/default generation capacity, 1–128000 and below context capacity |
 | agentMaxTurns | 40 | Actual model requests, including nested summarization, 1–1000 |
 | agentMaxToolCalls | 100 | Tool execution policy, including grouped calls, 1–10000 |
@@ -61,7 +61,9 @@ lowers the native compression threshold, and resends the conversation from its
 last completed turn, bounded to two recoveries. If the limit is still exceeded,
 the failure reports the last reported input size and the
 `ez.modelContextTokens` value to lower; the merge, rebase, or cherry-pick and
-its worktree remain in place to resume.
+its worktree remain in place to resume. The 65536 default favors large-context
+models: set an explicit capacity for smaller models, and the advice on a
+rejected run names the input size to go below.
 
 `ez.agentMaxContextBytes` is retired and ignored, including malformed old values.
 Other unknown settings are errors. Large diffs,
@@ -87,7 +89,7 @@ git config --local ez.provider openai
 git config --local ez.endpoint https://openrouter.ai/api/v1/chat/completions
 git config --local ez.model openai/gpt-4o-mini
 git config --local ez.apiKeyEnv OPENROUTER_API_KEY
-git config --local ez.modelContextTokens 32768
+git config --local ez.modelContextTokens 65536
 git config --local ez.modelMaxOutputTokens 8192
 git config --local ez.requestOptions '{"max_completion_tokens":null,"max_tokens":8192,"provider":{"require_parameters":true}}'
 ```

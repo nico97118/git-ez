@@ -49,7 +49,7 @@ type Config struct {
 }
 
 func Defaults() Config {
-	return Config{CommitTrailer: true, Provider: "openai", Endpoint: "https://api.openai.com/v1/chat/completions", APIKeyEnv: "OPENAI_API_KEY", Timeout: 120, MinConfidence: .8, MaxFileBytes: 131072, ValidationAttempts: 3, MaxRounds: 100, ModelContextTokens: 32768, ModelMaxOutputTokens: 8192, AgentMaxTurns: 40, AgentMaxToolCalls: 100, ToolOutputBytes: 32768, RequestOptions: map[string]any{}}
+	return Config{CommitTrailer: true, Provider: "openai", Endpoint: "https://api.openai.com/v1/chat/completions", APIKeyEnv: "OPENAI_API_KEY", Timeout: 120, MinConfidence: .8, MaxFileBytes: 131072, ValidationAttempts: 3, MaxRounds: 100, ModelContextTokens: 65536, ModelMaxOutputTokens: 8192, AgentMaxTurns: 40, AgentMaxToolCalls: 100, ToolOutputBytes: 32768, RequestOptions: map[string]any{}}
 }
 func (c Config) TimeoutDuration() time.Duration {
 	return time.Duration(c.Timeout * float64(time.Second))

@@ -18,6 +18,10 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Raise the default `ez.modelContextTokens` from 32768 to 65536 so
+  large-context models are not compressed earlier than necessary. The setting
+  stays optional; set it explicitly for smaller models, and context-length
+  recovery still corrects a too-high declaration.
 - Add fullscreen projection to the conference presentation and keep speaker
   notes out of the audience view.
 - Jump to any slide from the presentation selector, grouped by part.

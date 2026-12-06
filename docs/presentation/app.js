@@ -900,7 +900,13 @@ function switchPart(k, slideIndex = 0) {
     [
       "CLÔTURE",
       "git-ez",
-      '<a href="https://github.com/nico97118/git-ez">github.com/nico97118/git-ez</a>',
+      `<a href="https://github.com/nico97118/git-ez">github.com/nico97118/git-ez</a>
+      <ul class="closing-platforms">
+        <li><strong>Linux</strong><small>amd64 / arm64</small></li>
+        <li><strong>macOS</strong><small>amd64 / arm64</small></li>
+        <li><strong>FreeBSD</strong><small>amd64 / arm64</small></li>
+      </ul>
+      <footer class="closing-license"><span data-en="License">Licence</span> <code>GPL-3.0-only</code></footer>`,
     ],
   ];
   let i = 0;

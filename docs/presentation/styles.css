@@ -204,6 +204,30 @@ article svg.architecture {
 .closing a {
   overflow-wrap: anywhere;
 }
+.closing-platforms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(6.5rem, 100%), 1fr));
+  gap: 0.55rem;
+  width: min(100%, 30rem);
+  margin: 0.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.closing-platforms li {
+  padding: 0.45rem 0.25rem;
+  background: var(--surface);
+}
+.closing-platforms small {
+  display: block;
+  font-family: var(--mono);
+}
+.closing-license {
+  width: min(100%, 30rem);
+  padding-top: 0.6rem;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.8em;
+}
 .steps {
   padding-left: 1.7em;
 }

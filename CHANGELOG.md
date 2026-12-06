@@ -4,11 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Read the manual page from any installation with `git ez man`, which prints
+  the embedded page in roff format. View it with `git ez man | man -l -` when
+  the man search path does not cover the installation prefix.
+
 ### Changed
 
 - Add fullscreen projection to the conference presentation and keep speaker
   notes out of the audience view.
 - Jump to any slide from the presentation selector, grouped by part.
+- The installer reports whether `man git-ez` can already find the manual and
+  shows the `MANPATH` hint only when the man search path does not cover the
+  installed manual.
 
 ### Fixed
 

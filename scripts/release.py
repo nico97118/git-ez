@@ -159,6 +159,10 @@ with tempfile.TemporaryDirectory(prefix='git-ez-release-') as temporary:
             for name in ['README.md', 'LICENSE', 'NOTICE', 'SECURITY.md']:
                 shutil.copy2(source / name, staging / name)
             shutil.copytree(source / 'docs', staging / 'docs')
+            # The manual is canonical in the Go tree (embedded in the
+            # executable); the archive keeps its documented layout.
+            (staging / 'docs/man').mkdir(parents=True, exist_ok=True)
+            shutil.copy2(source / 'internal/manual/git-ez.1', staging / 'docs/man/git-ez.1')
             shutil.copytree(source / 'third_party', staging / 'third_party')
             (staging / 'source.txt').write_text(
                 'Complete Corresponding Source — GPL-3.0-only section 6(d)\n\n'

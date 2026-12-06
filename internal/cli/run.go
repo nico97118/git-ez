@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/manual"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
@@ -48,6 +49,14 @@ func RunCLI(ctx context.Context, args []string, version string, streams Streams,
 	}
 	if r.Command == "completion" {
 		if _, e = io.WriteString(streams.Out, completionScript(*r.Target)); e != nil {
+			return 2
+		}
+		return 0
+	}
+	if r.Command == "man" {
+		// The manual page is embedded; printing it needs no repository,
+		// configuration, provider or handler.
+		if _, e = streams.Out.Write(manual.Page()); e != nil {
 			return 2
 		}
 		return 0
@@ -128,6 +137,8 @@ func helpText(r Request, color termstyle.Color) string {
 		}
 	case "completion":
 		fmt.Fprintf(&b, " {%s}\n\nPrint a shell completion script.\n", strings.Join(completionShells, ","))
+	case "man":
+		b.WriteString("\nPrint the manual page to stdout in roff format. View it without an installed copy: git ez man | man -l -\n")
 	case "resolve":
 		b.WriteString(" [options]\n\nResolve and stage existing conflicts. Resume the Git operation yourself.\n")
 	case "probe":

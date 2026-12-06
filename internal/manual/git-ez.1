@@ -21,6 +21,8 @@ git-ez \- AI-assisted native Git integration
 .br
 .B git ez completion
 .RI { bash | fish | zsh }
+.br
+.B git ez man
 .SH DESCRIPTION
 Git-ez delegates integration operations to native Git. When an eligible textual
 conflict needs assistance, an agent investigates the repository and proposes
@@ -151,6 +153,15 @@ reads the archive offline, with --format=json for the compact report or
 print scripts for completing Git-Ez commands and options. Load the script
 after Git completion for Bash or after compinit for Zsh. Fish 4.0.2 or newer
 delegates to the git-ez completion through its built-in Git completion. See docs/installation.md for setup examples.
+.SH MANUAL PAGE
+.B git ez man
+prints this manual page in roff format to stdout. The page is embedded in the
+executable, so it stays available on every supported platform, including
+installations whose man search path does not cover the installation prefix.
+View it without an installed copy:
+.B git ez man | man -l -
+If the local man does not accept standard input, redirect the output to a
+file and view it with man -l followed by that file name.
 .SH SAFETY
 Git remains responsible for operation state and recovery. Inspect the reported
 failure and native Git status before continuing or aborting an interrupted

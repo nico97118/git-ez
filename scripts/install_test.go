@@ -297,6 +297,48 @@ func TestInstallerPlatformMappings(t *testing.T) {
 		})
 	}
 }
+
+// The fake man answers the installer's "man -w git-ez" discovery probe.
+// Platform man resolution is a discovery concern, mocked like curl/uname/git.
+func TestInstallerManualDiscoveryReport(t *testing.T) {
+	for _, tc := range []struct {
+		name, fake, want, absent string
+	}{
+		{"covered", "installed", "Manual is on the man search path", "MANPATH="},
+		{"other-install", "other", "MANPATH=", "Manual is on the man search path"},
+		{"not-found", "missing", "MANPATH=", "Manual is on the man search path"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newInstaller(t)
+			f.add("v1.0.0", false, false, "2026-01-01T00:00:00Z")
+			prefix := f.home + "/.local"
+			probe := "#!/bin/sh\n[ \"$1\" = -w ] && [ \"$2\" = git-ez ] || exit 99\n"
+			switch tc.fake {
+			case "installed":
+				probe += "printf '%s\\n' " + quote(prefix+"/share/man/man1/git-ez.1") + "\n"
+			case "other":
+				probe += "printf '%s\\n' '/usr/share/man/man1/git-ez.1'\n"
+			default:
+				probe += "exit 1\n"
+			}
+			put(t, f.bin+"/man", []byte(probe), 0700)
+			out, err := f.run(false)
+			if err != nil {
+				t.Fatal(out, err)
+			}
+			f.installed("", "v1.0.0")
+			if !strings.Contains(out, tc.want) {
+				t.Fatal("missing " + tc.want + " in " + out)
+			}
+			if tc.absent != "" && strings.Contains(out, tc.absent) {
+				t.Fatal("unexpected " + tc.absent + " in " + out)
+			}
+			if tc.fake != "installed" && !strings.Contains(out, "git ez man | man -l -") {
+				t.Fatal("missing manual fallback hint in " + out)
+			}
+		})
+	}
+}
 func TestInstallerReleaseSelection(t *testing.T) {
 	for _, kind := range []string{"stable", "pre", "explicit", "draft", "unavailable", "none", "invalid-json", "pagination"} {
 		t.Run(kind, func(t *testing.T) {
@@ -632,7 +674,7 @@ func TestInstallerNativeBinary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	manual, err := os.ReadFile("../docs/man/git-ez.1")
+	manual, err := os.ReadFile("../internal/manual/git-ez.1")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -677,6 +719,22 @@ func TestInstallerNativeBinary(t *testing.T) {
 	cmd.Env = append(nativeEnv, "PATH="+prefix+"/bin"+string(os.PathListSeparator)+os.Getenv("PATH"))
 	output, err = cmd.CombinedOutput()
 	if err != nil || !strings.Contains(string(output), "_git_ez ()") {
+		t.Fatal(string(output), err)
+	}
+	cmd = exec.Command(prefix+"/bin/git-ez", "man")
+	cmd.Env = nativeEnv
+	output, err = cmd.Output()
+	if err != nil || !strings.Contains(string(output), "AI-assisted native Git integration") {
+		t.Fatal(string(output), err)
+	}
+	embeddedManual := filepath.Join(t.TempDir(), "git-ez.1")
+	if err := os.WriteFile(embeddedManual, output, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd = exec.Command("man", embeddedManual)
+	cmd.Env = append(nativeEnv, "MANPAGER=cat", "PAGER=cat")
+	output, err = cmd.CombinedOutput()
+	if err != nil || !strings.Contains(string(output), "prints this manual page in roff format to stdout.") {
 		t.Fatal(string(output), err)
 	}
 }

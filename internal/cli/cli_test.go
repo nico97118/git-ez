@@ -9,10 +9,12 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/manual"
 	"github.com/nico97118/git-ez-go/internal/options"
 )
 
@@ -146,6 +148,34 @@ func TestResolveSyntax(t *testing.T) {
 	code := RunCLI(context.Background(), []string{"resolve", "--help"}, "test", Streams{Out: &out, Err: &diagnostics}, nil)
 	if code != 0 || !strings.Contains(out.String(), "Resolve and stage existing conflicts") || diagnostics.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
+	}
+}
+
+func TestManCommand(t *testing.T) {
+	var out, diagnostics bytes.Buffer
+	code := RunCLI(context.Background(), []string{"man"}, "test", Streams{Out: &out, Err: &diagnostics}, nil)
+	if code != 0 || out.String() != string(manual.Page()) || !strings.Contains(out.String(), ".TH GIT-EZ 1") || diagnostics.Len() != 0 {
+		t.Fatalf("man: %d %q %q", code, out.String()[:min(len(out.String()), 40)], diagnostics.String())
+	}
+	for _, args := range [][]string{{"man", "extra"}, {"man", "--verbose"}, {"man", "--repo", "path"}} {
+		var errOut bytes.Buffer
+		code := RunCLI(context.Background(), args, "test", Streams{Err: &errOut}, nil)
+		if code == 0 || errOut.Len() == 0 {
+			t.Fatalf("unexpectedly accepted %v: %d", args, code)
+		}
+	}
+	var help bytes.Buffer
+	code = RunCLI(context.Background(), []string{"man", "--help"}, "test", Streams{Out: &help, Err: &diagnostics}, nil)
+	if code != 0 || !strings.Contains(help.String(), "Print the manual page") {
+		t.Fatalf("man --help: %d %s", code, help.String())
+	}
+	var root bytes.Buffer
+	code = RunCLI(context.Background(), []string{"--help"}, "test", Streams{Out: &root, Err: &diagnostics}, nil)
+	if code != 0 || !strings.Contains(root.String(), "completion,man") {
+		t.Fatalf("root --help: %d %s", code, root.String())
+	}
+	if !slices.Contains(completionCandidates([]string{"m"}), "man") {
+		t.Fatal("completion does not offer man")
 	}
 }
 

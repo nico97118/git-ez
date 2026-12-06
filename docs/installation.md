@@ -93,7 +93,8 @@ installation as the alternative.
 ## PATH, manual discovery and verification
 
 The installer changes neither PATH nor MANPATH, startup files, Git configuration,
-credentials nor audit data. If needed, set these in your current shell yourself:
+credentials nor audit data. After installing, it reports whether `man git-ez`
+can already find the manual. If not, set these in your current shell yourself:
 
 ```sh
 export PATH="$HOME/.local/bin:$PATH"
@@ -101,8 +102,22 @@ git ez --version
 MANPATH="$HOME/.local/share/man:" git ez --help
 ```
 
-The trailing MANPATH colon preserves system defaults. Persist these settings only
-if desired and if your platform does not already search those directories.
+On all supported platforms, man derives part of its search path from PATH, so
+`man git-ez` works as soon as the bin directory is on PATH. When you set
+`$MANPATH` yourself, verify with `man -w git-ez`; if the page is not found,
+use the `MANPATH` prefix with a trailing colon, which preserves system
+defaults, or persist it: `~/.manpath` with man-db, or a shell startup file
+elsewhere. Persist these settings only if desired and if your platform does
+not already search those directories.
+
+The manual page is also embedded in the executable, so it stays readable on
+every supported platform, no matter the installation prefix or man search
+path configuration:
+
+```sh
+git ez man | man -l -
+```
+
 `git-ez --help` and `git-ez COMMAND --help` work with the binary alone; conventional
 `git ez --help` uses the installed manual. The installer verifies the executable
 through its direct destination path even if that directory is not on PATH.

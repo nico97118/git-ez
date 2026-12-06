@@ -94,4 +94,21 @@ staged_binary=
 [ "$("$destination" --version)" = "git-ez $tag" ] || fail 'Installed executable verification failed.'
 printf 'Installed git-ez %s: %s\nManual: %s/share/man/man1/git-ez.1\n' "$tag" "$destination" "$prefix"
 case :${PATH:-}: in *:"$prefix/bin":*) ;; *) printf 'Add %s/bin to PATH, then run: git ez --version\n' "$prefix" ;; esac
-printf 'If manual discovery needs configuration: MANPATH="%s/share/man:" man git-ez\n' "$prefix"
+# Manual discovery is reported, never configured: the installer changes no
+# PATH, MANPATH or startup file. The check runs man's own resolution with
+# -w, so it reflects the platform rules (PATH-derived or configured search
+# paths) instead of parsing ambiguous tool output. Without man, or when the
+# installed page is not found, keep the explicit hint.
+manual_location=
+if command -v man >/dev/null 2>&1; then
+    manual_location=$(man -w git-ez 2>/dev/null) || manual_location=
+fi
+case $manual_location in
+    "$prefix/share/man/man1/git-ez.1")
+        printf 'Manual is on the man search path; use: man git-ez\n'
+        ;;
+    *)
+        printf 'The man search path does not cover %s/share/man. Use: MANPATH="%s/share/man:" man git-ez\n' "$prefix" "$prefix"
+        printf 'Or read the manual without an installed copy: git ez man | man -l -\n'
+        ;;
+esac

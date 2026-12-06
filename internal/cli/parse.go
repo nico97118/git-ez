@@ -60,7 +60,7 @@ type flagSpec struct {
 
 const optionalValue = 2
 
-var commands = []string{"rebase", "merge", "cherry-pick", "resolve", "probe", "audit", "completion"}
+var commands = []string{"rebase", "merge", "cherry-pick", "resolve", "probe", "audit", "completion", "man"}
 var auditCommands = []string{"list", "show", "export"}
 
 func continuationOption(name string) bool {
@@ -87,7 +87,7 @@ func specs(command, subcommand string) []flagSpec {
 		}
 		return s
 	}
-	if command == "completion" {
+	if command == "completion" || command == "man" {
 		return s
 	}
 	if command == "probe" {
@@ -399,6 +399,12 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 	if r.Command == "completion" {
 		if r.Target == nil || !slices.Contains(completionShells, *r.Target) {
 			return r, usage("completion requires one of: " + strings.Join(completionShells, ", "))
+		}
+		return r, nil
+	}
+	if r.Command == "man" {
+		if r.Target != nil {
+			return r, usage("man takes no arguments")
 		}
 		return r, nil
 	}

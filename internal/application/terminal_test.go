@@ -20,6 +20,11 @@ import (
 func TestAssistedTerminalLevelsAndStreams(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	// Git clears progress lines with terminal escape sequences ("\r\033[K")
+	// whenever TERM names a real terminal, even when stderr is not a tty.
+	// Pin TERM=dumb so the captured native output is deterministic instead of
+	// inheriting the developer's interactive terminal type.
+	t.Setenv("TERM", "dumb")
 	for _, op := range []string{"merge", "rebase", "cherry-pick"} {
 		for _, mode := range []string{"default", "--quiet", "--verbose"} {
 			t.Run(op+"/"+mode, func(t *testing.T) {

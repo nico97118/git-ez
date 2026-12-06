@@ -292,20 +292,36 @@ summary {
     order: 3;
     justify-content: flex-start;
     flex-basis: 100%;
-    gap: 12px;
+    gap: 0 14px;
+  }
+  header nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 40px;
   }
   main {
     padding: 0 16px;
-  }
-  .hero {
-    padding-top: 40px;
   }
   section {
     padding: 36px 0;
   }
   .snippet pre {
-    padding-right: 60px;
-    font-size: 11px;
+    min-height: 54px;
+    padding-right: 76px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  .copy,
+  .controls button,
+  .controls select,
+  .provider-tabs button {
+    min-height: 40px;
+  }
+  .copy {
+    top: 7px;
+  }
+  .terminal {
+    font-size: 12px;
   }
   .demo-git-graph {
     padding: 4px;

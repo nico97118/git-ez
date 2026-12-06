@@ -1,4 +1,5 @@
 let active = 0;
+let visibleSlide;
 const controllers = [];
 const partSections = [...document.querySelectorAll(".deckpart")];
 const partTabs = [...document.querySelectorAll("[data-part]")];
@@ -10,7 +11,8 @@ const escapeHTML = (text) =>
 
 function showSlide(partIndex, slides, index) {
   const root = partSections[partIndex];
-  const { title, body, layout, section = "" } = slides[index];
+  const selectedSlide = slides[index];
+  const { title, body, layout, section = "" } = selectedSlide;
   updateGlobal(partIndex, index);
   root.querySelector("[data-bar]").style.width =
     ((index + 1) / slides.length) * 100 + "%";
@@ -28,6 +30,10 @@ function showSlide(partIndex, slides, index) {
 
   const annotation = slide.querySelector(".annotation");
   if (annotation) slide.append(annotation);
+  if (selectedSlide !== visibleSlide) {
+    visibleSlide = selectedSlide;
+    slide.scrollTop = 0;
+  }
   return slide.querySelector(".slide-body");
 }
 

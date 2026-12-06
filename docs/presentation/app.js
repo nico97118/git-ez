@@ -10,11 +10,14 @@ function slideNumber(partIndex, slideIndex) {
     .slice(0, partIndex)
     .reduce((total, part) => total + part.titles.length, slideIndex + 1);
 }
+function partLabel(index) {
+  return partTabs[index]?.textContent.trim() ?? "Conclusion";
+}
 function bindNavigation(root, part) {
   const jump = root.querySelector("[data-jump]");
   controllers.forEach((chapter, partIndex) => {
     const group = document.createElement("optgroup");
-    group.label = partTabs[partIndex].textContent.trim();
+    group.label = partLabel(partIndex);
     chapter.titles.forEach((title, slideIndex) => {
       const number = slideNumber(partIndex, slideIndex);
       const option = new Option(`${number}. ${title}`, number);
@@ -897,17 +900,6 @@ function switchPart(k, slideIndex = 0) {
       "\u003cp>96 réussites sur 99 dans cette campagne.\u003c/p>\u003cdiv class='tile'>Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.\u003c/div>\u003cp>Prochaine étape : enrichir le corpus et répéter les campagnes.\u003c/p>",
       "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.",
     ],
-    [
-      "CLÔTURE",
-      "git-ez",
-      `<a href="https://github.com/nico97118/git-ez">github.com/nico97118/git-ez</a>
-      <ul class="closing-platforms">
-        <li><strong>Linux</strong><small>amd64 / arm64</small></li>
-        <li><strong>macOS</strong><small>amd64 / arm64</small></li>
-        <li><strong>FreeBSD</strong><small>amd64 / arm64</small></li>
-      </ul>
-      <footer class="closing-license"><span data-en="License">Licence</span> <code>GPL-3.0-only</code></footer>`,
-    ],
   ];
   let i = 0;
   const $ = (x) => root.querySelector(`[data-${x}]`);
@@ -916,26 +908,47 @@ function switchPart(k, slideIndex = 0) {
       switchPart(1, controllers[1].titles.length - 1);
       return;
     }
-    i = Math.max(0, Math.min(slides.length - 1, n));
+    if (n >= slides.length) {
+      switchPart(3);
+      return;
+    }
+    i = n;
     let s = slides[i];
     $("section").textContent = s[0].startsWith("SCÉNARIO") ? s[0] : "";
     if (active === 2) updateGlobal(2, i);
     $("bar").style.width = ((i + 1) / slides.length) * 100 + "%";
-    const heading = "<h1>" + s[1] + "</h1>";
-    $("slide").innerHTML =
-      s[0] === "CLÔTURE"
-        ? '<div class="closing"><img src="../assets/favicon.svg" alt="" width="96" height="72">' +
-          heading +
-          s[2] +
-          "</div>"
-        : heading + s[2];
-    $("next").disabled = i === slides.length - 1;
+    $("slide").innerHTML = "<h1>" + s[1] + "</h1>" + s[2];
   }
   controllers[2] = {
     go,
     titles: slides.map((slide) => slide[1]),
     stop: () => {},
     reset: () => go(0),
+  };
+}
+{
+  const root = document.getElementById("closing");
+  root.querySelector("[data-slide]").innerHTML = `<div class="closing">
+    <img src="../assets/favicon.svg" alt="" width="96" height="72">
+    <h1>git-ez</h1>
+    <a href="https://github.com/nico97118/git-ez">github.com/nico97118/git-ez</a>
+    <ul class="closing-platforms">
+      <li><strong>Linux</strong><small>amd64 / arm64</small></li>
+      <li><strong>macOS</strong><small>amd64 / arm64</small></li>
+      <li><strong>FreeBSD</strong><small>amd64 / arm64</small></li>
+    </ul>
+    <footer class="closing-license"><span data-en="License">Licence</span> <code>GPL-3.0-only</code></footer>
+  </div>`;
+  root.querySelector("[data-bar]").style.width = "100%";
+  root.querySelector("[data-next]").disabled = true;
+  controllers[3] = {
+    go: (index) => {
+      if (index < 0) switchPart(2, controllers[2].titles.length - 1);
+      else updateGlobal(3, 0);
+    },
+    titles: ["git-ez"],
+    stop: () => {},
+    reset: () => switchPart(0),
   };
 }
 partSections.forEach((root, index) => bindNavigation(root, controllers[index]));
@@ -1444,7 +1457,7 @@ function localize() {
   }
   for (const root of partSections) {
     root.querySelectorAll("[data-jump] optgroup").forEach((group, index) => {
-      group.label = partTabs[index].textContent.trim();
+      group.label = partLabel(index);
     });
   }
   document.getElementById("language-select").value = language;

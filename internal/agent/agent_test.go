@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -52,6 +53,7 @@ type modelFixture struct {
 	summaries, index, status int
 	delay                    time.Duration
 	secret                   string
+	wallAt, wallUntil        int
 }
 
 func (f *modelFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -73,13 +75,28 @@ func (f *modelFixture) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.requests = append(f.requests, input)
 	f.auth = append(f.auth, r.Header.Get("Authorization"))
 	f.paths = append(f.paths, r.URL.Path)
+	raw, _ := json.Marshal(input)
+	summarizing := strings.Contains(string(raw), "Summarize the following conversation concisely")
+	if f.wallAt > 0 {
+		number := len(f.requests)
+		// Nested summarization requests are exempt: only main model requests
+		// hit the wall, so the recovery itself can summarize.
+		if !summarizing && number >= f.wallAt && (f.wallUntil == 0 || number <= f.wallUntil) {
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{
+				"message": "This model's maximum context length is 185000 tokens. However, your request requires 186000 tokens in the prompt and 1024 new tokens.",
+				"type":    "invalid_request_error",
+				"code":    "context_length_exceeded",
+			}})
+			return
+		}
+	}
 	if f.status != 0 {
 		http.Error(w, "provider echoes "+f.secret, f.status)
 		return
 	}
-	raw, _ := json.Marshal(input)
 	next := step{text: "Stopped without finish"}
-	if strings.Contains(string(raw), "Summarize the following conversation concisely") {
+	if summarizing {
 		f.summaries++
 		next.text = "Historical evidence only. Both branch intents must be preserved. Continue investigating and edit unresolved files; finish alone."
 	} else if f.index < len(f.steps) {
@@ -382,6 +399,166 @@ func TestCompressionRetainsMissionAndCountsNestedRequests(t *testing.T) {
 	}
 }
 
+func TestContextWallRecoveryCompressesAndIntegrates(t *testing.T) {
+	for _, provider := range []string{"openai", "ollama"} {
+		t.Run(provider, func(t *testing.T) {
+			// After the wall the model resumes: it retries the write (rejected
+			// until the restarted session re-reads the file), re-reads, writes,
+			// and finishes.
+			steps := []step{read("file.txt"), write("file.txt", "combined\n"), read("file.txt"), write("file.txt", "combined\n"), finish(.95)}
+			c, g, f, closeServer := setup(t, provider, steps...)
+			defer closeServer()
+			// The provider declares a 262k window but rejects the ~185k request.
+			c.ModelContextTokens = 262144
+			f.tokenInput = 180000
+			f.wallAt, f.wallUntil = 2, 2
+			r, e := runEngine(t, c, g)
+			if e != nil || !r.Integrated {
+				t.Fatal(r, e)
+			}
+			f.mu.Lock()
+			defer f.mu.Unlock()
+			if f.summaries < 1 {
+				t.Fatal("no summarization after the context wall", f.summaries)
+			}
+			resent := false
+			for _, req := range f.requests {
+				b, _ := json.Marshal(req["messages"])
+				if strings.Contains(string(b), "Historical evidence only") && strings.Contains(string(b), "Authoritative engine mission") {
+					resent = true
+				}
+			}
+			if !resent {
+				t.Fatal("resent conversation lost the summary or the permanent mission")
+			}
+			recoveries, classified := 0, false
+			for _, raw := range runAuditEvents(t, r.Directory) {
+				var event map[string]any
+				if e := json.Unmarshal(raw, &event); e != nil {
+					t.Fatal(e)
+				}
+				data, _ := event["data"].(map[string]any)
+				switch event["event"] {
+				case "context_recovery":
+					recoveries++
+				case "model_http_failure":
+					if data["classification"] == "context_too_long" && data["status_code"] == float64(400) {
+						classified = true
+					}
+				}
+			}
+			if recoveries != 1 || !classified {
+				t.Fatal("context wall recovery evidence missing", recoveries, classified)
+			}
+		})
+	}
+}
+
+func TestContextWallExhaustionFailsWithAdvice(t *testing.T) {
+	c, g, f, closeServer := setup(t, "openai", read("file.txt"), write("file.txt", "combined\n"), finish(.95))
+	defer closeServer()
+	c.ModelContextTokens = 262144
+	f.tokenInput = 180000
+	f.wallAt, f.wallUntil = 2, 0 // every request from the second on is too long
+	r, e := runEngine(t, c, g)
+	if e == nil || r.Integrated {
+		t.Fatal(r, e)
+	}
+	chain := errorMessageChain(e)
+	if !strings.Contains(chain, "context limit") || !strings.Contains(chain, "ez.modelContextTokens") {
+		t.Fatal("actionable context wall advice missing", chain)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.summaries < 1 {
+		t.Fatal("recovery summarization missing", f.summaries)
+	}
+	recoveries, classified := 0, false
+	for _, raw := range runAuditEvents(t, r.Directory) {
+		var event map[string]any
+		if e := json.Unmarshal(raw, &event); e != nil {
+			t.Fatal(e)
+		}
+		data, _ := event["data"].(map[string]any)
+		switch event["event"] {
+		case "context_recovery":
+			recoveries++
+		case "model_http_failure":
+			if data["classification"] == "context_too_long" {
+				classified = true
+			}
+		}
+	}
+	if recoveries != maxContextWallAttempts || !classified {
+		t.Fatal("bounded recovery evidence missing", recoveries, classified)
+	}
+	session, globErr := filepath.Glob(filepath.Join(r.Directory, "agent-*", "session.json"))
+	if globErr != nil || len(session) != 1 {
+		t.Fatal(session, globErr)
+	}
+	raw, readErr := os.ReadFile(session[0])
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	var summary map[string]any
+	if e := json.Unmarshal(raw, &summary); e != nil {
+		t.Fatal(e)
+	}
+	errorText, _ := summary["error"].(string)
+	if summary["status"] != "failed" || !strings.Contains(errorText, "ez.modelContextTokens") {
+		t.Fatal("session audit lost the context wall diagnosis", summary)
+	}
+}
+
+// errorMessageChain renders every message in an error chain, joined errors
+// included, for assertions that must survive wrapping.
+func errorMessageChain(err error) string {
+	var parts []string
+	seen := map[error]bool{}
+	var walk func(error)
+	walk = func(err error) {
+		if err == nil || seen[err] {
+			return
+		}
+		seen[err] = true
+		parts = append(parts, err.Error())
+		if joined, ok := err.(interface{ Unwrap() []error }); ok {
+			for _, cause := range joined.Unwrap() {
+				walk(cause)
+			}
+			return
+		}
+		walk(errors.Unwrap(err))
+	}
+	walk(err)
+	return strings.Join(parts, "\n")
+}
+
+func TestClassifyContextRejection(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		status int
+		body   string
+		want   bool
+	}{
+		{"vllm", 400, `{"error":{"message":"This model's maximum context length is 185000 tokens. However, your request requires 186000 tokens in the prompt and 1024 new tokens.","type":"invalid_request_error","code":"context_length_exceeded"}}`, true},
+		{"openai", 400, `{"error":{"message":"This model's maximum context length is 32768 tokens. However, you requested 100 output tokens and your prompt contains at least 32769 input tokens","type":"invalid_request_error"}}`, true},
+		{"anthropic", 400, `{"error":{"type":"invalid_request_error","message":"prompt is too long: 185000 tokens > 180000 maximum"}}`, true},
+		{"ollama", 400, `{"error":"context length exceeded"}`, true},
+		{"plain", 413, `Too many tokens in input`, true},
+		{"other 400", 400, `{"error":{"message":"Invalid value for max_tokens","type":"invalid_request_error"}}`, false},
+		{"server error", 500, `{"error":{"message":"This model's maximum context length is 185000 tokens","code":"context_length_exceeded"}}`, false},
+		{"rate limit", 429, `{"error":{"message":"Too many tokens requested in a short window","type":"rate_limit_error"}}`, false},
+		{"wording only", 400, `{"error":{"message":"Internal error while computing the context","type":"server_error"}}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := classifyContextRejection(tc.status, []byte(tc.body)); (got != nil) != tc.want {
+				t.Fatalf("classify = %+v, want matched=%t", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestAdapterCancellation(t *testing.T) {
 	c, g, f, close := setup(t, "openai", read("file.txt"))
 	defer close()
@@ -411,9 +588,15 @@ func TestCompressionUsesConfiguredContextAndOutputReservation(t *testing.T) {
 	c.ModelContextTokens = 64000
 	c.ModelMaxOutputTokens = 4000
 	s := session{config: c}
-	compression := s.compression(ai.NewModelRef("fixture", nil))
+	compression := s.compression(ai.NewModelRef("fixture", nil), 0)
 	if compression.MaxInputTokens != 60000 || compression.MaxMessages != 0 || compression.TruncateToolResponses != nil || compression.MaxToolResponseChars != 0 {
 		t.Fatalf("unexpected custom context policy: %+v", compression)
+	}
+	if lowered := s.compression(ai.NewModelRef("fixture", nil), 50000); lowered.MaxInputTokens != 50000 {
+		t.Fatalf("recovery threshold not applied: %+v", lowered)
+	}
+	if raised := s.compression(ai.NewModelRef("fixture", nil), 70000); raised.MaxInputTokens != 60000 {
+		t.Fatalf("declared window must bound the threshold: %+v", raised)
 	}
 }
 

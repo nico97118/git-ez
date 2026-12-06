@@ -202,8 +202,18 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 	}
 	s.lastStatus = response.StatusCode
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		// Classify the real provider error before it is scrubbed. A context
+		// rejection is recorded so the session can recover; the body itself
+		// still never leaves the transport beyond bounded local diagnostics.
+		errorBody, _ := io.ReadAll(io.LimitReader(response.Body, maxContextWallProbeBytes))
 		_ = response.Body.Close()
-		_ = s.record("model_http_failure", map[string]any{"number": index, "duration_seconds": time.Since(started).Seconds(), "status_code": response.StatusCode})
+		event := map[string]any{"number": index, "duration_seconds": time.Since(started).Seconds(), "status_code": response.StatusCode}
+		if wall := classifyContextRejection(response.StatusCode, errorBody); wall != nil {
+			s.noteContextWall(wall)
+			event["classification"] = "context_too_long"
+			event["classification_detail"] = wall.message
+		}
+		_ = s.record("model_http_failure", event)
 		response.Body = io.NopCloser(strings.NewReader(`{"error":{"message":"Provider HTTP failure","type":"provider_error"}}`))
 		response.Header = response.Header.Clone()
 		response.Header.Del("Location")

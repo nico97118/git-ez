@@ -5,16 +5,26 @@ const partTabs = [...document.querySelectorAll("[data-part]")];
 const template = document.getElementById("part-template");
 for (const part of partSections) part.append(template.content.cloneNode(true));
 
-function renderSlide(root, { layout, title, body, section = "" }) {
-  const slide = root.querySelector("[data-slide]");
+const escapeHTML = (text) =>
+  text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+function showSlide(partIndex, slides, index) {
+  const root = partSections[partIndex];
+  const { title, body, layout, section = "" } = slides[index];
+  updateGlobal(partIndex, index);
+  root.querySelector("[data-bar]").style.width =
+    ((index + 1) / slides.length) * 100 + "%";
   root.querySelector("[data-section]").textContent = section;
+
+  const slide = root.querySelector("[data-slide]");
+  const content = typeof body === "function" ? body() : body;
   slide.dataset.layout = layout;
   slide.innerHTML =
     '<header class="slide-heading"><h1>' +
-    title +
+    escapeHTML(title) +
     '</h1></header><div class="slide-body">' +
-    body +
-    '</div>';
+    content +
+    "</div>";
 
   const annotation = slide.querySelector(".annotation");
   if (annotation) slide.append(annotation);
@@ -80,166 +90,11 @@ function switchPart(k, slideIndex = 0) {
 }
 {
   const root = document.querySelector("#part0");
-  const slides = [
-    {
-      title: "git-ez",
-      body: ["Résolution de conflits Git assistée par un LLM"],
-    },
-    {
-      title: "Au-delà des conflits Git.",
-      body: [
-        "Et si l’IA nous aidait à intégrer du code plutôt qu’à en écrire toujours plus ?",
-      ],
-      note: "Ouvrir sur le travail d’intégration de code. Garder git-ez pour après l’exemple C.",
-    },
-    {
-      title: "Ça ne devait prendre que cinq minutes.",
-      body: [
-        "`git rebase upstream/main` — conflits parser.c, network.c, config.c. C’était il y a deux heures.",
-      ],
-      note: "Demander qui a déjà lancé un rebase vendredi à 17 h. Terminal fictif.",
-    },
-    {
-      title: "Et le mois prochain, on recommence.",
-      body: [
-        "Maintenance de forks, backports, rebases complexes, intégrations quotidiennes. Un conflit résolu aujourd’hui. Le prochain dans un mois.",
-      ],
-      note: "Prendre le cas d’un fork FreeBSD : un correctif arrive en amont et il faut le réintégrer sans perdre les changements du fork.",
-    },
-    {
-      title: "Ce que Git détecte",
-      body: [
-        "Les marqueurs ne sont pas le problème : comprendre ce qu’il faut conserver entre eux.",
-      ],
-      note: "Git détecte des incompatibilités textuelles, pas les intentions.",
-    },
-    {
-      title: "Deux modifications indépendantes",
-      body: [
-        "Ancêtre commun :",
-        "```c\nchar buf[4096];\n/* Lecture des données */\nreturn parse_data(buf);\n```",
-        "main — correctif de sécurité :",
-        "```c\nif (!validate_data(buf))\n    return -EINVAL;\nreturn parse_data(buf);\n```",
-        "feature — allocation dynamique :",
-        "```c\nchar *buf = malloc(capacity);\n/* Allocation et lecture */\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;\n```",
-        "Et maintenant, c’est votre problème.",
-      ],
-      note: "Extraits simplifiés.",
-    },
-    {
-      title: "Le conflit dans parser.c",
-      body: [
-        "```text\n\u003c\u003c\u003c\u003c\u003c\u003c\u003c HEAD\nif (!validate_data(buf))\n    return -EINVAL;\nreturn parse_data(buf);\n=======\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;\n>>>>>>> feature\n```",
-      ],
-      note: "Conflit reconstitué, à vérifier expérimentalement.",
-    },
-    {
-      title: "Bonne nouvelle : ça compile.",
-      body: [
-        "```c\nif (!validate_data(buf))\n    return -EINVAL;\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;\n```",
-        "Mauvaise nouvelle : ça fuit.",
-      ],
-      note: "Faire identifier la fuite par le public avant révélation. Compilation hypothétique.",
-    },
-    {
-      title: "Combiner les deux modifications",
-      body: [
-        "```c\nif (!validate_data(buf)) {\n    free(buf);\n    return -EINVAL;\n}\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;\n```",
-      ],
-      note: "Préserver les intentions. Résolution théorique.",
-    },
-    {
-      title: "Et si on déléguait l’investigation ?",
-      body: [
-        "Explorer l’historique, comprendre le contexte, identifier les interactions, proposer une résolution.",
-      ],
-      note: "Demander au public quelle partie de l’investigation lui prend le plus de temps.",
-    },
-    {
-      title: "git-ez",
-      body: [
-        "Un assistant spécialisé dans les intégrations Git. `git ez rebase main`. Comprendre. Résoudre. Vérifier.",
-      ],
-      note: "Révéler le produit maintenant.",
-    },
-    {
-      title: "Pas de conflit ? Pas de LLM.",
-      body: [
-        "Git natif → conflit éligible → assistance LLM, contrôles et continuation. Sans conflit : Git uniquement, validation éventuelle.",
-      ],
-      note: "Une fusion automatique peut introduire une régression. Pas de réparation automatique hors conflit.",
-    },
-    {
-      title: "Utiliser git-ez",
-      body: [
-        "`git ez merge main`",
-        "`git ez rebase main`",
-        "`git ez cherry-pick COMMIT`",
-        "`git ez resolve`",
-      ],
-      note: "resolve laisse la continuation native à l’utilisateur.",
-    },
-    {
-      title: "Résolution interactive",
-      body: [
-        "Analyse → orientation → proposition → validation → accepter, réviser ou arrêter.",
-      ],
-      note: "Mode interactif par défaut, analyse préalable en lecture seule.",
-    },
-    {
-      title: "Automatiser une intégration",
-      body: ["`git ez rebase upstream/main --assume-yes --check 'make test'`"],
-      note: "Tâches planifiées, CI, tests, rapports. Contrôles d’intégrité maintenus.",
-    },
-    {
-      title: "Architecture de git-ez",
-      body: [
-        "CLI/Application → moteur git-ez → interface Resolver → Genkit + LLM.",
-      ],
-      note: "Expliquer que le moteur contrôle l’indexation et que Git exécute la continuation.",
-    },
-    {
-      title: "Contrôles et validation",
-      body: [
-        "Contrôles d’intégrité, validation indépendante, revue humaine, vérification finale.",
-      ],
-      note: "Validation facultative. Pas de garantie sémantique ni de sandbox système pour les commandes du modèle.",
-    },
-    {
-      title: "Mais qu’a réellement fait le LLM ?",
-      body: [
-        "`git ez audit list`",
-        "`git ez audit show`",
-        "`git ez audit export --output result.audit`",
-        "Requêtes, outils, décisions, résultats.",
-      ],
-      note: "Rappeler que l’audit est local et peut contenir des informations sensibles.",
-    },
-    {
-      title: "Choix du modèle",
-      body: [
-        "Ollama local ou endpoint OpenAI-compatible.",
-        "`git config ez.provider ollama`",
-        "`git config ez.model qwen3:8b`",
-        "`git ez probe`",
-      ],
-      note: "Probe vérifie la compatibilité technique, pas la qualité.",
-    },
-    {
-      title: "On lance un rebase ?",
-      body: [
-        "On va rejouer le même conflit. La première fois, git-ez applique la proposition automatiquement. La seconde, on examine le diff et on demande une retouche.",
-      ],
-      note: "Passer au scénario de stock. Inviter le public à repérer ce que la première proposition interactive a oublié.",
-    },
-  ];
   let index = 0,
     step = 3,
     reveal = false;
   const $ = (id) => root.querySelector(`[data-${id}], #${id}`);
-  const esc = (s) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  const pre = (s) => "<pre>" + esc(s) + "</pre>";
+  const pre = (s) => "<pre>" + escapeHTML(s) + "</pre>";
   const tiles = (a) =>
     '<div class="grid">' +
     a.map((x) => '<div class="tile">' + x + "</div>").join("") +
@@ -340,138 +195,196 @@ function switchPart(k, slideIndex = 0) {
     }
     return out + "</svg>";
   }
-  function md(s) {
-    if (s.startsWith("```")) return pre(s.split("\n").slice(1, -1).join("\n"));
-    return "<p>" + esc(s).replace(/`([^`]+)`/g, "<code>$1</code>") + "</p>";
-  }
-  function render() {
-    const s = slides[index];
-    if (active === 0 && controllers[0]) updateGlobal(0, index);
-    $("bar").style.width = ((index + 1) / slides.length) * 100 + "%";
-    let layout = "code";
-    let b = s.body.map(md).join("");
-    switch (index) {
-      case 0:
-        layout = "intro";
-        b = `<div class="title-slide">
+  const paragraph = (text) => "<p>" + escapeHTML(text) + "</p>";
+
+  const slides = [
+    {
+      title: "git-ez",
+      layout: "intro",
+      body: `<div class="title-slide">
           <img src="../assets/favicon.svg" alt="" width="96" height="72">
-          <p>${esc(s.body[0])}</p>
-        </div>`;
-        break;
-      case 1:
-        layout = "intro";
-        b = "<h2>" + esc(s.body[0]) + "</h2>" + graph(false);
-        break;
-      case 2:
-        b =
-          pre(
-            "$ git rebase upstream/main\nCONFLICT (content): Merge conflict in src/parser.c\nCONFLICT (content): Merge conflict in src/network.c\nCONFLICT (content): Merge conflict in src/config.c\nerror: could not apply 8a3f2d1...",
-          ) +
-          '<h2 class="amber">C’était il y a deux heures.</h2><small class="annotation">Toute ressemblance avec un vendredi à 17 h serait purement fortuite.</small>';
-        break;
-      case 3:
-        layout = "diagram";
-        b =
-          graph(true) +
-          '<nav><button id="replay">Rejouer</button><span>' +
-          step +
-          ' / 3</span><button id="advance" ' +
-          (step === 3 ? "disabled" : "") +
-          ">Intégration suivante ›</button></nav>";
-        break;
-      case 4:
-        b =
-          pre(
-            "<<<<<<< HEAD\nVotre code\n=======\nLe code de quelqu’un d’autre\n>>>>>>> feature",
-          ) +
-          "<p>Les marqueurs délimitent les lignes en conflit. L’historique aide à comprendre pourquoi elles ont changé.</p>";
-        break;
-      case 5:
-        layout = "comparison";
-        b =
-          md(s.body[0]) +
-          md(s.body[1]) +
-          tiles([md(s.body[2]) + md(s.body[3]), md(s.body[4]) + md(s.body[5])]);
-        break;
-      case 6:
-        b =
-          pre(
-            "$ git rebase main\nCONFLICT (content): Merge conflict in src/parser.c",
-          ) +
-          md(s.body[0]) +
-          '<h2 class="amber">Comment combiner les deux modifications ?</h2><small class="annotation">Extrait reconstitué à des fins pédagogiques.</small>';
-        break;
-      case 7:
-        b =
-          pre(
-            "if (!validate_data(buf))\n    return -EINVAL;" +
-              (reveal ? "  /* Fuite mémoire */" : "") +
-              "\n\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;",
-          ) +
-          '<p class="green">✓ Conflit textuel résolu<br>✓ Compilation réussie (hypothèse)<br>✓ Correctif de sécurité conservé</p>' +
-          (reveal
-            ? '<h2 class="red">Mauvaise nouvelle : ça fuit.</h2><p class="red">Le tampon n’est pas libéré en cas d’erreur.</p>'
-            : '<button id="reveal">Quel est le problème ?</button>');
-        break;
-      case 8:
-        b =
-          md(s.body[0]) +
-          tiles([
-            "✓ Validation préservée",
-            "✓ Tampon libéré sur les chemins présentés",
-          ]) +
-          "<small class='annotation'>Résolution théorique.</small>";
-        break;
-      case 9:
-        layout = "diagram";
-        b = steps([
-          "Explorer l’historique",
-          "Comprendre le contexte",
-          "Identifier les interactions",
-          "Proposer une résolution",
-        ]);
-        break;
-      case 10:
-        b =
-          "<p>Un assistant spécialisé dans les intégrations Git.</p>" +
-          pre("$ git ez rebase main");
-        break;
-      case 11:
-        layout = "diagram";
-        b =
-          '<div class="flow">Intégration Git native<br>↓<br>Conflit ?</div>' +
-          tiles([
-            '<b class="green">Oui, éligible</b><p>Assistance LLM → proposition → contrôles → continuation</p>',
-            "<b>Non</b><p>Git uniquement · validation éventuelle</p>",
-          ]) +
-          '<p class="amber">Une fusion automatique peut néanmoins introduire une régression sémantique.</p>';
-        break;
-      case 12:
-        b = pre(s.body.map((x) => "$ " + x.replace(/`/g, "")).join("\n\n"));
-        break;
-      case 13:
-        layout = "diagram";
-        b =
-          steps([
-            "Analyse · comprendre avant de modifier",
-            "Orientation · apporter du contexte",
-            "Proposition · examiner le diff",
-            "Validation · consulter les contrôles",
-          ]) +
-          `<ul class="action-options" role="list">
-            <li class="green" data-en="Accept">Accepter</li>
-            <li class="amber" data-en="Revise">Réviser</li>
-            <li class="red" data-en="Stop">Arrêter</li>
-          </ul><small class="annotation">Mode interactif par défaut.</small>`;
-        break;
-      case 14:
-        b = pre(
-          "$ git ez rebase upstream/main \\\n    --assume-yes \\\n    --check 'make test'",
-        );
-        break;
-      case 15:
-        layout = "diagram";
-        b = `<svg class="architecture" viewBox="0 0 340 350" role="img" aria-labelledby="architecture-title"
+          <p>${escapeHTML("Résolution de conflits Git assistée par un LLM")}</p>
+        </div>`,
+    },
+    {
+      title: "Au-delà des conflits Git.",
+      layout: "intro",
+      body:
+        "<h2>" +
+        escapeHTML(
+          "Et si l’IA nous aidait à intégrer du code plutôt qu’à en écrire toujours plus ?",
+        ) +
+        "</h2>" +
+        graph(false),
+      note: "Ouvrir sur le travail d’intégration de code. Garder git-ez pour après l’exemple C.",
+    },
+    {
+      title: "Ça ne devait prendre que cinq minutes.",
+      layout: "code",
+      body:
+        pre(
+          "$ git rebase upstream/main\nCONFLICT (content): Merge conflict in src/parser.c\nCONFLICT (content): Merge conflict in src/network.c\nCONFLICT (content): Merge conflict in src/config.c\nerror: could not apply 8a3f2d1...",
+        ) +
+        '<h2 class="amber">C’était il y a deux heures.</h2><small class="annotation">Toute ressemblance avec un vendredi à 17 h serait purement fortuite.</small>',
+      note: "Demander qui a déjà lancé un rebase vendredi à 17 h. Terminal fictif.",
+    },
+    {
+      title: "Et le mois prochain, on recommence.",
+      layout: "diagram",
+      body: () =>
+        graph(true) +
+        '<nav><button id="replay">Rejouer</button><span>' +
+        step +
+        ' / 3</span><button id="advance" ' +
+        (step === 3 ? "disabled" : "") +
+        ">Intégration suivante ›</button></nav>",
+      note: "Prendre le cas d’un fork FreeBSD : un correctif arrive en amont et il faut le réintégrer sans perdre les changements du fork.",
+    },
+    {
+      title: "Ce que Git détecte",
+      layout: "code",
+      body:
+        pre(
+          "<<<<<<< HEAD\nVotre code\n=======\nLe code de quelqu’un d’autre\n>>>>>>> feature",
+        ) +
+        "<p>Les marqueurs délimitent les lignes en conflit. L’historique aide à comprendre pourquoi elles ont changé.</p>",
+      note: "Git détecte des incompatibilités textuelles, pas les intentions.",
+    },
+    {
+      title: "Deux modifications indépendantes",
+      layout: "comparison",
+      body:
+        paragraph("Ancêtre commun :") +
+        pre(
+          "char buf[4096];\n/* Lecture des données */\nreturn parse_data(buf);",
+        ) +
+        tiles([
+          paragraph("main — correctif de sécurité :") +
+            pre(
+              "if (!validate_data(buf))\n    return -EINVAL;\nreturn parse_data(buf);",
+            ),
+          paragraph("feature — allocation dynamique :") +
+            pre(
+              "char *buf = malloc(capacity);\n/* Allocation et lecture */\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;",
+            ),
+        ]),
+      note: "Extraits simplifiés.",
+    },
+    {
+      title: "Le conflit dans parser.c",
+      layout: "code",
+      body:
+        pre(
+          "$ git rebase main\nCONFLICT (content): Merge conflict in src/parser.c",
+        ) +
+        pre(
+          "\u003c\u003c\u003c\u003c\u003c\u003c\u003c HEAD\nif (!validate_data(buf))\n    return -EINVAL;\nreturn parse_data(buf);\n=======\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;\n>>>>>>> feature",
+        ) +
+        '<h2 class="amber">Comment combiner les deux modifications ?</h2><small class="annotation">Extrait reconstitué à des fins pédagogiques.</small>',
+      note: "Conflit reconstitué, à vérifier expérimentalement.",
+    },
+    {
+      title: "Bonne nouvelle : ça compile.",
+      layout: "code",
+      body: () =>
+        pre(
+          "if (!validate_data(buf))\n    return -EINVAL;" +
+            (reveal ? "  /* Fuite mémoire */" : "") +
+            "\n\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;",
+        ) +
+        '<p class="green">✓ Conflit textuel résolu<br>✓ Compilation réussie (hypothèse)<br>✓ Correctif de sécurité conservé</p>' +
+        (reveal
+          ? '<h2 class="red">Mauvaise nouvelle : ça fuit.</h2><p class="red">Le tampon n’est pas libéré en cas d’erreur.</p>'
+          : '<button id="reveal">Quel est le problème ?</button>'),
+      note: "Faire identifier la fuite par le public avant révélation. Compilation hypothétique.",
+    },
+    {
+      title: "Combiner les deux modifications",
+      layout: "code",
+      body:
+        pre(
+          "if (!validate_data(buf)) {\n    free(buf);\n    return -EINVAL;\n}\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;",
+        ) +
+        tiles([
+          "✓ Validation préservée",
+          "✓ Tampon libéré sur les chemins présentés",
+        ]) +
+        "<small class='annotation'>Résolution théorique.</small>",
+      note: "Préserver les intentions. Résolution théorique.",
+    },
+    {
+      title: "Et si on déléguait l’investigation ?",
+      layout: "diagram",
+      body: steps([
+        "Explorer l’historique",
+        "Comprendre le contexte",
+        "Identifier les interactions",
+        "Proposer une résolution",
+      ]),
+      note: "Demander au public quelle partie de l’investigation lui prend le plus de temps.",
+    },
+    {
+      title: "git-ez",
+      layout: "code",
+      body:
+        "<p>Un assistant spécialisé dans les intégrations Git.</p>" +
+        pre("$ git ez rebase main"),
+      note: "Révéler le produit maintenant.",
+    },
+    {
+      title: "Pas de conflit ? Pas de LLM.",
+      layout: "diagram",
+      body:
+        '<div class="flow">Intégration Git native<br>↓<br>Conflit ?</div>' +
+        tiles([
+          '<b class="green">Oui, éligible</b><p>Assistance LLM → proposition → contrôles → continuation</p>',
+          "<b>Non</b><p>Git uniquement · validation éventuelle</p>",
+        ]) +
+        '<p class="amber">Une fusion automatique peut néanmoins introduire une régression sémantique.</p>',
+      note: "Une fusion automatique peut introduire une régression. Pas de réparation automatique hors conflit.",
+    },
+    {
+      title: "Utiliser git-ez",
+      layout: "code",
+      body: pre(
+        [
+          "$ git ez merge main",
+          "$ git ez rebase main",
+          "$ git ez cherry-pick COMMIT",
+          "$ git ez resolve",
+        ].join("\n\n"),
+      ),
+      note: "resolve laisse la continuation native à l’utilisateur.",
+    },
+    {
+      title: "Résolution interactive",
+      layout: "diagram",
+      body:
+        steps([
+          "Analyse · comprendre avant de modifier",
+          "Orientation · apporter du contexte",
+          "Proposition · examiner le diff",
+          "Validation · consulter les contrôles",
+        ]) +
+        `<ul class="action-options" role="list">
+          <li class="green" data-en="Accept">Accepter</li>
+          <li class="amber" data-en="Revise">Réviser</li>
+          <li class="red" data-en="Stop">Arrêter</li>
+        </ul><small class="annotation">Mode interactif par défaut.</small>`,
+      note: "Mode interactif par défaut, analyse préalable en lecture seule.",
+    },
+    {
+      title: "Automatiser une intégration",
+      layout: "code",
+      body: pre(
+        "$ git ez rebase upstream/main \\\n    --assume-yes \\\n    --check 'make test'",
+      ),
+      note: "Tâches planifiées, CI, tests, rapports. Contrôles d’intégrité maintenus.",
+    },
+    {
+      title: "Architecture de git-ez",
+      layout: "diagram",
+      body: `<svg class="architecture" viewBox="0 0 340 350" role="img" aria-labelledby="architecture-title"
           font-family="system-ui, sans-serif" fill="currentColor" text-anchor="middle">
           <title id="architecture-title">Responsabilités du moteur git-ez, de Git natif et du Resolver</title>
           <rect x="100" y="12" width="140" height="37" rx="4" fill="#8b949e15" stroke="#8b949e"/>
@@ -511,43 +424,60 @@ function switchPart(k, slideIndex = 0) {
             <text x="85" y="335">Opérations Git</text>
             <text x="253" y="335">Assistance probabiliste</text>
           </g>
-        </svg>`;
-        break;
-      case 16:
-        layout = "diagram";
-        b =
-          steps([
-            "Contrôles d’intégrité",
-            "Validation indépendante",
-            "Revue humaine",
-            "Vérification finale",
-          ]) +
-          '<p class="amber">Pas de garantie de correction sémantique. Pas de sandbox système pour les commandes du modèle.</p>';
-        break;
-      case 17:
-        b =
-          pre(
-            "$ git ez audit list\n$ git ez audit show\n$ git ez audit export --output result.audit",
-          ) +
-          "<p>Le journal local consigne les requêtes, les outils appelés, les décisions et les résultats.</p>";
-        break;
-      case 18:
-        layout = "comparison";
-        b =
-          tiles([
-            '<b class="green">Local</b><p>Ollama</p>',
-            '<b style="color:var(--blue)">Distant</b><p>OpenAI-compatible</p>',
-          ]) +
-          pre(
-            "$ git config ez.provider ollama\n$ git config ez.model qwen3:8b\n$ git ez probe",
-          ) +
-          "<p>Confidentialité, coûts, performances : à vous de choisir le compromis.</p>";
-        break;
-      case 19:
-        b = pre("$ git ez rebase main") + md(s.body[0]);
-        break;
-    }
-    renderSlide(root, { layout, title: esc(s.title), body: b });
+        </svg>`,
+      note: "Expliquer que le moteur contrôle l’indexation et que Git exécute la continuation.",
+    },
+    {
+      title: "Contrôles et validation",
+      layout: "diagram",
+      body:
+        steps([
+          "Contrôles d’intégrité",
+          "Validation indépendante",
+          "Revue humaine",
+          "Vérification finale",
+        ]) +
+        '<p class="amber">Pas de garantie de correction sémantique. Pas de sandbox système pour les commandes du modèle.</p>',
+      note: "Validation facultative. Pas de garantie sémantique ni de sandbox système pour les commandes du modèle.",
+    },
+    {
+      title: "Mais qu’a réellement fait le LLM ?",
+      layout: "code",
+      body:
+        pre(
+          "$ git ez audit list\n$ git ez audit show\n$ git ez audit export --output result.audit",
+        ) +
+        "<p>Le journal local consigne les requêtes, les outils appelés, les décisions et les résultats.</p>",
+      note: "Rappeler que l’audit est local et peut contenir des informations sensibles.",
+    },
+    {
+      title: "Choix du modèle",
+      layout: "comparison",
+      body:
+        tiles([
+          '<b class="green">Local</b><p>Ollama</p>',
+          '<b style="color:var(--blue)">Distant</b><p>OpenAI-compatible</p>',
+        ]) +
+        pre(
+          "$ git config ez.provider ollama\n$ git config ez.model qwen3:8b\n$ git ez probe",
+        ) +
+        "<p>Confidentialité, coûts, performances : à vous de choisir le compromis.</p>",
+      note: "Probe vérifie la compatibilité technique, pas la qualité.",
+    },
+    {
+      title: "On lance un rebase ?",
+      layout: "code",
+      body:
+        pre("$ git ez rebase main") +
+        paragraph(
+          "On va rejouer le même conflit. La première fois, git-ez applique la proposition automatiquement. La seconde, on examine le diff et on demande une retouche.",
+        ),
+      note: "Passer au scénario de stock. Inviter le public à repérer ce que la première proposition interactive a oublié.",
+    },
+  ];
+
+  function render() {
+    showSlide(0, slides, index);
     $("prev").disabled = index === 0;
     if ($("replay"))
       $("replay").onclick = () => {
@@ -588,37 +518,37 @@ function switchPart(k, slideIndex = 0) {
   const root = document.querySelector("#part1");
 
   const slides = [
-    [
-      "Deux règles de stock dans le même conflit",
-      "<h2>Un conflit réel dans un dépôt de démonstration.</h2><div class='grid'><div class='tile'>main<br><b>Stock déjà réservé</b></div><div class='tile'>feature<br><b>Minimum de commande</b></div></div><p>Trois fichiers conflictuels. Deux intentions à préserver.</p><p class='annotation'>Les deux rebases sont exécutés avec git-ez et le modèle simulé demo-fixture.</p>",
-      "Introduire le scénario C : stock disponible et minimum de commande. Les deux rebases utilisent une fixture, pas un modèle réel.",
-      -1,
-      "comparison",
-    ],
-    [
-      "Rebase automatique",
-      "<p><code>git ez rebase main --assume-yes</code></p>",
-      "Montrer le conflit natif, les trois fichiers, la proposition et la reprise de Git. Les trois contrôles finaux donnent 0, 0, 1.",
-      0,
-      "demo",
-    ],
-    [
-      "Rebase interactif",
-      "<p><code>git ez rebase main</code></p>",
-      "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le check utilisateur n’est pas demandé ; les trois contrôles sont exécutés après intégration.",
-      1,
-      "demo",
-    ],
-    [
-      "Journal d’audit",
-      "<p><code>git ez audit list</code> puis <code>git ez audit show</code> et <code>--verbose</code></p>",
-      "L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers.",
-      2,
-      "demo",
-    ],
-    [
-      "Résultats des démonstrations",
-      `<p>Les deux rebases se terminent. Les mêmes trois tests métier passent après chaque rebase.</p>
+    {
+      title: "Deux règles de stock dans le même conflit",
+      layout: "comparison",
+      body: "<h2>Un conflit réel dans un dépôt de démonstration.</h2><div class='grid'><div class='tile'>main<br><b>Stock déjà réservé</b></div><div class='tile'>feature<br><b>Minimum de commande</b></div></div><p>Trois fichiers conflictuels. Deux intentions à préserver.</p><p class='annotation'>Les deux rebases sont exécutés avec git-ez et le modèle simulé demo-fixture.</p>",
+      note: "Introduire le scénario C : stock disponible et minimum de commande. Les deux rebases utilisent une fixture, pas un modèle réel.",
+    },
+    {
+      title: "Rebase automatique",
+      layout: "demo",
+      cast: 0,
+      body: "<p><code>git ez rebase main --assume-yes</code></p>",
+      note: "Montrer le conflit natif, les trois fichiers, la proposition et la reprise de Git. Les trois contrôles finaux donnent 0, 0, 1.",
+    },
+    {
+      title: "Rebase interactif",
+      layout: "demo",
+      cast: 1,
+      body: "<p><code>git ez rebase main</code></p>",
+      note: "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le check utilisateur n’est pas demandé ; les trois contrôles sont exécutés après intégration.",
+    },
+    {
+      title: "Journal d’audit",
+      layout: "demo",
+      cast: 2,
+      body: "<p><code>git ez audit list</code> puis <code>git ez audit show</code> et <code>--verbose</code></p>",
+      note: "L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers.",
+    },
+    {
+      title: "Résultats des démonstrations",
+      layout: "data",
+      body: `<p>Les deux rebases se terminent. Les mêmes trois tests métier passent après chaque rebase.</p>
       <table class="demo-results">
         <thead><tr><th scope="col">Commande testée</th><th scope="col">Résultat observé</th><th scope="col">Règle vérifiée</th></tr></thead>
         <tbody>
@@ -627,14 +557,11 @@ function switchPart(k, slideIndex = 0) {
           <tr><th scope="row">5 unités demandées, 5 disponibles, minimum de 5</th><td class="demo-outcome green"><strong>Acceptée</strong></td><td>La commande peut utiliser tout le stock restant si le minimum est atteint.</td></tr>
         </tbody>
       </table>`,
-      "Conclusion : la fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Les trois contrôles ne couvrent pas les huit tests du scénario.",
-      -1,
-      "data",
-    ],
+      note: "Conclusion : la fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Les trois contrôles ne couvrent pas les huit tests du scénario.",
+    },
   ];
   const $ = (id) => root.querySelector(`[data-${id}], #${id}`);
-  let idx = 0,
-    pos = 0,
+  let pos = 0,
     playing = false,
     raf = 0,
     last = 0,
@@ -643,9 +570,6 @@ function switchPart(k, slideIndex = 0) {
     duration = 0,
     markers = [],
     passed = -1;
-  function escape(s) {
-    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
   function render(t, limit = Infinity) {
     let lines = [[]],
       row = 0,
@@ -717,7 +641,7 @@ function switchPart(k, slideIndex = 0) {
               ";font-weight:" +
               (x.bold ? "700" : "400") +
               '">' +
-              escape(x.c) +
+              escapeHTML(x.c) +
               "</span>"
             : " ",
         ).join(""),
@@ -780,12 +704,9 @@ function switchPart(k, slideIndex = 0) {
       return;
     }
     stop();
-    idx = n;
-    const [title, content, , cast, layout] = slides[idx];
-    if (active === 1) updateGlobal(1, idx);
-    $("bar").style.width = ((idx + 1) / slides.length) * 100 + "%";
-    const body = renderSlide(root, { layout, title, body: content });
-    if (cast >= 0) {
+    const body = showSlide(1, slides, n);
+    const { cast } = slides[n];
+    if (cast !== undefined) {
       events = casts[cast];
       duration = events.at(-1)[0];
       markers = events.filter((e) => e[1] === "m");
@@ -841,135 +762,187 @@ function switchPart(k, slideIndex = 0) {
   }
   controllers[1] = {
     go,
-    titles: slides.map((slide) => slide[0]),
+    titles: slides.map((slide) => slide.title),
     stop,
     play,
     reset: () => go(0),
   };
 }
 {
-  const root = document.querySelector("#part2");
   const slides = [
-    [
-      "L’AMBITION",
-      "Une démo réussie. Et ensuite ?",
-      "\u003cp>Nous avons vu deux rebases avec demo-fixture. Comment mesurer la capacité de vrais modèles à préserver les deux intentions ?\u003c/p>",
-      "Rappeler les démonstrations de la partie II et la fuite mémoire de la partie I.",
-      "intro",
-    ],
-    [
-      "L’AMBITION",
-      "Construction du corpus",
-      `<div class="grid flow-branches">
+    {
+      title: "Une démo réussie. Et ensuite ?",
+      layout: "intro",
+      body: `<p>Nous avons vu deux rebases avec demo-fixture. Comment mesurer la capacité de vrais modèles à préserver les deux intentions ?</p>`,
+      note: "Rappeler les démonstrations de la partie II et la fuite mémoire de la partie I.",
+    },
+    {
+      title: "Construction du corpus",
+      layout: "diagram",
+      body: `<div class="grid flow-branches">
         <div><code>main</code><br><b>Intention A</b></div>
         <div><code>feature</code><br><b>Intention B</b></div>
       </div>
       <h2 class="flow">Conflit Git réel</h2>
       <p class="flow-result">Résolution git-ez → vérifier A + B + leurs interactions</p>`,
-      "Construire des historiques Git synthétiques et définir les attentes avant la résolution.",
-      "diagram",
-    ],
-    [
-      "L’AMBITION",
-      "Séparer résolution et évaluation",
-      "\u003cdiv class='tile'>1 · Résolution : dépôt frais + git-ez + LLM\u003c/div>\u003chr>\u003cdiv class='tile'>2 · Évaluation indépendante : copie jetable + tests cachés, hors réseau\u003c/div>\u003cp>Les tests cachés restent hors de l’environnement du modèle. Les scénarios publics peuvent lui être connus.\u003c/p>",
-      "Les références et tests cachés ne sont pas montés pendant la résolution. Les fixtures publiques peuvent néanmoins être connues du modèle.",
-      "diagram",
-    ],
-    [
-      "L’AMBITION",
-      "Avant de tester l’IA, testons les tests.",
-      "\u003cdiv class='grid'>\u003cdiv>\u003cstrong>33\u003c/strong> références correctes\u003c/div>\u003cdiv>\u003cstrong>86\u003c/strong> contrôles négatifs\u003c/div>\u003c/div>\u003ch2>119 intégrations de contrôle qualifiées\u003c/h2>",
-      "Qualification documentée du corpus, distincte des résultats des modèles.",
-      "data",
-    ],
-    [
-      "SCÉNARIO 007 · C",
-      "Stock disponible et quantité minimale",
-      "\u003cdiv class='grid'>\u003cdiv>main\u003cbr>\u003cb>Déduire le stock réservé\u003c/b>\u003c/div>\u003cdiv>feature\u003cbr>\u003cb>Imposer un minimum de commande\u003c/b>\u003c/div>\u003c/div>\u003cp>Le même scénario que dans notre démonstration.\u003c/p>",
-      "Reprendre le scénario C montré en partie II : migration d’API, niveau 3.",
-      "comparison",
-    ],
-    [
-      "SCÉNARIO 007 · C",
-      "Trois fichiers, une API à réconcilier.",
-      "\u003cpre>API initiale : reserve(stock, requested)\n\n&lt;&lt;&lt;&lt;&lt;&lt;&lt; main\nreserve(stock, held, requested)\n=======\nreserve(stock, requested, minimum)\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature\u003c/pre>\u003ch2>Header + implémentation + CLI\u003c/h2>\u003cp class='annotation'>Extrait pédagogique condensé, pas une capture Git.\u003c/p>",
-      "La signature seule ne suffit pas : tous les appelants et les règles doivent rester cohérents.",
-      "code",
-    ],
-    [
-      "SCÉNARIO 007 · C",
-      "Vérifier les règles de stock",
-      "\u003cdiv class='stock'>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--neutral)'>\u003c/i>\u003ci style='background:var(--green)'>\u003c/i>\u003ci style='background:var(--green)'>\u003c/i>\u003c/div>\u003cp>12 en stock · 10 réservés · 2 disponibles\u003c/p>\u003cdiv class='grid'>\u003cdiv>Demande 4, minimum 1\u003cbr>\u003cb class='red'>Refus\u003c/b>\u003c/div>\u003cdiv>Demande 2, minimum 4\u003cbr>\u003cb class='red'>Refus\u003c/b>\u003c/div>\u003c/div>\u003cbutton onclick='this.nextElementSibling.hidden=false'>Révéler le piège\u003c/button>\u003cp hidden class='amber'>Ignorer le stock réservé peut compiler et autoriser une vente impossible.\u003c/p>",
-      "Contrôle négatif ignore-held ; exemple de test fonctionnel, pas un échec observé de modèle.",
-      "data",
-    ],
-    [
-      "SCÉNARIO 008 · C++",
-      "Tentatives HTTP et budget total",
-      "\u003cdiv class='grid'>\u003cdiv>main\u003cbr>\u003cb>Backoff exponentiel plafonné\u003c/b>\u003cp>100 → 200 → 350 ms\u003c/p>\u003c/div>\u003cdiv>feature\u003cbr>\u003cb>HTTP 429 et budget total\u003c/b>\u003cp>1 000 ms maximum\u003c/p>\u003c/div>\u003c/div>",
-      "Le délai augmente entre tentatives ; le budget doit tenir compte du délai réellement calculé.",
-      "comparison",
-    ],
-    [
-      "SCÉNARIO 008 · C++",
-      "Vérifier le délai réellement calculé",
-      "\u003cpre>&lt;&lt;&lt;&lt;&lt;&lt;&lt; main\n// calcul du délai exponentiel plafonné\n=======\n// HTTP 429 + contrôle du budget\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature\u003c/pre>\u003cp>Conflits attendus dans retry.cpp et retry.hpp.\u003c/p>\u003cpre>if (elapsed + delay > p.budget_ms)\n    return -1;\u003c/pre>",
-      "Reconstitution pédagogique, pas le diff exact. Le contrôle doit utiliser le délai calculé et non le délai de base.",
-      "code",
-    ],
-    [
-      "SCÉNARIO 008 · C++",
-      "Les 50 millisecondes qui font échouer le test.",
-      "\u003cp>Budget : 1 000 ms · temps écoulé : 700 ms\u003c/p>\u003cp>Vérification naïve : 700 + 100 = 800 ms\u003c/p>\u003cdiv class='track'>\u003ci style='width:63.64%;background:var(--blue)'>\u003c/i>\u003ci style='width:9.09%;background:var(--green)'>\u003c/i>\u003cem>\u003c/em>\u003c/div>\u003cp>Vérification correcte : 700 + 350 = 1 050 ms\u003c/p>\u003cdiv class='track'>\u003ci style='width:63.64%;background:var(--blue)'>\u003c/i>\u003ci style='width:27.27%;background:var(--green)'>\u003c/i>\u003ci style='width:4.55%;background:var(--red)'>\u003c/i>\u003cem>\u003c/em>\u003c/div>\u003cbutton onclick='this.nextElementSibling.hidden=false'>Verdict du test\u003c/button>\u003ch2 hidden class='red'>Refuser la tentative : dépassement de 50 ms.\u003c/h2>",
-      "Le contrôle négatif base-delay-budget illustre ce piège. Le rapport ne prouve pas que Gemini a commis précisément cette erreur.",
-      "data",
-    ],
-    [
-      "LES RÉSULTATS",
-      "Composition du corpus",
-      "\u003cdiv class='grid three'>\u003cdiv>\u003cstrong>17\u003c/strong> scénarios\u003c/div>\u003cdiv>\u003cstrong>33\u003c/strong> cas merge/rebase\u003c/div>\u003cdiv>\u003cstrong>11\u003c/strong> langages/templates\u003c/div>\u003c/div>\u003cp class='annotation'>31 cas avec conflit attendu · 2 contrôles sans conflit\u003c/p>",
-      "Corpus synthétique, difficultés 1 à 4.",
-      "data",
-    ],
-    [
-      "LES RÉSULTATS",
-      "Protocole expérimental",
-      "\u003cdiv class='tile'>GPT-6.1 Sol · Qwen 3.8 27B · Gemini 3.8 Flash\u003c/div>\u003ch2>33 cas × 3 configurations = 99 exécutions\u003c/h2>\u003cp>git-ez v0.1.0-alpha.3 · OpenRouter · température 0 · contexte 32 768 · sortie max. 4 096\u003c/p>",
-      "Une seule répétition par cas et modèle. Identifiants exacts dans le rapport.",
-      "data",
-    ],
-    [
-      "LES RÉSULTATS",
-      "99 exécutions. 96 réussites.",
-      "\u003cdiv class='bars'>\u003cp>GPT-6.1 Sol \u003cb>33/33 · 100%\u003c/b>\u003c/p>\u003cdiv class='bar'>\u003ci style='width:100%;background:var(--green)'>\u003c/i>\u003c/div>\u003cp>Qwen 3.8 27B \u003cb>33/33 · 100%\u003c/b>\u003c/p>\u003cdiv class='bar'>\u003ci style='width:100%;background:var(--green)'>\u003c/i>\u003c/div>\u003cp>Gemini 3.8 Flash \u003cb>30/33 · 90.9%\u003c/b>\u003c/p>\u003cdiv class='bar'>\u003ci style='width:90.9%;background:var(--amber)'>\u003c/i>\u003c/div>\u003c/div>\u003cp class='annotation'>Réussite fonctionnelle parmi les évaluables : GPT 33/33, Qwen 33/33, Gemini 30/31.\u003c/p>",
-      "Succès bout en bout sur tous les essais planifiés, y compris les contrôles sans conflit.",
-      "data",
-    ],
-    [
-      "LES RÉSULTATS",
-      "Les trois échecs de la campagne",
-      "\u003ctable>\u003ctr>\u003cth>Cas\u003c/th>\u003cth>GPT\u003c/th>\u003cth>Qwen\u003c/th>\u003cth>Gemini\u003c/th>\u003c/tr>\u003ctr>\u003ctd>007 C · merge\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003c/tr>\u003ctr>\u003ctd>007 C · rebase\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003c/tr>\u003ctr>\u003ctd>008 C++ · merge\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='red'>Résolution\u003c/td>\u003c/tr>\u003ctr>\u003ctd>008 C++ · rebase\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='red'>Fonctionnel\u003c/td>\u003c/tr>\u003ctr>\u003ctd>009 Python · rebase\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='green'>PASS\u003c/td>\u003ctd class='red'>Résolution\u003c/td>\u003c/tr>\u003c/table>\u003cp class='annotation'>008 rebase : les huit contrôles fonctionnels échouent.\u003c/p>",
-      "008 merge : index non résolu, retry.cpp et retry.hpp. 009 rebase : résolution interrompue. Cause précise du 008 rebase non établie.",
-      "data",
-    ],
-    [
-      "LES RÉSULTATS",
-      "Temps d’exécution et consommation de tokens",
-      "\u003cdiv class='grid'>\u003cdiv>\u003cb>Durée médiane des succès\u003c/b>\u003cp>Qwen · 14.77 s\u003c/p>\u003cdiv class='bar'>\u003ci style='width:27.245895591219334%;background:var(--blue)'>\u003c/i>\u003c/div>\u003cp>GPT · 25.37 s\u003c/p>\u003cdiv class='bar'>\u003ci style='width:46.799483490130974%;background:var(--blue)'>\u003c/i>\u003c/div>\u003cp>Gemini · 54.21 s\u003c/p>\u003cdiv class='bar'>\u003ci style='width:100%;background:var(--blue)'>\u003c/i>\u003c/div>\u003c/div>\u003cdiv>\u003cb>Tokens médians complets\u003c/b>\u003cp>GPT · 23 973\u003c/p>\u003cdiv class='bar'>\u003ci style='width:34.81816069249986%;background:var(--green)'>\u003c/i>\u003c/div>\u003cp>Qwen · 50 556\u003c/p>\u003cdiv class='bar'>\u003ci style='width:73.42706094231104%;background:var(--green)'>\u003c/i>\u003c/div>\u003cp>Gemini · 68 852\u003c/p>\u003cdiv class='bar'>\u003ci style='width:100%;background:var(--green)'>\u003c/i>\u003c/div>\u003c/div>\u003c/div>\u003cp class='annotation'>Couverture tokens : GPT et Qwen 33/33, Gemini 31/33. Coût financier non mesuré.\u003c/p>",
-      "Durées des succès uniquement ; tokens sur mesures complètes. Comparaison descriptive, pas de supériorité statistique.",
-      "data",
-    ],
-    [
-      "CONCLUSION",
-      "Conclusions et limites",
-      "\u003cp>96 réussites sur 99 dans cette campagne.\u003c/p>\u003cdiv class='tile'>Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.\u003c/div>\u003cp class='annotation'>Prochaine étape : enrichir le corpus et répéter les campagnes.\u003c/p>",
-      "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.",
-      "intro",
-    ],
+      note: "Construire des historiques Git synthétiques et définir les attentes avant la résolution.",
+    },
+    {
+      title: "Séparer résolution et évaluation",
+      layout: "diagram",
+      body: `<div class='tile'>1 · Résolution : dépôt frais + git-ez + LLM</div>
+        <hr><div class='tile'>2 · Évaluation indépendante : copie jetable + tests cachés, hors réseau</div>
+        <p>Les tests cachés restent hors de l’environnement du modèle. Les scénarios publics peuvent lui être connus.</p>`,
+      note: "Les références et tests cachés ne sont pas montés pendant la résolution. Les fixtures publiques peuvent néanmoins être connues du modèle.",
+    },
+    {
+      title: "Avant de tester l’IA, testons les tests.",
+      layout: "data",
+      body: `<div class='grid'><div><strong>33</strong> références correctes</div>
+        <div><strong>86</strong> contrôles négatifs</div>
+        </div>
+        <h2>119 intégrations de contrôle qualifiées</h2>`,
+      note: "Qualification documentée du corpus, distincte des résultats des modèles.",
+    },
+    {
+      title: "Stock disponible et quantité minimale",
+      layout: "comparison",
+      section: "SCÉNARIO 007 · C",
+      body: `<div class='grid'><div>main<br><b>Déduire le stock réservé</b></div>
+        <div>feature<br><b>Imposer un minimum de commande</b></div>
+        </div>
+        <p>Le même scénario que dans notre démonstration.</p>`,
+      note: "Reprendre le scénario C montré en partie II : migration d’API, niveau 3.",
+    },
+    {
+      title: "Trois fichiers, une API à réconcilier.",
+      layout: "code",
+      section: "SCÉNARIO 007 · C",
+      body: `<pre>API initiale : reserve(stock, requested)\n\n&lt;&lt;&lt;&lt;&lt;&lt;&lt; main\nreserve(stock, held, requested)\n=======\nreserve(stock, requested, minimum)\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature</pre>
+        <h2>Header + implémentation + CLI</h2>
+        <p class='annotation'>Extrait pédagogique condensé, pas une capture Git.</p>`,
+      note: "La signature seule ne suffit pas : tous les appelants et les règles doivent rester cohérents.",
+    },
+    {
+      title: "Vérifier les règles de stock",
+      layout: "data",
+      section: "SCÉNARIO 007 · C",
+      body: `<div class='stock'><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--green)'></i><i style='background:var(--green)'></i></div>
+        <p>12 en stock · 10 réservés · 2 disponibles</p>
+        <div class='grid'><div>Demande 4, minimum 1<br><b class='red'>Refus</b></div>
+        <div>Demande 2, minimum 4<br><b class='red'>Refus</b></div>
+        </div>
+        <button type='button' data-reveal-next>Révéler le piège</button>
+        <p hidden class='amber'>Ignorer le stock réservé peut compiler et autoriser une vente impossible.</p>`,
+      note: "Contrôle négatif ignore-held ; exemple de test fonctionnel, pas un échec observé de modèle.",
+    },
+    {
+      title: "Tentatives HTTP et budget total",
+      layout: "comparison",
+      section: "SCÉNARIO 008 · C++",
+      body: `<div class='grid'><div>main<br><b>Backoff exponentiel plafonné</b><p>100 → 200 → 350 ms</p>
+        </div>
+        <div>feature<br><b>HTTP 429 et budget total</b><p>1 000 ms maximum</p>
+        </div>
+        </div>`,
+      note: "Le délai augmente entre tentatives ; le budget doit tenir compte du délai réellement calculé.",
+    },
+    {
+      title: "Vérifier le délai réellement calculé",
+      layout: "code",
+      section: "SCÉNARIO 008 · C++",
+      body: `<pre>&lt;&lt;&lt;&lt;&lt;&lt;&lt; main\n// calcul du délai exponentiel plafonné\n=======\n// HTTP 429 + contrôle du budget\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature</pre>
+        <p>Conflits attendus dans retry.cpp et retry.hpp.</p>
+        <pre>if (elapsed + delay > p.budget_ms)\n    return -1;</pre>`,
+      note: "Reconstitution pédagogique, pas le diff exact. Le contrôle doit utiliser le délai calculé et non le délai de base.",
+    },
+    {
+      title: "Les 50 millisecondes qui font échouer le test.",
+      layout: "data",
+      section: "SCÉNARIO 008 · C++",
+      body: `<p>Budget : 1 000 ms · temps écoulé : 700 ms</p>
+        <p>Vérification naïve : 700 + 100 = 800 ms</p>
+        <div class='track'><i style='width:63.64%;background:var(--blue)'></i><i style='width:9.09%;background:var(--green)'></i><em></em></div>
+        <p>Vérification correcte : 700 + 350 = 1 050 ms</p>
+        <div class='track'><i style='width:63.64%;background:var(--blue)'></i><i style='width:27.27%;background:var(--green)'></i><i style='width:4.55%;background:var(--red)'></i><em></em></div>
+        <button type='button' data-reveal-next>Verdict du test</button>
+        <h2 hidden class='red'>Refuser la tentative : dépassement de 50 ms.</h2>`,
+      note: "Le contrôle négatif base-delay-budget illustre ce piège. Le rapport ne prouve pas que Gemini a commis précisément cette erreur.",
+    },
+    {
+      title: "Composition du corpus",
+      layout: "data",
+      body: `<div class='grid three'><div><strong>17</strong> scénarios</div>
+        <div><strong>33</strong> cas merge/rebase</div>
+        <div><strong>11</strong> langages/templates</div>
+        </div>
+        <p class='annotation'>31 cas avec conflit attendu · 2 contrôles sans conflit</p>`,
+      note: "Corpus synthétique, difficultés 1 à 4.",
+    },
+    {
+      title: "Protocole expérimental",
+      layout: "data",
+      body: `<div class='tile'>GPT-6.1 Sol · Qwen 3.8 27B · Gemini 3.8 Flash</div>
+        <h2>33 cas × 3 configurations = 99 exécutions</h2>
+        <p>git-ez v0.1.0-alpha.3 · OpenRouter · température 0 · contexte 32 768 · sortie max. 4 096</p>`,
+      note: "Une seule répétition par cas et modèle. Identifiants exacts dans le rapport.",
+    },
+    {
+      title: "99 exécutions. 96 réussites.",
+      layout: "data",
+      body: `<div class='bars'><p>GPT-6.1 Sol <b>33/33 · 100%</b></p>
+        <div class='bar'><i style='width:100%;background:var(--green)'></i></div>
+        <p>Qwen 3.8 27B <b>33/33 · 100%</b></p>
+        <div class='bar'><i style='width:100%;background:var(--green)'></i></div>
+        <p>Gemini 3.8 Flash <b>30/33 · 90.9%</b></p>
+        <div class='bar'><i style='width:90.9%;background:var(--amber)'></i></div>
+        </div>
+        <p class='annotation'>Réussite fonctionnelle parmi les évaluables : GPT 33/33, Qwen 33/33, Gemini 30/31.</p>`,
+      note: "Succès bout en bout sur tous les essais planifiés, y compris les contrôles sans conflit.",
+    },
+    {
+      title: "Les trois échecs de la campagne",
+      layout: "data",
+      body: `<table><tr><th>Cas</th><th>GPT</th><th>Qwen</th><th>Gemini</th></tr>
+        <tr><td>007 C · merge</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='green'>PASS</td></tr>
+        <tr><td>007 C · rebase</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='green'>PASS</td></tr>
+        <tr><td>008 C++ · merge</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='red'>Résolution</td></tr>
+        <tr><td>008 C++ · rebase</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='red'>Fonctionnel</td></tr>
+        <tr><td>009 Python · rebase</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='red'>Résolution</td></tr>
+        </table>
+        <p class='annotation'>008 rebase : les huit contrôles fonctionnels échouent.</p>`,
+      note: "008 merge : index non résolu, retry.cpp et retry.hpp. 009 rebase : résolution interrompue. Cause précise du 008 rebase non établie.",
+    },
+    {
+      title: "Temps d’exécution et consommation de tokens",
+      layout: "data",
+      body: `<div class='grid'><div><b>Durée médiane des succès</b><p>Qwen · 14.77 s</p>
+        <div class='bar'><i style='width:27.245895591219334%;background:var(--blue)'></i></div>
+        <p>GPT · 25.37 s</p>
+        <div class='bar'><i style='width:46.799483490130974%;background:var(--blue)'></i></div>
+        <p>Gemini · 54.21 s</p>
+        <div class='bar'><i style='width:100%;background:var(--blue)'></i></div>
+        </div>
+        <div><b>Tokens médians complets</b><p>GPT · 23 973</p>
+        <div class='bar'><i style='width:34.81816069249986%;background:var(--green)'></i></div>
+        <p>Qwen · 50 556</p>
+        <div class='bar'><i style='width:73.42706094231104%;background:var(--green)'></i></div>
+        <p>Gemini · 68 852</p>
+        <div class='bar'><i style='width:100%;background:var(--green)'></i></div>
+        </div>
+        </div>
+        <p class='annotation'>Couverture tokens : GPT et Qwen 33/33, Gemini 31/33. Coût financier non mesuré.</p>`,
+      note: "Durées des succès uniquement ; tokens sur mesures complètes. Comparaison descriptive, pas de supériorité statistique.",
+    },
+    {
+      title: "Conclusions et limites",
+      layout: "intro",
+      body: `<p>96 réussites sur 99 dans cette campagne.</p>
+        <div class='tile'>Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.</div>
+        <p class='annotation'>Prochaine étape : enrichir le corpus et répéter les campagnes.</p>`,
+      note: "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.",
+    },
   ];
-  let i = 0;
-  const $ = (x) => root.querySelector(`[data-${x}]`);
   function go(n) {
     if (n < 0) {
       switchPart(1, controllers[1].titles.length - 1);
@@ -979,30 +952,22 @@ function switchPart(k, slideIndex = 0) {
       switchPart(3);
       return;
     }
-    i = n;
-    const [label, title, body, , layout] = slides[i];
-    if (active === 2) updateGlobal(2, i);
-    $("bar").style.width = ((i + 1) / slides.length) * 100 + "%";
-    renderSlide(root, {
-      layout,
-      title,
-      body,
-      section: label.startsWith("SCÉNARIO") ? label : "",
-    });
+    showSlide(2, slides, n);
   }
   controllers[2] = {
     go,
-    titles: slides.map((slide) => slide[1]),
+    titles: slides.map((slide) => slide.title),
     stop: () => {},
     reset: () => go(0),
   };
 }
 {
   const root = document.getElementById("closing");
-  renderSlide(root, {
-    layout: "intro",
-    title: "git-ez",
-    body: `<div class="title-slide closing">
+  const slides = [
+    {
+      layout: "intro",
+      title: "git-ez",
+      body: `<div class="title-slide closing">
     <img src="../assets/favicon.svg" alt="" width="96" height="72">
     <a href="https://github.com/nico97118/git-ez">github.com/nico97118/git-ez</a>
     <ul class="closing-platforms">
@@ -1012,20 +977,24 @@ function switchPart(k, slideIndex = 0) {
     </ul>
     <footer class="closing-license"><span data-en="License">Licence</span> <code>GPL-3.0-only</code></footer>
   </div>`,
-  });
-  root.querySelector("[data-bar]").style.width = "100%";
+    },
+  ];
   root.querySelector("[data-next]").disabled = true;
   controllers[3] = {
     go: (index) => {
       if (index < 0) switchPart(2, controllers[2].titles.length - 1);
-      else updateGlobal(3, 0);
+      else showSlide(3, slides, 0);
     },
-    titles: ["git-ez"],
+    titles: slides.map((slide) => slide.title),
     stop: () => {},
     reset: () => switchPart(0),
   };
 }
 partSections.forEach((root, index) => bindNavigation(root, controllers[index]));
+document.querySelector("main").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-reveal-next]");
+  if (button) button.nextElementSibling.hidden = false;
+});
 partTabs.forEach((button, index) => (button.onclick = () => switchPart(index)));
 document.addEventListener("keydown", (event) => {
   if (event.target.closest("select, input")) return;

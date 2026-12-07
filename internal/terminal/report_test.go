@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestPipedLevelsAndRedaction(t *testing.T) {
@@ -54,6 +55,37 @@ func TestAnimationJoinsOnCancellationAndStop(t *testing.T) {
 		}
 	}
 }
+func TestFormatTokens(t *testing.T) {
+	cases := map[int]string{0: "0", 1: "1", 999: "999", 1000: "1.0k", 12400: "12.4k", 999999: "1.0M", 1234567: "1.2M", 999999999: "1.0B", 1100000000: "1.1B"}
+	for n, want := range cases {
+		if got := FormatTokens(n); got != want {
+			t.Fatal(n, got, want)
+		}
+	}
+}
+
+func TestTransientSpinnerShowsCumulativeTokens(t *testing.T) {
+	var out bytes.Buffer
+	r := New(&out, Default, "")
+	r.tty = true
+	r.NoteUsage(12400, 5600)
+	done := r.BeginTransient(context.Background(), "Waiting")
+	time.Sleep(150 * time.Millisecond)
+	done()
+	if !strings.Contains(out.String(), "· 18.0k tokens") {
+		t.Fatal(out.String())
+	}
+	var empty bytes.Buffer
+	e := New(&empty, Default, "")
+	e.tty = true
+	done = e.BeginTransient(context.Background(), "Waiting")
+	time.Sleep(150 * time.Millisecond)
+	done()
+	if strings.Contains(empty.String(), "tokens") {
+		t.Fatal(empty.String())
+	}
+}
+
 func TestCommandKeepsArgumentBoundaries(t *testing.T) {
 	if got := Command([]string{"make", "a b", "x'y", ""}); got != "make 'a b' 'x'\"'\"'y' ''" {
 		t.Fatal(got)

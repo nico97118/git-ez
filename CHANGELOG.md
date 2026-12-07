@@ -6,6 +6,10 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Show the cumulative model token usage in the interactive spinner on a TTY,
+  and announce the total tokens used (input and output) in the final summary
+  of each assisted operation, so the context cost of a resolution is visible
+  at a glance.
 - Read the manual page from any installation with `git ez man`, which prints
   the embedded page in roff format. View it with `git ez man | man -l -` when
   the man search path does not cover the installation prefix.

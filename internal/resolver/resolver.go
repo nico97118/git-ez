@@ -67,10 +67,11 @@ type Review struct {
 
 // Evidence is a framework-free reference to local resolver artifacts.
 type Evidence struct {
-	Runtime               string
-	Directory             string
-	ModelCalls, ToolCalls int
-	Status                string
+	Runtime                   string
+	Directory                 string
+	ModelCalls, ToolCalls     int
+	InputTokens, OutputTokens int
+	Status                    string
 }
 
 type Stop struct {

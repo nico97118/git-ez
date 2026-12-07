@@ -94,11 +94,12 @@ func Conflicted(t testing.TB) git.Client {
 }
 
 type FakeResolver struct {
-	mu       sync.Mutex
-	Calls    []resolver.Stop
-	Edits    map[string]*string
-	Decision resolver.Decision
-	Failure  error
+	mu                        sync.Mutex
+	Calls                     []resolver.Stop
+	Edits                     map[string]*string
+	Decision                  resolver.Decision
+	Failure                   error
+	InputTokens, OutputTokens int
 }
 
 func (f *FakeResolver) Resolve(ctx context.Context, s resolver.Stop) (resolver.Decision, error) {
@@ -122,6 +123,11 @@ func (f *FakeResolver) Resolve(ctx context.Context, s resolver.Stop) (resolver.D
 			if e = os.WriteFile(p, []byte(*text), 0600); e != nil {
 				return resolver.Decision{}, e
 			}
+		}
+	}
+	if (f.InputTokens != 0 || f.OutputTokens != 0) && s.Retain != nil {
+		if e := s.Retain(resolver.Evidence{Runtime: "fake", Directory: s.ArtifactDirectory, ModelCalls: 1, InputTokens: f.InputTokens, OutputTokens: f.OutputTokens, Status: "resolved"}); e != nil {
+			return resolver.Decision{}, e
 		}
 	}
 	return f.Decision, f.Failure

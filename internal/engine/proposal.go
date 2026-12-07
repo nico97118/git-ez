@@ -329,6 +329,8 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		if e != nil || relative == ".." || filepath.IsAbs(relative) || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
 			return stopped("Resolver evidence escaped engine journal")
 		}
+		s.result.TokensInput += ev.InputTokens
+		s.result.TokensOutput += ev.OutputTokens
 		records, _ := s.journal.View["sessions"].([]any)
 		for _, item := range records {
 			record := item.(map[string]any)
@@ -336,10 +338,12 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 				record["status"] = ev.Status
 				record["model_calls"] = ev.ModelCalls
 				record["tool_calls"] = ev.ToolCalls
+				record["input_tokens"] = ev.InputTokens
+				record["output_tokens"] = ev.OutputTokens
 				return s.journal.Save()
 			}
 		}
-		s.journal.View["sessions"] = appendRecord(s.journal.View["sessions"], map[string]any{"round": round, "runtime": ev.Runtime, "artifacts": filepath.ToSlash(relative), "status": ev.Status, "model_calls": ev.ModelCalls, "tool_calls": ev.ToolCalls})
+		s.journal.View["sessions"] = appendRecord(s.journal.View["sessions"], map[string]any{"round": round, "runtime": ev.Runtime, "artifacts": filepath.ToSlash(relative), "status": ev.Status, "model_calls": ev.ModelCalls, "tool_calls": ev.ToolCalls, "input_tokens": ev.InputTokens, "output_tokens": ev.OutputTokens})
 		return s.journal.Save()
 	}
 	if s.onto.OID != "" {

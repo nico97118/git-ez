@@ -44,6 +44,7 @@ type Result struct {
 	ResolverCalls                           int
 	ConflictSets, ConflictFiles             int
 	ResolutionTime                          time.Duration
+	TokensInput, TokensOutput               int
 	FinalValidationFailed                   bool
 	FinalValidation                         string
 	ActiveIntegration                       *bool

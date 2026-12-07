@@ -8,6 +8,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math"
 	"strings"
 	"sync"
 	"time"
@@ -27,13 +28,15 @@ const (
 // Reporter serializes progress and owns at most one animation. It never returns
 // presentation errors into Git or resolver policy.
 type Reporter struct {
-	mu     sync.Mutex
-	out    io.Writer
-	level  Level
-	tty    bool
-	color  termstyle.Color
-	secret string
-	active *activity
+	mu        sync.Mutex
+	out       io.Writer
+	level     Level
+	tty       bool
+	color     termstyle.Color
+	secret    string
+	tokensIn  int
+	tokensOut int
+	active    *activity
 }
 type activity struct {
 	label  string
@@ -120,7 +123,7 @@ func (r *Reporter) begin(ctx context.Context, label string, persistent bool) fun
 	}
 	r.active = a
 	if !persistent {
-		fmt.Fprintf(r.out, "\r\x1b[2K  %s (0s)", r.safe(label))
+		fmt.Fprintf(r.out, "\r\x1b[2K  %s (0s)%s", r.safe(label), r.usageSuffix())
 	}
 	r.mu.Unlock()
 	if !r.tty {
@@ -144,7 +147,7 @@ func (r *Reporter) begin(ctx context.Context, label string, persistent bool) fun
 				case <-ticker.C:
 					r.mu.Lock()
 					if r.active == a {
-						fmt.Fprintf(r.out, "\r\x1b[2K  %s %s (%s)", frames[i%len(frames)], r.safe(a.label), time.Since(a.start).Truncate(time.Second))
+						fmt.Fprintf(r.out, "\r\x1b[2K  %s %s (%s)%s", frames[i%len(frames)], r.safe(a.label), time.Since(a.start).Truncate(time.Second), r.usageSuffix())
 						i++
 					}
 					r.mu.Unlock()
@@ -198,6 +201,53 @@ func Command(args []string) string {
 		}
 	}
 	return strings.Join(out, " ")
+}
+
+// NoteUsage accumulates per-request token counts so the spinner can display
+// the cumulative usage of the current operation.
+func (r *Reporter) NoteUsage(input, output int) {
+	if r == nil || (input == 0 && output == 0) {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.tokensIn += input
+	r.tokensOut += output
+}
+
+// usageSuffix renders the cumulative usage; callers must hold r.mu.
+func (r *Reporter) usageSuffix() string {
+	total := r.tokensIn + r.tokensOut
+	if total == 0 {
+		return ""
+	}
+	return " · " + FormatTokens(total) + " tokens"
+}
+
+// FormatTokens renders a token count compactly: 980, 12.4k, 3.2M, 1.1B.
+// A value that rounds up to the next unit (999.999k) is promoted to it.
+func FormatTokens(n int) string {
+	if n < 1000 {
+		return fmt.Sprintf("%d", n)
+	}
+	for _, tier := range [3]struct {
+		limit  int
+		unit   float64
+		suffix string
+	}{
+		{1_000_000, 1_000, "k"},
+		{1_000_000_000, 1_000_000, "M"},
+		{0, 1_000_000_000, "B"},
+	} {
+		if tier.limit != 0 && n >= tier.limit {
+			continue
+		}
+		value := math.Round(float64(n)/tier.unit*10) / 10
+		if value < 1000 {
+			return fmt.Sprintf("%.1f%s", value, tier.suffix)
+		}
+	}
+	return fmt.Sprintf("%d", n)
 }
 
 // SetSecret updates redaction after native continuation loads model configuration.

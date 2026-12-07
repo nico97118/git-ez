@@ -61,6 +61,7 @@ Successfully rebased and updated refs/heads/topic.
 git-ez: Rebase completed successfully.
   1 conflict set resolved (1 file occurrence)
   Resolution time: 24.3s
+  Tokens used: 41.3k (input 39.7k, output 1.6k)
   Audit: /repository/.git/ez/audits/<id>
 ```
 
@@ -73,8 +74,12 @@ twice. Successful summaries count only operations that completed successfully.
 Resolution time is wall time spent handling those conflict sets, including model
 and tool execution, proposal checks, revisions, user review and applicable
 restoration. It excludes initial Git execution, subsequent Git continuation and
-final validation. Waiting for a model is shown only around actual model calls;
-resolver setup and scripted/custom resolvers use the broader resolution stage.
+final validation. Tokens used is the cumulative model token count reported by
+the provider for the invocation, input and output, including compression
+requests; it appears only when the provider reports usage. On a terminal, the
+active spinner also shows this cumulative count while the operation runs.
+Waiting for a model is shown only around actual model calls; resolver setup
+and scripted/custom resolvers use the broader resolution stage.
 
 ## Conflict analysis, review and checks
 
@@ -174,8 +179,9 @@ git-ez. Redirected streams, JSON, version output and the path printed by
 pager that supports ANSI colors, such as `less -R`.
 
 On a capable stderr terminal, active model/tool/check stages use an ASCII spinner
-with elapsed time. Each animation stops before native Git, review prompts or
-final diagnostics. Redirected stderr and terminals without control-sequence
+with elapsed time and, once the provider reports usage, the cumulative model
+tokens of the invocation. Each animation stops before native Git, review prompts
+or final diagnostics. Redirected stderr and terminals without control-sequence
 support receive plain stage lines without animation. Native Git and external
 commands retain their own terminal formatting.
 

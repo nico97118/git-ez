@@ -18,6 +18,11 @@ All notable changes to this project will be documented in this file.
 - Announce context compression in the terminal when the conversation is
   summarized to fit the model context, so the action is visible in default
   interactive mode, not only in the audit log.
+- Recognize more provider wordings for context-length rejections, including
+  TGI, LiteLLM, Bedrock, DeepInfra, Novita, Z.ai, Tencent and gateway
+  payload-size 413 errors, and never classify throttle or output-cap
+  messages, so requests these providers reject as too long are compressed
+  and resent instead of failing opaquely.
 
 ### Changed
 

@@ -6,6 +6,7 @@ package agent
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"strings"
 )
 
@@ -39,6 +40,12 @@ const contextWallRecoveryNote = "The previous request was rejected by the provid
 // contextWallStatuses are the HTTP statuses under which a provider reports a
 // request that is too long for its context.
 var contextWallStatuses = map[int]bool{400: true, 413: true, 422: true}
+
+// contextWallNoBodyStatuses are the statuses under which a rejection with an
+// empty error body is treated as a context-length rejection: gateways
+// commonly drop the body of an oversized request, and compression is the
+// only local remedy.
+var contextWallNoBodyStatuses = map[int]bool{400: true, 413: true}
 
 // contextWallExclusions are wordings that resemble context rejections but
 // name other failures compression cannot fix: throttles and output caps.
@@ -93,10 +100,17 @@ var contextWallPatterns = []string{
 // context-length rejection. It reads the provider error envelope (JSON
 // {"error": {...}} or {"error": "..."}, or plain text) and returns the
 // rejection when both the status and the provider wording indicate one.
-// Excluded wordings (throttles, output caps) never classify.
+// Excluded wordings (throttles, output caps) never classify. A 400/413 with
+// an empty body classifies on status alone.
 // Nil means the failure is not a context wall and needs no recovery.
 func classifyContextRejection(status int, body []byte) *contextWallRejection {
 	if !contextWallStatuses[status] {
+		return nil
+	}
+	if len(bytes.TrimSpace(body)) == 0 {
+		if contextWallNoBodyStatuses[status] {
+			return &contextWallRejection{status: status, message: fmt.Sprintf("HTTP %d with an empty error body", status)}
+		}
 		return nil
 	}
 	message, code := contextWallEnvelope(body)

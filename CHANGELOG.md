@@ -23,6 +23,10 @@ All notable changes to this project will be documented in this file.
   payload-size 413 errors, and never classify throttle or output-cap
   messages, so requests these providers reject as too long are compressed
   and resent instead of failing opaquely.
+- Treat a provider rejection returned with an empty error body as a
+  context-length rejection for HTTP 400 and 413, so gateways that drop the
+  body of an oversized request still trigger the bounded compression and
+  resend.
 
 ### Changed
 

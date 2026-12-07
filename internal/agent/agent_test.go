@@ -603,9 +603,12 @@ func TestClassifyContextRejection(t *testing.T) {
 		{"server error", 500, `{"error":{"message":"This model's maximum context length is 185000 tokens","code":"context_length_exceeded"}}`, false},
 		{"rate limit", 429, `{"error":{"message":"Too many tokens requested in a short window","type":"rate_limit_error"}}`, false},
 		{"wording only", 400, `{"error":{"message":"Internal error while computing the context","type":"server_error"}}`, false},
+		{"no body 400", 400, ``, true},
+		{"no body 413", 413, "   \n\t", true},
 		{"cohere output cap", 400, `{"error":{"message":"max_tokens must be less than the model maximum of 8192","type":"invalid"}}`, false},
 		{"bedrock throttle 400", 400, `{"message":"Too many tokens, please wait before sending new requests."}`, false},
 		{"rate limit 400", 400, `{"error":{"message":"rate limit exceeded for your plan","type":"rate_limit_error"}}`, false},
+		{"no body 422", 422, ``, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			if got := classifyContextRejection(tc.status, []byte(tc.body)); (got != nil) != tc.want {

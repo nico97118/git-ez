@@ -33,7 +33,7 @@ func TestAssistedTerminalLevelsAndStreams(t *testing.T) {
 				testutil.Must(t, g, "config", "ez.model", "fixture")
 				testutil.Must(t, g, "config", "ez.apiKey", "presentation-secret")
 				text := "combined\n"
-				f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Preserve both intentions", Confidence: .95}}
+				f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Preserve both intentions", Confidence: .95}, InputTokens: 12400, OutputTokens: 5600}
 				var out, diag bytes.Buffer
 				args := []string{op, "feature", "--repo", g.Dir, "-y"}
 				if mode != "default" {
@@ -54,7 +54,7 @@ func TestAssistedTerminalLevelsAndStreams(t *testing.T) {
 					t.Fatal(s)
 				}
 				if mode != "--quiet" {
-					for _, want := range []string{"Model: fixture", "1 conflict set resolved (1 file occurrence)", "Resolution time:", "Audit:"} {
+					for _, want := range []string{"Model: fixture", "1 conflict set resolved (1 file occurrence)", "Resolution time:", "Tokens used: 18.0k (input 12.4k, output 5.6k)", "Audit:"} {
 						if !strings.Contains(s, want) {
 							t.Fatal(want, s)
 						}

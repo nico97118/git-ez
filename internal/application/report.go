@@ -32,6 +32,9 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 		}
 		report.Info("  %s resolved (%s)", terminal.Count(r.ConflictSets, "conflict set"), terminal.Count(r.ConflictFiles, "file occurrence"))
 		report.Info("  Resolution time: %.1fs", r.ResolutionTime.Seconds())
+		if total := r.TokensInput + r.TokensOutput; total > 0 {
+			report.Info("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
+		}
 		if r.Directory != "" {
 			report.Info("  Audit: %s", r.Directory)
 		}
@@ -58,6 +61,9 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 		} else {
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: Unable to resolve conflicts.")
 		}
+	}
+	if total := r.TokensInput + r.TokensOutput; total > 0 {
+		report.Diagnostic("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
 	}
 	if r.Directory != "" {
 		report.Diagnostic("  Audit: %s", r.Directory)

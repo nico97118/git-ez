@@ -61,6 +61,7 @@ type session struct {
 	mu                                                 sync.Mutex
 	toolMu                                             sync.Mutex
 	calls, tools, executed, eventID, artifactID, bytes int
+	usageInput, usageOutput                            int
 	wallRejection                                      *contextWallRejection
 	wallAttempts                                       int
 	lastInputTokens                                    int
@@ -166,7 +167,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		if s.closeTransport != nil {
 			s.closeTransport()
 		}
-		summary := map[string]any{"runtime": "genkit", "provider": a.Config.Provider, "model": a.Config.Model, "model_calls": s.calls, "tool_calls": s.tools, "events": s.eventID, "artifact_bytes": s.bytes, "status": "failed"}
+		summary := map[string]any{"runtime": "genkit", "provider": a.Config.Provider, "model": a.Config.Model, "model_calls": s.calls, "tool_calls": s.tools, "input_tokens": s.usageInput, "output_tokens": s.usageOutput, "events": s.eventID, "artifact_bytes": s.bytes, "status": "failed"}
 		if analysis != nil {
 			summary["phase"] = "analysis"
 		}
@@ -202,7 +203,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		}
 		if stop.Retain != nil {
 			status, _ := summary["status"].(string)
-			if e := stop.Retain(resolver.Evidence{Runtime: "genkit", Directory: j.Directory, ModelCalls: s.calls, ToolCalls: s.tools, Status: status}); e != nil {
+			if e := stop.Retain(resolver.Evidence{Runtime: "genkit", Directory: j.Directory, ModelCalls: s.calls, ToolCalls: s.tools, InputTokens: s.usageInput, OutputTokens: s.usageOutput, Status: status}); e != nil {
 				err = errors.Join(err, e)
 			}
 		}
@@ -501,6 +502,16 @@ func (s *session) noteInputTokens(tokens int) {
 	s.lastInputTokens = tokens
 	s.mu.Unlock()
 }
+func (s *session) noteUsage(input, output int) {
+	if input == 0 && output == 0 {
+		return
+	}
+	s.mu.Lock()
+	s.usageInput += input
+	s.usageOutput += output
+	s.mu.Unlock()
+	s.report.NoteUsage(input, output)
+}
 
 // lastInput is the input token count reported by the newest successful model
 // call: the context size the provider's usable limit must exceed.
@@ -542,6 +553,7 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			s.report.Detail("  Model request finished (failed: %t)", e != nil)
 			if response != nil && response.Usage != nil {
 				u := response.Usage
+				s.noteUsage(u.InputTokens, u.OutputTokens)
 				if u.InputTokens != 0 || u.OutputTokens != 0 || u.TotalTokens != 0 {
 					s.report.Detail("  Reported tokens: input %d, output %d, total %d", u.InputTokens, u.OutputTokens, u.TotalTokens)
 				}

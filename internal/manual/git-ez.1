@@ -75,9 +75,11 @@ Native Git stdout and stderr retain their routing. Native-only success adds no
 git-ez summary. Progress, assisted summaries, reviews and recovery advice use
 stderr. Help, version, audit results and probe reports use stdout.
 .PP
-Capable stderr terminals receive elapsed-time spinners; pipes and dumb terminals
-receive stage lines without animation. No colors are used, including when
-NO_COLOR is set. Model tokens, reasoning and tool payloads are not streamed.
+Capable stderr terminals receive elapsed-time spinners that also show the
+cumulative token count once the provider reports usage; pipes and dumb
+terminals receive stage lines without animation. No colors are used, including
+when NO_COLOR is set. Model tokens, reasoning and tool payloads are not
+streamed.
 .PP
 Review separates captured diffs and model-reported rationale from git-ez content
 checks and user check results. Numerical model confidence remains in the audit.

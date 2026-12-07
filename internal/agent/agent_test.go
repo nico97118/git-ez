@@ -195,6 +195,36 @@ func TestProductionProvidersExecuteNativeToolsThroughEngine(t *testing.T) {
 		})
 	}
 }
+func TestTokenUsageIsAccumulatedIntoEvidenceAndResult(t *testing.T) {
+	c, g, f, close := setup(t, "openai", read("file.txt"), write("file.txt", "combined\n"), finish(.95))
+	defer close()
+	f.mu.Lock()
+	f.tokenInput = 25
+	f.tokenOutput = 7
+	f.mu.Unlock()
+	r, e := runEngine(t, c, g)
+	if e != nil || !r.Integrated {
+		t.Fatal(r, e)
+	}
+	if r.TokensInput != 75 || r.TokensOutput != 21 {
+		t.Fatal(r)
+	}
+	session, globErr := filepath.Glob(filepath.Join(r.Directory, "agent-*", "session.json"))
+	if globErr != nil || len(session) != 1 {
+		t.Fatal(session, globErr)
+	}
+	raw, readErr := os.ReadFile(session[0])
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	var summary map[string]any
+	if e := json.Unmarshal(raw, &summary); e != nil {
+		t.Fatal(e)
+	}
+	if summary["input_tokens"] != float64(75) || summary["output_tokens"] != float64(21) {
+		t.Fatal(summary)
+	}
+}
 func TestFinishErrorsAndFeedback(t *testing.T) {
 	cases := map[string][]step{
 		"missing": {{text: "All done"}}, "low-confidence": {read("file.txt"), write("file.txt", "combined\n"), finish(.1)},

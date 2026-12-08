@@ -1,6 +1,7 @@
 let active = 0;
 let visibleSlide;
 const controllers = [];
+let experienceIntro, automaticIntro, technicalSlides;
 const partSections = [...document.querySelectorAll(".deckpart")];
 const partTabs = [...document.querySelectorAll("[data-part]")];
 const template = document.getElementById("part-template");
@@ -45,6 +46,12 @@ function slideNumber(partIndex, slideIndex) {
 function partLabel(index) {
   return partTabs[index]?.textContent.trim() ?? "Conclusion";
 }
+// Sequential navigation may consume an internal slide step before changing slides.
+function navigate(part, index, direction) {
+  if (part.stepFragment?.(direction)) return;
+  part.go(index + direction, direction);
+}
+
 function bindNavigation(root, part) {
   const jump = root.querySelector("[data-jump]");
   controllers.forEach((chapter, partIndex) => {
@@ -73,9 +80,9 @@ function bindNavigation(root, part) {
     }
   };
   root.querySelector("[data-prev]").onclick = () =>
-    part.go(Number(jump.selectedOptions[0].dataset.slideIndex) - 1);
+    navigate(part, Number(jump.selectedOptions[0].dataset.slideIndex), -1);
   root.querySelector("[data-next]").onclick = () =>
-    part.go(Number(jump.selectedOptions[0].dataset.slideIndex) + 1);
+    navigate(part, Number(jump.selectedOptions[0].dataset.slideIndex), 1);
   root.querySelector("[data-reset]").onclick = part.reset;
 }
 function updateGlobal(k, n) {
@@ -97,7 +104,7 @@ function switchPart(k, slideIndex = 0) {
 {
   const root = document.querySelector("#part0");
   let index = 0,
-    step = 3,
+    step = 0,
     reveal = false;
   const $ = (id) => root.querySelector(`[data-${id}], #${id}`);
   const pre = (s) => "<pre>" + escapeHTML(s) + "</pre>";
@@ -231,19 +238,13 @@ function switchPart(k, slideIndex = 0) {
         pre(
           "$ git rebase upstream/main\nCONFLICT (content): Merge conflict in src/parser.c\nCONFLICT (content): Merge conflict in src/network.c\nCONFLICT (content): Merge conflict in src/config.c\nerror: could not apply 8a3f2d1...",
         ) +
-        '<h2 class="amber">C’était il y a deux heures.</h2><small class="annotation">Toute ressemblance avec un vendredi à 17 h serait purement fortuite.</small>',
-      note: "Demander qui a déjà lancé un rebase vendredi à 17 h. Terminal fictif.",
+        '<h2 class="amber">C’était il y a deux heures.</h2>',
+      note: "Terminal fictif.",
     },
     {
       title: "Et le mois prochain, on recommence.",
       layout: "diagram",
-      body: () =>
-        graph(true) +
-        '<nav><button id="replay">Rejouer</button><span>' +
-        step +
-        ' / 3</span><button id="advance" ' +
-        (step === 3 ? "disabled" : "") +
-        ">Intégration suivante ›</button></nav>",
+      body: () => graph(true),
       note: "Prendre le cas d’un fork FreeBSD : un correctif arrive en amont et il faut le réintégrer sans perdre les changements du fork.",
     },
     {
@@ -301,7 +302,7 @@ function switchPart(k, slideIndex = 0) {
         '<p class="green">✓ Conflit textuel résolu<br>✓ Compilation réussie (hypothèse)<br>✓ Correctif de sécurité conservé</p>' +
         (reveal
           ? '<h2 class="red">Mauvaise nouvelle : ça fuit.</h2><p class="red">Le tampon n’est pas libéré en cas d’erreur.</p>'
-          : '<button id="reveal">Quel est le problème ?</button>'),
+          : ""),
       note: "Faire identifier la fuite par le public avant révélation. Compilation hypothétique.",
     },
     {
@@ -310,7 +311,7 @@ function switchPart(k, slideIndex = 0) {
       body:
         pre(
           "if (!validate_data(buf)) {\n    free(buf);\n    return -EINVAL;\n}\nint ret = parse_data(buf);\nfree(buf);\nreturn ret;",
-        ) +
+        ).replace("free(buf);", '<span class="amber">free(buf);</span>') +
         tiles([
           "✓ Validation préservée",
           "✓ Tampon libéré sur les chemins présentés",
@@ -330,25 +331,13 @@ function switchPart(k, slideIndex = 0) {
       note: "Demander au public quelle partie de l’investigation lui prend le plus de temps.",
     },
     {
-      title: "git-ez",
-      layout: "code",
-      body:
-        "<p>Un assistant spécialisé dans les intégrations Git.</p>" +
-        pre("$ git ez rebase main"),
-      note: "Révéler le produit maintenant.",
-    },
-    {
-      title: "Pas de conflit ? Pas de LLM.",
+      title: 'Et si Git pouvait demander de l’aide ?',
       layout: "diagram",
-      body:
-        '<div class="flow">Intégration Git native<br>↓<br>Conflit ?</div>' +
-        tiles([
-          '<b class="green">Oui, éligible</b><p>Assistance LLM → proposition → contrôles → continuation</p>',
-          "<b>Non</b><p>Git uniquement · validation éventuelle</p>",
-        ]) +
-        '<p class="amber">Une fusion automatique peut néanmoins introduire une régression sémantique.</p>',
-      note: "Une fusion automatique peut introduire une régression. Pas de réparation automatique hors conflit.",
+      body: `<svg class="technical-diagram" viewBox="0 0 640 180" role="img" font-family="system-ui,sans-serif"><rect x="15" y="35" width="260" height="110" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/><rect x="365" y="35" width="260" height="110" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><g font-family="monospace"><text x="145" y="66" font-size="18" fill="var(--text)" text-anchor="middle">git rebase main</text><text x="495" y="66" font-size="18" fill="var(--text)" text-anchor="middle">git <tspan fill="var(--green)" font-weight="600">ez<animate attributeName="opacity" from="0" to="1" dur="0.65s" begin="0.25s" fill="freeze"/></tspan> rebase main</text></g><text x="145" y="96" font-size="15" fill="var(--red)" text-anchor="middle" font-weight="600" data-en="CONFLICT">CONFLIT</text><text x="145" y="120" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Manual investigation">Investigation manuelle</text><text x="495" y="96" font-size="15" fill="var(--green)" text-anchor="middle" font-weight="600" data-en="Assisted resolution">Résolution assistée</text><text x="495" y="120" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Developer retains control">Le développeur garde la main</text><path d="M290 90H348L338 82M348 90L338 98" fill="none" stroke="var(--green)" stroke-width="1.6"/></svg>`,
+      note: 'Révéler git-ez par la commande, puis passer à son usage.',
     },
+  ];
+  experienceIntro = [
     {
       title: "Utiliser git-ez",
       layout: "code",
@@ -365,20 +354,62 @@ function switchPart(k, slideIndex = 0) {
     {
       title: "Résolution interactive",
       layout: "diagram",
-      body:
-        steps([
-          "Analyse · comprendre avant de modifier",
-          "Orientation · apporter du contexte",
-          "Proposition · examiner le diff",
-          "Validation · consulter les contrôles",
-        ]) +
-        `<ul class="action-options" role="list">
-          <li class="green" data-en="Accept">Accepter</li>
-          <li class="amber" data-en="Revise">Réviser</li>
-          <li class="red" data-en="Stop">Arrêter</li>
-        </ul><small class="annotation">Mode interactif par défaut.</small>`,
+      body: `<svg class="interactive-flow" viewBox="0 0 690 250" role="img" aria-labelledby="interactive-flow-title" font-family="system-ui, sans-serif" fill="currentColor" text-anchor="middle">
+          <title id="interactive-flow-title" data-en="Interactive resolution workflow">Parcours de résolution interactive</title>
+          <defs>
+            <marker id="interactive-arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="var(--muted)"/></marker>
+            <marker id="interactive-revise" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 Z" fill="var(--amber)"/></marker>
+          </defs>
+          <g fill="var(--surface)" stroke="var(--line)" stroke-width="1.5">
+            <rect x="5" y="12" width="155" height="58" rx="4"/>
+            <rect x="180" y="12" width="155" height="58" rx="4"/>
+            <rect x="355" y="12" width="155" height="58" rx="4"/>
+            <rect x="530" y="12" width="155" height="58" rx="4"/>
+          </g>
+          <g font-size="14" font-weight="600">
+            <text x="82.5" y="34" data-en="Analysis">Analyse</text>
+            <text x="257.5" y="34" data-en="Guidance">Orientation</text>
+            <text x="432.5" y="34" data-en="Proposal">Proposition</text>
+            <text x="607.5" y="34" data-en="Validation">Validation</text>
+          </g>
+          <g fill="var(--muted)" font-size="11">
+            <text x="82.5" y="52" data-en="Understand before editing">Comprendre avant d’éditer</text>
+            <text x="257.5" y="52" data-en="Provide context">Apporter du contexte</text>
+            <text x="432.5" y="52" data-en="Inspect the diff">Examiner le diff</text>
+            <text x="607.5" y="52" data-en="Review checks">Consulter les contrôles</text>
+          </g>
+          <g fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#interactive-arrow)">
+            <path d="M160 41 H180"/><path d="M335 41 H355"/><path d="M510 41 H530"/>
+            <path d="M607.5 70 V95"/>
+            <path d="M545 125 H490"/>
+            <path d="M607.5 155 V197"/>
+            <path d="M607.5 155 V178 H432.5 V197"/>
+          </g>
+          <path d="M607.5 95 L670 125 L607.5 155 L545 125 Z" fill="#58a6ff0b" stroke="var(--blue)" stroke-width="1.5"/>
+          <text x="607.5" y="121" font-size="12" font-weight="600" fill="var(--blue)" data-en="Developer">Développeur</text>
+          <text x="607.5" y="136" font-size="11" fill="var(--blue)" data-en="decision">décide</text>
+          <rect x="375" y="105" width="115" height="40" rx="4" fill="#f2b84b0b" stroke="var(--amber)"/>
+          <text x="432.5" y="130" font-size="14" font-weight="600" fill="var(--amber)" data-en="Revise">Réviser</text>
+          <path d="M432.5 105 V70" fill="none" stroke="var(--amber)" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#interactive-revise)"/>
+          <rect x="375" y="197" width="115" height="40" rx="4" fill="#f08b8b0b" stroke="var(--red)"/>
+          <text x="432.5" y="222" font-size="14" font-weight="600" fill="var(--red)" data-en="Stop">Arrêter</text>
+          <rect x="550" y="197" width="115" height="40" rx="4" fill="#3ddc970b" stroke="var(--green)"/>
+          <text x="607.5" y="222" font-size="14" font-weight="600" fill="var(--green)" data-en="Accept">Accepter</text>
+        </svg><small class="annotation">Mode interactif par défaut.</small>`,
       note: "Mode interactif par défaut, analyse préalable en lecture seule.",
     },
+    {
+      title: "On lance un rebase ?",
+      layout: "code",
+      body:
+        pre("$ git ez rebase main") +
+        paragraph(
+          "On va rejouer le même conflit. La première fois, on examine le diff et on demande une retouche. La seconde, git-ez applique la proposition automatiquement.",
+        ),
+      note: "Passer au scénario de stock. Inviter le public à repérer ce que la première proposition interactive a oublié.",
+    },
+  ];
+  automaticIntro = [
     {
       title: "Automatiser une intégration",
       layout: "code",
@@ -387,155 +418,125 @@ function switchPart(k, slideIndex = 0) {
       ),
       note: "Tâches planifiées, CI, tests, rapports. Contrôles d’intégrité maintenus.",
     },
+  ];
+  technicalSlides = [
     {
       title: "Architecture de git-ez",
       layout: "diagram",
-      body: `<svg class="architecture" viewBox="0 0 340 350" role="img" aria-labelledby="architecture-title"
-          font-family="system-ui, sans-serif" fill="currentColor" text-anchor="middle">
-          <title id="architecture-title">Responsabilités du moteur git-ez, de Git natif et du Resolver</title>
-          <rect x="100" y="12" width="140" height="37" rx="4" fill="#8b949e15" stroke="#8b949e"/>
-          <text x="170" y="35" font-size="12" font-weight="600">CLI git-ez</text>
-          <path d="M170 49 V73" stroke="currentColor" opacity=".6" stroke-width="1.5"/>
-          <rect x="17" y="73" width="306" height="105" rx="5" fill="#58a6ff0b" stroke="var(--blue)"/>
-          <text x="170" y="94" fill="var(--blue)" font-size="13" font-weight="600">Moteur git-ez</text>
-          <g fill="#58a6ff16">
-            <rect x="28" y="108" width="136" height="25" rx="3"/>
-            <rect x="176" y="108" width="136" height="25" rx="3"/>
-            <rect x="28" y="140" width="136" height="25" rx="3"/>
-            <rect x="176" y="140" width="136" height="25" rx="3"/>
-          </g>
-          <g font-size="10">
-            <text x="96" y="124">État de l’intégration</text>
-            <text x="244" y="124" data-en="Checks">Contrôles</text>
-            <text x="96" y="156">Index et continuation</text>
-            <text x="244" y="156">Audit</text>
-          </g>
-          <path d="M85 178 V211 M252 178 V211" stroke="currentColor" opacity=".6" stroke-width="1.5"/>
-          <rect x="15" y="211" width="140" height="90" rx="4" stroke="#8b949e" fill="#8b949e09"/>
-          <rect x="182" y="211" width="143" height="90" rx="4" stroke="var(--green)" fill="#3ddc970b"/>
-          <g font-weight="600" font-size="13">
-            <text x="85" y="233">Git natif</text>
-            <text x="253" y="233" fill="var(--green)">Resolver / LLM</text>
-          </g>
-          <g font-size="11">
-            <text x="85" y="254">Merge / rebase</text>
-            <text x="85" y="272">Index</text>
-            <text x="85" y="289">Continuation</text>
-            <text x="253" y="254">Investigation</text>
-            <text x="253" y="272" data-en="Context">Contexte</text>
-            <text x="253" y="289" data-en="Proposal">Proposition</text>
-          </g>
-          <path d="M172 193 V321" stroke="#8b949e" stroke-dasharray="4 4"/>
-          <g font-size="10">
-            <text x="85" y="335">Opérations Git</text>
-            <text x="253" y="335">Assistance probabiliste</text>
-          </g>
-        </svg>`,
-      note: "Expliquer que le moteur contrôle l’indexation et que Git exécute la continuation.",
+      body: `<svg class="technical-diagram" viewBox="0 0 720 370" role="img" aria-labelledby="arch-title" font-family="system-ui,sans-serif"><title id="arch-title">arch</title><defs><marker id="arch-arrow" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="var(--muted)"/></marker><marker id="arch-rev" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--amber)"/></marker></defs><rect x="245" y="5" width="230" height="38" rx="5" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5"/><text x="360.0" y="29.0" font-size="15" fill="var(--muted)" font-weight="600" text-anchor="middle" data-en="Native Git">Git natif</text><path d="M360 47V65" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arch-arrow)" marker-start="url(#arch-arrow)"/><rect x="55" y="70" width="610" height="82" rx="5" fill="#58a6ff0b" stroke="var(--blue)" stroke-width="1.5"/><text x="360" y="91" font-size="17" fill="var(--blue)" font-weight="600" text-anchor="middle" data-en="git-ez Engine">Moteur git-ez</text><rect x="65" y="105" width="140" height="33" rx="5" fill="#58a6ff12" stroke="#58a6ff33" stroke-width="1.5"/><text x="135" y="126" font-size="12" fill="var(--text)" font-weight="400" text-anchor="middle" data-en="Git lifecycle">Cycle de vie Git</text><rect x="215" y="105" width="140" height="33" rx="5" fill="#58a6ff12" stroke="#58a6ff33" stroke-width="1.5"/><text x="285" y="126" font-size="12" fill="var(--text)" font-weight="400" text-anchor="middle" data-en="State &amp; invariants">État et invariants</text><rect x="365" y="105" width="140" height="33" rx="5" fill="#58a6ff12" stroke="#58a6ff33" stroke-width="1.5"/><text x="435" y="126" font-size="12" fill="var(--text)" font-weight="400" text-anchor="middle" data-en="Validation">Validation</text><rect x="515" y="105" width="140" height="33" rx="5" fill="#58a6ff12" stroke="#58a6ff33" stroke-width="1.5"/><text x="585" y="126" font-size="12" fill="var(--text)" font-weight="400" text-anchor="middle" data-en="Staging &amp; audit">Index et audit</text><path d="M240 152V218" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arch-arrow)"/><path d="M480 218V152" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arch-arrow)"/><text x="233" y="169" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="end" data-en="Stop / context">Stop / contexte</text><text x="487" y="210" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="start" data-en="Decision / confidence">Decision / confiance</text><path d="M8 185H712" stroke="var(--neutral)" stroke-dasharray="5 4"/><rect x="8" y="175" width="168" height="21" rx="5" fill="var(--bg)" stroke="var(--line)" stroke-width="1.5"/><text x="92" y="189" font-size="11" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Authority boundary">Frontière d’autorité</text><rect x="115" y="220" width="490" height="58" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="360.0" y="249.0" font-size="15" fill="var(--green)" font-weight="600" text-anchor="middle">Resolver / Genkit</text><text x="360.0" y="267.0" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Investigate · Edit · Execute · Iterate">Investiguer · Éditer · Exécuter · Itérer</text><path d="M240 278V294H185V307" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arch-arrow)" marker-start="url(#arch-arrow)"/><path d="M480 278V294H535V307" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#arch-arrow)" marker-start="url(#arch-arrow)"/><rect x="55" y="311" width="260" height="52" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="185.0" y="337.0" font-size="15" fill="var(--green)" font-weight="600" text-anchor="middle" data-en="Local tools">Outils locaux</text><text x="185.0" y="355.0" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Filesystem / shell">Fichiers / shell</text><rect x="405" y="311" width="260" height="52" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="535.0" y="337.0" font-size="15" fill="var(--green)" font-weight="600" text-anchor="middle" data-en="LLM provider">Fournisseur LLM</text><text x="535.0" y="355.0" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Inference / tool calls">Inférence / appels d’outils</text></svg><p class="annotation" data-en="Delegate resolution, retain control.">Déléguer la résolution, conserver le contrôle.</p>`,
+      note: "Le moteur pilote Git ; le Resolver travaille dans le worktree. Stop transmet le contexte, Decision la justification et la confiance, pas un patch. Les commandes locales sont encadrées, pas isolées par un sandbox.",
     },
     {
-      title: "Contrôles et validation",
+      title: "Périmètre d’intervention",
       layout: "diagram",
-      body:
-        steps([
-          "Contrôles d’intégrité",
-          "Validation indépendante",
-          "Revue humaine",
-          "Vérification finale",
-        ]) +
-        '<p class="amber">Pas de garantie de correction sémantique. Pas de sandbox système pour les commandes du modèle.</p>',
-      note: "Validation facultative. Pas de garantie sémantique ni de sandbox système pour les commandes du modèle.",
+      body: `<svg class="technical-diagram" viewBox="0 0 720 306" role="img" aria-labelledby="worktree-title" font-family="system-ui,sans-serif"><title id="worktree-title">worktree</title><defs><marker id="worktree-arrow" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="var(--muted)"/></marker><marker id="worktree-rev" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--amber)"/></marker></defs><rect x="8" y="8" width="530" height="290" rx="5" fill="#161b2255" stroke="var(--neutral)" stroke-width="1.5"/><text x="23" y="32" font-size="16" fill="var(--text)" font-weight="600" text-anchor="start" data-en="Project worktree">Worktree du projet</text><rect x="23" y="44" width="500" height="239" rx="5" fill="#58a6ff09" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="38" y="67" font-size="15" fill="var(--blue)" font-weight="600" text-anchor="start" data-en="Investigation scope">Périmètre d’investigation</text><rect x="38" y="82" width="143" height="36" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/><text x="109.5" y="105" font-size="13" fill="var(--muted)" font-weight="400" text-anchor="middle" font-family="monospace">README.md</text><rect x="195" y="82" width="143" height="36" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/><text x="266.5" y="105" font-size="13" fill="var(--muted)" font-weight="400" text-anchor="middle" font-family="monospace">docs/</text><rect x="352" y="82" width="143" height="36" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/><text x="423.5" y="105" font-size="13" fill="var(--muted)" font-weight="400" text-anchor="middle" font-family="monospace">config/</text><rect x="38" y="132" width="470" height="136" rx="5" fill="#3ddc9709" stroke="var(--green)" stroke-width="1.5" stroke-dasharray="5 4"/><text x="52" y="154" font-size="14" fill="var(--green)" font-weight="600" text-anchor="start" data-en="Resolution scope — example">Périmètre de résolution — exemple</text><rect x="52" y="166" width="210" height="32" rx="5" fill="var(--surface)" stroke="var(--red)" stroke-width="1.5"/><text x="157" y="187" font-size="13" fill="var(--red)" font-weight="400" text-anchor="middle" font-family="monospace">src/stock.c</text><rect x="276" y="166" width="210" height="32" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="381" y="187" font-size="13" fill="var(--green)" font-weight="400" text-anchor="middle" font-family="monospace">src/stock.h</text><rect x="52" y="205" width="210" height="32" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="157" y="226" font-size="13" fill="var(--green)" font-weight="400" text-anchor="middle" font-family="monospace">src/order.c</text><rect x="276" y="205" width="210" height="32" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="381" y="226" font-size="13" fill="var(--green)" font-weight="400" text-anchor="middle" font-family="monospace">tests/test_stock.c</text><rect x="554" y="8" width="158" height="290" rx="5" fill="var(--surface)" stroke="var(--neutral)" stroke-width="1.5"/><text x="633" y="32" font-size="13" fill="var(--text)" font-weight="600" text-anchor="middle" data-en="Git control plane">État de contrôle Git</text><rect x="565" y="49" width="136" height="32" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/><text x="633" y="70" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="HEAD">HEAD</text><rect x="565" y="93" width="136" height="32" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/><text x="633" y="114" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Index">Index</text><rect x="565" y="137" width="136" height="32" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/><text x="633" y="158" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Refs">Références</text><rect x="565" y="181" width="136" height="32" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.5"/><text x="633" y="202" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Operation state">État opération</text><text x="633" y="269" font-size="12" fill="var(--blue)" font-weight="600" text-anchor="middle" data-en="Engine authority">Autorité du moteur</text></svg><p class="annotation" data-en="Red: conflicted file. Green: supporting edits (example). The worktree is not an OS sandbox.">Rouge : fichier en conflit. Vert : modifications complémentaires (exemple). Le worktree n’est pas un sandbox système.</p>`,
+      note: "Le périmètre de résolution est illustratif, pas une liste de fichiers préautorisés. L’agent peut explorer le contexte du projet et modifier des fichiers non conflictuels si nécessaire. L’analyse préalable est en lecture seule.",
     },
     {
-      title: "Mais qu’a réellement fait le LLM ?",
-      layout: "code",
-      body:
-        pre(
-          "$ git ez audit list\n$ git ez audit show\n$ git ez audit export --output result.audit",
-        ) +
-        "<p>Le journal local consigne les requêtes, les outils appelés, les décisions et les résultats.</p>",
-      note: "Rappeler que l’audit est local et peut contenir des informations sensibles.",
+      title: "Cycle d’une résolution",
+      layout: "diagram",
+      body: `<svg class="technical-diagram" viewBox="0 0 720 538" role="img" aria-labelledby="life-title" font-family="system-ui,sans-serif"><title id="life-title">life</title><defs><marker id="life-arrow" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="var(--muted)"/></marker><marker id="life-rev" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--amber)"/></marker></defs><rect x="245" y="5" width="240" height="56" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="365" y="33" font-size="15" fill="var(--blue)" font-weight="600" text-anchor="middle" data-en="Native Git integration">Intégration Git native</text><text x="365" y="51" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle">Merge / rebase / cherry-pick</text><path d="M365 61V73" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#life-arrow)"/><g transform="translate(0 70)"><path d="M365 7L439 40L365 73L291 40Z" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="365" y="37" font-size="14" fill="var(--blue)" font-weight="600" text-anchor="middle" data-en="Conflict?">Conflit ?</text><path d="M439 40H527" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#life-arrow)"/><text x="480" y="31" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="No">Non</text><rect x="531" y="16" width="165" height="48" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="613.5" y="45.0" font-size="15" fill="var(--green)" font-weight="600" text-anchor="middle" data-en="Completed">Terminée</text><path d="M365 73V94" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#life-arrow)"/><text x="384" y="88" font-size="11" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Yes">Oui</text><rect x="245" y="98" width="240" height="40" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="365.0" y="123.0" font-size="15" fill="var(--blue)" font-weight="600" text-anchor="middle" data-en="Capture state &amp; context">Capturer état et contexte</text><path d="M365 138V157" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#life-arrow)"/><rect x="245" y="161" width="240" height="58" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="365.0" y="190.0" font-size="15" fill="var(--green)" font-weight="600" text-anchor="middle" data-en="Agentic resolution">Résolution agentique</text><text x="365.0" y="208.0" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Investigate · Edit · Test">Investiguer · Éditer · Tester</text><path d="M365 219V238" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#life-arrow)"/><rect x="245" y="242" width="240" height="48" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="365.0" y="266.0" font-size="15" fill="var(--green)" font-weight="600" text-anchor="middle">finish()</text><text x="365.0" y="284.0" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Rationale &amp; confidence">Justification et confiance</text><path d="M365 290V307" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#life-arrow)"/><path d="M365 309L460 347L365 385L270 347Z" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="365" y="341" font-size="13" fill="var(--blue)" font-weight="600" text-anchor="middle" data-en="Engine checks">Contrôles moteur</text><text x="365" y="358" font-size="11" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="+ interactive review">+ revue interactive</text><path d="M270 347H134V190H241" fill="none" stroke="var(--amber)" stroke-width="1.6" marker-end="url(#life-rev)" stroke-dasharray="5 4"/><text x="149" y="337" font-size="12" fill="var(--amber)" font-weight="400" text-anchor="middle" data-en="Revise">Réviser</text><path d="M460 347H532" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#life-arrow)"/><text x="496" y="337" font-size="11" fill="var(--red)" font-weight="400" text-anchor="middle" data-en="Rejected">Refus</text><rect x="536" y="326" width="160" height="42" rx="5" fill="var(--surface)" stroke="var(--red)" stroke-width="1.5"/><text x="616.0" y="352.0" font-size="15" fill="var(--red)" font-weight="600" text-anchor="middle" data-en="Stop">Arrêt</text><path d="M365 385V409" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#life-arrow)"/><text x="405" y="400" font-size="11" fill="var(--green)" font-weight="400" text-anchor="middle" data-en="Accepted">Accepté</text><rect x="245" y="413" width="240" height="50" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="365.0" y="438.0" font-size="15" fill="var(--blue)" font-weight="600" text-anchor="middle" data-en="Staging &amp; continuation">Index et continuation</text><text x="365.0" y="456.0" font-size="12" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Engine only">Moteur uniquement</text><path d="M245 438H10V40H287" fill="none" stroke="var(--muted)" stroke-width="1.6" marker-end="url(#life-arrow)"/><text x="126" y="455" font-size="11" fill="var(--muted)" font-weight="400" text-anchor="middle" data-en="Next conflict / completion">Conflit suivant / fin</text></g></svg>`,
+      note: "La boucle représente une intégration merge/rebase/cherry-pick pilotée par le moteur. Sans conflit, une fusion automatique peut néanmoins introduire une régression sémantique. Les contrôles et le seuil de confiance peuvent interrompre l’intégration ; pas de garantie d’arbitrage produit.",
+    },
+    {
+      title: "Contrôles et limites",
+      layout: "diagram",
+      body: `<div class="grid"><div><b style="color:var(--blue)" data-en="Process integrity">Intégrité du processus</b><p data-en="HEAD, index, references, operation state">HEAD, index, références, état de l’opération</p><p data-en="Proposal integrity, conflict markers, confidence threshold">Intégrité de la proposition, marqueurs de conflit, seuil de confiance</p></div><div><b style="color:var(--green)" data-en="Functional qualification">Qualification fonctionnelle</b><p data-en="Optional independent validation and human review in interactive mode">Validation indépendante facultative et revue humaine en mode interactif</p><p data-en="Final checks before staging">Vérifications finales avant indexation</p></div></div><p class="amber" data-en="No guarantee of semantic correctness. Execution policy, not an OS sandbox.">Pas de garantie de correction sémantique. Politique d’exécution, pas de sandbox système.</p>`,
+      note: "Les invariants sont vérifiés par le moteur. La confiance du modèle n’est pas une probabilité calibrée. Les tests qualifient les comportements couverts, pas toutes les intentions.",
+    },
+    {
+      title: "Que journalise git-ez ?",
+      layout: "diagram",
+      body: `<svg class="technical-diagram" viewBox="0 0 760 362" role="img" aria-labelledby="audit26-title" font-family="system-ui,sans-serif"><title id="audit26-title" data-en="Audit architecture">Architecture de l’audit</title><defs><marker id="audit26-arrow" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--muted)"/></marker></defs><text x="380" y="16" font-size="13" fill="var(--muted)" text-anchor="middle" font-family="monospace">ez/audits/&lt;run-id&gt;/</text><rect x="160" y="28" width="440" height="70" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="380" y="50" font-size="17" fill="var(--blue)" text-anchor="middle" font-weight="600" font-family="monospace">report.json</text><text x="380" y="70" font-size="12" fill="var(--text)" text-anchor="middle" data-en="Operation · Outcome · Git state · Validation">Opération · Résultat · État Git · Validation</text><text x="380" y="86" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Duration · Model calls · Token usage">Durée · Appels modèle · Tokens</text><path d="M380 98V136" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#audit26-arrow)"/><text x="394" y="113" font-size="11" fill="var(--muted)" text-anchor="start" font-family="monospace">audit_path</text><text x="394" y="128" font-size="10" fill="var(--muted)" text-anchor="start" data-en="When detailed evidence exists">Si un journal détaillé existe</text><rect x="160" y="139" width="440" height="78" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="380" y="161" font-size="17" fill="var(--blue)" text-anchor="middle" font-weight="600" font-family="monospace">run.json</text><text x="380" y="178" font-size="12" fill="var(--text)" text-anchor="middle" data-en="Conflict stops · Review rounds · Agent sessions">Conflits · Propositions · Sessions agent</text><text x="380" y="194" font-size="11" fill="var(--text)" text-anchor="middle" data-en="Decisions · Rationale · Confidence · Validation">Décisions · Justification · Confiance · Validation</text><text x="380" y="208" font-size="10" fill="var(--muted)" text-anchor="middle" data-en="Identifiers and artifact references">Identifiants et références aux artefacts</text><path d="M380 217V235H122V249" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#audit26-arrow)"/><path d="M380 217V249" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#audit26-arrow)"/><path d="M380 235H638V249" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#audit26-arrow)"/><rect x="10" y="252" width="224" height="105" rx="5" fill="var(--surface)" stroke="var(--red)" stroke-width="1.5"/><text x="122" y="274" font-size="14" fill="var(--red)" text-anchor="middle" font-weight="600" data-en="Conflict evidence">Traces du conflit</text><text x="122" y="293" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">conflict.diff</text><path d="M24 330H220" stroke="var(--line)"/><text x="122" y="347" font-size="11" fill="var(--muted)" text-anchor="middle" data-en="Conflicting changes">Modifications en conflit</text><rect x="268" y="252" width="224" height="105" rx="5" fill="var(--surface)" stroke="var(--amber)" stroke-width="1.5"/><text x="380" y="274" font-size="14" fill="var(--amber)" text-anchor="middle" font-weight="600" data-en="Resolution proposals">Propositions</text><text x="380" y="293" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">worktree.diff</text><text x="380" y="308" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">files.json → files/*.bin</text><path d="M282 330H478" stroke="var(--line)"/><text x="380" y="347" font-size="11" fill="var(--muted)" text-anchor="middle" data-en="Diff and file snapshots">Diff et captures des fichiers</text><rect x="526" y="252" width="224" height="105" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="638" y="274" font-size="14" fill="var(--green)" text-anchor="middle" font-weight="600" data-en="Agent activity">Activité de l’agent</text><text x="638" y="293" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">session.json · events.jsonl</text><text x="638" y="308" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">stdout · stderr</text><text x="638" y="323" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">tool-results.jsonl</text><path d="M540 330H736" stroke="var(--line)"/><text x="638" y="347" font-size="11" fill="var(--muted)" text-anchor="middle" data-en="Model events · Tool execution">Événements modèle et outils</text></svg>`,
+      note: "Le rapport compact existe aussi sans intervention du LLM. Le manifest détaillé associe les conflits, les décisions et les artefacts ; les captures dépendent du déroulement. Le journal est local et peut contenir des informations sensibles.",
     },
     {
       title: "Choix du modèle",
-      layout: "comparison",
-      body:
-        tiles([
-          '<b class="green">Local</b><p>Ollama</p>',
-          '<b style="color:var(--blue)">Distant</b><p>OpenAI-compatible</p>',
-        ]) +
-        pre(
-          "$ git config ez.provider ollama\n$ git config ez.model qwen3:8b\n$ git ez probe",
-        ) +
-        "<p>Confidentialité, coûts, performances : à vous de choisir le compromis.</p>",
-      note: "Probe vérifie la compatibilité technique, pas la qualité.",
-    },
-    {
-      title: "On lance un rebase ?",
-      layout: "code",
-      body:
-        pre("$ git ez rebase main") +
-        paragraph(
-          "On va rejouer le même conflit. La première fois, git-ez applique la proposition automatiquement. La seconde, on examine le diff et on demande une retouche.",
-        ),
-      note: "Passer au scénario de stock. Inviter le public à repérer ce que la première proposition interactive a oublié.",
+      layout: "diagram",
+      body: `<svg class="technical-diagram" viewBox="0 0 760 340" role="img" aria-labelledby="model27-title" font-family="system-ui,sans-serif"><title id="model27-title" data-en="Model provider adapters">Adaptateurs de modèles</title><defs><marker id="model27-arrow" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--muted)"/></marker></defs><rect x="270" y="4" width="220" height="36" rx="5" fill="var(--surface)" stroke="var(--neutral)"/><text x="380" y="19" text-anchor="middle" font-size="14" fill="var(--text)" font-weight="600">git-ez / Genkit</text><text x="380" y="32" text-anchor="middle" font-size="10" fill="var(--muted)" data-en="Provider adapter">Adaptateur de modèle</text><path d="M380 40V51H225V62" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#model27-arrow)"/><path d="M380 51H605V62" fill="none" stroke="var(--muted)" stroke-width="1.3" marker-end="url(#model27-arrow)"/><rect x="8" y="64" width="434" height="47" rx="5" fill="var(--surface)" stroke="var(--blue)"/><text x="225" y="82" text-anchor="middle" font-size="15" fill="var(--blue)" font-weight="600">OpenAI-compatible</text><text x="225" y="100" text-anchor="middle" font-size="12" fill="var(--text)" font-family="monospace">/v1/chat/completions</text><rect x="458" y="64" width="294" height="47" rx="5" fill="var(--surface)" stroke="var(--green)"/><text x="605" y="82" text-anchor="middle" font-size="15" fill="var(--green)" font-weight="600" data-en="Native Ollama">Ollama natif</text><text x="605" y="100" text-anchor="middle" font-size="12" fill="var(--text)" font-family="monospace">/api/chat</text><path d="M225 111V122H62V132" fill="none" stroke="var(--muted)" stroke-width="1.3"/><path d="M170 122V132" fill="none" stroke="var(--muted)" stroke-width="1.3"/><path d="M278 122V132" fill="none" stroke="var(--muted)" stroke-width="1.3"/><path d="M225 122H386V132" fill="none" stroke="var(--muted)" stroke-width="1.3"/><path d="M605 111V122H532V132" fill="none" stroke="var(--muted)" stroke-width="1.3"/><path d="M605 122H678V132" fill="none" stroke="var(--muted)" stroke-width="1.3"/><rect x="12" y="132" width="100" height="28" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="62" y="150" text-anchor="middle" font-size="12" fill="var(--text)">OpenAI</text><rect x="120" y="132" width="100" height="28" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="170" y="150" text-anchor="middle" font-size="12" fill="var(--text)">OpenRouter</text><rect x="228" y="132" width="100" height="28" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="278" y="150" text-anchor="middle" font-size="12" fill="var(--text)">vLLM</text><rect x="336" y="132" width="100" height="28" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="386" y="150" text-anchor="middle" font-size="12" fill="var(--text)" data-en="Other APIs">Autres API</text><rect x="462" y="132" width="140" height="28" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="532" y="150" text-anchor="middle" font-size="12" fill="var(--text)">Local</text><rect x="608" y="132" width="140" height="28" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="678" y="150" text-anchor="middle" font-size="12" fill="var(--text)" data-en="Remote">Distant</text><text x="225" y="176" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Cloud or self-hosted">Cloud ou auto-hébergé</text><text x="605" y="176" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Self-hosted inference">Inférence auto-hébergée</text><rect x="8" y="188" width="434" height="99" rx="5" fill="var(--surface)" stroke="var(--blue)"/><rect x="458" y="188" width="294" height="99" rx="5" fill="var(--surface)" stroke="var(--green)"/><text x="20" y="208" text-anchor="start" font-size="12" fill="var(--text)" font-family="monospace">git config ez.provider openai</text><text x="20" y="228" text-anchor="start" font-size="12" fill="var(--text)" font-family="monospace">git config ez.model MODEL_ID</text><text x="20" y="248" text-anchor="start" font-size="12" fill="var(--text)" font-family="monospace">git config ez.endpoint URL</text><text x="20" y="268" text-anchor="start" font-size="12" fill="var(--text)" font-family="monospace">git config ez.apiKeyEnv AI_TOKEN</text><text x="468" y="208" text-anchor="start" font-size="11" fill="var(--text)" font-family="monospace">git config ez.provider ollama</text><text x="468" y="228" text-anchor="start" font-size="11" fill="var(--text)" font-family="monospace">git config ez.model qwen3:8b</text><text x="468" y="248" text-anchor="start" font-size="11" fill="var(--text)" font-family="monospace">git config ez.endpoint &#92;</text><text x="468" y="268" text-anchor="start" font-size="11" fill="var(--text)" font-family="monospace">  http://localhost:11434</text><rect x="170" y="300" width="420" height="32" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="265" y="320" text-anchor="middle" font-size="14" fill="var(--green)" font-family="monospace" font-weight="600">git ez probe</text><text x="420" y="320" text-anchor="middle" font-size="12" fill="var(--muted)" data-en="Verify model compatibility">Vérifier la compatibilité</text></svg>`,
+      note: "Deux protocoles, pas un catalogue de modèles certifiés. Probe vérifie la compatibilité technique, pas la qualité de résolution. Adapter les capacités de contexte et les options au modèle choisi.",
     },
   ];
 
   function render() {
     showSlide(0, slides, index);
     $("prev").disabled = index === 0;
-    if ($("replay"))
-      $("replay").onclick = () => {
-        step = 0;
-        render();
-      };
-    if ($("advance"))
-      $("advance").onclick = () => {
-        step = Math.min(3, step + 1);
-        render();
-      };
-    if ($("reveal"))
-      $("reveal").onclick = () => {
-        reveal = true;
-        render();
-      };
   }
-  function go(n) {
+  function stepFragment(direction) {
+    if (index === 3) {
+      const next = Math.max(0, Math.min(3, step + direction));
+      if (next === step) return false;
+      step = next;
+    } else if (index === 7) {
+      const next = direction > 0;
+      if (next === reveal) return false;
+      reveal = next;
+    } else {
+      return false;
+    }
+    render();
+    return true;
+  }
+  function go(n, direction = 0) {
     if (n >= slides.length) {
       switchPart(1);
       return;
     }
     index = Math.max(0, n);
+    // Forward navigation and direct jumps start unrevealed; backward
+    // navigation enters at the final fragment, like a reversible sequence.
+    step = direction < 0 && index === 3 ? 3 : 0;
+    reveal = direction < 0 && index === 7;
     render();
   }
   controllers[0] = {
     go,
+    stepFragment,
     titles: slides.map((slide) => slide.title),
     stop: () => {},
-    reset: () => {
-      step = 3;
-      reveal = false;
-      go(0);
-    },
+    reset: () => go(0),
   };
 }
 {
   const root = document.querySelector("#part1");
 
   const slides = [
+    ...experienceIntro,
     {
       title: "Deux règles de stock dans le même conflit",
       layout: "comparison",
-      body: "<h2>Un conflit réel dans un dépôt de démonstration.</h2><div class='grid'><div class='tile'>main<br><b>Stock déjà réservé</b></div><div class='tile'>feature<br><b>Minimum de commande</b></div></div><p>Trois fichiers conflictuels. Deux intentions à préserver.</p><p class='annotation'>Les deux rebases sont exécutés avec git-ez et le modèle simulé demo-fixture.</p>",
-      note: "Introduire le scénario C : stock disponible et minimum de commande. Les deux rebases utilisent une fixture, pas un modèle réel.",
+      body: `<div class="grid">
+        <div><b style="color:var(--blue)">main</b><h2 data-en="Account for reserved stock">Tenir compte du stock réservé</h2>
+          <p data-en="12 units in stock, 10 already reserved.">12 unités en stock, dont 10 déjà réservées.</p>
+          <div class="stock" aria-hidden="true">${Array.from({length:12}, (_,i) => `<i style="background:var(--${i<10?'neutral':'blue'})"></i>`).join('')}</div>
+          <h2 style="margin-top:0.6em"><span style="color:var(--blue)" data-en="2 available units">2 unités disponibles</span></h2>
+          <p data-en="Never sell reserved units.">Ne jamais vendre les unités réservées.</p></div>
+        <div><b style="color:var(--green)">feature</b><h2 data-en="Enforce a minimum order">Imposer un minimum de commande</h2>
+          <p data-en="Example: minimum order of 4 units.">Exemple : minimum de 4 unités.</p>
+          <div class="stock" style="width:33.33%" aria-hidden="true">${Array.from({length:4},()=>'<i style="background:var(--green)"></i>').join('')}</div>
+          <h2 style="margin-top:0.6em;color:var(--green)" data-en="4 units minimum">4 unités minimum</h2>
+          <p data-en="Reject orders below the minimum.">Refuser les commandes sous le minimum.</p></div>
+        </div><hr><h2 style="text-align:center;align-self:center" data-en="Both branches modify order validation.">Les deux branches modifient la validation des commandes.</h2>
+        <p class="annotation" data-en="3 conflicted files · Recorded demos use a simulated model (demo-fixture).">3 fichiers conflictuels · Démonstrations avec un modèle simulé (demo-fixture).</p>`,
+      note: "Expliquer les deux intentions en 30 secondes : main déduit les réservations, feature impose un minimum. Les deux rebases utilisent une fixture, pas un modèle réel.",
     },
     {
-      title: "Rebase automatique",
-      layout: "demo",
-      cast: 0,
-      body: "<p><code>git ez rebase main --assume-yes</code></p>",
-      note: "Montrer le conflit natif, les trois fichiers, la proposition et la reprise de Git. Les trois contrôles finaux donnent 0, 0, 1.",
+      title: "Préserver les deux intentions",
+      layout: "data",
+      body: `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:0.6em;text-align:center">
+        <div style="border:1px solid var(--line);border-radius:4px;padding:0.65em"><small style="color:var(--blue)">main</small><p style="color:var(--text);margin:0"><span data-en="Quantity ≤ ">Quantité ≤ </span><span style="color:var(--blue)" data-en="available stock">stock disponible</span></p></div>
+        <b data-en="AND">ET</b>
+        <div style="border:1px solid var(--line);border-radius:4px;padding:0.65em"><small style="color:var(--green)">feature</small><p style="color:var(--text);margin:0"><span data-en="Quantity ≥ ">Quantité ≥ </span><span style="color:var(--green)" data-en="minimum order">minimum de commande</span></p></div>
+        </div>
+        <table class="demo-results" style="text-align:center">
+          <thead><tr><th scope="col" data-en="Order">Commande</th><th scope="col" style="color:var(--blue)" data-en="Available">Disponible</th><th scope="col" style="color:var(--green)">Minimum</th><th scope="col" data-en="Expected">Attendu</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">4</th><td>2</td><td>—</td><td><strong class="red" data-en="Rejected">Refusée</strong></td></tr>
+            <tr><th scope="row">2</th><td>—</td><td>4</td><td><strong class="red" data-en="Rejected">Refusée</strong></td></tr>
+            <tr><th scope="row">5</th><td>5</td><td>5</td><td><strong class="green" data-en="Accepted">Acceptée</strong></td></tr>
+          </tbody>
+        </table><p class="annotation" data-en="Three functional checks demonstrated in the recordings. — : value not needed to explain the rejection.">Trois contrôles fonctionnels montrés dans les enregistrements. — : valeur non nécessaire pour expliquer le refus.</p>`,
+      note: "Les deux règles doivent être satisfaites simultanément. Montrer les deux refus et le cas limite accepté avant la démo. Les trois contrôles présentés ne couvrent pas les huit tests du scénario.",
     },
     {
       title: "Rebase interactif",
@@ -544,6 +545,14 @@ function switchPart(k, slideIndex = 0) {
       body: "<p><code>git ez rebase main</code></p>",
       note: "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le check utilisateur n’est pas demandé ; les trois contrôles sont exécutés après intégration.",
     },
+    ...automaticIntro,
+    {
+      title: "Rebase automatique",
+      layout: "demo",
+      cast: 0,
+      body: "<p><code>git ez rebase main --assume-yes</code></p>",
+      note: "Montrer le conflit natif, les trois fichiers, la proposition et la reprise de Git. Les trois contrôles finaux donnent 0, 0, 1.",
+    },
     {
       title: "Journal d’audit",
       layout: "demo",
@@ -551,19 +560,12 @@ function switchPart(k, slideIndex = 0) {
       body: "<p><code>git ez audit list</code> puis <code>git ez audit show</code> et <code>--verbose</code></p>",
       note: "L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers.",
     },
+
     {
-      title: "Résultats des démonstrations",
-      layout: "data",
-      body: `<p>Les deux rebases se terminent. Les mêmes trois tests métier passent après chaque rebase.</p>
-      <table class="demo-results">
-        <thead><tr><th scope="col">Commande testée</th><th scope="col">Résultat observé</th><th scope="col">Règle vérifiée</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">4 unités demandées, 2 disponibles</th><td class="demo-outcome red"><strong>Refusée</strong></td><td>Le stock réservé ne peut pas être vendu.</td></tr>
-          <tr><th scope="row">2 unités demandées, minimum de 4</th><td class="demo-outcome red"><strong>Refusée</strong></td><td>La commande doit atteindre le minimum.</td></tr>
-          <tr><th scope="row">5 unités demandées, 5 disponibles, minimum de 5</th><td class="demo-outcome green"><strong>Acceptée</strong></td><td>La commande peut utiliser tout le stock restant si le minimum est atteint.</td></tr>
-        </tbody>
-      </table>`,
-      note: "Conclusion : la fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Les trois contrôles ne couvrent pas les huit tests du scénario.",
+      title: 'Qui garde réellement le contrôle ?',
+      layout: "diagram",
+      body: `<svg class="technical-diagram" viewBox="0 0 640 180" role="img" font-family="system-ui,sans-serif"><rect x="210" y="8" width="220" height="50" rx="5" fill="var(--surface)" stroke="var(--neutral)" stroke-width="1.5"/><text x="320" y="38" fill="var(--text)" font-family="monospace" font-size="17" text-anchor="middle">git ez rebase main</text><path d="M320 58V100 M207 132.5H225 M415 132.5H433" fill="none" stroke="var(--neutral)" stroke-width="1.6"/><rect x="17" y="100" width="190" height="65" rx="5" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5"/><text x="112" y="126" font-size="18" fill="var(--muted)" text-anchor="middle" font-weight="600">Git</text><text x="112" y="148" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Integration">Intégration</text><rect x="225" y="100" width="190" height="65" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="320" y="126" font-size="18" fill="var(--blue)" text-anchor="middle" font-weight="600">git-ez</text><text x="320" y="148" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Orchestration">Orchestration</text><rect x="433" y="100" width="190" height="65" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="528" y="126" font-size="18" fill="var(--green)" text-anchor="middle" font-weight="600">LLM</text><text x="528" y="148" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Resolution">Résolution</text></svg>`,
+      note: 'Faire le lien entre le journal d’audit et la séparation des responsabilités.',
     },
   ];
   const $ = (id) => root.querySelector(`[data-${id}], #${id}`);
@@ -713,7 +715,12 @@ function switchPart(k, slideIndex = 0) {
     const body = showSlide(1, slides, n);
     const { cast } = slides[n];
     if (cast !== undefined) {
-      events = casts[cast];
+      const recording = typeof casts === "undefined" ? undefined : casts[cast];
+      if (!Array.isArray(recording) || recording.length === 0) {
+        body.insertAdjacentHTML("beforeend", '<p class="amber" role="alert">Enregistrement indisponible. Vérifiez le chargement de ../assets/casts.js.</p>');
+        return;
+      }
+      events = recording;
       duration = events.at(-1)[0];
       markers = events.filter((e) => e[1] === "m");
       passed = -1;
@@ -777,120 +784,121 @@ function switchPart(k, slideIndex = 0) {
 {
   const slides = [
     {
-      title: "Une démo réussie. Et ensuite ?",
-      layout: "intro",
-      body: `<p>Nous avons vu deux rebases avec demo-fixture. Comment mesurer la capacité de vrais modèles à préserver les deux intentions ?</p>`,
-      note: "Rappeler les démonstrations de la partie II et la fuite mémoire de la partie I.",
-    },
-    {
       title: "Construction du corpus",
       layout: "diagram",
-      body: `<div class="grid flow-branches">
-        <div><code>main</code><br><b>Intention A</b></div>
-        <div><code>feature</code><br><b>Intention B</b></div>
-      </div>
-      <h2 class="flow">Conflit Git réel</h2>
-      <p class="flow-result">Résolution git-ez → vérifier A + B + leurs interactions</p>`,
+      body: `<svg class="technical-diagram" viewBox="0 0 720 310" role="img" aria-labelledby="build-corpus-title" font-family="system-ui,sans-serif">
+        <title id="build-corpus-title" data-en="Synthetic Git histories and expected behavior">Historiques Git synthétiques et comportement attendu</title>
+        <text x="16" y="69" fill="var(--green)" font-size="16" font-family="monospace" font-weight="600">main</text>
+        <text x="16" y="160" fill="var(--blue)" font-size="16" font-family="monospace" font-weight="600">feature</text>
+        <path d="M75 95H435" fill="none" stroke="var(--green)" stroke-width="2"/>
+        <path d="M165 95C198 95 205 180 250 180H435" fill="none" stroke="var(--blue)" stroke-width="2"/>
+        <g fill="var(--bg)" stroke="var(--green)" stroke-width="2"><circle cx="75" cy="95" r="7"/><circle cx="165" cy="95" r="7"/><circle cx="255" cy="95" r="7"/><circle cx="345" cy="95" r="7"/><circle cx="435" cy="95" r="7"/></g>
+        <g fill="var(--bg)" stroke="var(--blue)" stroke-width="2"><circle cx="255" cy="180" r="7"/><circle cx="345" cy="180" r="7"/><circle cx="435" cy="180" r="7"/></g>
+        <text x="345" y="68" text-anchor="middle" fill="var(--green)" font-size="18" font-weight="600">Intention A</text>
+        <text x="345" y="210" text-anchor="middle" fill="var(--blue)" font-size="18" font-weight="600">Intention B</text>
+        <path d="M442 95H536 M442 180C495 180 496 95 536 95" stroke="var(--neutral)" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>
+        <circle cx="548" cy="95" r="12" stroke="var(--amber)" stroke-width="2" fill="var(--bg)"/>
+        <text x="548" y="100" text-anchor="middle" fill="var(--amber)" font-size="15" font-weight="600">!</text>
+        <text x="548" y="68" text-anchor="middle" fill="var(--amber)" font-size="15" font-weight="600" data-en="Git conflict">Conflit Git</text>
+        <path d="M560 95H643" stroke="var(--neutral)" stroke-width="1.8" stroke-dasharray="5 4"/>
+        <circle cx="651" cy="95" r="8" fill="var(--bg)" stroke="var(--muted)" stroke-width="2"/>
+        <text x="651" y="68" fill="var(--muted)" font-size="14" text-anchor="middle">Merge</text>
+        <path d="M651 109V245" stroke="var(--neutral)" stroke-dasharray="4 4" fill="none"/>
+        <rect x="100" y="246" width="600" height="58" rx="5" stroke="var(--line)" fill="var(--surface)"/>
+        <text x="400" y="268" text-anchor="middle" fill="var(--muted)" font-size="13" data-en="EXPECTED BEHAVIOR">COMPORTEMENT ATTENDU</text>
+        <text x="400" y="291" text-anchor="middle" font-size="18" font-weight="600" fill="var(--text)"><tspan fill="var(--green)">Intention A</tspan><tspan> + </tspan><tspan fill="var(--blue)">Intention B</tspan><tspan data-en=" + their interactions"> + leurs interactions</tspan></text>
+      </svg><p class="annotation" data-en="Synthetic Git histories · Functional expectations defined before resolution">Historiques Git synthétiques · Attentes fonctionnelles définies avant la résolution</p>`,
       note: "Construire des historiques Git synthétiques et définir les attentes avant la résolution.",
-    },
-    {
-      title: "Séparer résolution et évaluation",
-      layout: "diagram",
-      body: `<div class='tile'>1 · Résolution : dépôt frais + git-ez + LLM</div>
-        <hr><div class='tile'>2 · Évaluation indépendante : copie jetable + tests cachés, hors réseau</div>
-        <p>Les tests cachés restent hors de l’environnement du modèle. Les scénarios publics peuvent lui être connus.</p>`,
-      note: "Les références et tests cachés ne sont pas montés pendant la résolution. Les fixtures publiques peuvent néanmoins être connues du modèle.",
-    },
-    {
-      title: "Avant de tester l’IA, testons les tests.",
-      layout: "data",
-      body: `<div class='grid'><div><strong>33</strong> références correctes</div>
-        <div><strong>86</strong> contrôles négatifs</div>
-        </div>
-        <h2>119 intégrations de contrôle qualifiées</h2>`,
-      note: "Qualification documentée du corpus, distincte des résultats des modèles.",
-    },
-    {
-      title: "Stock disponible et quantité minimale",
-      layout: "comparison",
-      section: "SCÉNARIO 007 · C",
-      body: `<div class='grid'><div>main<br><b>Déduire le stock réservé</b></div>
-        <div>feature<br><b>Imposer un minimum de commande</b></div>
-        </div>
-        <p>Le même scénario que dans notre démonstration.</p>`,
-      note: "Reprendre le scénario C montré en partie II : migration d’API, niveau 3.",
-    },
-    {
-      title: "Trois fichiers, une API à réconcilier.",
-      layout: "code",
-      section: "SCÉNARIO 007 · C",
-      body: `<pre>API initiale : reserve(stock, requested)\n\n&lt;&lt;&lt;&lt;&lt;&lt;&lt; main\nreserve(stock, held, requested)\n=======\nreserve(stock, requested, minimum)\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature</pre>
-        <h2>Header + implémentation + CLI</h2>
-        <p class='annotation'>Extrait pédagogique condensé, pas une capture Git.</p>`,
-      note: "La signature seule ne suffit pas : tous les appelants et les règles doivent rester cohérents.",
-    },
-    {
-      title: "Vérifier les règles de stock",
-      layout: "data",
-      section: "SCÉNARIO 007 · C",
-      body: `<div class='stock'><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--neutral)'></i><i style='background:var(--green)'></i><i style='background:var(--green)'></i></div>
-        <p>12 en stock · 10 réservés · 2 disponibles</p>
-        <div class='grid'><div>Demande 4, minimum 1<br><b class='red'>Refus</b></div>
-        <div>Demande 2, minimum 4<br><b class='red'>Refus</b></div>
-        </div>
-        <button type='button' data-reveal-next>Révéler le piège</button>
-        <p hidden class='amber'>Ignorer le stock réservé peut compiler et autoriser une vente impossible.</p>`,
-      note: "Contrôle négatif ignore-held ; exemple de test fonctionnel, pas un échec observé de modèle.",
-    },
-    {
-      title: "Tentatives HTTP et budget total",
-      layout: "comparison",
-      section: "SCÉNARIO 008 · C++",
-      body: `<div class='grid'><div>main<br><b>Backoff exponentiel plafonné</b><p>100 → 200 → 350 ms</p>
-        </div>
-        <div>feature<br><b>HTTP 429 et budget total</b><p>1 000 ms maximum</p>
-        </div>
-        </div>`,
-      note: "Le délai augmente entre tentatives ; le budget doit tenir compte du délai réellement calculé.",
-    },
-    {
-      title: "Vérifier le délai réellement calculé",
-      layout: "code",
-      section: "SCÉNARIO 008 · C++",
-      body: `<pre>&lt;&lt;&lt;&lt;&lt;&lt;&lt; main\n// calcul du délai exponentiel plafonné\n=======\n// HTTP 429 + contrôle du budget\n&gt;&gt;&gt;&gt;&gt;&gt;&gt; feature</pre>
-        <p>Conflits attendus dans retry.cpp et retry.hpp.</p>
-        <pre>if (elapsed + delay > p.budget_ms)\n    return -1;</pre>`,
-      note: "Reconstitution pédagogique, pas le diff exact. Le contrôle doit utiliser le délai calculé et non le délai de base.",
-    },
-    {
-      title: "Les 50 millisecondes qui font échouer le test.",
-      layout: "data",
-      section: "SCÉNARIO 008 · C++",
-      body: `<p>Budget : 1 000 ms · temps écoulé : 700 ms</p>
-        <p>Vérification naïve : 700 + 100 = 800 ms</p>
-        <div class='track'><i style='width:63.64%;background:var(--blue)'></i><i style='width:9.09%;background:var(--green)'></i><em></em></div>
-        <p>Vérification correcte : 700 + 350 = 1 050 ms</p>
-        <div class='track'><i style='width:63.64%;background:var(--blue)'></i><i style='width:27.27%;background:var(--green)'></i><i style='width:4.55%;background:var(--red)'></i><em></em></div>
-        <button type='button' data-reveal-next>Verdict du test</button>
-        <h2 hidden class='red'>Refuser la tentative : dépassement de 50 ms.</h2>`,
-      note: "Le contrôle négatif base-delay-budget illustre ce piège. Le rapport ne prouve pas que Gemini a commis précisément cette erreur.",
     },
     {
       title: "Composition du corpus",
       layout: "data",
-      body: `<div class='grid three'><div><strong>17</strong> scénarios</div>
-        <div><strong>33</strong> cas merge/rebase</div>
-        <div><strong>11</strong> langages/templates</div>
-        </div>
-        <p class='annotation'>31 cas avec conflit attendu · 2 contrôles sans conflit</p>`,
+      body: `<svg class="technical-diagram" viewBox="0 0 760 340" role="img" aria-labelledby="corpus-title" font-family="system-ui,sans-serif"><title id="corpus-title" data-en="Corpus composition">Composition du corpus</title>
+        <rect x="8" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="128" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">17</text><text x="128" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Scenarios">Scénarios</text>
+        <rect x="260" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="380" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">33</text><text x="380" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Merge/rebase cases">Cas merge/rebase</text>
+        <rect x="512" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="632" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">11</text><text x="632" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Language/template families">Familles de langages/templates</text>
+        <text x="8" y="98" font-size="15" font-weight="600" fill="var(--text)" data-en="Difficulty levels">Niveaux de difficulté</text><text x="410" y="98" font-size="15" font-weight="600" fill="var(--text)" data-en="Languages &amp; templates">Langages et templates</text>
+        <text x="8" y="122" font-size="12" font-weight="600" fill="var(--neutral)" data-en="Level 1">Niveau 1</text><text x="372" y="122" text-anchor="end" font-size="12" fill="var(--text)">2</text><rect x="8" y="128" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="128" width="80.89" height="5" rx="2.5" fill="var(--neutral)"/><text x="8" y="148" font-size="11" fill="var(--muted)" data-en="Clean integration &amp; textual overlap">Intégration propre et chevauchements textuels</text>
+        <text x="8" y="167" font-size="12" font-weight="600" fill="var(--blue)" data-en="Level 2">Niveau 2</text><text x="372" y="167" text-anchor="end" font-size="12" fill="var(--text)">4</text><rect x="8" y="173" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="173" width="161.78" height="5" rx="2.5" fill="var(--blue)"/><text x="8" y="193" font-size="11" fill="var(--muted)" data-en="Behavioral changes &amp; renames">Évolutions fonctionnelles et renommages</text>
+        <text x="8" y="212" font-size="12" font-weight="600" fill="var(--amber)" data-en="Level 3">Niveau 3</text><text x="372" y="212" text-anchor="end" font-size="12" fill="var(--text)">9</text><rect x="8" y="218" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="218" width="364.00" height="5" rx="2.5" fill="var(--amber)"/><text x="8" y="238" font-size="11" fill="var(--muted)" data-en="API migrations &amp; semantic interactions">Migrations API et interactions sémantiques</text>
+        <text x="8" y="257" font-size="12" font-weight="600" fill="var(--red)" data-en="Level 4">Niveau 4</text><text x="372" y="257" text-anchor="end" font-size="12" fill="var(--text)">2</text><rect x="8" y="263" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="263" width="80.89" height="5" rx="2.5" fill="var(--red)"/><text x="8" y="283" font-size="11" fill="var(--muted)" data-en="Successive conflicts &amp; complex histories">Conflits successifs et historiques complexes</text>
+        <rect x="410" y="110" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="128" font-size="12" text-anchor="middle" fill="var(--text)">Python</text>
+        <rect x="582" y="110" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="665" y="128" font-size="12" text-anchor="middle" fill="var(--text)">C</text>
+        <rect x="410" y="142" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="160" font-size="12" text-anchor="middle" fill="var(--text)">C++17</text>
+        <rect x="582" y="142" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="665" y="160" font-size="12" text-anchor="middle" fill="var(--text)">Go</text>
+        <rect x="410" y="174" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="192" font-size="12" text-anchor="middle" fill="var(--text)">Java</text>
+        <rect x="582" y="174" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="665" y="192" font-size="12" text-anchor="middle" fill="var(--text)">C#</text>
+        <rect x="410" y="206" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="224" font-size="12" text-anchor="middle" fill="var(--text)">JavaScript</text>
+        <rect x="582" y="206" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="665" y="224" font-size="12" text-anchor="middle" fill="var(--text)">TypeScript</text>
+        <rect x="410" y="238" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="256" font-size="12" text-anchor="middle" fill="var(--text)">PHP</text>
+        <rect x="582" y="238" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="665" y="256" font-size="12" text-anchor="middle" fill="var(--text)">POSIX Shell</text>
+        <rect x="410" y="270" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="288" font-size="12" text-anchor="middle" fill="var(--text)">HTML / Jinja2</text>
+        <path d="M8 309H752" stroke="var(--line)"/><text x="190" y="330" text-anchor="middle" font-size="12" fill="var(--amber)" data-en="31 expected-conflict cases">31 cas avec conflit attendu</text><text x="570" y="330" text-anchor="middle" font-size="12" fill="var(--green)" data-en="2 clean integration controls">2 contrôles sans conflit</text></svg>`,
       note: "Corpus synthétique, difficultés 1 à 4.",
     },
     {
-      title: "Protocole expérimental",
-      layout: "data",
-      body: `<div class='tile'>GPT-6.1 Sol · Qwen 3.8 27B · Gemini 3.8 Flash</div>
-        <h2>33 cas × 3 configurations = 99 exécutions</h2>
-        <p>git-ez v0.1.0-alpha.3 · OpenRouter · température 0 · contexte 32 768 · sortie max. 4 096</p>`,
+      title: "Séparer résolution et évaluation",
+      layout: "diagram",
+      body: `<svg class="technical-diagram" viewBox="0 0 720 350" role="img" aria-labelledby="bench30-title" font-family="system-ui,sans-serif" text-anchor="middle"><title id="bench30-title" data-en="Separating resolution and evaluation">Séparer résolution et évaluation</title><defs><marker id="bench30-arrow" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 0L8 4L0 8Z" fill="var(--muted)"/></marker></defs>
+        <rect x="20" y="12" width="280" height="58" rx="5" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5"/>
+        <text x="160" y="35" font-size="14" fill="var(--text)" font-weight="600" data-en="Prepared Git repository">Dépôt Git préparé</text>
+        <text x="160" y="52" font-size="11" fill="var(--muted)" data-en="Fresh, reproducible Git history">Historique neuf et reproductible</text>
+        <rect x="474" y="12" width="226" height="58" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/>
+        <text x="587" y="29" font-size="12" fill="var(--blue)" font-weight="600" data-en="Hidden behavioral tests">Tests fonctionnels cachés</text>
+        <text x="587" y="45" font-size="11" fill="var(--text)" data-en="Predefined functional expectations">Attentes fonctionnelles prédéfinies</text>
+        <text x="587" y="59" font-size="10" fill="var(--muted)" data-en="Read-only mount">Montage en lecture seule</text>
+        <path d="M160 70V105" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#bench30-arrow)"/>
+        <rect x="20" y="106" width="280" height="144" rx="5" fill="#3ddc9708" stroke="var(--green)" stroke-width="1.5" stroke-dasharray="5 3"/>
+        <text x="160" y="128" font-size="14" fill="var(--green)" font-weight="600" data-en="Resolution container">Conteneur de résolution</text>
+        <rect x="35" y="148" width="110" height="62" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/>
+        <text x="90" y="172" font-size="12" fill="var(--text)" font-weight="600">git-ez</text>
+        <text x="90" y="189" font-size="10" fill="var(--muted)">Merge / rebase</text>
+        <rect x="172" y="148" width="113" height="62" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/>
+        <text x="228.5" y="172" font-size="12" fill="var(--text)" data-en="Repository">Dépôt</text>
+        <text x="228.5" y="189" font-size="10" fill="var(--muted)" data-en="Read / write">Lecture / écriture</text>
+        <path d="M145 179H172" fill="none" stroke="var(--green)" stroke-width="1.5" marker-end="url(#bench30-arrow)" marker-start="url(#bench30-arrow)"/>
+        <text x="160" y="237" font-size="11" fill="var(--muted)" data-en="No hidden tests or reference solutions">Sans tests cachés ni solutions de référence</text>
+        <rect x="20" y="280" width="137" height="56" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/>
+        <text x="88.5" y="301" font-size="12" fill="var(--text)" data-en="LLM provider">Fournisseur LLM</text>
+        <text x="88.5" y="318" font-size="10" fill="var(--muted)" data-en="Real inference">Inférence réelle</text>
+        <path d="M88 280V250" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#bench30-arrow)" marker-start="url(#bench30-arrow)"/>
+        <rect x="168" y="280" width="132" height="56" rx="5" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5"/>
+        <text x="234" y="301" font-size="12" fill="var(--text)" data-en="Result repository">Dépôt résultant</text>
+        <text x="234" y="318" font-size="10" fill="var(--muted)" data-en="Preserved evidence">Preuve conservée</text>
+        <path d="M234 250V280" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#bench30-arrow)"/>
+        <path d="M356 99V263" fill="none" stroke="var(--neutral)" stroke-width="1.5" stroke-dasharray="5 4"/>
+        <rect x="413" y="106" width="287" height="144" rx="5" fill="#58a6ff09" stroke="var(--blue)" stroke-width="1.5" stroke-dasharray="5 3"/>
+        <text x="556.5" y="128" font-size="14" fill="var(--blue)" font-weight="600" data-en="Evaluation container">Conteneur d’évaluation</text>
+        <rect x="430" y="148" width="118" height="62" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/>
+        <text x="489" y="170" font-size="12" fill="var(--text)" data-en="Repository copy">Copie du dépôt</text>
+        <text x="489" y="187" font-size="10" fill="var(--muted)" data-en="Disposable">Jetable</text>
+        <rect x="566" y="148" width="119" height="62" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/>
+        <text x="625.5" y="164" font-size="12" fill="var(--text)" data-en="Git checks">Contrôles Git</text>
+        <text x="625.5" y="180" font-size="12" fill="var(--text)" data-en="Validity checks">Validité</text>
+        <text x="625.5" y="196" font-size="12" fill="var(--text)" data-en="Functional tests">Tests fonctionnels</text>
+        <path d="M548 179H566" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#bench30-arrow)"/>
+        <path d="M587 70V91H625.5V148" fill="none" stroke="var(--blue)" stroke-width="1.5" marker-end="url(#bench30-arrow)"/>
+        <text x="556.5" y="237" font-size="11" fill="var(--muted)" data-en="No network · No provider credentials">Sans réseau ni identifiants fournisseur</text>
+        <path d="M300 308H390V179H430" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#bench30-arrow)"/>
+        <text x="345" y="296" font-size="10" fill="var(--muted)" data-en="Copy after">Copie après</text>
+        <text x="345" y="322" font-size="10" fill="var(--muted)" data-en="resolution">résolution</text>
+        <rect x="445" y="280" width="225" height="56" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/>
+        <text x="557.5" y="301" font-size="12" fill="var(--text)" font-weight="600" data-en="Evaluation report">Rapport d’évaluation</text>
+        <text x="557.5" y="319" font-size="10" fill="var(--muted)" data-en="Git · Functional results · JSON / HTML">Git · Résultats fonctionnels · JSON / HTML</text>
+        <path d="M557 250V280" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#bench30-arrow)"/>
+        </svg><p class="annotation" data-en="Evaluation results never feed back into model resolution.">Les résultats de l’évaluation ne sont jamais renvoyés au modèle.</p>`,
+      note: "Les références et tests cachés ne sont pas montés pendant la résolution. Les fixtures publiques peuvent néanmoins être connues du modèle.",
+    },
+    {
+      title: "Peut-on faire confiance à nos tests ?",
+      layout: "diagram",
+      body: `<svg class="technical-diagram" viewBox="0 0 720 320" role="img" font-family="system-ui,sans-serif" text-anchor="middle"><defs><marker id="qualification32-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--neutral)"/></marker></defs><rect x="235" y="5" width="250" height="42" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="31" font-size="15" fill="var(--text)" font-weight="600" data-en="Prepared scenarios">Scénarios préparés</text><path d="M360 47V60H180V78" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><path d="M360 60H540V78" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="15" y="79" width="330" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="180" y="109" font-size="26" fill="var(--text)" font-weight="600">33</text><text x="180" y="134" font-size="15" fill="var(--text)" data-en="Known-correct integrations">Intégrations correctes connues</text><text x="180" y="152" font-size="12" fill="var(--muted)" data-en="Preserve both intentions">Préservent les deux intentions</text><path d="M180 169V187" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="15" y="188" width="330" height="55" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="180" y="209" font-size="15" fill="var(--text)" font-weight="600" data-en="Must pass">Doivent réussir</text><text x="180" y="228" font-size="12" fill="var(--muted)" data-en="All mandatory checks">Tous les contrôles obligatoires</text><rect x="375" y="79" width="330" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="540" y="109" font-size="26" fill="var(--text)" font-weight="600">86</text><text x="540" y="134" font-size="15" fill="var(--text)" data-en="Known-incorrect integrations">Intégrations incorrectes connues</text><text x="540" y="152" font-size="12" fill="var(--muted)" data-en="Native sides or targeted semantic errors">Choix d’un côté ou erreurs ciblées</text><path d="M540 169V187" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="375" y="188" width="330" height="55" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="540" y="209" font-size="15" fill="var(--text)" font-weight="600" data-en="Must fail">Doivent échouer</text><text x="540" y="228" font-size="12" fill="var(--muted)" data-en="Detected by functional checks">Détectées par les tests fonctionnels</text><path d="M180 243V258H540V243" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><path d="M360 258V273" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="180" y="274" width="360" height="42" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.3"/><text x="360" y="301" font-size="18" fill="var(--green)" font-weight="600" data-en="119 controls successfully qualified">119 contrôles qualifiés avec succès</text></svg><p class="annotation" data-en="No git-ez. No LLM. Deterministic qualification.">Sans git-ez ni LLM. Qualification déterministe.</p>`,
+      note: "Qualification documentée du corpus, distincte des résultats des modèles.",
+    },
+    {
+      title: "Même expérience, différents modèles",
+      layout: "diagram",
+      body: `<svg class="technical-diagram" viewBox="0 0 720 300" role="img" font-family="system-ui,sans-serif" text-anchor="middle"><defs><marker id="experiment33-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--neutral)"/></marker></defs><rect x="10" y="5" width="700" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="25" font-size="12" fill="var(--muted)" font-weight="600" data-en="CONTROLLED PARAMETERS">PARAMÈTRES CONTRÔLÉS</text><rect x="20" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="100.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Corpus">Corpus</text><text x="100.5" y="72" font-size="11" fill="var(--muted)" data-en="33 integration cases">33 cas d’intégration</text><rect x="193" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="273.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="git-ez">git-ez</text><text x="273.5" y="72" font-size="11" fill="var(--muted)" data-en="v0.1.0-alpha.3">v0.1.0-alpha.3</text><rect x="366" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="446.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Environment">Environnement</text><text x="446.5" y="72" font-size="11" fill="var(--muted)" data-en="Same toolchains">Mêmes toolchains</text><rect x="539" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="619.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Evaluation">Évaluation</text><text x="619.5" y="72" font-size="11" fill="var(--muted)" data-en="Same hidden tests">Mêmes tests cachés</text><path d="M360 95V116H120V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116H600V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="10" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="120" y="163" font-size="15" fill="var(--blue)" font-weight="600">GPT-6.1 Sol</text><text x="120" y="190" font-size="20" fill="var(--text)" data-en="33 runs">33 exécutions</text><path d="M120 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="250" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="163" font-size="15" fill="var(--blue)" font-weight="600">Qwen 3.8 27B</text><text x="360" y="190" font-size="20" fill="var(--text)" data-en="33 runs">33 exécutions</text><path d="M360 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="490" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="600" y="163" font-size="15" fill="var(--blue)" font-weight="600">Gemini 3.8 Flash</text><text x="600" y="190" font-size="20" fill="var(--text)" data-en="33 runs">33 exécutions</text><path d="M600 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><path d="M360 235V251" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="180" y="252" width="360" height="44" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="280" font-size="20" fill="var(--text)" font-weight="600" data-en="99 independent executions">99 exécutions indépendantes</text></svg><p class="annotation" data-en="OpenRouter · Temperature 0 · Context 32,768 · Max output 4,096 · One run per case and model">OpenRouter · Température 0 · Contexte 32 768 · Sortie max. 4 096 · Une exécution par cas et modèle</p>`,
       note: "Une seule répétition par cas et modèle. Identifiants exacts dans le rapport.",
     },
     {
@@ -907,25 +915,12 @@ function switchPart(k, slideIndex = 0) {
       note: "Succès bout en bout sur tous les essais planifiés, y compris les contrôles sans conflit.",
     },
     {
-      title: "Les trois échecs de la campagne",
-      layout: "data",
-      body: `<table><tr><th>Cas</th><th>GPT</th><th>Qwen</th><th>Gemini</th></tr>
-        <tr><td>007 C · merge</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='green'>PASS</td></tr>
-        <tr><td>007 C · rebase</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='green'>PASS</td></tr>
-        <tr><td>008 C++ · merge</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='red'>Résolution</td></tr>
-        <tr><td>008 C++ · rebase</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='red'>Fonctionnel</td></tr>
-        <tr><td>009 Python · rebase</td><td class='green'>PASS</td><td class='green'>PASS</td><td class='red'>Résolution</td></tr>
-        </table>
-        <p class='annotation'>008 rebase : les huit contrôles fonctionnels échouent.</p>`,
-      note: "008 merge : index non résolu, retry.cpp et retry.hpp. 009 rebase : résolution interrompue. Cause précise du 008 rebase non établie.",
-    },
-    {
       title: "Temps d’exécution et consommation de tokens",
       layout: "data",
-      body: `<div class='grid'><div><b>Durée médiane des succès</b><p>Qwen · 14.77 s</p>
-        <div class='bar'><i style='width:27.245895591219334%;background:var(--blue)'></i></div>
-        <p>GPT · 25.37 s</p>
+      body: `<div class='grid'><div><b>Durée médiane des succès</b><p>GPT · 25.37 s</p>
         <div class='bar'><i style='width:46.799483490130974%;background:var(--blue)'></i></div>
+        <p>Qwen · 14.77 s</p>
+        <div class='bar'><i style='width:27.245895591219334%;background:var(--blue)'></i></div>
         <p>Gemini · 54.21 s</p>
         <div class='bar'><i style='width:100%;background:var(--blue)'></i></div>
         </div>
@@ -941,32 +936,52 @@ function switchPart(k, slideIndex = 0) {
       note: "Durées des succès uniquement ; tokens sur mesures complètes. Comparaison descriptive, pas de supériorité statistique.",
     },
     {
-      title: "Conclusions et limites",
-      layout: "intro",
-      body: `<p>96 réussites sur 99 dans cette campagne.</p>
-        <div class='tile'>Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.</div>
-        <p class='annotation'>Prochaine étape : enrichir le corpus et répéter les campagnes.</p>`,
+      title: "Qu’avons-nous appris ?",
+      layout: "data",
+      body: `<div style="display:grid;gap:0.9em;width:100%;max-width:76ch;margin-inline:auto">
+        <section style="display:grid;gap:0.35em">
+          <h3 style="color:var(--green);margin:0 0 0.3em" data-en="Observed results">Résultats observés</h3>
+          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--green)" aria-hidden="true">✓</span><span data-en="Both branch intentions can be preserved through LLM-assisted resolution.">La résolution assistée par LLM peut préserver les intentions des deux branches.</span></div>
+          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--green)" aria-hidden="true">✓</span><span data-en="Successful integrations across multiple languages and conflict patterns.">Des intégrations réussies sur plusieurs langages et types de conflits.</span></div>
+          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--green)" aria-hidden="true">✓</span><span data-en="Different models can achieve comparable functional results.">Différents modèles peuvent obtenir des résultats fonctionnels comparables.</span></div>
+        </section>
+        <section style="display:grid;gap:0.35em;border-top:1px solid var(--line);padding-top:0.85em">
+          <h3 style="color:var(--amber);margin:0 0 0.3em" data-en="Limits of the experiment">Limites de l’expérience</h3>
+          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--muted)" aria-hidden="true">•</span><span data-en="Small, synthetic corpus — not representative of real-world repositories.">Corpus réduit et synthétique — non représentatif des dépôts réels.</span></div>
+          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--muted)" aria-hidden="true">•</span><span data-en="Limited repetitions — model consistency remains unmeasured.">Peu de répétitions — la constance des modèles reste à mesurer.</span></div>
+          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--muted)" aria-hidden="true">•</span><span data-en="Passing functional tests does not establish semantic correctness in every case.">La réussite des tests fonctionnels ne garantit pas la correction sémantique dans tous les cas.</span></div>
+        </section>
+        </div>`,
       note: "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.",
     },
   ];
-  function go(n) {
-    if (n < 0) {
-      switchPart(1, controllers[1].titles.length - 1);
-      return;
+  function staticChapter(part, content, previous, next) {
+    function go(n) {
+      if (n < 0) {
+        switchPart(previous, controllers[previous].titles.length - 1);
+        return;
+      }
+      if (n >= content.length) {
+        if (next !== null) switchPart(next);
+        return;
+      }
+      showSlide(part, content, n);
+      partSections[part].querySelector("[data-next]").disabled = next === null && n === content.length - 1;
     }
-    if (n >= slides.length) {
-      switchPart(3);
-      return;
-    }
-    showSlide(2, slides, n);
+    controllers[part] = { go, titles: content.map(slide => slide.title), stop: () => {}, reset: () => go(0) };
   }
-  controllers[2] = {
-    go,
-    titles: slides.map((slide) => slide.title),
-    stop: () => {},
-    reset: () => go(0),
-  };
+  technicalSlides.push(
+    {
+      title: 'Les deux intentions sont-elles préservées ?',
+      layout: "diagram",
+      body: `<svg class="technical-diagram" viewBox="0 0 640 180" role="img" font-family="system-ui,sans-serif"><rect x="12" y="40" width="188" height="100" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="106" y="73" font-size="14" fill="var(--text)" text-anchor="middle" font-weight="600" data-en="Git integration">Intégration Git</text><text x="106" y="108" font-size="23" fill="var(--green)" text-anchor="middle" data-en="Completed">Terminée</text><rect x="226" y="40" width="188" height="100" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="320" y="73" font-size="14" fill="var(--text)" text-anchor="middle" font-weight="600" data-en="Engine checks">Contrôles du moteur</text><text x="320" y="108" font-size="23" fill="var(--green)" text-anchor="middle" data-en="Passed">Réussis</text><rect x="440" y="40" width="188" height="100" rx="5" fill="var(--surface)" stroke="var(--amber)" stroke-width="1.5"/><text x="534" y="73" font-size="14" fill="var(--text)" text-anchor="middle" font-weight="600" data-en="Intended behavior">Comportement attendu</text><text x="534" y="108" font-size="23" fill="var(--amber)" text-anchor="middle" data-en="Preserved?">Préservé ?</text><path d="M200 90H226 M414 90H440" fill="none" stroke="var(--neutral)" stroke-width="1.6"/></svg><p style="text-align:center" data-en="A valid integration is not necessarily a correct integration.">Une intégration valide n’est pas nécessairement correcte.</p>`,
+      note: 'Faire écho au conflit qui compile mais introduit une fuite mémoire. Introduire l’évaluation indépendante.',
+    },
+  );
+  staticChapter(2, technicalSlides, 1, 3);
+  staticChapter(3, slides, 2, 4);
 }
+
 {
   const root = document.getElementById("closing");
   const slides = [
@@ -986,10 +1001,10 @@ function switchPart(k, slideIndex = 0) {
     },
   ];
   root.querySelector("[data-next]").disabled = true;
-  controllers[3] = {
+  controllers[4] = {
     go: (index) => {
-      if (index < 0) switchPart(2, controllers[2].titles.length - 1);
-      else showSlide(3, slides, 0);
+      if (index < 0) switchPart(3, controllers[3].titles.length - 1);
+      else showSlide(4, slides, 0);
     },
     titles: slides.map((slide) => slide.title),
     stop: () => {},
@@ -1008,8 +1023,10 @@ document.addEventListener("keydown", (event) => {
   const selected =
     partSections[active].querySelector("[data-jump]").selectedOptions[0];
   const index = Number(selected.dataset.slideIndex);
-  if (event.key === "ArrowRight") part.go(index + 1);
-  if (event.key === "ArrowLeft") part.go(index - 1);
+  if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+    event.preventDefault();
+    navigate(part, index, event.key === "ArrowRight" ? 1 : -1);
+  }
   if (
     event.code === "Space" &&
     !event.target.closest("button, a") &&
@@ -1053,13 +1070,18 @@ document.addEventListener("keydown", (event) => {
 switchPart(0);
 let language = "en";
 const dictionary = {
+  "Que journalise git-ez ?": "What is recorded?",
+  "Et si Git pouvait demander de l’aide ?": "What if Git could ask for help?",
+  "Qui garde réellement le contrôle ?": "Who is actually in control?",
+  "Les deux intentions sont-elles préservées ?": "Does it preserve both intentions?",
+  "Enregistrement indisponible. Vérifiez le chargement de ../assets/casts.js.": "Recording unavailable. Check that ../assets/casts.js is loaded.",
   "Résolution de conflits Git assistée par un LLM":
     "LLM-assisted Git conflict resolution",
-  "Les deux rebases se terminent. Les mêmes trois tests métier passent après chaque rebase.":
-    "Both rebases complete. The same three business-rule tests pass after each rebase.",
-  "Commande testée": "Order tested",
-  "Résultat observé": "Observed outcome",
-  "Règle vérifiée": "Rule checked",
+  "Après intégration, les deux règles métier doivent être préservées.":
+    "After integration, both business rules must be preserved.",
+  "Cas de test": "Test case",
+  "Résultat attendu": "Expected outcome",
+  "Règle à préserver": "Rule to preserve",
   "4 unités demandées, 2 disponibles": "4 units requested, 2 available",
   Refusée: "Rejected",
   "Le stock réservé ne peut pas être vendu.": "Reserved stock cannot be sold.",
@@ -1101,7 +1123,7 @@ const dictionary = {
     "Available stock and minimum order quantity",
   "Séparer résolution et évaluation": "Separating resolution and evaluation",
   "Construction du corpus": "Building the corpus",
-  "Résultats des démonstrations": "Demo results",
+  "Comportement attendu": "Expected behavior",
   "Journal d’audit": "Audit journal",
   "Deux règles de stock dans le même conflit":
     "Two stock rules in one conflict",
@@ -1124,8 +1146,6 @@ const dictionary = {
   "Ça ne devait prendre que cinq minutes.":
     "It was supposed to take five minutes.",
   "C’était il y a deux heures.": "That was two hours ago.",
-  "Toute ressemblance avec un vendredi à 17 h serait purement fortuite.":
-    "Any resemblance to a Friday at 5 pm is purely coincidental.",
   "Et le mois prochain, on recommence.": "And next month, we do it all again.",
   "Maintenance de forks": "Fork maintenance",
   "Backports de correctifs": "Backporting fixes",
@@ -1385,8 +1405,9 @@ const dictionary = {
     "Automatic decision and modified files",
   "Diff des fichiers C": "Diff of C files",
   "I · Comprendre": "I · Understand",
-  "II · Démontrer": "II · Demonstrate",
-  "III · Mesurer": "III · Measure",
+  "II · Expérimenter": "II · Experience",
+  "III · Fonctionnement": "III · Under the hood",
+  "IV · Évaluer": "IV · Evaluate",
   "GIT-EZ · PARTIE II · DÉMONSTRATION": "GIT-EZ · PART II · DEMONSTRATION",
   "GIT-EZ · PARTIE III · ": "GIT-EZ · PART III · ",
   PROLOGUE: "PROLOGUE",
@@ -1406,8 +1427,8 @@ const dictionary = {
   "Graphe de commits Git": "Git commit graph",
   "Graphe conventionnel main/feature avec merge, courbes raccordées aux bords des commits. Introduire le problème sans présenter le produit.":
     "Conventional main/feature graph with a merge. Introduce the problem without revealing the product.",
-  "Demander qui a déjà lancé un rebase vendredi à 17 h. Terminal fictif.":
-    "Ask who has started a rebase at 5 pm on Friday. Fictional terminal.",
+  "Terminal fictif.":
+    "Fictional terminal.",
   "Graphe upstream/main et fork/main, trois merges successifs, conflits orange, apparition progressive, sans légende. Courbes raccordées à la périphérie des commits.":
     "Upstream and fork graph: three successive merges, orange conflicts, progressive reveal, no legend. Curves meet commit boundaries.",
   "Git détecte des incompatibilités textuelles, pas les intentions.":
@@ -1446,8 +1467,8 @@ const dictionary = {
     "Show analysis, the first proposal ignoring reserved stock, revision feedback, corrected diff and acceptance. No user check was requested; three checks run after integration.",
   "L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers.":
     "The audit is from the automatic rebase. Success, integration complete, final validation not requested. The detailed journal shows the automatic decision, calls and diffs of three files.",
-  "Conclusion : la fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Les trois contrôles ne couvrent pas les huit tests du scénario.":
-    "The fixture demonstrates the user experience, not real model performance. Three checks do not cover all eight scenario tests.",
+  "Présenter les trois attentes avant les démonstrations. La fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Ces trois contrôles ne couvrent pas les huit tests du scénario.":
+    "Present the three expectations before the demonstrations. The fixture demonstrates the user experience, not real model performance. These three checks do not cover all eight scenario tests.",
   "Rappeler les démonstrations de la partie II et la fuite mémoire de la partie I.":
     "Recall the Part II demos and Part I memory leak.",
   "Construire des historiques Git synthétiques et définir les attentes avant la résolution.":
@@ -1481,6 +1502,11 @@ const dictionary = {
   "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.":
     "Source: report.html, December 5, 2026 campaign, corpus a8f4248db4a1f0ee7ed2, binary 1dfc56e75fae96c9a622.",
 };
+dictionary["La première fois, on examine le diff et on demande une retouche. La seconde, git-ez applique la proposition automatiquement."] = "First, we review the diff and request a revision. Then git-ez applies the proposal automatically.";
+Object.assign(dictionary, {"Périmètre d’intervention": "Investigation and resolution scope", "Cycle d’une résolution": "Resolution lifecycle", "Contrôles et limites": "Checks and limitations"});
+Object.assign(dictionary, {"Peut-on faire confiance à nos tests ?": "Can we trust our tests?", "Même expérience, différents modèles": "Same experiment, different models"});
+Object.assign(dictionary, {"Qu’avons-nous appris ?": "What did we learn?"});
+Object.assign(dictionary, {"Préserver les deux intentions": "Preserving both intentions"});
 const keys = Object.keys(dictionary).sort((a, b) => b.length - a.length);
 const originals = new WeakMap();
 function translate(s) {

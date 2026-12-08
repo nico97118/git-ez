@@ -537,7 +537,7 @@ hr {
   .tabs {
     order: 2;
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.3rem;
     width: 100%;
   }
@@ -633,3 +633,8 @@ hr {
     grid-area: auto;
   }
 }
+
+/* Technical diagrams: wide SVGs, bounded to the projection canvas. */
+.slide-body svg.technical-diagram { width: min(100%, 53rem); max-height: 48vh; }
+:is(:fullscreen, .projection) .slide-body svg.technical-diagram { width: min(100%, calc(var(--canvas) * 0.62)); max-height: 48dvh; }
+@media (max-width: 640px) { .slide-body svg.technical-diagram { max-height: none; } }

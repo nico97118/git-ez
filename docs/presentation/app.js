@@ -786,12 +786,28 @@ function switchPart(k, slideIndex = 0) {
     {
       title: "Construction du corpus",
       layout: "diagram",
-      body: `<div class="grid flow-branches">
-        <div><code>main</code><br><b>Intention A</b></div>
-        <div><code>feature</code><br><b>Intention B</b></div>
-      </div>
-      <h2 class="flow">Conflit Git réel</h2>
-      <p class="flow-result">Résolution git-ez → vérifier A + B + leurs interactions</p>`,
+      body: `<svg class="technical-diagram" viewBox="0 0 720 310" role="img" aria-labelledby="build-corpus-title" font-family="system-ui,sans-serif">
+        <title id="build-corpus-title" data-en="Synthetic Git histories and expected behavior">Historiques Git synthétiques et comportement attendu</title>
+        <text x="16" y="69" fill="var(--green)" font-size="16" font-family="monospace" font-weight="600">main</text>
+        <text x="16" y="160" fill="var(--blue)" font-size="16" font-family="monospace" font-weight="600">feature</text>
+        <path d="M75 95H435" fill="none" stroke="var(--green)" stroke-width="2"/>
+        <path d="M165 95C198 95 205 180 250 180H435" fill="none" stroke="var(--blue)" stroke-width="2"/>
+        <g fill="var(--bg)" stroke="var(--green)" stroke-width="2"><circle cx="75" cy="95" r="7"/><circle cx="165" cy="95" r="7"/><circle cx="255" cy="95" r="7"/><circle cx="345" cy="95" r="7"/><circle cx="435" cy="95" r="7"/></g>
+        <g fill="var(--bg)" stroke="var(--blue)" stroke-width="2"><circle cx="255" cy="180" r="7"/><circle cx="345" cy="180" r="7"/><circle cx="435" cy="180" r="7"/></g>
+        <text x="345" y="68" text-anchor="middle" fill="var(--green)" font-size="18" font-weight="600">Intention A</text>
+        <text x="345" y="210" text-anchor="middle" fill="var(--blue)" font-size="18" font-weight="600">Intention B</text>
+        <path d="M442 95H536 M442 180C495 180 496 95 536 95" stroke="var(--neutral)" stroke-width="1.8" stroke-dasharray="5 4" fill="none"/>
+        <circle cx="548" cy="95" r="12" stroke="var(--amber)" stroke-width="2" fill="var(--bg)"/>
+        <text x="548" y="100" text-anchor="middle" fill="var(--amber)" font-size="15" font-weight="600">!</text>
+        <text x="548" y="68" text-anchor="middle" fill="var(--amber)" font-size="15" font-weight="600" data-en="Git conflict">Conflit Git</text>
+        <path d="M560 95H643" stroke="var(--neutral)" stroke-width="1.8" stroke-dasharray="5 4"/>
+        <circle cx="651" cy="95" r="8" fill="var(--bg)" stroke="var(--muted)" stroke-width="2"/>
+        <text x="651" y="68" fill="var(--muted)" font-size="14" text-anchor="middle">Merge</text>
+        <path d="M651 109V245" stroke="var(--neutral)" stroke-dasharray="4 4" fill="none"/>
+        <rect x="100" y="246" width="600" height="58" rx="5" stroke="var(--line)" fill="var(--surface)"/>
+        <text x="400" y="268" text-anchor="middle" fill="var(--muted)" font-size="13" data-en="EXPECTED BEHAVIOR">COMPORTEMENT ATTENDU</text>
+        <text x="400" y="291" text-anchor="middle" font-size="18" font-weight="600" fill="var(--text)"><tspan fill="var(--green)">Intention A</tspan><tspan> + </tspan><tspan fill="var(--blue)">Intention B</tspan><tspan data-en=" + their interactions"> + leurs interactions</tspan></text>
+      </svg><p class="annotation" data-en="Synthetic Git histories · Functional expectations defined before resolution">Historiques Git synthétiques · Attentes fonctionnelles définies avant la résolution</p>`,
       note: "Construire des historiques Git synthétiques et définir les attentes avant la résolution.",
     },
     {

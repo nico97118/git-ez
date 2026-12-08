@@ -505,22 +505,38 @@ function switchPart(k, slideIndex = 0) {
     {
       title: "Deux règles de stock dans le même conflit",
       layout: "comparison",
-      body: "<h2>Un conflit réel dans un dépôt de démonstration.</h2><div class='grid'><div class='tile'>main<br><b>Stock déjà réservé</b></div><div class='tile'>feature<br><b>Minimum de commande</b></div></div><p>Trois fichiers conflictuels. Deux intentions à préserver.</p><p class='annotation'>Les deux rebases sont exécutés avec git-ez et le modèle simulé demo-fixture.</p>",
-      note: "Introduire le scénario C : stock disponible et minimum de commande. Les deux rebases utilisent une fixture, pas un modèle réel.",
+      body: `<div class="grid">
+        <div><b style="color:var(--blue)">main</b><h2 data-en="Account for reserved stock">Tenir compte du stock réservé</h2>
+          <p data-en="12 units in stock, 10 already reserved.">12 unités en stock, dont 10 déjà réservées.</p>
+          <div class="stock" aria-hidden="true">${Array.from({length:12}, (_,i) => `<i style="background:var(--${i<10?'neutral':'blue'})"></i>`).join('')}</div>
+          <h2 style="margin-top:0.6em">12 − 10 = <span style="color:var(--blue)" data-en="2 available">2 disponibles</span></h2>
+          <p data-en="Never sell reserved units.">Ne jamais vendre les unités réservées.</p></div>
+        <div><b style="color:var(--green)">feature</b><h2 data-en="Enforce a minimum order">Imposer un minimum de commande</h2>
+          <p data-en="Example: minimum order of 4 units.">Exemple : minimum de 4 unités.</p>
+          <div class="stock" style="width:33.33%" aria-hidden="true">${Array.from({length:4},()=>'<i style="background:var(--green)"></i>').join('')}</div>
+          <h2 style="margin-top:0.6em" data-en="Minimum: 4 units">Minimum : 4 unités</h2>
+          <p data-en="Reject orders below the minimum.">Refuser les commandes sous le minimum.</p></div>
+        </div><hr><h2 style="text-align:center;align-self:center" data-en="Both branches modify order validation.">Les deux branches modifient la validation des commandes.</h2>
+        <p class="annotation" data-en="3 conflicted files · Recorded demos use a simulated model (demo-fixture).">3 fichiers conflictuels · Démonstrations avec un modèle simulé (demo-fixture).</p>`,
+      note: "Expliquer les deux intentions en 30 secondes : main déduit les réservations, feature impose un minimum. Les deux rebases utilisent une fixture, pas un modèle réel.",
     },
     {
-      title: "Comportement attendu",
+      title: "Préserver les deux intentions",
       layout: "data",
-      body: `<p>Après intégration, les deux règles métier doivent être préservées.</p>
-      <table class="demo-results">
-        <thead><tr><th scope="col">Cas de test</th><th scope="col">Résultat attendu</th><th scope="col">Règle à préserver</th></tr></thead>
-        <tbody>
-          <tr><th scope="row">4 unités demandées, 2 disponibles</th><td class="demo-outcome red"><strong>Refusée</strong></td><td>Le stock réservé ne peut pas être vendu.</td></tr>
-          <tr><th scope="row">2 unités demandées, minimum de 4</th><td class="demo-outcome red"><strong>Refusée</strong></td><td>La commande doit atteindre le minimum.</td></tr>
-          <tr><th scope="row">5 unités demandées, 5 disponibles, minimum de 5</th><td class="demo-outcome green"><strong>Acceptée</strong></td><td>La commande peut utiliser tout le stock restant si le minimum est atteint.</td></tr>
-        </tbody>
-      </table>`,
-      note: "Présenter les trois attentes avant les démonstrations. La fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Ces trois contrôles ne couvrent pas les huit tests du scénario.",
+      body: `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:0.6em;text-align:center">
+        <div style="border:1px solid var(--line);border-radius:4px;padding:0.65em"><small style="color:var(--blue)">main</small><p style="color:var(--text);margin:0" data-en="Quantity ≤ available stock">Quantité ≤ stock disponible</p></div>
+        <b data-en="AND">ET</b>
+        <div style="border:1px solid var(--line);border-radius:4px;padding:0.65em"><small style="color:var(--green)">feature</small><p style="color:var(--text);margin:0" data-en="Quantity ≥ minimum order">Quantité ≥ minimum de commande</p></div>
+        </div>
+        <table class="demo-results" style="text-align:center">
+          <thead><tr><th scope="col" data-en="Order">Commande</th><th scope="col" data-en="Available">Disponible</th><th scope="col">Minimum</th><th scope="col" data-en="Expected">Attendu</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">4</th><td style="color:var(--amber)">2</td><td>—</td><td><strong class="red" data-en="Rejected">Refusée</strong></td></tr>
+            <tr><th scope="row">2</th><td>—</td><td style="color:var(--amber)">4</td><td><strong class="red" data-en="Rejected">Refusée</strong></td></tr>
+            <tr><th scope="row">5</th><td>5</td><td>5</td><td><strong class="green" data-en="Accepted">Acceptée</strong></td></tr>
+          </tbody>
+        </table><p class="annotation" data-en="Three functional checks demonstrated in the recordings. — : value not needed to explain the rejection.">Trois contrôles fonctionnels montrés dans les enregistrements. — : valeur non nécessaire pour expliquer le refus.</p>`,
+      note: "Les deux règles doivent être satisfaites simultanément. Montrer les deux refus et le cas limite accepté avant la démo. Les trois contrôles présentés ne couvrent pas les huit tests du scénario.",
     },
     {
       title: "Rebase interactif",
@@ -1474,6 +1490,7 @@ dictionary["La première fois, on examine le diff et on demande une retouche. La
 Object.assign(dictionary, {"Périmètre d’intervention": "Investigation and resolution scope", "Cycle d’une résolution": "Resolution lifecycle", "Contrôles et limites": "Checks and limitations"});
 Object.assign(dictionary, {"Peut-on faire confiance à nos tests ?": "Can we trust our tests?", "Même expérience, différents modèles": "Same experiment, different models"});
 Object.assign(dictionary, {"Qu’avons-nous appris ?": "What did we learn?"});
+Object.assign(dictionary, {"Préserver les deux intentions": "Preserving both intentions"});
 const keys = Object.keys(dictionary).sort((a, b) => b.length - a.length);
 const originals = new WeakMap();
 function translate(s) {

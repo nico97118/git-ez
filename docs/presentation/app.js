@@ -509,12 +509,12 @@ function switchPart(k, slideIndex = 0) {
         <div><b style="color:var(--blue)">main</b><h2 data-en="Account for reserved stock">Tenir compte du stock réservé</h2>
           <p data-en="12 units in stock, 10 already reserved.">12 unités en stock, dont 10 déjà réservées.</p>
           <div class="stock" aria-hidden="true">${Array.from({length:12}, (_,i) => `<i style="background:var(--${i<10?'neutral':'blue'})"></i>`).join('')}</div>
-          <h2 style="margin-top:0.6em">12 − 10 = <span style="color:var(--blue)" data-en="2 available">2 disponibles</span></h2>
+          <h2 style="margin-top:0.6em"><span style="color:var(--blue)" data-en="2 available units">2 unités disponibles</span></h2>
           <p data-en="Never sell reserved units.">Ne jamais vendre les unités réservées.</p></div>
         <div><b style="color:var(--green)">feature</b><h2 data-en="Enforce a minimum order">Imposer un minimum de commande</h2>
           <p data-en="Example: minimum order of 4 units.">Exemple : minimum de 4 unités.</p>
           <div class="stock" style="width:33.33%" aria-hidden="true">${Array.from({length:4},()=>'<i style="background:var(--green)"></i>').join('')}</div>
-          <h2 style="margin-top:0.6em" data-en="Minimum: 4 units">Minimum : 4 unités</h2>
+          <h2 style="margin-top:0.6em;color:var(--green)" data-en="4 units minimum">4 unités minimum</h2>
           <p data-en="Reject orders below the minimum.">Refuser les commandes sous le minimum.</p></div>
         </div><hr><h2 style="text-align:center;align-self:center" data-en="Both branches modify order validation.">Les deux branches modifient la validation des commandes.</h2>
         <p class="annotation" data-en="3 conflicted files · Recorded demos use a simulated model (demo-fixture).">3 fichiers conflictuels · Démonstrations avec un modèle simulé (demo-fixture).</p>`,
@@ -524,15 +524,15 @@ function switchPart(k, slideIndex = 0) {
       title: "Préserver les deux intentions",
       layout: "data",
       body: `<div style="display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:0.6em;text-align:center">
-        <div style="border:1px solid var(--line);border-radius:4px;padding:0.65em"><small style="color:var(--blue)">main</small><p style="color:var(--text);margin:0" data-en="Quantity ≤ available stock">Quantité ≤ stock disponible</p></div>
+        <div style="border:1px solid var(--line);border-radius:4px;padding:0.65em"><small style="color:var(--blue)">main</small><p style="color:var(--text);margin:0"><span data-en="Quantity ≤ ">Quantité ≤ </span><span style="color:var(--blue)" data-en="available stock">stock disponible</span></p></div>
         <b data-en="AND">ET</b>
-        <div style="border:1px solid var(--line);border-radius:4px;padding:0.65em"><small style="color:var(--green)">feature</small><p style="color:var(--text);margin:0" data-en="Quantity ≥ minimum order">Quantité ≥ minimum de commande</p></div>
+        <div style="border:1px solid var(--line);border-radius:4px;padding:0.65em"><small style="color:var(--green)">feature</small><p style="color:var(--text);margin:0"><span data-en="Quantity ≥ ">Quantité ≥ </span><span style="color:var(--green)" data-en="minimum order">minimum de commande</span></p></div>
         </div>
         <table class="demo-results" style="text-align:center">
-          <thead><tr><th scope="col" data-en="Order">Commande</th><th scope="col" data-en="Available">Disponible</th><th scope="col">Minimum</th><th scope="col" data-en="Expected">Attendu</th></tr></thead>
+          <thead><tr><th scope="col" data-en="Order">Commande</th><th scope="col" style="color:var(--blue)" data-en="Available">Disponible</th><th scope="col" style="color:var(--green)">Minimum</th><th scope="col" data-en="Expected">Attendu</th></tr></thead>
           <tbody>
-            <tr><th scope="row">4</th><td style="color:var(--amber)">2</td><td>—</td><td><strong class="red" data-en="Rejected">Refusée</strong></td></tr>
-            <tr><th scope="row">2</th><td>—</td><td style="color:var(--amber)">4</td><td><strong class="red" data-en="Rejected">Refusée</strong></td></tr>
+            <tr><th scope="row">4</th><td>2</td><td>—</td><td><strong class="red" data-en="Rejected">Refusée</strong></td></tr>
+            <tr><th scope="row">2</th><td>—</td><td>4</td><td><strong class="red" data-en="Rejected">Refusée</strong></td></tr>
             <tr><th scope="row">5</th><td>5</td><td>5</td><td><strong class="green" data-en="Accepted">Acceptée</strong></td></tr>
           </tbody>
         </table><p class="annotation" data-en="Three functional checks demonstrated in the recordings. — : value not needed to explain the rejection.">Trois contrôles fonctionnels montrés dans les enregistrements. — : valeur non nécessaire pour expliquer le refus.</p>`,

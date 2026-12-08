@@ -46,6 +46,12 @@ function slideNumber(partIndex, slideIndex) {
 function partLabel(index) {
   return partTabs[index]?.textContent.trim() ?? "Conclusion";
 }
+// Sequential navigation may consume an internal slide step before changing slides.
+function navigate(part, index, direction) {
+  if (part.stepFragment?.(direction)) return;
+  part.go(index + direction, direction);
+}
+
 function bindNavigation(root, part) {
   const jump = root.querySelector("[data-jump]");
   controllers.forEach((chapter, partIndex) => {
@@ -74,9 +80,9 @@ function bindNavigation(root, part) {
     }
   };
   root.querySelector("[data-prev]").onclick = () =>
-    part.go(Number(jump.selectedOptions[0].dataset.slideIndex) - 1);
+    navigate(part, Number(jump.selectedOptions[0].dataset.slideIndex), -1);
   root.querySelector("[data-next]").onclick = () =>
-    part.go(Number(jump.selectedOptions[0].dataset.slideIndex) + 1);
+    navigate(part, Number(jump.selectedOptions[0].dataset.slideIndex), 1);
   root.querySelector("[data-reset]").onclick = part.reset;
 }
 function updateGlobal(k, n) {
@@ -98,7 +104,7 @@ function switchPart(k, slideIndex = 0) {
 {
   const root = document.querySelector("#part0");
   let index = 0,
-    step = 3,
+    step = 0,
     reveal = false;
   const $ = (id) => root.querySelector(`[data-${id}], #${id}`);
   const pre = (s) => "<pre>" + escapeHTML(s) + "</pre>";
@@ -238,13 +244,7 @@ function switchPart(k, slideIndex = 0) {
     {
       title: "Et le mois prochain, on recommence.",
       layout: "diagram",
-      body: () =>
-        graph(true) +
-        '<nav><button id="replay">Rejouer</button><span>' +
-        step +
-        ' / 3</span><button id="advance" ' +
-        (step === 3 ? "disabled" : "") +
-        ">Intégration suivante ›</button></nav>",
+      body: () => graph(true),
       note: "Prendre le cas d’un fork FreeBSD : un correctif arrive en amont et il faut le réintégrer sans perdre les changements du fork.",
     },
     {
@@ -302,7 +302,7 @@ function switchPart(k, slideIndex = 0) {
         '<p class="green">✓ Conflit textuel résolu<br>✓ Compilation réussie (hypothèse)<br>✓ Correctif de sécurité conservé</p>' +
         (reveal
           ? '<h2 class="red">Mauvaise nouvelle : ça fuit.</h2><p class="red">Le tampon n’est pas libéré en cas d’erreur.</p>'
-          : '<button id="reveal">Quel est le problème ?</button>'),
+          : ""),
       note: "Faire identifier la fuite par le public avant révélation. Compilation hypothétique.",
     },
     {
@@ -461,39 +461,40 @@ function switchPart(k, slideIndex = 0) {
   function render() {
     showSlide(0, slides, index);
     $("prev").disabled = index === 0;
-    if ($("replay"))
-      $("replay").onclick = () => {
-        step = 0;
-        render();
-      };
-    if ($("advance"))
-      $("advance").onclick = () => {
-        step = Math.min(3, step + 1);
-        render();
-      };
-    if ($("reveal"))
-      $("reveal").onclick = () => {
-        reveal = true;
-        render();
-      };
   }
-  function go(n) {
+  function stepFragment(direction) {
+    if (index === 3) {
+      const next = Math.max(0, Math.min(3, step + direction));
+      if (next === step) return false;
+      step = next;
+    } else if (index === 7) {
+      const next = direction > 0;
+      if (next === reveal) return false;
+      reveal = next;
+    } else {
+      return false;
+    }
+    render();
+    return true;
+  }
+  function go(n, direction = 0) {
     if (n >= slides.length) {
       switchPart(1);
       return;
     }
     index = Math.max(0, n);
+    // Forward navigation and direct jumps start unrevealed; backward
+    // navigation enters at the final fragment, like a reversible sequence.
+    step = direction < 0 && index === 3 ? 3 : 0;
+    reveal = direction < 0 && index === 7;
     render();
   }
   controllers[0] = {
     go,
+    stepFragment,
     titles: slides.map((slide) => slide.title),
     stop: () => {},
-    reset: () => {
-      step = 3;
-      reveal = false;
-      go(0);
-    },
+    reset: () => go(0),
   };
 }
 {
@@ -990,8 +991,10 @@ document.addEventListener("keydown", (event) => {
   const selected =
     partSections[active].querySelector("[data-jump]").selectedOptions[0];
   const index = Number(selected.dataset.slideIndex);
-  if (event.key === "ArrowRight") part.go(index + 1);
-  if (event.key === "ArrowLeft") part.go(index - 1);
+  if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+    event.preventDefault();
+    navigate(part, index, event.key === "ArrowRight" ? 1 : -1);
+  }
   if (
     event.code === "Space" &&
     !event.target.closest("button, a") &&

@@ -6,6 +6,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"embed"
 	"encoding/json"
@@ -268,7 +269,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		mission["replay_boundary_sha"] = stop.ReplayBoundaryOID
 	}
 	if analysis != nil {
-		mission["task"] = "Analyze the admitted conflicts together and submit one concise strategy. Use read-only tools. Do not generate a diff. Report a blocking question only when resolution requires a developer decision."
+		mission["task"] = "Analyze the admitted conflicts together and submit one concise strategy. Use read-only tools. Do not generate a diff. Include a structured arbitration request only when resolution requires a human decision."
 	}
 	boundary, e := json.Marshal(mission)
 	if e != nil {
@@ -675,6 +676,18 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 				var request resolver.ArbitrationRequest
 				if encodeErr != nil || json.Unmarshal(raw, &request) != nil || request.Validate() != nil {
 					return nil, s.abort(failure.New(failure.ArbitrationProtocol, "Invalid human arbitration request"))
+				}
+			}
+			if p.Request.Name == "submit_analysis" {
+				raw, err := json.Marshal(p.Request.Input)
+				if err != nil {
+					return nil, tool.Fail(ctx, fail("Invalid structured conflict analysis"))
+				}
+				var analysis resolver.Analysis
+				decoder := json.NewDecoder(bytes.NewReader(raw))
+				decoder.DisallowUnknownFields()
+				if err = decoder.Decode(&analysis); err != nil {
+					return nil, tool.Fail(ctx, fail("Invalid structured conflict analysis"))
 				}
 			}
 			if p.Request.Name == "finish" {

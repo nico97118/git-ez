@@ -7,6 +7,8 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -113,5 +115,73 @@ func TestInteractiveArbitrationDecisionSurvivesContextRecovery(t *testing.T) {
 				t.Fatal("no model request observed after context recovery")
 			}
 		})
+	}
+}
+
+func TestPreliminaryArbitrationUsesTheResolutionPrompt(t *testing.T) {
+	for _, provider := range []string{"openai", "ollama"} {
+		for _, abandon := range []bool{false, true} {
+			mode := "answer"
+			if abandon {
+				mode = "abandon"
+			}
+			t.Run(provider+"/"+mode, func(t *testing.T) {
+				analysis := submitAnalysis("Which inventory policy applies?")
+				delete(analysis.args, "strategy")
+				analysis.args["arbitration"].(map[string]any)["kind"] = "undetermined_intent"
+				c, g, model, closeServer := setup(t, provider,
+					analysis, arbitrationQuestion("Allow a waiver?"), read("file.txt"),
+					write("file.txt", "combined\n"), finish(.95))
+				defer closeServer()
+				testutil.Must(t, g, "merge", "--abort")
+				en, err := engine.New(context.Background(), g, c, New(c))
+				if err != nil {
+					t.Fatal(err)
+				}
+				input := "\np\n1\ng\nNever allow a waiver\na\n"
+				if abandon {
+					input = "q\n"
+				}
+				var out bytes.Buffer
+				en.Err = &out
+				en.In = strings.NewReader(input)
+				result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "feature", Interactive: true})
+				model.mu.Lock()
+				defer model.mu.Unlock()
+				if abandon {
+					if err == nil || result.Integrated || result.ResolverCalls != 0 || len(model.requests) != 1 {
+						t.Fatalf("abandonment started resolution: %+v, %v", result, err)
+					}
+				} else {
+					if err != nil || !result.Integrated || len(model.requests) != 5 {
+						t.Fatalf("unexpected result %+v, %v\n%s", result, err, &out)
+					}
+					wire, _ := json.Marshal(model.requests[1]["messages"])
+					if !bytes.Contains(wire, []byte("Keep strict inventory")) || strings.Count(out.String(), "Arbitration choice:") != 4 {
+						t.Fatalf("preliminary decision lost or prompt bypassed: %s", &out)
+					}
+				}
+				raw, err := os.ReadFile(filepath.Join(result.Directory, "run.json"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				var run struct {
+					Arbitrations []struct {
+						Origin      string `json:"origin"`
+						Disposition string `json:"disposition"`
+					} `json:"arbitrations"`
+				}
+				if err = json.Unmarshal(raw, &run); err != nil {
+					t.Fatal(err)
+				}
+				if abandon {
+					if len(run.Arbitrations) != 1 || run.Arbitrations[0].Origin != "analysis" || run.Arbitrations[0].Disposition != "abandoned" {
+						t.Fatal(run.Arbitrations)
+					}
+				} else if len(run.Arbitrations) != 2 || run.Arbitrations[0].Origin != "analysis" || run.Arbitrations[1].Origin != "resolution" {
+					t.Fatal(run.Arbitrations)
+				}
+			})
+		}
 	}
 }

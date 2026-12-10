@@ -17,9 +17,13 @@ strategy without editing files. For a merge or cherry-pick, ours is the current
 branch and theirs is the incoming change. For a rebase, ours is the base plus
 commits replayed so far, and theirs is the commit currently being replayed.
 A missing index version represents an absent file on that side.
-Report material uncertainty and ask a blocking question only when the developer
-must decide before a reasonable resolution is possible. Submit your structured
-result with submit_analysis, called alone.`
+Preserve compatible functional intentions. Use the structured arbitration field
+when those intentions cannot coexist or a missing human decision blocks a
+legitimate resolution. Explain the intentions and dilemma, ask a concrete
+question, and offer options only when grounded in evidence. A strategy may be
+conditional or omitted when arbitration is needed. Ordinary technical
+difficulty and non-blocking uncertainty do not require arbitration.
+Submit your result with submit_analysis, called alone.`
 
 type conflictVersionInput struct {
 	Path    string `json:"path"`
@@ -34,7 +38,7 @@ type conflictVersionResult struct {
 }
 
 func (s *session) analysisTools(g *genkit.Genkit, artifact ai.ToolRef) []ai.ToolRef {
-	submit := genkit.DefineTool(g, "submit_analysis", "Submit a conflict analysis. Use empty strings for uncertainties and blocking_question when absent.", func(tc *ai.ToolContext, result resolver.Analysis) (string, error) {
+	submit := genkit.DefineTool(g, "submit_analysis", "Submit a conflict analysis. Include arbitration when a human decision is required. Omit arbitration otherwise.", func(tc *ai.ToolContext, result resolver.Analysis) (string, error) {
 		if err := result.Validate(); err != nil {
 			return "", tool.Fail(tc, err)
 		}

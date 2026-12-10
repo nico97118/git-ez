@@ -122,8 +122,8 @@ synthetic examples for [native success](examples/native-success.json),
 
 When resolution reports that it needs a human decision and assistance cannot
 prompt, the execution outcome is `arbitration_required` and the exit code is 1. The schema-4 audit records the
-structured request in `arbitrations`, linked to the resolution attempt and
-conflict stop. `resolution.arbitration_requests` counts valid requests by kind
+structured request in `arbitrations`, linked to the conflict stop and the
+originating analysis or resolution attempt. `resolution.arbitration_requests` counts valid requests by kind
 when present. The working tree and index remain in their current state. See the
 [example execution summary](examples/arbitration-required.json).
 

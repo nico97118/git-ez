@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
  env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','GENKIT_','OTEL_')) and k not in ('OPENAI_API_KEY','OLLAMA_API_KEY','NO_COLOR')}
  env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',TERM='xterm-256color',PATH=str(bin_dir)+':'+env['PATH'])
  for provider in ('openai','ollama'):
-  for action in ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer'):
+  for action in ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit'):
    directory=root/(provider+'-'+action);directory.mkdir();requests=[]
    class Model(http.server.BaseHTTPRequestHandler):
     def log_message(self,*args):pass
@@ -24,8 +24,10 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
        'intent':'Each branch supplies a different message.',
        'strategy':'Combine both messages.',
        'uncertainties':'',
-       'blocking_question':'',
       }
+      if action.startswith('analysis-arbitration'):
+       del arguments['strategy']
+       arguments['arbitration']={'kind':'undetermined_intent','ours_intent':'Reject excess orders.','theirs_intent':'Policy unspecified.','reason':'The policy requires clarification.','question':'Should excess orders be accepted?'}
      elif action.startswith('arbitration') and number==4:
       name='request_arbitration'
       arguments={'kind':'conflicting_intents','ours_intent':'Reject backorders.','theirs_intent':'Allow backorders.','reason':'These policies are mutually exclusive.','question':'Should backorders be allowed?'}
@@ -54,7 +56,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     file=directory/'file.txt';file.write_text('base\n');git('add','file.txt');git('commit','-m','base');git('checkout','-b','feature');file.write_text('feature\n');git('commit','-am','feature');git('checkout','main');file.write_text('main\n');git('commit','-am','main')
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
-    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n'}[action]
+    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n'}[action]
     handoff=root/(provider+'-'+action+'.id')
     argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
@@ -112,6 +114,23 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
        os.close(slave)
       os.close(master)
     else:result=subprocess.run(argv,cwd=directory,env=env,input=answers,text=True,capture_output=True,timeout=60)
+    if action.startswith('analysis-arbitration'):
+     presentation=result.stdout+result.stderr
+     success=action=='analysis-arbitration-answer'
+     assert result.returncode==(0 if success else 1) and len(requests)==(4 if success else 1),(provider,result)
+     assert 'Should excess orders be accepted?' in presentation,presentation
+     assert ('Review proposed resolution' in presentation)==success,presentation
+     if success:
+      assert 'Keep strict inventory' in json.dumps(requests[1]['messages']),requests[1]
+      assert file.read_bytes()==b'combined\n' and git('status','--porcelain')=='',(provider,presentation)
+     else:
+      assert git('ls-files','--stage','-z')==index,(provider,presentation)
+     records=list((directory/'.git/ez/audits').glob('*/run.json'));assert len(records)==1,records
+     run=json.loads(records[0].read_text())
+     assert len(run['arbitrations'])==1 and run['arbitrations'][0]['origin']=='analysis',run
+     assert run['arbitrations'][0]['disposition']==('answered' if success else 'abandoned'),run
+     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':int(success),'result':'passed','current_conflict_state_preserved':not success})
+     continue
     if action in ('arbitration','arbitration-eof'):
      presentation=result.stdout+result.stderr
      assert result.returncode==1 and len(requests)==4,(provider,result)

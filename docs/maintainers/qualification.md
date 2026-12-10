@@ -258,3 +258,10 @@ Interactive tests must cover structured choices, custom instructions, several
 questions in one session, and decisions carried across proposal revisions and
 context recovery. The installed CLI smoke test exercises abandonment and
 resumption before proposal review.
+
+
+Preliminary analysis uses the same prompt and may request a decision without
+supplying a strategy. Test that the answer is available during the first
+proposal and later revisions, that a new resolution question uses the same
+interaction, and that quitting in analysis leaves the proposal unstarted.
+Audit records must distinguish analysis from resolution requests.

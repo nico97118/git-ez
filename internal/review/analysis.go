@@ -22,19 +22,21 @@ func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *res
 			return "", "", err
 		}
 	default:
-		if _, err = fmt.Fprintf(out, "\n%s\n\n%s\n%s\n%s\n\n%s\n%s\n", color.Text(termstyle.Heading, "Conflict analysis (model-reported)"), color.Text(termstyle.Heading, "Context"), display(analysis.Summary), display(analysis.Intent), color.Text(termstyle.Heading, "Proposed strategy"), display(analysis.Strategy)); err != nil {
+		if _, err = fmt.Fprintf(out, "\n%s\n\n%s\n%s\n%s\n", color.Text(termstyle.Heading, "Conflict analysis (model-reported)"), color.Text(termstyle.Heading, "Context"), display(analysis.Summary), display(analysis.Intent)); err != nil {
 			return "", "", err
+		}
+		if strings.TrimSpace(analysis.Strategy) != "" {
+			if _, err = fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Heading, "Proposed strategy"), display(analysis.Strategy)); err != nil {
+				return "", "", err
+			}
 		}
 		if analysis.Uncertainties != "" {
 			if _, err = fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Warning, "Uncertainty"), display(analysis.Uncertainties)); err != nil {
 				return "", "", err
 			}
 		}
-		if analysis.BlockingQuestion != "" {
-			if _, err = fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Warning, "Decision needed"), display(analysis.BlockingQuestion)); err != nil {
-				return "", "", err
-			}
-			menu = "[g] Provide guidance\n[q] Stop assistance"
+		if analysis.Arbitration != nil {
+			return "arbitrate", "", nil
 		}
 	}
 	for {
@@ -49,7 +51,7 @@ func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *res
 		case "q", "quit":
 			return "quit", "", nil
 		case "":
-			if analysis != nil && analysis.BlockingQuestion == "" {
+			if analysis != nil {
 				return "proceed", "", nil
 			}
 		case "p":

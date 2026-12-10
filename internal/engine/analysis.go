@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
@@ -18,7 +17,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop, stopID string, position *position, verify func() error) (_ *resolver.Guidance, err error) {
+func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop, stopID string, position *position, verify func() error, arbitrate func(int, resolver.ArbitrationRequest) error) (_ *resolver.Guidance, err error) {
 	out := s.engine.Err
 	if out == nil {
 		out = io.Discard
@@ -72,10 +71,12 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		analysisErr = errors.Join(analysisErr, analysis.Validate())
 		var result *resolver.Analysis
 		if analysisErr == nil {
-			analysis.BlockingQuestion = strings.TrimSpace(analysis.BlockingQuestion)
 			result = &analysis
 		}
 		action, guidance, inputErr := review.PromptAnalysis(s.ctx, s.reviewInput, out, result, color, display)
+		if action == "arbitrate" {
+			inputErr = arbitrate(attempt, *result.Arbitration)
+		}
 		record := map[string]any{"attempt": attempt, "stop_id": stopID, "analysis": result, "decision": action, "terminal_user_instruction": guidance, "duration_ms": elapsed.Milliseconds()}
 		if analysisErr != nil {
 			record["error"] = analysisErr.Error()
@@ -85,6 +86,9 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		}
 		if _, err = evidence.JSON(record); err != nil {
 			return nil, errors.Join(err, inputErr)
+		}
+		if action == "arbitrate" && inputErr != nil {
+			return nil, inputErr
 		}
 		if inputErr != nil {
 			if s.ctx.Err() != nil {

@@ -89,9 +89,9 @@ rebase position when available, followed by context, strategy, and any uncertain
 Press Enter to generate a
 proposal, use `g` to enter one line of guidance, or use `q` to leave the conflict
 for native Git. An empty guidance line returns to the menu. If the analysis
-raises a blocking question, provide an explicit decision with `g` or leave the
-conflict for native Git with `q`. If analysis fails, use `r` to retry or `p` to
-generate without analysis.
+requires a human decision, it opens the arbitration prompt. Choose a listed
+option, enter an instruction with `g`, or leave the conflict for native Git
+with `q`. If analysis fails, use `r` to retry or `p` to generate without analysis.
 
 The guidance stays with this conflict set through proposal revisions. The
 existing review and validation still apply before staging. Use `--assume-yes` (`-y`) to start with resolution and apply eligible proposals
@@ -233,7 +233,8 @@ not change the three-check protocol or add model calls.
 If the resolver identifies incompatible branch intentions or a missing decision
 that blocks resolution, interactive assistance asks a question. Select a listed
 option or enter an instruction. The model continues its current session, and
-its partial edits remain available. Your decisions apply to the current
+its partial edits remain available. A decision requested by preliminary analysis
+is available from the first proposal. Your decisions apply to the current
 conflict stop and its proposal revisions. Approve the resulting proposal
 separately in review.
 

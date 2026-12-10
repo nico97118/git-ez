@@ -10,6 +10,8 @@ All notable changes to this project will be documented in this file.
   including with `--assume-yes`.
 - Answer blocking questions during interactive resolution and keep those
   decisions as user instructions when revising the same conflict proposal.
+- Use the same arbitration prompt when preliminary analysis needs a human
+  decision, even if it cannot propose a strategy yet.
 
 ### Changed
 

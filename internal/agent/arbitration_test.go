@@ -9,10 +9,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/nico97118/git-ez-go/internal/engine"
+	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
@@ -156,11 +158,13 @@ func TestPreliminaryArbitrationUsesTheResolutionPrompt(t *testing.T) {
 					if err != nil || !result.Integrated || len(model.requests) != 5 {
 						t.Fatalf("unexpected result %+v, %v\n%s", result, err, &out)
 					}
+					checkArbitrationKindSchema(t, model.requests[1], "request_arbitration", "kind")
 					wire, _ := json.Marshal(model.requests[1]["messages"])
 					if !bytes.Contains(wire, []byte("Keep strict inventory")) || strings.Count(out.String(), "Arbitration choice:") != 4 {
 						t.Fatalf("preliminary decision lost or prompt bypassed: %s", &out)
 					}
 				}
+				checkArbitrationKindSchema(t, model.requests[0], "submit_analysis", "arbitration", "kind")
 				raw, err := os.ReadFile(filepath.Join(result.Directory, "run.json"))
 				if err != nil {
 					t.Fatal(err)
@@ -184,4 +188,40 @@ func TestPreliminaryArbitrationUsesTheResolutionPrompt(t *testing.T) {
 			})
 		}
 	}
+}
+
+func checkArbitrationKindSchema(t *testing.T, request map[string]any, toolName string, path ...string) {
+	t.Helper()
+	type schema struct {
+		Properties map[string]schema
+		Enum       []resolver.ArbitrationKind
+	}
+	var tools []struct {
+		Function struct {
+			Name       string
+			Parameters schema
+		}
+	}
+	wire, err := json.Marshal(request["tools"])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(wire, &tools); err != nil {
+		t.Fatal(err)
+	}
+	for _, tool := range tools {
+		if tool.Function.Name != toolName {
+			continue
+		}
+		field := tool.Function.Parameters
+		for _, name := range path {
+			field = field.Properties[name]
+		}
+		want := []resolver.ArbitrationKind{resolver.ConflictingIntents, resolver.UndeterminedIntent}
+		if !slices.Equal(field.Enum, want) {
+			t.Fatalf("%s %v enum = %v, want %v", toolName, path, field.Enum, want)
+		}
+		return
+	}
+	t.Fatalf("tool %q missing from model request", toolName)
 }

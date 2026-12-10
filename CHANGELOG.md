@@ -9,7 +9,7 @@ All notable changes to this project will be documented in this file.
 - Stop assistance when the model reports that it needs a human decision,
   including with `--assume-yes`.
 - Answer blocking questions during interactive resolution and keep those
-  decisions when revising the same conflict proposal.
+  decisions as user instructions when revising the same conflict proposal.
 
 ### Changed
 

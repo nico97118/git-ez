@@ -51,7 +51,15 @@ func TestInteractiveArbitrationResumesAndCarriesDecisionsIntoRevision(t *testing
 				t.Fatalf("expected 10 requests, got %d", len(model.requests))
 			}
 			for _, index := range []int{5, 7, 9} {
-				wire, _ := json.Marshal(model.requests[index])
+				messages, ok := model.requests[index]["messages"].([]any)
+				if !ok || len(messages) == 0 {
+					t.Fatalf("request %d lost its conversation", index+1)
+				}
+				decision, _ := messages[len(messages)-1].(map[string]any)
+				wire, _ := json.Marshal(decision["content"])
+				if decision["role"] != "user" {
+					t.Fatalf("request %d lost terminal-user attribution: %v", index+1, decision["role"])
+				}
 				for _, instruction := range []string{"Keep strict inventory", "Never allow a waiver"} {
 					if !bytes.Contains(wire, []byte(instruction)) {
 						t.Fatalf("request %d lost %q", index+1, instruction)

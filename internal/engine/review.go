@@ -343,7 +343,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			decision, resolveErr := s.resolveAttempt(current, len(previous)+1)
 			if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
-				return resolveErr
+				return errors.Join(resolveErr, s.ctx.Err())
 			}
 			record["resolution"] = decision
 			if cleanupUncertain(resolveErr) {

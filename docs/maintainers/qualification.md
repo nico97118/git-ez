@@ -253,5 +253,8 @@ Scripted OpenAI-compatible and Ollama sessions must stop at a valid arbitration
 request before or after edits. An invalid request and a batch containing an
 arbitration request must stop the attempt. A rejected batch must execute none
 of its tools. Verify preserved partial edits, unmerged index entries and no
-Git continuation, including an advanced rebase. The installed CLI smoke test
-also exercises an interactive stop before proposal review.
+Git continuation on an unanswered stop, including an advanced rebase.
+Interactive tests must cover structured choices, custom instructions, several
+questions in one session, and decisions carried across proposal revisions and
+context recovery. The installed CLI smoke test exercises abandonment and
+resumption before proposal review.

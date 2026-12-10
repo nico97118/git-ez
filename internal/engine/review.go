@@ -236,12 +236,16 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 	if s.reviewInput == nil {
 		s.reviewInput = review.NewInput(s.engine.In)
 	}
+	verify := func() error {
+		if err := s.guard(head, branch, index, identity); err != nil {
+			return err
+		}
+		return state.VerifyControl(s.ctx)
+	}
+	stopID, _ := records[stop.Conflicts[0].Path]["stop_id"].(string)
 	if analyzer, ok := s.engine.Resolver.(resolver.Analyzer); ok {
-		verify := func() error {
-			if err := s.guard(head, branch, index, identity); err != nil {
-				return err
-			}
-			if err := state.VerifyControl(s.ctx); err != nil {
+		verifyAnalysis := func() error {
+			if err := verify(); err != nil {
 				return err
 			}
 			current, err := s.baseline()
@@ -257,12 +261,25 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			return nil
 		}
-		stopID, _ := records[stop.Conflicts[0].Path]["stop_id"].(string)
-		guidance, err := s.guideResolution(analyzer, stop, stopID, identity, verify)
+		guidance, err := s.guideResolution(analyzer, stop, stopID, identity, verifyAnalysis)
 		if err != nil {
 			return err
 		}
 		stop.Guidance = guidance
+	}
+	var decisions []resolver.ArbitrationDecision
+	automaticArbitration := stop.Arbitrate
+	stop.Arbitrate = func(ctx context.Context, request resolver.ArbitrationRequest, canContinue bool) (resolver.ArbitrationResponse, error) {
+		if !canContinue {
+			return automaticArbitration(ctx, request, false)
+		}
+		answer, err := s.interactiveArbitration(ctx, stopID, round, request, verify)
+		if err == nil {
+			decisions = append(decisions, resolver.ArbitrationDecision{
+				Question: string(s.journal.Redact([]byte(request.Question))), ArbitrationResponse: answer,
+			})
+		}
+		return answer, err
 	}
 	feedback := ""
 	previous := []resolver.ProposalEvidence{}
@@ -321,6 +338,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return e
 			}
 			current := stop
+			current.ArbitrationDecisions = append([]resolver.ArbitrationDecision(nil), decisions...)
 			current.Review = &resolver.Review{Round: number, Feedback: feedback, Previous: append([]resolver.ProposalEvidence{}, previous...)}
 			retain := stop.Retain
 			current.Retain = func(ev resolver.Evidence) error {

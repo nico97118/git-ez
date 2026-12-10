@@ -29,6 +29,7 @@ var toolActivities = map[string]toolActivity{
 	"edit_file":             {"Editing a worktree file for the proposal", "Edited a worktree file"},
 	"execute":               {"Running a diagnostic command", ""},
 	"submit_analysis":       {"Checking the submitted conflict analysis", "Checked the submitted conflict analysis"},
+	"request_arbitration":   {"Checking the arbitration request", "Received an arbitration decision"},
 	"finish":                {"Checking the submitted resolution", "Checked the submitted resolution"},
 }
 

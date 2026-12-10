@@ -296,23 +296,15 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	s.result.Directory = s.journal.Directory
 	stopID := journal.ID()
 	stop := resolver.Stop{Operation: s.request.Operation, Worktree: g.Dir, Branch: s.branch, BeforeOID: s.before, HeadOID: head, Target: s.target, Conflicts: conflicts, Validation: append([]string{}, s.request.Validation...), ArtifactDirectory: s.journal.Directory}
-	stop.Arbitrate = func(_ context.Context, request resolver.ArbitrationRequest) error {
+	stop.Arbitrate = func(_ context.Context, request resolver.ArbitrationRequest, _ bool) (resolver.ArbitrationResponse, error) {
 		if err := request.Validate(); err != nil {
-			return failure.Wrap(failure.ArbitrationProtocol, "Invalid human arbitration request", err)
+			return resolver.ArbitrationResponse{}, failure.Wrap(failure.ArbitrationProtocol, "Invalid human arbitration request", err)
 		}
+		s.recordArbitration(stopID, round, request, "stopped", resolver.ArbitrationResponse{})
 		arbitrationErr := failure.Wrap(failure.Arbitration, "Human arbitration required", &arbitrationStop{request: request})
-		if m := journal.ExecutionFrom(s.ctx); m != nil {
-			if m.Summary.Resolution.ArbitrationRequests == nil {
-				m.Summary.Resolution.ArbitrationRequests = make(map[string]int)
-			}
-			m.Summary.Resolution.ArbitrationRequests[string(request.Kind)]++
-		}
-		s.journal.View["arbitrations"] = appendRecord(s.journal.View["arbitrations"], map[string]any{
-			"id": journal.ID(), "stop_id": stopID, "round": round, "origin": "resolution",
-			"attempt": len(s.journal.View["reviews"].([]any)), "request": request, "disposition": "stopped",
-		})
-		return errors.Join(arbitrationErr, s.journal.Save())
+		return resolver.ArbitrationResponse{}, errors.Join(arbitrationErr, s.journal.Save())
 	}
+
 	environment := g.Env
 	if environment == nil {
 		environment = os.Environ()

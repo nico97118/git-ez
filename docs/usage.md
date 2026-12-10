@@ -231,11 +231,16 @@ not change the three-check protocol or add model calls.
 ### When the model asks for a human decision
 
 If the resolver identifies incompatible branch intentions or a missing decision
-that blocks resolution, git-ez stops assistance with exit status 1. This also
-applies with `--assume-yes`. The working tree and index stay in their current
-state, including partial edits. Any active Git operation and earlier rebase
-commits remain in place. Inspect the result with `git status` before resolving
-the conflict with native Git.
+that blocks resolution, interactive assistance asks a question. Select a listed
+option or enter an instruction. The model continues its current session, and
+its partial edits remain available. Your decisions apply to the current
+conflict stop and its proposal revisions. Approve the resulting proposal
+separately in review.
+
+With `--assume-yes`, assistance stops with exit status 1 when a decision is
+required. You can also stop at the interactive prompt. On either stop, the
+working tree and index remain in their current state, including partial edits.
+Inspect them with `git status` before resolving the conflict with native Git.
 
 The model may miss a functional incompatibility, so review the behavior of any
 proposed resolution.

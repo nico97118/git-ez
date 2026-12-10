@@ -74,9 +74,10 @@ type Evidence struct {
 }
 
 type Stop struct {
-	Arbitrate                        func(context.Context, ArbitrationRequest) error `json:"-"`
-	Environment                      func() []string                                 `json:"-"`
-	Retain                           func(Evidence) error                            `json:"-"`
+	Arbitrate                        ArbitrationHandler    `json:"-"`
+	ArbitrationDecisions             []ArbitrationDecision `json:"-"`
+	Environment                      func() []string       `json:"-"`
+	Retain                           func(Evidence) error  `json:"-"`
 	Operation, Worktree, Branch      string
 	BeforeOID, HeadOID               string
 	Target                           Pin

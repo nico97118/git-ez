@@ -63,11 +63,11 @@ func TestInteractiveSIGINTHelper(t *testing.T) {
 	}
 	time.Sleep(450 * time.Millisecond)
 	raw, e := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
-	if e != nil || !bytes.Contains(raw, []byte("<<<<<<<")) {
-		t.Fatal("late child write after restoration", string(raw), e)
+	if e != nil || string(raw) != "combined\n" {
+		t.Fatal("stop changed the proposal or allowed a late child write", string(raw), e)
 	}
 }
-func TestRepeatedSIGINTWaitsAndRestores(t *testing.T) {
+func TestRepeatedSIGINTWaitsAndPreservesEdits(t *testing.T) {
 	for _, phase := range []string{"resolver", "check", "review"} {
 		t.Run(phase, func(t *testing.T) {
 			ready := filepath.Join(t.TempDir(), "ready")

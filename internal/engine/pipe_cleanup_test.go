@@ -60,7 +60,7 @@ func TestInheritedValidationPipeUncertaintyNeverRestoresOrRetries(t *testing.T) 
 	en.In = strings.NewReader("a\n")
 	en.Out = io.Discard
 	result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true, Validation: []string{os.Args[0], "-test.run=TestUncertainPipeHelper$"}})
-	if !failure.IsKind(err, failure.Cleanup) || !strings.Contains(err.Error(), "conflict was not restored") || result.Integrated || len(f.Calls) != 1 {
+	if !failure.IsKind(err, failure.Cleanup) || result.Integrated || len(f.Calls) != 1 {
 		t.Fatal(result, err, len(f.Calls))
 	}
 	raw, readErr := os.ReadFile(filepath.Join(g.Dir, "file.txt"))

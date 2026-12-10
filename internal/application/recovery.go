@@ -31,7 +31,7 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 			return
 		}
 		if sequencer {
-			fmt.Fprintln(out, "Cherry-pick sequence is still in progress. Inspect it and use native Git in the repository:\n  git cherry-pick --continue")
+			fmt.Fprintln(out, "Cherry-pick sequence is still in progress. Inspect it and use native Git in the repository:\n  git cherry-pick --continue\nTo abort the sequence:\n  git cherry-pick --abort")
 			return
 		}
 	}
@@ -85,5 +85,5 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 		}
 		args[i] = arg
 	}
-	fmt.Fprintf(out, "%s is still in progress. Resolve the remaining conflicts manually and stage them, then resume with:\n  %s\nOr use native Git in the repository:\n  git %s --continue\n", q.Command, review.SafeText(terminal.Command(args)), q.Command)
+	fmt.Fprintf(out, "%s is still in progress. Review the current changes and stage any remaining resolutions, then resume with:\n  %s\nOr use native Git in the repository:\n  git %s --continue\nTo abort the operation:\n  git %s --abort\n", q.Command, review.SafeText(terminal.Command(args)), q.Command, q.Command)
 }

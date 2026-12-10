@@ -4,8 +4,6 @@ package engine
 
 import (
 	"bytes"
-	"context"
-	"errors"
 	"strings"
 )
 
@@ -35,14 +33,15 @@ func (s *session) stageProposal(paths []string, files []fileEvidence) (err error
 		{"assume-unchanged", assumed},
 		{"skip-worktree", skipped},
 	}
+	// Restore index hints as part of successful staging only.
 	defer func() {
-		if cleanupUncertain(err) || (len(assumed) == 0 && len(skipped) == 0) {
+		if err != nil || (len(assumed) == 0 && len(skipped) == 0) {
 			return
 		}
-		ctx := context.WithoutCancel(s.ctx)
+		ctx := s.ctx
 		remaining, e := g.Checked(ctx, append([]string{"ls-files", "-z", "--"}, paths...)...)
 		if e != nil {
-			err = errors.Join(err, e)
+			err = e
 			return
 		}
 		present := map[string]bool{}
@@ -57,8 +56,10 @@ func (s *session) stageProposal(paths []string, files []fileEvidence) (err error
 				}
 			}
 			if len(selected) > 0 {
-				_, e = g.Checked(ctx, append([]string{"update-index", "--" + hint.flag, "--"}, selected...)...)
-				err = errors.Join(err, e)
+				if _, e = g.Checked(ctx, append([]string{"update-index", "--" + hint.flag, "--"}, selected...)...); e != nil {
+					err = e
+					return
+				}
 			}
 		}
 	}()

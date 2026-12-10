@@ -130,8 +130,11 @@ Choice:
 ```
 
 Existing input bindings remain accepted. A failed check cannot be accepted;
-revision requires feedback. Quit/interruption retain the existing conflict
-restoration and native continuation rules.
+revision requires feedback. A revision starts from the original tracked conflict
+state. When assistance stops or fails, git-ez leaves the working tree and index
+in their current state. This can include partial edits or staged entries. Use
+`git status` to inspect the result, then continue or abort any active operation
+with native Git.
 
 Checks run with captured output. Their command and in-progress stage appear by
 default, followed by a concise success message. Failure diagnostics remain visible

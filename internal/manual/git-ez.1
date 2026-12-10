@@ -46,6 +46,8 @@ native path semantics.
 Apply eligible conflict proposals automatically. By default, git-ez shows an
 analysis and asks for approval before applying each proposal. Validation and
 proposal integrity checks apply in both modes.
+When assistance stops or fails, the working tree and index remain in their
+current state. Use git status before resuming an active operation.
 .TP
 .BI --check " shell-command"
 Validate during rebase, merge or cherry-pick by running one command string with

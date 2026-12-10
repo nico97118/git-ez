@@ -42,7 +42,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
    try:
     git('init','-b','main');git('config','user.name','Test');git('config','user.email','test@example.invalid');git('config','commit.gpgSign','false')
     file=directory/'file.txt';file.write_text('base\n');git('add','file.txt');git('commit','-m','base');git('checkout','-b','feature');file.write_text('feature\n');git('commit','-am','feature');git('checkout','main');file.write_text('main\n');git('commit','-am','main')
-    git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);marked=file.read_bytes();index=git('ls-files','--stage','-z');git('merge','--abort')
+    git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
     answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':''}[action]
     handoff=root/(provider+'-'+action+'.id')
@@ -147,7 +147,9 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     success=action in ('accept','revise','validation');assert result.returncode==(-signal.SIGINT if action=='interrupt' else 0 if success else 1),(provider,action,result.stdout,result.stderr)
     assert len(requests)==(7 if action in ('revise','validation') else 6 if action=='accept' else 4),(provider,action,len(requests))
     if success:assert git('status','--porcelain')=='' and file.read_text()=='combined\n'
-    else:assert file.read_bytes()==marked and git('ls-files','--stage','-z')==index,(provider,action,marked,file.read_bytes(),index,git('ls-files','--stage','-z'),result.stdout,result.stderr)
+    else:
+     assert file.read_text()=='combined\n' and git('ls-files','--stage','-z')==index,(provider,action,file.read_bytes(),index,git('ls-files','--stage','-z'),result.stdout,result.stderr)
+     assert 'left in their current state' in presentation,presentation
     records=list((directory/'.git/ez/audits').glob('*/run.json'));assert len(records)==1;run=json.loads(records[0].read_text());reviews=run['reviews'];assert len(reviews)==(2 if action in ('revise','validation') else 1)
     if action!='interrupt':
      run_id=handoff.read_text().strip();assert run_id==run['id']
@@ -186,6 +188,6 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
          position+=span['length'];captured.append(output[span['offset']:position])
         assert position==len(output)
       assert len(captured)==2 and b'file.txt' in captured[0] and captured[1]==b'private diagnostic payload'
-    results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':len(reviews),'result':'passed','native_conflict_restored':not success})
+    results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':len(reviews),'result':'passed','current_conflict_state_preserved':not success})
    finally:server.shutdown();server.server_close();thread.join()
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps({'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'real_model_requests':0,'cases':results},indent=2)+'\n');print(json.dumps({'installed_interactive_cases':len(results),'failures':0}))

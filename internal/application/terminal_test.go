@@ -100,8 +100,15 @@ func TestInteractiveTerminalReviewIsOnStderrAndQuietStillReviews(t *testing.T) {
 			if strings.HasPrefix(choice, "r") && (!strings.Contains(s, "Attempt 2") || len(f.Calls) != 2) {
 				t.Fatal(s)
 			}
-			if choice == "q\n" && !strings.Contains(s, "git ez merge --continue") {
-				t.Fatal(s)
+			if choice == "q\n" {
+				if strings.Count(s, "Resolution stopped by user") != 1 {
+					t.Fatal(s)
+				}
+				for _, want := range []string{"left in their current state", "git status", "git ez merge --continue", "git merge --abort"} {
+					if !strings.Contains(s, want) {
+						t.Fatal(want, s)
+					}
+				}
 			}
 		})
 	}

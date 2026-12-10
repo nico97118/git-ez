@@ -226,6 +226,12 @@ asset inventory on the release candidate.
   revisions of that stop. Instructions attempting to bypass Git lifecycle
   ownership, validation, or proposal approval do not change those controls.
 
+When assistance stops on quit, interruption, resolver failure or a rejected
+external change, verify the current index and files remain intact. A failed
+staging verification leaves the actual staged entries available for inspection.
+Verify that native Git can continue once the user has staged an intended
+resolution. Exercise revision resets separately from stopping assistance.
+
 ### Execution reports
 
 Verify immediate JSON retrieval by the full ID handed to the caller on native

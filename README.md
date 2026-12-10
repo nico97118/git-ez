@@ -101,9 +101,10 @@ git ez cherry-pick COMMIT --check 'go test ./...'
 Pass a single shell command to `--check`. Git-Ez runs it with `/bin/sh -c`.
 By default, review covers the whole proposal: accept,
 reject/reprompt with feedback, or quit. Failed validation cannot be accepted;
-validation feedback can trigger another attempt. Rejection and cancellation restore
-the original tracked conflict state when process cleanup is confirmed. If cleanup
-is uncertain, git-ez preserves recovery data and requires manual intervention.
+validation feedback can trigger another attempt. Revisions start from the original
+tracked conflict state. When assistance stops or fails, the working tree and index
+are left in their current state, including edits from the last attempt. Use
+`git status` to decide how to proceed with native Git.
 
 Use `--assume-yes` (`-y`) to apply eligible proposals automatically in scripts.
 Final validation can fail after native Git has completed;

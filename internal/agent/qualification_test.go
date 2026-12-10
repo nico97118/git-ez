@@ -3,7 +3,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -227,7 +226,7 @@ func TestCancellationWhileReadingProviderBodyRemainsAnInterruption(t *testing.T)
 	}
 }
 
-func TestProductionShellCancellationWaitsBeforeConflictRestoration(t *testing.T) {
+func TestProductionShellCancellationPreservesCurrentEdits(t *testing.T) {
 	for _, provider := range []string{"openai", "ollama"} {
 		for _, interactive := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/%t", provider, interactive), func(t *testing.T) {
@@ -279,12 +278,8 @@ func TestProductionShellCancellationWaitsBeforeConflictRestoration(t *testing.T)
 				if err != nil {
 					t.Fatal(err)
 				}
-				if interactive {
-					if !bytes.Contains(raw, []byte("<<<<<<<")) || string(support) != "clean\n" {
-						t.Fatal("tracked state not restored", string(raw), string(support))
-					}
-				} else if string(raw) != "unapproved\n" || string(support) != "unapproved\n" {
-					t.Fatal("noninteractive partial edits lost", string(raw), string(support))
+				if string(raw) != "unapproved\n" || string(support) != "unapproved\n" {
+					t.Fatal("partial edits lost after cancellation", string(raw), string(support))
 				}
 			})
 		}

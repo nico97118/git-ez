@@ -155,10 +155,15 @@ func TestMergeLogConfigurationAndMultipleSubjectLimits(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(g.Dir, ".git/hooks/commit-msg"), []byte("#!/bin/sh\nexit 23\n"), 0700); err != nil {
 			t.Fatal(err)
 		}
-		r, err := newEngine(t, g, f).Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Commit: options.Commit{Log: big.NewInt(1), Cleanup: "strip"}})
+		en := newEngine(t, g, f)
+		en.In = strings.NewReader("a\n")
+		r, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true, Commit: options.Commit{Log: big.NewInt(1), Cleanup: "strip"}})
 		active, _ := g.Active(context.Background())
 		if err == nil || r.Integrated || !active || testutil.Must(t, g, "rev-parse", "HEAD") != before {
 			t.Fatal(r, err, active)
+		}
+		if got := testutil.Must(t, g, "show", ":file.txt"); got != "combined" {
+			t.Fatal("native commit failure lost the staged resolution", got)
 		}
 		raw, err := os.ReadFile(filepath.Join(g.Dir, ".git/MERGE_MSG"))
 		if err != nil || !strings.Contains(string(raw), "main") {

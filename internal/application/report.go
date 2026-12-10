@@ -11,6 +11,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/cli"
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
@@ -55,12 +56,14 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 			report.DiagnosticStyle(termstyle.Success, "  Final validation passed.")
 		}
 		report.Diagnostic("  Review the diagnostics before proceeding.")
-	} else if r.ResolverCalls > 0 {
+	} else if r.ConflictSets > 0 {
 		if errors.Is(err, context.Canceled) {
 			report.DiagnosticStyle(termstyle.Warning, "git-ez: Conflict resolution interrupted.")
-		} else {
+		} else if journal.Classify(err).Code != "user_quit" {
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: Unable to resolve conflicts.")
 		}
+		report.Diagnostic("  The working tree and index were left in their current state.")
+		report.Diagnostic("  Inspect the current state with git status.")
 	}
 	if total := r.TokensInput + r.TokensOutput; total > 0 {
 		report.Diagnostic("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))

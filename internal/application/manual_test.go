@@ -5,6 +5,8 @@ package application_test
 import (
 	"bytes"
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -39,7 +41,6 @@ func TestResolveLeavesNativeRebaseAtItsCurrentStop(t *testing.T) {
 			feature := testutil.Must(t, g, "rev-parse", "feature")
 			replayed := testutil.Must(t, g, "rev-parse", "REBASE_HEAD")
 			index := testutil.Must(t, g, "ls-files", "--stage")
-			original := testutil.Must(t, g, "diff", "--", "file.txt")
 			testutil.Write(t, g, "local.txt", "keep me\n")
 
 			text := "combined\n"
@@ -60,8 +61,8 @@ func TestResolveLeavesNativeRebaseAtItsCurrentStop(t *testing.T) {
 				t.Fatal("resolve changed the rebase position or unrelated file")
 			}
 			if tc.name == "quit" {
-				if code == 0 || testutil.Must(t, g, "ls-files", "--stage") != index ||
-					testutil.Must(t, g, "diff", "--", "file.txt") != original {
+				raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
+				if err != nil || string(raw) != text || code == 0 || testutil.Must(t, g, "ls-files", "--stage") != index {
 					t.Fatal(code, diagnostics.String())
 				}
 				return

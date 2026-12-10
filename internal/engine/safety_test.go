@@ -156,7 +156,7 @@ func TestResolverCancellationAndConflictRoundBudget(t *testing.T) {
 				t.Fatal("round limit")
 			}
 			if kind == "interactive" && r.ResolverCalls != 1 {
-				t.Fatal("interactive EOF must retain one proposal and restore")
+				t.Fatal("interactive EOF must retain one proposal")
 			}
 		})
 	}

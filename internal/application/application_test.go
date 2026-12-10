@@ -164,8 +164,8 @@ func TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy(t *tes
 				if err != nil {
 					t.Fatal(err)
 				}
-				if interactive && !bytes.Contains(raw, []byte("<<<<<<<")) || !interactive && string(raw) != "partial proposal\n" {
-					t.Fatal("wrong cancellation restoration", string(raw))
+				if string(raw) != "partial proposal\n" || !strings.Contains(diag.String(), "left in their current state") {
+					t.Fatal("interruption did not preserve or report the current state", string(raw), diag.String())
 				}
 			})
 		}

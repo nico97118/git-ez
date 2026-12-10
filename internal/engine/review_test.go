@@ -28,6 +28,7 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 			t.Run(op+"/"+choice, func(t *testing.T) {
 				g, f := fixture(t)
 				initial := ""
+				var index string
 				calls := 0
 				rr := resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
 					calls++
@@ -37,6 +38,7 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 					}
 					if calls == 1 {
 						initial = string(content)
+						index = testutil.Must(t, g, "ls-files", "--stage")
 					} else if string(content) != initial {
 						t.Fatal("revision did not restore original conflict")
 					}
@@ -83,8 +85,8 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 				}
 				if !success {
 					content, _ := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
-					if string(content) != initial || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
-						t.Fatal("original native conflict not restored")
+					if string(content) != "combined\n" || index == "" || testutil.Must(t, g, "ls-files", "--stage") != index {
+						t.Fatal("stop changed the last proposal or index")
 					}
 				}
 				reviews := view(t, r)["reviews"].([]any)
@@ -127,12 +129,22 @@ func (r *reviewReader) Read(p []byte) (int, error) {
 	}
 	return r.reader.Read(p)
 }
-func TestReviewRejectsConcurrentMutationAndRestores(t *testing.T) {
+func TestReviewRejectsAndPreservesConcurrentMutation(t *testing.T) {
 	for _, kind := range []string{"content", "index", "mode", "metadata", "new-file", "new-symlink", "evidence", "target-ref"} {
 		t.Run(kind, func(t *testing.T) {
 			g, f := fixture(t)
 			en := newEngine(t, g, f)
 			en.Out = io.Discard
+			var index, worktree, message []byte
+			read := func(name string) []byte {
+				t.Helper()
+				raw, err := os.ReadFile(filepath.Join(g.Dir, name))
+				if err != nil {
+					t.Fatal(err)
+				}
+				return raw
+			}
+			var mode os.FileMode
 			en.In = &reviewReader{reader: strings.NewReader("a\n"), action: func() {
 				switch kind {
 				case "content":
@@ -162,16 +174,28 @@ func TestReviewRejectsConcurrentMutationAndRestores(t *testing.T) {
 						t.Fatal(e)
 					}
 				}
+				index = read(".git/index")
+				worktree = read("file.txt")
+				message = read(".git/MERGE_MSG")
+				info, err := os.Stat(filepath.Join(g.Dir, "file.txt"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				mode = info.Mode()
 			}}
 			r, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
 			if e == nil || r.Integrated {
 				t.Fatal(r, e)
 			}
-			if testutil.Must(t, g, "ls-files", "--unmerged") == "" {
-				t.Fatal("staged mutated proposal")
+			if !bytes.Equal(read(".git/index"), index) || !bytes.Equal(read("file.txt"), worktree) {
+				t.Fatal("stop changed the current index or worktree")
 			}
-			if !strings.Contains(view(t, r)["reviews"].([]any)[0].(map[string]any)["restoration"].(string), "restored") {
-				t.Fatal("restoration evidence missing")
+			info, err := os.Stat(filepath.Join(g.Dir, "file.txt"))
+			if err != nil || info.Mode() != mode || !bytes.Equal(read(".git/MERGE_MSG"), message) {
+				t.Fatal("stop changed the file mode or operation metadata", err)
+			}
+			if attempt := view(t, r)["reviews"].([]any)[0].(map[string]any); attempt["restoration"] != nil || attempt["application"] != "not_staged" {
+				t.Fatal("incorrect audit of stopped proposal", attempt)
 			}
 		})
 	}
@@ -253,7 +277,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 		})
 	}
 }
-func TestInteractiveCancellationWaitsForChildrenBeforeRestoration(t *testing.T) {
+func TestInteractiveCancellationStopsChildrenAndPreservesEdits(t *testing.T) {
 	g, f := fixture(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
@@ -275,8 +299,8 @@ func TestInteractiveCancellationWaitsForChildrenBeforeRestoration(t *testing.T) 
 	}
 	time.Sleep(250 * time.Millisecond)
 	raw, _ := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
-	if !bytes.Contains(raw, []byte("<<<<<<<")) {
-		t.Fatal("late child corrupted restored conflict", string(raw))
+	if string(raw) != "combined\n" {
+		t.Fatal("stop changed the proposal or allowed a late child write", string(raw))
 	}
 }
 func TestInteractiveCleanupUncertaintyRetainsSnapshotWithoutRestoration(t *testing.T) {
@@ -321,6 +345,7 @@ func TestInteractiveStagesHintedPathsAndRejectsWrongExecutableMode(t *testing.T)
 			}
 			if kind == "mode-mismatch" {
 				testutil.Must(t, g, "config", "core.fileMode", "false")
+				testutil.Must(t, g, "update-index", "--assume-unchanged", "support.txt")
 			}
 			if kind == "clean-filter" {
 				testutil.Write(t, g, ".git/info/attributes", "support.txt filter=upper\n")
@@ -345,8 +370,14 @@ func TestInteractiveStagesHintedPathsAndRejectsWrongExecutableMode(t *testing.T)
 			en.In = strings.NewReader("a\n")
 			r, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
 			if kind == "mode-mismatch" {
-				if e == nil || r.Integrated || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
-					t.Fatal(r, e)
+				if e == nil || r.Integrated ||
+					testutil.Must(t, g, "show", ":file.txt") != "combined" ||
+					testutil.Must(t, g, "show", ":support.txt") != "new" ||
+					testutil.Must(t, g, "ls-files", "-v", "--", "support.txt") != "H support.txt" {
+					t.Fatal("staging failure did not preserve the current index", r, e)
+				}
+				if attempt := view(t, r)["reviews"].([]any)[0].(map[string]any); attempt["application"] != "staging_failed" {
+					t.Fatal("staging failure not recorded", attempt)
 				}
 				return
 			}
@@ -370,6 +401,28 @@ func TestInteractiveStagesHintedPathsAndRejectsWrongExecutableMode(t *testing.T)
 				}
 			}
 		})
+	}
+}
+
+func TestInteractiveAuditRecordsFailedControlCheckAfterStaging(t *testing.T) {
+	g, f := fixture(t)
+	testutil.Write(t, g, ".git/info/attributes", "file.txt filter=record-after-stage\n")
+	// The verification hash runs the clean filter again after Git has staged
+	// the file. Change integration metadata only once the stage-zero entry exists.
+	testutil.Write(t, g, ".git/record-after-stage", "#!/bin/sh\nif git show :file.txt >/dev/null 2>&1; then printf 'changed by filter\\n' > .git/MERGE_MSG; fi\ncat\n")
+	testutil.Must(t, g, "config", "filter.record-after-stage.clean", "sh .git/record-after-stage")
+	en := newEngine(t, g, f)
+	en.In = strings.NewReader("a\n")
+	result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
+	if err == nil || result.Integrated || !strings.Contains(err.Error(), "Git operation metadata changed") {
+		t.Fatalf("unexpected stop: %+v %v", result, err)
+	}
+	if staged := testutil.Must(t, g, "show", ":file.txt"); staged != "combined" {
+		t.Fatalf("the staged proposal was changed: %q", staged)
+	}
+	attempt := view(t, result)["reviews"].([]any)[0].(map[string]any)
+	if attempt["application"] != "staging_failed" {
+		t.Fatalf("audit did not report the failed staging checks: %v", attempt)
 	}
 }
 
@@ -426,7 +479,7 @@ func TestInteractiveMultipleRebaseStopsAndGlobalFiles(t *testing.T) {
 	}
 }
 
-func TestInteractiveRestorationFailureRetainsBackupAndNontrackedBlocker(t *testing.T) {
+func TestInteractiveStopPreservesNontrackedBlocker(t *testing.T) {
 	g, f := fixture(t)
 	en := newEngine(t, g, resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
 		d, e := f.Resolve(ctx, stop)
@@ -448,22 +501,16 @@ func TestInteractiveRestorationFailureRetainsBackupAndNontrackedBlocker(t *testi
 	en.Out = io.Discard
 	en.In = strings.NewReader("q\n")
 	r, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
-	if e == nil || r.Integrated || !strings.Contains(e.Error(), "Conflict restoration failed; backup retained at ") {
+	if e == nil || r.Integrated {
 		t.Fatal(r, e)
 	}
 	raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt", "notes"))
 	if err != nil || string(raw) != "preserve" {
 		t.Fatal("nontracked blocker lost", err)
 	}
-	part := strings.Split(e.Error(), "backup retained at ")[1]
-	backup := strings.Split(part, ": ")[0]
-	t.Cleanup(func() { _ = os.RemoveAll(backup) })
-	if _, err = os.Stat(filepath.Join(backup, "index")); err != nil {
-		t.Fatal("backup lost", err)
-	}
 }
 
-func TestQuitRestoresNativeConflictForManualContinuation(t *testing.T) {
+func TestQuitPreservesEditsForManualContinuation(t *testing.T) {
 	for _, op := range []string{"merge", "rebase", "cherry-pick"} {
 		t.Run(op, func(t *testing.T) {
 			g, f := fixture(t)
@@ -474,7 +521,9 @@ func TestQuitRestoresNativeConflictForManualContinuation(t *testing.T) {
 			if e == nil || r.Integrated {
 				t.Fatal(r, e)
 			}
-			testutil.Write(t, g, "file.txt", "manual\n")
+			if raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt")); err != nil || string(raw) != "combined\n" {
+				t.Fatal("quit did not preserve the candidate for manual staging", string(raw), err)
+			}
 			testutil.Must(t, g, "add", "file.txt")
 			continued, e := en.Run(context.Background(), engine.Request{Operation: op, Continue: true})
 			if e != nil || !continued.Integrated {

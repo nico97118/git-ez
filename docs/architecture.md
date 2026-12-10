@@ -34,7 +34,10 @@ Remove a workaround only when a published framework release corrects its cause
 and the corresponding protocol/freshness regressions pass without it. Do not fork
 a second generic harness or tune prompts to compensate for one weak model.
 
-`internal/process` manages child processes; uncertain cleanup prevents restoration.
+`internal/process` manages child processes. Uncertain cleanup stops assistance and
+preserves the revision snapshot for inspection. Exchange of proposals during
+interactive review can reset the tracked conflict state between attempts. Ending
+assistance leaves the current worktree and index as they are.
 `internal/journal` separates transient engine safety checkpoints from
 atomic schema-4 LLM evidence. Native engine command streams are not audit events;
 Git commands initiated by the LLM are. Proposed, accepted, staged and integrated

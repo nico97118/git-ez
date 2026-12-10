@@ -223,35 +223,12 @@ func (s *session) resolve(stages git.Conflicts, round int) (err error) {
 	if e != nil {
 		return e
 	}
-	conflicts := len(s.journal.View["conflicts"].([]any))
-	reviews := len(s.journal.View["reviews"].([]any))
 	defer func() {
-		if err == nil {
-			err = state.Close()
-			return
-		}
 		if cleanupUncertain(err) {
-			err = failure.Wrap(failure.Cleanup, "Child cleanup failed; conflict was not restored. Backup retained at "+state.Directory, err)
+			err = failure.Wrap(failure.Cleanup, err.Error()+". Backup retained at "+state.Directory, err)
 			return
 		}
-		// NotifyContext remains registered: repeated signals cannot cancel cleanup.
-		if restoreErr := state.Restore(context.WithoutCancel(s.ctx)); restoreErr != nil {
-			err = errors.Join(err, stopped("Conflict restoration failed; backup retained at "+state.Directory+": "+restoreErr.Error()))
-			return
-		}
-		for _, item := range s.journal.View["conflicts"].([]any)[conflicts:] {
-			record := item.(map[string]any)
-			record["restoration"] = "original_conflict_restored"
-			record["application"] = "unmerged"
-		}
-		for _, item := range s.journal.View["reviews"].([]any)[reviews:] {
-			record := item.(map[string]any)
-			record["restoration"] = "original_conflict_restored"
-			if record["application"] == "staged" {
-				record["application"] = "restored_unmerged"
-			}
-		}
-		err = errors.Join(err, s.journal.Save(), state.Close())
+		err = errors.Join(err, state.Close())
 	}()
 	return s.resolveOnce(stages, round, state)
 }

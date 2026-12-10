@@ -237,9 +237,6 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 		s.reviewInput = review.NewInput(s.engine.In)
 	}
 	if analyzer, ok := s.engine.Resolver.(resolver.Analyzer); ok {
-		if err := state.Restore(s.ctx); err != nil {
-			return err
-		}
 		verify := func() error {
 			if err := s.guard(head, branch, index, identity); err != nil {
 				return err
@@ -274,8 +271,10 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 		if e := s.ctx.Err(); e != nil {
 			return e
 		}
-		if e := state.Restore(s.ctx); e != nil {
-			return e
+		if len(previous) > 0 {
+			if e := state.Restore(s.ctx); e != nil {
+				return failure.Wrap(failure.Cleanup, "Cannot reset proposal for revision: "+e.Error(), e)
+			}
 		}
 		automatic++
 		number := len(s.journal.View["reviews"].([]any)) + 1
@@ -359,7 +358,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return s.proposalFiles(stop.Conflicts, baseline, extra)
 			}
 			if s.ctx.Err() != nil || resolveErr != nil {
-				// Capture even failed attempts where safe, before restoration.
+				// Capture even failed attempts where safe.
 				selected, files, captureErr := collect()
 				if captureErr == nil {
 					_, _, captureErr = s.captureReview(j, decision, selected, files)
@@ -370,7 +369,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				if resolveErr == nil {
 					resolveErr = s.ctx.Err()
 				}
-				return failure.Wrap(failure.Execution, "Resolver failed; proposal retained before restoration", resolveErr)
+				return failure.Wrap(failure.Execution, "Resolver failed; worktree left in its current state", resolveErr)
 			}
 			s.engine.Report.Info("git-ez: Validating proposal...")
 			if e = s.validateDecision(decision); e != nil {
@@ -514,7 +513,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return stopped("Cannot read review input; proposal and Git operation preserved")
 			}
 			if action == "stop" {
-				return journal.Attribute(stopped("Review stopped; original unresolved conflict restored"), "interruption", "user_quit", "review")
+				return journal.Attribute(stopped("Resolution stopped by user"), "interruption", "user_quit", "review")
 			}
 			if e = s.guard(head, branch, index, identity); e != nil {
 				return e
@@ -550,6 +549,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				if decision.Confidence < s.engine.Config.MinConfidence {
 					return stopped("Resolver confidence below threshold")
 				}
+				record["application"] = "staging_failed"
 				if e = s.stageProposal(selected, files); e != nil {
 					return e
 				}

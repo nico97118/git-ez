@@ -245,3 +245,13 @@ Verify that native and assisted audits can be exported as a compressed
 must retain its exact execution ID, with a relative evidence path when
 model evidence is present. Reject traversal entries and existing export
 destinations.
+
+
+### Human arbitration
+
+Scripted OpenAI-compatible and Ollama sessions must stop at a valid arbitration
+request before or after edits. An invalid request and a batch containing an
+arbitration request must stop the attempt. A rejected batch must execute none
+of its tools. Verify preserved partial edits, unmerged index entries and no
+Git continuation, including an advanced rebase. The installed CLI smoke test
+also exercises an interactive stop before proposal review.

@@ -2,11 +2,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package engine
 
-import "github.com/nico97118/git-ez-go/internal/resolver"
+import (
+	"context"
+	"errors"
+
+	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/resolver"
+)
 
 func (s *session) resolveAttempt(stop resolver.Stop, attempt int) (resolver.Decision, error) {
 	s.engine.Report.Info("git-ez: Resolution attempt %d", attempt)
 	done := s.engine.Report.Begin(s.ctx, "Preparing resolution proposal")
 	defer done()
-	return s.engine.Resolver.Resolve(s.ctx, stop)
+	var arbitrationErr error
+	arbitrate := stop.Arbitrate
+	stop.Arbitrate = func(ctx context.Context, request resolver.ArbitrationRequest) error {
+		if arbitrationErr == nil {
+			arbitrationErr = arbitrate(ctx, request)
+		}
+		return arbitrationErr
+	}
+	decision, err := s.engine.Resolver.Resolve(s.ctx, stop)
+	if arbitrationErr != nil && !failure.IsKind(err, failure.Arbitration) && !failure.IsKind(err, failure.ArbitrationProtocol) {
+		return resolver.Decision{}, errors.Join(arbitrationErr, err)
+	}
+	return decision, err
 }

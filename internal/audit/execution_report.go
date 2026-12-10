@@ -160,7 +160,7 @@ func statusStyle(status string) termstyle.Style {
 		return termstyle.Success
 	case "failed", "timed_out":
 		return termstyle.Failure
-	case "running", "interrupted":
+	case "running", "interrupted", "arbitration_required":
 		return termstyle.Warning
 	default:
 		return ""

@@ -12,12 +12,14 @@ import (
 type Kind string
 
 const (
-	Usage         Kind = "usage"
-	Configuration Kind = "configuration"
-	Precondition  Kind = "precondition"
-	Execution     Kind = "execution"
-	Audit         Kind = "audit"
-	Cleanup       Kind = "cleanup"
+	Usage               Kind = "usage"
+	Configuration       Kind = "configuration"
+	Precondition        Kind = "precondition"
+	Execution           Kind = "execution"
+	Audit               Kind = "audit"
+	Cleanup             Kind = "cleanup"
+	Arbitration         Kind = "arbitration"
+	ArbitrationProtocol Kind = "arbitration_protocol"
 )
 
 type Error struct {
@@ -48,7 +50,7 @@ func ExitCode(err error) int {
 	var e *Error
 	if errors.As(err, &e) {
 		switch e.Kind {
-		case Execution, Audit, Cleanup:
+		case Execution, Audit, Cleanup, Arbitration, ArbitrationProtocol:
 			return 1
 		}
 	}

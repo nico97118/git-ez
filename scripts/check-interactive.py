@@ -11,7 +11,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
  env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','GENKIT_','OTEL_')) and k not in ('OPENAI_API_KEY','OLLAMA_API_KEY','NO_COLOR')}
  env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',TERM='xterm-256color',PATH=str(bin_dir)+':'+env['PATH'])
  for provider in ('openai','ollama'):
-  for action in ('accept','quit','revise','eof','validation','interrupt'):
+  for action in ('accept','quit','revise','eof','validation','interrupt','arbitration'):
    directory=root/(provider+'-'+action);directory.mkdir();requests=[]
    class Model(http.server.BaseHTTPRequestHandler):
     def log_message(self,*args):pass
@@ -26,6 +26,13 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
        'uncertainties':'',
        'blocking_question':'',
       }
+     elif action=='arbitration' and number==4:
+      name='request_arbitration'
+      arguments={'kind':'conflicting_intents','ours_intent':'Reject backorders.','theirs_intent':'Allow backorders.','reason':'These policies are mutually exclusive.','question':'Should backorders be allowed?'}
+     elif action=='arbitration' and number in (2,3):
+      name='read_file' if number==2 else 'write_file'
+      arguments={'filePath':'file.txt'}
+      if number==3:arguments['content']='partial proposal\n'
      elif action=='accept' and number in (2,3):
       name='execute'
       arguments={'command':('git status --short' if number==2 else "printf 'private diagnostic payload'; printf 'diagnostic stderr' >&2; exit 7")}
@@ -44,7 +51,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     file=directory/'file.txt';file.write_text('base\n');git('add','file.txt');git('commit','-m','base');git('checkout','-b','feature');file.write_text('feature\n');git('commit','-am','feature');git('checkout','main');file.write_text('main\n');git('commit','-am','main')
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
-    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':''}[action]
+    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':''}[action]
     handoff=root/(provider+'-'+action+'.id')
     argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
@@ -102,6 +109,17 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
        os.close(slave)
       os.close(master)
     else:result=subprocess.run(argv,cwd=directory,env=env,input=answers,text=True,capture_output=True,timeout=60)
+    if action=='arbitration':
+     presentation=result.stdout+result.stderr
+     assert result.returncode==1 and len(requests)==4,(provider,result)
+     assert 'Should backorders be allowed?' in presentation,presentation
+     assert 'Review proposed resolution' not in presentation,presentation
+     assert file.read_bytes()==b'partial proposal\n' and git('ls-files','--stage','-z')==index,(provider,presentation)
+     assert git('rev-parse','MERGE_HEAD')==git('rev-parse','feature')
+     report=json.loads(git('ez','audit','show',handoff.read_text().strip(),'--format=json'))
+     assert report['execution_summary']['outcome']['status']=='arbitration_required',report
+     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':0,'result':'passed','native_conflict_restored':False})
+     continue
     if action=='accept' and provider=='openai':
      assert '\x1b[1mConflict analysis (model-reported)\x1b[0m' in result.stderr, result.stderr
      assert '\x1b[33mConflict detected' in result.stderr, result.stderr

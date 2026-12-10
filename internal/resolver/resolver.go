@@ -52,7 +52,6 @@ func (a Analysis) Validate() error {
 type Guidance struct {
 	Analysis        Analysis `json:"model_analysis"`
 	UserInstruction string   `json:"terminal_user_instruction,omitempty"`
-	AllowAssumption bool     `json:"user_authorized_assumption,omitempty"`
 }
 
 type Analyzer interface {
@@ -75,8 +74,9 @@ type Evidence struct {
 }
 
 type Stop struct {
-	Environment                      func() []string      `json:"-"`
-	Retain                           func(Evidence) error `json:"-"`
+	Arbitrate                        func(context.Context, ArbitrationRequest) error `json:"-"`
+	Environment                      func() []string                                 `json:"-"`
+	Retain                           func(Evidence) error                            `json:"-"`
 	Operation, Worktree, Branch      string
 	BeforeOID, HeadOID               string
 	Target                           Pin

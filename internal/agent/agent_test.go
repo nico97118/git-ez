@@ -752,3 +752,78 @@ func readAuditEvents(t *testing.T, path string) [][]byte {
 	}
 	return lines
 }
+
+func TestArbitrationStopsAndPreservesCurrentState(t *testing.T) {
+	request := step{name: "request_arbitration", args: map[string]any{
+		"kind": "conflicting_intents", "ours_intent": "Reject backorders",
+		"theirs_intent": "Allow backorders", "reason": "The policies are mutually exclusive",
+		"question": "Should backorders be allowed?",
+	}}
+	for _, provider := range []string{"openai", "ollama"} {
+		for _, mode := range []string{"before_edit", "after_edit", "batch", "invalid"} {
+			t.Run(provider+"/"+mode, func(t *testing.T) {
+				steps := []step{request}
+				want := "arbitration_required"
+				switch mode {
+				case "after_edit":
+					steps = []step{read("file.txt"), write("file.txt", "partial\n"), write("new.txt", "draft\n"), request}
+				case "batch":
+					steps = []step{{batch: []step{write("file.txt", "must not run\n"), finish(.99), request}}}
+					want = "failed"
+				case "invalid":
+					steps = []step{read("file.txt"), write("file.txt", "partial\n"), {name: request.name, args: map[string]any{"kind": "invalid"}}}
+					want = "failed"
+				}
+				c, g, model, closeServer := setup(t, provider, append(steps, finish(.99))...)
+				defer closeServer()
+				testutil.Must(t, g, "merge", "--abort")
+				target := testutil.Must(t, g, "rev-parse", "feature")
+				native, err := g.Run(context.Background(), "-c", "merge.conflictStyle=diff3", "merge", "--no-autostash", "--no-edit", target)
+				if err != nil || native.ExitCode != 1 {
+					t.Fatalf("expected native conflict: %+v, %v", native, err)
+				}
+				path := filepath.Join(g.Dir, "file.txt")
+				marked, err := os.ReadFile(path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				index := testutil.Must(t, g, "ls-files", "--stage")
+				head := testutil.Must(t, g, "rev-parse", "HEAD")
+				result, err := runEngine(t, c, g)
+				if err == nil || result.Status != want || result.Integrated {
+					t.Fatalf("unexpected result %+v, %v", result, err)
+				}
+				data, readErr := os.ReadFile(path)
+				expected := marked
+				if mode == "after_edit" || mode == "invalid" {
+					expected = []byte("partial\n")
+				}
+				if readErr != nil || !bytes.Equal(data, expected) || testutil.Must(t, g, "ls-files", "--stage") != index || testutil.Must(t, g, "rev-parse", "HEAD") != head {
+					t.Fatalf("conflict changed: %q, %v", data, readErr)
+				}
+				if mode == "after_edit" {
+					draft, err := os.ReadFile(filepath.Join(g.Dir, "new.txt"))
+					if err != nil || string(draft) != "draft\n" {
+						t.Fatalf("tool-created file changed: %q, %v", draft, err)
+					}
+				}
+				model.mu.Lock()
+				calls := len(model.requests)
+				model.mu.Unlock()
+				if calls != len(steps) {
+					t.Fatalf("expected %d model requests, got %d", len(steps), calls)
+				}
+				if mode == "batch" {
+					files, err := filepath.Glob(filepath.Join(result.Directory, "agent-*", "events.jsonl"))
+					if err != nil || len(files) != 1 {
+						t.Fatalf("session events missing: %v, %v", files, err)
+					}
+					raw, err := os.ReadFile(files[0])
+					if err != nil || bytes.Contains(raw, []byte(`"event":"tool_started"`)) {
+						t.Fatalf("arbitration batch executed a tool: %s (%v)", raw, err)
+					}
+				}
+			})
+		}
+	}
+}

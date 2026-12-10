@@ -273,6 +273,7 @@
           "enum": [
             "success",
             "failed",
+            "arbitration_required",
             "interrupted"
           ]
         },
@@ -318,6 +319,10 @@
         },
         "validation_driven_revisions": {
           "type": "integer"
+        },
+        "arbitration_requests": {
+          "type": "object",
+          "additionalProperties": {"type": "integer", "minimum": 1}
         },
         "accepted_proposals": {
           "type": "integer"

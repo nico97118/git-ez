@@ -70,14 +70,15 @@ type ConflictSummary struct {
 	Other         Metric `json:"resolved_by_other"`
 }
 type ResolutionSummary struct {
-	Attempts                  int `json:"attempts"`
-	InitialAttempts           int `json:"initial_attempts"`
-	AutomaticRetries          int `json:"automatic_retries"`
-	UserRequestedRevisions    int `json:"user_requested_revisions"`
-	ValidationDrivenRevisions int `json:"validation_driven_revisions"`
-	AcceptedProposals         int `json:"accepted_proposals"`
-	RejectedProposals         int `json:"rejected_proposals"`
-	InvalidProposals          int `json:"invalid_proposals"`
+	ArbitrationRequests       map[string]int `json:"arbitration_requests,omitempty"`
+	Attempts                  int            `json:"attempts"`
+	InitialAttempts           int            `json:"initial_attempts"`
+	AutomaticRetries          int            `json:"automatic_retries"`
+	UserRequestedRevisions    int            `json:"user_requested_revisions"`
+	ValidationDrivenRevisions int            `json:"validation_driven_revisions"`
+	AcceptedProposals         int            `json:"accepted_proposals"`
+	RejectedProposals         int            `json:"rejected_proposals"`
+	InvalidProposals          int            `json:"invalid_proposals"`
 }
 type ValidationSummary struct {
 	Executions  int `json:"executions"`
@@ -191,6 +192,9 @@ func (e *Execution) Finalize(id string, integrated bool, code int, err error) Su
 		s.Outcome.Status = "failed"
 		s.Outcome.Failure = Classify(err)
 	}
+	if s.Outcome.Failure != nil && s.Outcome.Failure.Category == "arbitration" {
+		s.Outcome.Status = "arbitration_required"
+	}
 	if errors.Is(err, context.Canceled) || (s.Outcome.Failure != nil && s.Outcome.Failure.Category == "interruption") {
 		s.Outcome.Status = "interrupted"
 	}
@@ -232,6 +236,10 @@ func Classify(err error) *Failure {
 	case errors.Is(err, context.Canceled):
 		f.Category = "interruption"
 		f.Code = "canceled"
+	case failure.IsKind(err, failure.Cleanup) && failure.IsKind(err, failure.Arbitration):
+		f.Category, f.Code, f.Stage = "internal", "arbitration_restoration_failed", "resolution"
+	case failure.IsKind(err, failure.Arbitration):
+		f.Category, f.Code, f.Stage = "arbitration", "arbitration_required", "resolution"
 	case errors.As(err, &classified):
 		*f = classified.Failure
 	case failure.IsKind(err, failure.Configuration):

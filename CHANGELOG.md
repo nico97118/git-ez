@@ -4,12 +4,21 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Stop assistance when the model reports that it needs a human decision,
+  including with `--assume-yes`.
+
 ### Changed
 
 - Leave the working tree and index in their current state when assistance stops
   or fails, including partial edits and any entries Git has already staged.
   Interactive revisions still restart from the original tracked conflict state.
   The audit reports a staging failure if checks fail after Git writes the index.
+
+### Removed
+
+- Remove the option to delegate a blocking analysis question to the model.
 
 ## [0.1.0-alpha.4] - 2026-12-07
 

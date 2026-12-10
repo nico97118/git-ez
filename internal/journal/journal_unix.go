@@ -283,7 +283,7 @@ func (j *Journal) Save() error {
 		return j.JSON("run.json", j.View)
 	}
 	// Persist only the intervention view. Orchestration diagnostics stay transient.
-	keep := []string{"id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "conflicts", "reviews", "sessions", "validation", "audit_errors", "execution_summary"}
+	keep := []string{"id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "conflicts", "reviews", "sessions", "arbitrations", "validation", "audit_errors", "execution_summary"}
 	view := map[string]any{"audit_scope": "llm_resolution"}
 	for _, key := range keep {
 		if value, ok := j.View[key]; ok {
@@ -311,6 +311,9 @@ func (j *Journal) Finish(err error) error {
 		j.View["status"] = "succeeded"
 	} else {
 		j.View["status"] = "failed"
+		if failure.IsKind(err, failure.Arbitration) && !failure.IsKind(err, failure.Cleanup) {
+			j.View["status"] = "arbitration_required"
+		}
 		if errors.Is(err, context.Canceled) {
 			j.View["status"] = "interrupted"
 		}

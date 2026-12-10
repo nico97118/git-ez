@@ -46,6 +46,8 @@ native path semantics.
 Apply eligible conflict proposals automatically. By default, git-ez shows an
 analysis and asks for approval before applying each proposal. Validation and
 proposal integrity checks apply in both modes.
+If the model reports that a human decision is required, git-ez stops with
+status 1.
 When assistance stops or fails, the working tree and index remain in their
 current state. Use git status before resuming an active operation.
 .TP

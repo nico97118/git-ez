@@ -100,7 +100,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		case "skip":
 			return nil, verify()
 		default:
-			return &resolver.Guidance{Analysis: *result, UserInstruction: string(s.journal.Redact([]byte(guidance))), AllowAssumption: action == "assume"}, verify()
+			return &resolver.Guidance{Analysis: *result, UserInstruction: string(s.journal.Redact([]byte(guidance)))}, verify()
 		}
 	}
 }

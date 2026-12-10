@@ -209,6 +209,7 @@ func (s *session) resolve(stages git.Conflicts, round int) (err error) {
 	s.engine.Report.Highlight(termstyle.Warning, "git-ez: Resolving conflict set %d (%s)", s.result.ConflictSets, terminal.Count(len(stages), "file"))
 	s.engine.Report.Info("  Model: %s (%s)", s.engine.Config.Model, s.engine.Config.Provider)
 	defer func() {
+		s.describeArbitration(err)
 		elapsed := time.Since(started)
 		s.result.ResolutionTime += elapsed
 		if err == nil {
@@ -295,6 +296,23 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	s.result.Directory = s.journal.Directory
 	stopID := journal.ID()
 	stop := resolver.Stop{Operation: s.request.Operation, Worktree: g.Dir, Branch: s.branch, BeforeOID: s.before, HeadOID: head, Target: s.target, Conflicts: conflicts, Validation: append([]string{}, s.request.Validation...), ArtifactDirectory: s.journal.Directory}
+	stop.Arbitrate = func(_ context.Context, request resolver.ArbitrationRequest) error {
+		if err := request.Validate(); err != nil {
+			return failure.Wrap(failure.ArbitrationProtocol, "Invalid human arbitration request", err)
+		}
+		arbitrationErr := failure.Wrap(failure.Arbitration, "Human arbitration required", &arbitrationStop{request: request})
+		if m := journal.ExecutionFrom(s.ctx); m != nil {
+			if m.Summary.Resolution.ArbitrationRequests == nil {
+				m.Summary.Resolution.ArbitrationRequests = make(map[string]int)
+			}
+			m.Summary.Resolution.ArbitrationRequests[string(request.Kind)]++
+		}
+		s.journal.View["arbitrations"] = appendRecord(s.journal.View["arbitrations"], map[string]any{
+			"id": journal.ID(), "stop_id": stopID, "round": round, "origin": "resolution",
+			"attempt": len(s.journal.View["reviews"].([]any)), "request": request, "disposition": "stopped",
+		})
+		return errors.Join(arbitrationErr, s.journal.Save())
+	}
 	environment := g.Env
 	if environment == nil {
 		environment = os.Environ()
@@ -379,10 +397,12 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		m.Summary.Resolution.InitialAttempts++
 	}
 	decision, resolveErr := s.resolveAttempt(stop, 1)
-	review["resolution"] = decision
-	review["status"] = "proposed"
-	if e = child.JSON("decision.json", decision); e != nil {
-		return errors.Join(e, resolveErr)
+	if !failure.IsKind(resolveErr, failure.Arbitration) && !failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
+		review["resolution"] = decision
+		review["status"] = "proposed"
+		if e = child.JSON("decision.json", decision); e != nil {
+			return errors.Join(e, resolveErr)
+		}
 	}
 	defer func() {
 		if review["application"] != "staged" {
@@ -390,6 +410,9 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 				review["error"] = string(s.journal.Redact([]byte(err.Error())))
 			}
 			review["status"] = "failed"
+			if failure.IsKind(err, failure.Arbitration) {
+				review["status"] = "arbitration_required"
+			}
 			if s.ctx.Err() != nil {
 				review["status"] = "interrupted"
 			}
@@ -410,6 +433,9 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	}
 	if s.ctx.Err() != nil {
 		return s.ctx.Err()
+	}
+	if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
+		return resolveErr
 	}
 	if resolveErr != nil {
 		return failure.Wrap(failure.Execution, "Resolver failed; worktree preserved", resolveErr)

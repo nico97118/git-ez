@@ -226,3 +226,15 @@ return 0 for compatibility, 1 for a failed protocol probe, and retain existing
 configuration/output-error handling (2). Configuration/admission errors can stop
 the command before a report is available. Diagnostics use stderr. Formatting does
 not change the three-check protocol or add model calls.
+
+### When the model asks for a human decision
+
+If the resolver identifies incompatible branch intentions or a missing decision
+that blocks resolution, git-ez stops assistance with exit status 1. This also
+applies with `--assume-yes`. The working tree and index stay in their current
+state, including partial edits. Any active Git operation and earlier rebase
+commits remain in place. Inspect the result with `git status` before resolving
+the conflict with native Git.
+
+The model may miss a functional incompatibility, so review the behavior of any
+proposed resolution.

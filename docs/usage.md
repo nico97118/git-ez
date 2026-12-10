@@ -89,8 +89,9 @@ rebase position when available, followed by context, strategy, and any uncertain
 Press Enter to generate a
 proposal, use `g` to enter one line of guidance, or use `q` to leave the conflict
 for native Git. An empty guidance line returns to the menu. If the analysis
-raises a blocking question, enter guidance or explicitly let the model choose
-with `p`. If analysis fails, use `r` to retry or `p` to generate without analysis.
+raises a blocking question, provide an explicit decision with `g` or leave the
+conflict for native Git with `q`. If analysis fails, use `r` to retry or `p` to
+generate without analysis.
 
 The guidance stays with this conflict set through proposal revisions. The
 existing review and validation still apply before staging. Use `--assume-yes` (`-y`) to start with resolution and apply eligible proposals

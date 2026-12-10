@@ -93,7 +93,7 @@ func (s *session) record(kind string, value any) error {
 	}
 	span, e := s.events.JSON(data)
 	if e != nil {
-		if !failure.IsKind(s.fatal, failure.Cleanup) {
+		if s.fatal == nil {
 			s.fatal = e
 		}
 		return e
@@ -185,6 +185,9 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 				summary["status"] = "low_confidence"
 			}
 		}
+		if failure.IsKind(err, failure.Arbitration) {
+			summary["status"] = "arbitration_required"
+		}
 		if ctx.Err() != nil {
 			summary["status"] = "interrupted"
 		}
@@ -213,7 +216,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		if err != nil {
 			if ctx.Err() != nil {
 				err = errors.Join(err, ctx.Err())
-			} else {
+			} else if !failure.IsKind(err, failure.Arbitration) && !failure.IsKind(err, failure.ArbitrationProtocol) {
 				err = failure.Wrap(failure.Execution, "Agent failed; inspect local resolver evidence", err)
 			}
 		}
@@ -351,6 +354,9 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		}
 		response, e = genkit.Generate(ctx, g, buildOptions(threshold, history)...)
 	}
+	if fatal := s.failure(); failure.IsKind(fatal, failure.Arbitration) || failure.IsKind(fatal, failure.ArbitrationProtocol) {
+		return decision, fatal
+	}
 	if response != nil {
 		for i, message := range response.History() {
 			if metadata, ok := message.Metadata["contextCompression"]; ok {
@@ -360,6 +366,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 			}
 		}
 	}
+
 	if e != nil {
 		if wall != nil {
 			failure := s.contextWallFailure(wall)
@@ -412,7 +419,17 @@ func (s *session) resolutionTools(g *genkit.Genkit, artifact ai.ToolRef) []ai.To
 		return "Verified proposal. Git continuation belongs to the engine.", nil
 	})
 	execute := genkit.DefineTool(g, "execute", "Run a diagnostic shell command at the worktree root. No Git lifecycle changes. This is a policy-controlled host process, not an OS sandbox.", func(tc *ai.ToolContext, in shellInput) (shellResult, error) { return s.shell(tc, in) })
-	return []ai.ToolRef{finish, execute, artifact}
+	arbitrate := genkit.DefineTool(g, "request_arbitration", "Request a required human decision. Call alone whenever branch intentions cannot legitimately be reconciled.", func(tc *ai.ToolContext, r resolver.ArbitrationRequest) (string, error) {
+		if e := r.Validate(); e != nil {
+			return "", s.abort(failure.Wrap(failure.ArbitrationProtocol, "Invalid human arbitration request", e))
+		}
+		if s.stop.Arbitrate == nil {
+			return "", s.abort(failure.New(failure.Arbitration, "Human arbitration required"))
+		}
+		recordErr := s.record("arbitration_requested", map[string]any{"origin": "resolution", "request": r})
+		return "", s.abort(errors.Join(s.stop.Arbitrate(tc, r), recordErr))
+	})
+	return []ai.ToolRef{finish, execute, artifact, arbitrate}
 }
 
 func conflictNames(stop resolver.Stop) []string {
@@ -565,6 +582,11 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			s.batched = false
 			if response != nil {
 				requests := response.ToolRequests()
+				for _, r := range requests {
+					if !s.analysisOnly && r.ToolRequest.Name == "request_arbitration" && len(requests) != 1 {
+						return nil, s.abort(failure.New(failure.ArbitrationProtocol, "request_arbitration must be called alone"))
+					}
+				}
 				if len(requests) > s.config.AgentMaxToolCalls-s.tools {
 					return nil, s.abort(fail("Tool request budget exceeded"))
 				}
@@ -614,6 +636,13 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 					}
 				}
 			}()
+			if p.Request.Name == "request_arbitration" {
+				raw, encodeErr := json.Marshal(p.Request.Input)
+				var request resolver.ArbitrationRequest
+				if encodeErr != nil || json.Unmarshal(raw, &request) != nil || request.Validate() != nil {
+					return nil, s.abort(failure.New(failure.ArbitrationProtocol, "Invalid human arbitration request"))
+				}
+			}
 			if p.Request.Name == "finish" {
 				raw, _ := json.Marshal(p.Request.Input)
 				if _, e := resolver.ParseDecision(raw); e != nil {

@@ -408,6 +408,9 @@ func (s *session) runJournaled(run func() error) (result Result, err error) {
 
 		if err != nil {
 			s.result.Status = "failed"
+			if failure.IsKind(err, failure.Arbitration) && !cleanupUncertain(err) {
+				s.result.Status = "arbitration_required"
+			}
 			if errors.Is(err, context.Canceled) {
 				s.result.Status = "interrupted"
 			}

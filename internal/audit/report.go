@@ -127,6 +127,14 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 			r.line("%s: %s", key, text(d[key]))
 		}
 	}
+	for _, item := range array(d["arbitrations"]) {
+		entry := object(item)
+		request := object(entry["request"])
+		r.line("Human arbitration (stop %s; %s): %s", text(entry["stop_id"]), text(entry["origin"]), text(request["question"]))
+		r.line("  Ours: %s", text(request["ours_intent"]))
+		r.line("  Theirs: %s", text(request["theirs_intent"]))
+		r.line("  Dilemma: %s", text(request["reason"]))
+	}
 	conflicts := array(d["conflicts"])
 	r.line("Conflicts: %d", len(conflicts))
 	for _, item := range conflicts {

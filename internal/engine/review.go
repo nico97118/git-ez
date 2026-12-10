@@ -301,6 +301,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			defer func() {
 				if attemptErr != nil {
 					record["status"] = "failed"
+					if failure.IsKind(attemptErr, failure.Arbitration) {
+						record["status"] = "arbitration_required"
+					}
 					if !cleanupUncertain(attemptErr) {
 						if captureErr := s.captureFailedAttempt(j, stages, baseline); captureErr != nil {
 							record["capture_error"] = "Failed proposal capture unavailable"
@@ -339,6 +342,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				}
 			}
 			decision, resolveErr := s.resolveAttempt(current, len(previous)+1)
+			if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
+				return resolveErr
+			}
 			record["resolution"] = decision
 			if cleanupUncertain(resolveErr) {
 				captureErr := j.JSON("decision.json", decision)

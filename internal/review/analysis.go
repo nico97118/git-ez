@@ -34,7 +34,7 @@ func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *res
 			if _, err = fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Warning, "Decision needed"), display(analysis.BlockingQuestion)); err != nil {
 				return "", "", err
 			}
-			menu = "[g] Provide guidance\n[p] Let the model choose\n[q] Stop assistance"
+			menu = "[g] Provide guidance\n[q] Stop assistance"
 		}
 	}
 	for {
@@ -55,9 +55,6 @@ func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *res
 		case "p":
 			if analysis == nil {
 				return "skip", "", nil
-			}
-			if analysis.BlockingQuestion != "" {
-				return "assume", "", nil
 			}
 		case "r":
 			if analysis == nil {

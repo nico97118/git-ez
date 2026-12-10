@@ -220,8 +220,8 @@ asset inventory on the release candidate.
 - At an assisted interactive Git stop, show a read-only analysis of the entire
   admitted conflict set before generating a proposal. Clean integrations and
   non-interactive resolution do not request analysis.
-- A blocking question requires an explicit instruction or authorization to
-  choose an assumption. Quitting leaves the original conflict available.
+- A blocking question requires an explicit user instruction. Quitting leaves
+  the original conflict available.
 - Pass terminal guidance as user intent on the first proposal and subsequent
   revisions of that stop. Instructions attempting to bypass Git lifecycle
   ownership, validation, or proposal approval do not change those controls.

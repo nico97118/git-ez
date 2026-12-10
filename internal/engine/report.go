@@ -16,11 +16,13 @@ func (s *session) resolveAttempt(stop resolver.Stop, attempt int) (resolver.Deci
 	defer done()
 	var arbitrationErr error
 	arbitrate := stop.Arbitrate
-	stop.Arbitrate = func(ctx context.Context, request resolver.ArbitrationRequest) error {
-		if arbitrationErr == nil {
-			arbitrationErr = arbitrate(ctx, request)
+	stop.Arbitrate = func(ctx context.Context, request resolver.ArbitrationRequest, canContinue bool) (resolver.ArbitrationResponse, error) {
+		if arbitrationErr != nil {
+			return resolver.ArbitrationResponse{}, arbitrationErr
 		}
-		return arbitrationErr
+		response, err := arbitrate(ctx, request, canContinue)
+		arbitrationErr = err
+		return response, err
 	}
 	decision, err := s.engine.Resolver.Resolve(s.ctx, stop)
 	if arbitrationErr != nil && !failure.IsKind(err, failure.Arbitration) && !failure.IsKind(err, failure.ArbitrationProtocol) {

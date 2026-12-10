@@ -134,6 +134,10 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 		r.line("  Ours: %s", text(request["ours_intent"]))
 		r.line("  Theirs: %s", text(request["theirs_intent"]))
 		r.line("  Dilemma: %s", text(request["reason"]))
+		r.line("  Disposition: %s", text(entry["disposition"]))
+		if response := object(entry["response"]); response["terminal_user_instruction"] != nil {
+			r.line("  Terminal instruction: %s", text(response["terminal_user_instruction"]))
+		}
 	}
 	conflicts := array(d["conflicts"])
 	r.line("Conflicts: %d", len(conflicts))

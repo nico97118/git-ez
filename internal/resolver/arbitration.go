@@ -4,6 +4,7 @@
 package resolver
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -49,3 +50,18 @@ func (r ArbitrationRequest) Validate() error {
 	}
 	return nil
 }
+
+// ArbitrationResponse records the instruction explicitly selected or entered by the user.
+type ArbitrationResponse struct {
+	Instruction string `json:"terminal_user_instruction"`
+}
+
+// ArbitrationDecision identifies the question and its user-supplied answer.
+type ArbitrationDecision struct {
+	Question string `json:"model_question"`
+	ArbitrationResponse
+}
+
+// ArbitrationHandler returns a terminal decision if the caller can continue
+// executing tools. Otherwise it reports a terminal stop for the request.
+type ArbitrationHandler func(ctx context.Context, request ArbitrationRequest, canContinue bool) (ArbitrationResponse, error)

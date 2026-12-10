@@ -73,6 +73,7 @@ type session struct {
 	batched                                            bool
 	control                                            string
 	permanent                                          string
+	arbitrationDecisions                               []resolver.ArbitrationDecision
 	transport                                          *providerTransport
 	closeTransport                                     func()
 }
@@ -154,6 +155,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 	}
 	defer j.Close()
 	s := &session{analysisOnly: analysis != nil, report: a.Report, config: a.Config, stop: stop, g: git.Client{Dir: stop.Worktree, Env: environmentFor(stop)}, evidence: j}
+	s.arbitrationDecisions = append([]resolver.ArbitrationDecision(nil), stop.ArbitrationDecisions...)
 	s.events = j.AppendLog("events.jsonl")
 	s.stdout = j.AppendLog("stdout")
 	s.stderr = j.AppendLog("stderr")
@@ -419,15 +421,30 @@ func (s *session) resolutionTools(g *genkit.Genkit, artifact ai.ToolRef) []ai.To
 		return "Verified proposal. Git continuation belongs to the engine.", nil
 	})
 	execute := genkit.DefineTool(g, "execute", "Run a diagnostic shell command at the worktree root. No Git lifecycle changes. This is a policy-controlled host process, not an OS sandbox.", func(tc *ai.ToolContext, in shellInput) (shellResult, error) { return s.shell(tc, in) })
-	arbitrate := genkit.DefineTool(g, "request_arbitration", "Request a required human decision. Call alone whenever branch intentions cannot legitimately be reconciled.", func(tc *ai.ToolContext, r resolver.ArbitrationRequest) (string, error) {
+	arbitrate := genkit.DefineTool(g, "request_arbitration", "Request a required human decision. Call alone whenever branch intentions cannot legitimately be reconciled.", func(tc *ai.ToolContext, r resolver.ArbitrationRequest) (resolver.ArbitrationResponse, error) {
 		if e := r.Validate(); e != nil {
-			return "", s.abort(failure.Wrap(failure.ArbitrationProtocol, "Invalid human arbitration request", e))
+			return resolver.ArbitrationResponse{}, s.abort(failure.Wrap(failure.ArbitrationProtocol, "Invalid human arbitration request", e))
 		}
 		if s.stop.Arbitrate == nil {
-			return "", s.abort(failure.New(failure.Arbitration, "Human arbitration required"))
+			return resolver.ArbitrationResponse{}, s.abort(failure.New(failure.Arbitration, "Human arbitration required"))
 		}
 		recordErr := s.record("arbitration_requested", map[string]any{"origin": "resolution", "request": r})
-		return "", s.abort(errors.Join(s.stop.Arbitrate(tc, r), recordErr))
+		if recordErr != nil {
+			return resolver.ArbitrationResponse{}, s.abort(failure.Wrap(failure.ArbitrationProtocol, "Cannot record arbitration request", recordErr))
+		}
+		answer, err := s.stop.Arbitrate(tc, r, s.tools < s.config.AgentMaxToolCalls)
+		if err != nil {
+			if journal.Classify(err).Category == "interruption" {
+				err = errors.Join(err, s.record("arbitration_abandoned", nil))
+			}
+			return resolver.ArbitrationResponse{}, s.abort(err)
+		}
+		decision := resolver.ArbitrationDecision{Question: r.Question, ArbitrationResponse: answer}
+		s.arbitrationDecisions = append(s.arbitrationDecisions, decision)
+		if err := s.record("arbitration_answered", decision); err != nil {
+			return resolver.ArbitrationResponse{}, s.abort(failure.Wrap(failure.ArbitrationProtocol, "Cannot record arbitration answer", err))
+		}
+		return answer, nil
 	})
 	return []ai.ToolRef{finish, execute, artifact, arbitrate}
 }
@@ -563,10 +580,21 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			if e := s.guard(ctx); e != nil {
 				return nil, e
 			}
+			originalRequest := p.Request
+			if len(s.arbitrationDecisions) > 0 {
+				params := *p
+				params.Request = s.withArbitrationDecisions(p.Request)
+				p = &params
+			}
 			if s.config.Provider == "ollama" {
 				ctx = ollamaHistoryContext(ctx, p.Request)
 			}
 			response, e := next(ctx, p)
+			if p.Request != originalRequest && response != nil && response.Request != nil {
+				request := *response.Request
+				request.Messages = originalRequest.Messages
+				response.Request = &request
+			}
 			s.report.Detail("  Model request finished (failed: %t)", e != nil)
 			if response != nil && response.Usage != nil {
 				u := response.Usage
@@ -591,7 +619,7 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 						arbitration = true
 					}
 				}
-				// A terminal arbitration request can stop and restore the attempt
+				// A terminal arbitration request can stop the attempt
 				// even after the budget for other tools has been exhausted.
 				if !arbitration && len(requests) > s.config.AgentMaxToolCalls-s.tools {
 					return nil, s.abort(fail("Tool request budget exceeded"))

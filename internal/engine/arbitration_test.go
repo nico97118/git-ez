@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nico97118/git-ez-go/internal/engine"
@@ -36,11 +37,11 @@ func TestArbitrationPreservesEarlierRebaseSteps(t *testing.T) {
 		testutil.Write(t, g, "file.txt", "partial\n")
 		testutil.Write(t, g, "support.txt", "partial support change\n")
 		// Even a resolver returning a proposal after the callback cannot stage it.
-		_ = stop.Arbitrate(ctx, resolver.ArbitrationRequest{
+		_, _ = stop.Arbitrate(ctx, resolver.ArbitrationRequest{
 			Kind: resolver.UndeterminedIntent, OursIntent: "Apply the upstream rule",
 			TheirsIntent: "Policy missing from the commit", Reason: "The expected policy is unspecified",
 			Question: "Which rule should apply?",
-		})
+		}, false)
 		return resolver.Decision{Rationale: "Partial proposal", Confidence: 1}, nil
 	})
 	result, err := newEngine(t, g, r).Run(context.Background(), engine.Request{Operation: "rebase", Target: "main"})
@@ -83,10 +84,10 @@ func TestCancellationDuringArbitrationPreservesRepository(t *testing.T) {
 			r := resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
 				index = testutil.Must(t, g, "ls-files", "--stage")
 				testutil.Write(t, g, "file.txt", "partial\n")
-				err := stop.Arbitrate(ctx, resolver.ArbitrationRequest{
+				_, err := stop.Arbitrate(ctx, resolver.ArbitrationRequest{
 					Kind: resolver.ConflictingIntents, OursIntent: "Keep one policy", TheirsIntent: "Use the other policy",
 					Reason: "The policies are mutually exclusive", Question: "Which policy applies?",
-				})
+				}, false)
 				if writeErr := os.WriteFile(lock, []byte(lockContents), 0600); writeErr != nil {
 					t.Fatal(writeErr)
 				}
@@ -105,5 +106,68 @@ func TestCancellationDuringArbitrationPreservesRepository(t *testing.T) {
 				t.Fatalf("external index lock changed: %q, %v", data, err)
 			}
 		})
+	}
+}
+
+func TestInteractiveArbitrationRejectsExternalChanges(t *testing.T) {
+	for _, change := range []string{"worktree", "index"} {
+		t.Run(change, func(t *testing.T) {
+			g, _ := fixture(t)
+			var originalIndex string
+			r := resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
+				originalIndex = testutil.Must(t, g, "ls-files", "--stage")
+				testutil.Write(t, g, "file.txt", "partial\n")
+				_, err := stop.Arbitrate(ctx, resolver.ArbitrationRequest{
+					Kind: resolver.ConflictingIntents, OursIntent: "Keep one policy", TheirsIntent: "Use the other policy",
+					Reason: "The policies are mutually exclusive", Question: "Which policy applies?",
+				}, true)
+				if err == nil {
+					t.Fatal("resolution resumed after an external change")
+				}
+				return resolver.Decision{Rationale: "Partial proposal", Confidence: 1}, nil
+			})
+			en := newEngine(t, g, r)
+			en.In = &reviewReader{reader: strings.NewReader("g\nKeep strict inventory\n"), action: func() {
+				testutil.Write(t, g, "file.txt", "external edit\n")
+				if change == "index" {
+					testutil.Must(t, g, "add", "file.txt")
+				}
+			}}
+			result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
+			if err == nil || result.Integrated || !failure.IsKind(err, failure.ArbitrationProtocol) {
+				t.Fatalf("unexpected result %+v, %v", result, err)
+			}
+			data, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
+			if err != nil || string(data) != "external edit\n" {
+				t.Fatalf("external edit changed: %q, %v", data, err)
+			}
+			if unchanged := testutil.Must(t, g, "ls-files", "--stage") == originalIndex; unchanged != (change == "worktree") {
+				t.Fatal("index changed during cleanup")
+			}
+		})
+	}
+}
+
+func TestCancellationWhileWaitingForArbitrationDecision(t *testing.T) {
+	g, _ := fixture(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	r := resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
+		testutil.Write(t, g, "file.txt", "partial\n")
+		_, err := stop.Arbitrate(ctx, resolver.ArbitrationRequest{
+			Kind: resolver.UndeterminedIntent, OursIntent: "Keep one policy", TheirsIntent: "Policy unknown",
+			Reason: "No rule is specified", Question: "Which rule applies?",
+		}, true)
+		return resolver.Decision{}, err
+	})
+	en := newEngine(t, g, r)
+	en.In = &reviewReader{reader: strings.NewReader(""), action: cancel}
+	result, err := en.Run(ctx, engine.Request{Operation: "merge", Target: "main", Interactive: true})
+	if !errors.Is(err, context.Canceled) || result.Status != "interrupted" || result.Integrated {
+		t.Fatalf("unexpected result %+v, %v", result, err)
+	}
+	data, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
+	if err != nil || string(data) != "partial\n" || testutil.Must(t, g, "ls-files", "-u") == "" {
+		t.Fatalf("pending conflict changed: %q, %v", data, err)
 	}
 }

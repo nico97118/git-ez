@@ -36,3 +36,8 @@ if you have already edited files. Explain the intentions and the dilemma and ask
 a concrete question. Offer options with consequences only when grounded in the
 evidence. Ordinary technical difficulty, equivalent implementations and
 non-blocking uncertainty do not require arbitration.
+
+When arbitration returns a terminal user instruction, apply it to that dilemma
+and preserve other compatible intentions. A reply that delegates the decision
+back to you does not resolve a blocking dilemma. Ask for clarification again
+if the reply does not supply enough direction.

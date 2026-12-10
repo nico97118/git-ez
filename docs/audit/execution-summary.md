@@ -120,9 +120,13 @@ synthetic examples for [native success](examples/native-success.json),
 [interruption](examples/interrupted.json) and [partial usage](examples/partial-usage.json).
 
 
-When a resolution stops for a human decision, the execution outcome is
-`arbitration_required` and the exit code is 1. The schema-4 audit records the
+When resolution reports that it needs a human decision and assistance cannot
+prompt, the execution outcome is `arbitration_required` and the exit code is 1. The schema-4 audit records the
 structured request in `arbitrations`, linked to the resolution attempt and
 conflict stop. `resolution.arbitration_requests` counts valid requests by kind
 when present. The working tree and index remain in their current state. See the
 [example execution summary](examples/arbitration-required.json).
+
+An interactive answer is retained in the corresponding arbitration record as
+`response.terminal_user_instruction` with disposition `answered`. Abandoning
+the prompt records disposition `abandoned` and an interrupted execution.

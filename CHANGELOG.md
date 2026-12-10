@@ -16,6 +16,10 @@ All notable changes to this project will be documented in this file.
   Interactive revisions still restart from the original tracked conflict state.
   The audit reports a staging failure if checks fail after Git writes the index.
 
+### Fixed
+
+- Honor a human arbitration request after the resolver exhausts its tool budget.
+
 ### Removed
 
 - Remove the option to delegate a blocking analysis question to the model.

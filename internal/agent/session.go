@@ -582,12 +582,18 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			s.batched = false
 			if response != nil {
 				requests := response.ToolRequests()
+				arbitration := false
 				for _, r := range requests {
-					if !s.analysisOnly && r.ToolRequest.Name == "request_arbitration" && len(requests) != 1 {
-						return nil, s.abort(failure.New(failure.ArbitrationProtocol, "request_arbitration must be called alone"))
+					if !s.analysisOnly && r.ToolRequest.Name == "request_arbitration" {
+						if len(requests) != 1 {
+							return nil, s.abort(failure.New(failure.ArbitrationProtocol, "request_arbitration must be called alone"))
+						}
+						arbitration = true
 					}
 				}
-				if len(requests) > s.config.AgentMaxToolCalls-s.tools {
+				// A terminal arbitration request can stop and restore the attempt
+				// even after the budget for other tools has been exhausted.
+				if !arbitration && len(requests) > s.config.AgentMaxToolCalls-s.tools {
 					return nil, s.abort(fail("Tool request budget exceeded"))
 				}
 				s.tools += len(requests)

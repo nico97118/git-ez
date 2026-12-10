@@ -128,13 +128,16 @@ func TestSemanticConflictInvestigationRepairAndIndependentChecks(t *testing.T) {
 }
 
 func submitAnalysis(question string) step {
-	return step{name: "submit_analysis", args: map[string]any{
-		"summary":           "The branches both changed file.txt.",
-		"intent":            "Both branches add content.",
-		"strategy":          "Retain both additions.",
-		"uncertainties":     "",
-		"blocking_question": question,
-	}}
+	args := map[string]any{
+		"summary":       "The branches both changed file.txt.",
+		"intent":        "Both branches add content.",
+		"strategy":      "Retain both additions.",
+		"uncertainties": "",
+	}
+	if question != "" {
+		args["arbitration"] = arbitrationQuestion(question).args
+	}
+	return step{name: "submit_analysis", args: args}
 }
 
 func TestProductionResolverInteractiveRevisionAndValidationFeedback(t *testing.T) {

@@ -30,21 +30,27 @@ type ProposalEvidence struct {
 	Decision                                                *Decision
 }
 type Analysis struct {
-	Summary          string `json:"summary"`
-	Intent           string `json:"intent"`
-	Strategy         string `json:"strategy"`
-	Uncertainties    string `json:"uncertainties"`
-	BlockingQuestion string `json:"blocking_question"`
+	Summary       string              `json:"summary"`
+	Intent        string              `json:"intent"`
+	Strategy      string              `json:"strategy,omitempty"`
+	Uncertainties string              `json:"uncertainties"`
+	Arbitration   *ArbitrationRequest `json:"arbitration,omitempty"`
 }
 
 func (a Analysis) Validate() error {
-	if strings.TrimSpace(a.Summary) == "" || strings.TrimSpace(a.Intent) == "" || strings.TrimSpace(a.Strategy) == "" {
-		return failure.New(failure.Execution, "Conflict analysis requires a summary, intent and strategy")
+	if strings.TrimSpace(a.Summary) == "" || strings.TrimSpace(a.Intent) == "" {
+		return failure.New(failure.Execution, "Conflict analysis requires a summary and intent")
 	}
-	for _, field := range []string{a.Summary, a.Intent, a.Strategy, a.Uncertainties, a.BlockingQuestion} {
+	if a.Arbitration == nil && strings.TrimSpace(a.Strategy) == "" {
+		return failure.New(failure.Execution, "Conflict analysis requires a strategy or arbitration request")
+	}
+	for _, field := range []string{a.Summary, a.Intent, a.Strategy, a.Uncertainties} {
 		if !utf8.ValidString(field) || len(field) > 2048 {
 			return failure.New(failure.Execution, "Conflict analysis field is invalid or too long")
 		}
+	}
+	if a.Arbitration != nil {
+		return a.Arbitration.Validate()
 	}
 	return nil
 }

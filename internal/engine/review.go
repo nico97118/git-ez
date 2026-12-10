@@ -243,6 +243,16 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 		return state.VerifyControl(s.ctx)
 	}
 	stopID, _ := records[stop.Conflicts[0].Path]["stop_id"].(string)
+	var decisions []resolver.ArbitrationDecision
+	ask := func(ctx context.Context, origin string, attempt int, request resolver.ArbitrationRequest, verify func() error) (resolver.ArbitrationResponse, error) {
+		answer, err := s.interactiveArbitration(ctx, stopID, origin, round, attempt, request, verify)
+		if err == nil {
+			decisions = append(decisions, resolver.ArbitrationDecision{
+				Question: string(s.journal.Redact([]byte(request.Question))), ArbitrationResponse: answer,
+			})
+		}
+		return answer, err
+	}
 	if analyzer, ok := s.engine.Resolver.(resolver.Analyzer); ok {
 		verifyAnalysis := func() error {
 			if err := verify(); err != nil {
@@ -261,25 +271,21 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			return nil
 		}
-		guidance, err := s.guideResolution(analyzer, stop, stopID, identity, verifyAnalysis)
+		guidance, err := s.guideResolution(analyzer, stop, stopID, identity, verifyAnalysis, func(attempt int, request resolver.ArbitrationRequest) error {
+			_, err := ask(s.ctx, "analysis", attempt, request, verifyAnalysis)
+			return err
+		})
 		if err != nil {
 			return err
 		}
 		stop.Guidance = guidance
 	}
-	var decisions []resolver.ArbitrationDecision
 	automaticArbitration := stop.Arbitrate
 	stop.Arbitrate = func(ctx context.Context, request resolver.ArbitrationRequest, canContinue bool) (resolver.ArbitrationResponse, error) {
 		if !canContinue {
 			return automaticArbitration(ctx, request, false)
 		}
-		answer, err := s.interactiveArbitration(ctx, stopID, round, request, verify)
-		if err == nil {
-			decisions = append(decisions, resolver.ArbitrationDecision{
-				Question: string(s.journal.Redact([]byte(request.Question))), ArbitrationResponse: answer,
-			})
-		}
-		return answer, err
+		return ask(ctx, "resolution", len(s.journal.View["reviews"].([]any)), request, verify)
 	}
 	feedback := ""
 	previous := []resolver.ProposalEvidence{}

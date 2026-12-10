@@ -300,7 +300,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		if err := request.Validate(); err != nil {
 			return resolver.ArbitrationResponse{}, failure.Wrap(failure.ArbitrationProtocol, "Invalid human arbitration request", err)
 		}
-		s.recordArbitration(stopID, round, request, "stopped", resolver.ArbitrationResponse{})
+		s.recordArbitration(stopID, "resolution", round, len(s.journal.View["reviews"].([]any)), request, "stopped", resolver.ArbitrationResponse{})
 		arbitrationErr := failure.Wrap(failure.Arbitration, "Human arbitration required", &arbitrationStop{request: request})
 		return resolver.ArbitrationResponse{}, errors.Join(arbitrationErr, s.journal.Save())
 	}

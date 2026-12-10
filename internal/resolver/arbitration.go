@@ -18,7 +18,7 @@ const (
 )
 
 type ArbitrationRequest struct {
-	Kind         ArbitrationKind     `json:"kind"`
+	Kind         ArbitrationKind     `json:"kind" jsonschema:"enum=conflicting_intents,enum=undetermined_intent" jsonschema_description:"Use conflicting_intents when branch intentions cannot coexist, or undetermined_intent when the available evidence cannot establish the intended behavior."`
 	OursIntent   string              `json:"ours_intent"`
 	TheirsIntent string              `json:"theirs_intent"`
 	Reason       string              `json:"reason"`
@@ -34,7 +34,7 @@ type ArbitrationOption struct {
 
 func (r ArbitrationRequest) Validate() error {
 	if r.Kind != ConflictingIntents && r.Kind != UndeterminedIntent {
-		return fmt.Errorf("Invalid arbitration kind")
+		return fmt.Errorf("Invalid arbitration kind: expected %q or %q", ConflictingIntents, UndeterminedIntent)
 	}
 	if len(r.Options) > 8 {
 		return fmt.Errorf("Too many arbitration options")

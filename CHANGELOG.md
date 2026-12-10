@@ -22,6 +22,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Tell the model which arbitration kinds are accepted so a blocking question
+  can reach the user during analysis or resolution.
 - Honor a human arbitration request after the resolver exhausts its tool budget.
 - Retain the arbitration diagnostic if the user interrupts the same attempt.
 

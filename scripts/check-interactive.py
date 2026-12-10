@@ -118,7 +118,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      assert git('rev-parse','MERGE_HEAD')==git('rev-parse','feature')
      report=json.loads(git('ez','audit','show',handoff.read_text().strip(),'--format=json'))
      assert report['execution_summary']['outcome']['status']=='arbitration_required',report
-     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':0,'result':'passed','native_conflict_restored':False})
+     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':0,'result':'passed','current_conflict_state_preserved':True})
      continue
     if action=='accept' and provider=='openai':
      assert '\x1b[1mConflict analysis (model-reported)\x1b[0m' in result.stderr, result.stderr

@@ -431,11 +431,11 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.journal.Save(); e != nil {
 		return errors.Join(e, resolveErr)
 	}
+	if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
+		return errors.Join(resolveErr, s.ctx.Err())
+	}
 	if s.ctx.Err() != nil {
 		return s.ctx.Err()
-	}
-	if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
-		return resolveErr
 	}
 	if resolveErr != nil {
 		return failure.Wrap(failure.Execution, "Resolver failed; worktree preserved", resolveErr)

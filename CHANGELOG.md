@@ -19,6 +19,7 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - Honor a human arbitration request after the resolver exhausts its tool budget.
+- Retain the arbitration diagnostic if the user interrupts the same attempt.
 
 ### Removed
 

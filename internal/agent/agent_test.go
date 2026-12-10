@@ -760,13 +760,15 @@ func TestArbitrationStopsAndPreservesCurrentState(t *testing.T) {
 		"question": "Should backorders be allowed?",
 	}}
 	for _, provider := range []string{"openai", "ollama"} {
-		for _, mode := range []string{"before_edit", "after_edit", "batch", "invalid"} {
+		for _, mode := range []string{"before_edit", "after_edit", "budget_exhausted", "batch", "invalid"} {
 			t.Run(provider+"/"+mode, func(t *testing.T) {
 				steps := []step{request}
 				want := "arbitration_required"
 				switch mode {
 				case "after_edit":
 					steps = []step{read("file.txt"), write("file.txt", "partial\n"), write("new.txt", "draft\n"), request}
+				case "budget_exhausted":
+					steps = []step{read("file.txt"), write("file.txt", "partial\n"), request}
 				case "batch":
 					steps = []step{{batch: []step{write("file.txt", "must not run\n"), finish(.99), request}}}
 					want = "failed"
@@ -776,6 +778,9 @@ func TestArbitrationStopsAndPreservesCurrentState(t *testing.T) {
 				}
 				c, g, model, closeServer := setup(t, provider, append(steps, finish(.99))...)
 				defer closeServer()
+				if mode == "budget_exhausted" {
+					c.AgentMaxToolCalls = 2
+				}
 				testutil.Must(t, g, "merge", "--abort")
 				target := testutil.Must(t, g, "rev-parse", "feature")
 				native, err := g.Run(context.Background(), "-c", "merge.conflictStyle=diff3", "merge", "--no-autostash", "--no-edit", target)
@@ -795,7 +800,7 @@ func TestArbitrationStopsAndPreservesCurrentState(t *testing.T) {
 				}
 				data, readErr := os.ReadFile(path)
 				expected := marked
-				if mode == "after_edit" || mode == "invalid" {
+				if mode == "after_edit" || mode == "invalid" || mode == "budget_exhausted" {
 					expected = []byte("partial\n")
 				}
 				if readErr != nil || !bytes.Equal(data, expected) || testutil.Must(t, g, "ls-files", "--stage") != index || testutil.Must(t, g, "rev-parse", "HEAD") != head {

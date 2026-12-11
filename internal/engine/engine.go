@@ -181,13 +181,13 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 			return result, er
 		}
 	}
-	if q.Operation == "cherry-pick" {
+	if q.Operation == "cherry-pick" || q.Operation == "revert" {
 		parents, er := e.Git.Text(ctx, "rev-list", "--parents", "-n", "1", s.target.OID)
 		if er != nil {
 			return result, er
 		}
 		if len(strings.Fields(parents)) > 2 {
-			return result, bad("Cherry-picking merge commits is unsupported; use native Git")
+			return result, bad("Merge commits are unsupported for " + q.Operation + "; use native Git")
 		}
 	} else if q.Operation != "rebase" || q.Rebase.KeepBase != options.Enabled {
 		if _, er = e.Git.Checked(ctx, "merge-base", s.before, s.target.OID); er != nil {
@@ -222,8 +222,8 @@ func validateRequest(q Request) error {
 		}
 		return nil
 	}
-	if q.Operation != "merge" && q.Operation != "rebase" && q.Operation != "cherry-pick" {
-		return bad("Operation must be rebase, merge, cherry-pick or resolve")
+	if q.Operation != "merge" && q.Operation != "rebase" && q.Operation != "cherry-pick" && q.Operation != "revert" {
+		return bad("Operation must be rebase, merge, cherry-pick, revert or resolve")
 	}
 	if e := q.Commit.Validate(); e != nil {
 		return e
@@ -466,14 +466,14 @@ func (s *session) verifyResult() error {
 	if e = s.verifyPins(); e != nil {
 		return e
 	}
-	if s.request.Operation == "cherry-pick" {
+	if s.request.Operation == "cherry-pick" || s.request.Operation == "revert" {
 		line, e := s.text("rev-list", "--parents", "-n", "1", oid)
 		if e != nil {
 			return e
 		}
 		parents := strings.Fields(line)
 		if len(parents) != 2 || parents[1] != s.before {
-			return stopped("Cherry-pick result is not one commit on the original branch")
+			return stopped("Integration result is not one commit on the original branch")
 		}
 		return nil
 	}

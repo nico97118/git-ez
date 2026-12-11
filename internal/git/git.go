@@ -341,6 +341,8 @@ func (c Client) IntegrationActive(ctx context.Context, operation string) (bool, 
 		names = []string{"rebase-merge", "rebase-apply"}
 	case "merge":
 		names = []string{"MERGE_HEAD"}
+	case "revert":
+		names = []string{"REVERT_HEAD"}
 	case "cherry-pick":
 		names = []string{"CHERRY_PICK_HEAD", "sequencer"}
 	default:

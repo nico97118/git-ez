@@ -5,10 +5,10 @@
 git-ez \- AI-assisted native Git integration
 .SH SYNOPSIS
 .B git ez
-.RI "rebase|merge|cherry-pick target " [ options ]
+.RI "rebase|merge|cherry-pick|revert target " [ options ]
 .br
 .B git ez
-.RI "rebase|merge|cherry-pick --continue " [ options ]
+.RI "rebase|merge|cherry-pick|revert --continue " [ options ]
 .br
 .B git ez resolve
 .RI [ options ]
@@ -36,6 +36,10 @@ or
 for the complete option list supplied by the installed executable. For nested
 commands, use e.g.
 .B git-ez audit show --help .
+.SH REVERT
+Revert accepts one non-merge commit. To continue after manually staging a
+resolution, use git ez revert --continue. Use native Git for revert sequences
+or when selecting a mainline parent.
 .SH COMMON OPTIONS
 .TP
 .BI --repo " directory"
@@ -59,7 +63,7 @@ prompts. Rich uses text prompts when input or the prompt output is redirected
 or the terminal lacks the required capabilities.
 .TP
 .BI --check " shell-command"
-Validate during rebase, merge or cherry-pick by running one command string with
+Validate during rebase, merge, cherry-pick or revert by running one command string with
 /bin/sh -c. For example, use --check 'go test ./...'.
 .TP
 .BI --run-id-file " path"

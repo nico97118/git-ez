@@ -20,7 +20,7 @@ func TestCompletionCandidates(t *testing.T) {
 		words []string
 		want  []string
 	}{
-		{[]string{"re"}, []string{"rebase", "resolve"}},
+		{[]string{"re"}, []string{"rebase", "revert", "resolve"}},
 		{[]string{"audit", "--repo", "some repo", "sh"}, []string{"show"}},
 		{[]string{"audit", "in"}, []string{"inspect"}},
 		{[]string{"audit", "inspect", "--p"}, []string{"--path"}},

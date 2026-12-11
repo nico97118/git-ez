@@ -86,7 +86,7 @@ func ExecutionExitCode(r Request, code int, err error) int {
 	if err == nil {
 		return code
 	}
-	integration := r.Command == "merge" || r.Command == "rebase" || r.Command == "cherry-pick"
+	integration := r.Command == "merge" || r.Command == "rebase" || r.Command == "cherry-pick" || r.Command == "revert"
 	if integration && !r.Continue && !r.Interactive && errors.Is(err, context.Canceled) {
 		return 1
 	}
@@ -170,10 +170,10 @@ func helpText(r Request, color termstyle.Color) string {
 		}
 		b.WriteByte('\n')
 	}
-	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" || r.Command == "resolve" {
+	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" || r.Command == "revert" || r.Command == "resolve" {
 		b.WriteString("\nConflict proposals are reviewed by default. Use --assume-yes to apply eligible proposals automatically.\nUse --ui=rich for enhanced terminal prompts or --ui=plain for text prompts.\n")
 	}
-	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" {
+	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" || r.Command == "revert" {
 		b.WriteString("\nPass --check a single command string, for example --check 'go test ./...'. It runs with sh -c.\n")
 		b.WriteString("--quiet also requests native quiet mode where supported; --verbose controls git-ez reporting.\n")
 	}

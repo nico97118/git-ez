@@ -61,7 +61,7 @@ type flagSpec struct {
 
 const optionalValue = 2
 
-var commands = []string{"rebase", "merge", "cherry-pick", "resolve", "probe", "audit", "completion", "man"}
+var commands = []string{"rebase", "merge", "cherry-pick", "revert", "resolve", "probe", "audit", "completion", "man"}
 var auditCommands = []string{"list", "show", "inspect", "export"}
 
 func continuationOption(name string) bool {
@@ -291,7 +291,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 						return r, usage("Use git ez audit inspect to read the detailed journal")
 					}
 					if name == "check" {
-						return r, usage("--check is only supported after rebase, merge or cherry-pick")
+						return r, usage("--check is only supported after rebase, merge, cherry-pick or revert")
 					}
 					unknown = append(unknown, arg)
 					continue
@@ -373,7 +373,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 				return r, usage("Unsupported command: " + arg)
 			}
 			r.Command = arg
-			r.Interactive = arg == "rebase" || arg == "merge" || arg == "cherry-pick" || arg == "resolve"
+			r.Interactive = arg == "rebase" || arg == "merge" || arg == "cherry-pick" || arg == "revert" || arg == "resolve"
 			literal = false
 			continue
 		}

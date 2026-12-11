@@ -248,6 +248,7 @@
             "merge",
             "rebase",
             "cherry-pick",
+            "revert",
             "resolve"
           ]
         },

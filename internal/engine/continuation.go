@@ -134,6 +134,17 @@ func (s *session) replayPosition(identity rebaseIdentity) *position {
 	return p
 }
 
+func integrationTargetMarker(operation string) string {
+	switch operation {
+	case "revert":
+		return "REVERT_HEAD"
+	case "cherry-pick":
+		return "CHERRY_PICK_HEAD"
+	default:
+		return "MERGE_HEAD"
+	}
+}
+
 func (s *session) continueNative() (Result, error) {
 	q := s.request
 	g := s.engine.Git
@@ -144,13 +155,13 @@ func (s *session) continueNative() (Result, error) {
 	if !active {
 		return s.result, bad("No " + q.Operation + " in progress")
 	}
-	if q.Operation == "cherry-pick" {
+	if q.Operation == "cherry-pick" || q.Operation == "revert" {
 		seq, e := g.HasMarker(s.ctx, "sequencer")
 		if e != nil {
 			return s.result, e
 		}
 		if seq {
-			return s.result, bad("Cherry-pick sequences require native Git continuation")
+			return s.result, bad("Sequences require native Git continuation for " + q.Operation)
 		}
 	}
 	var previous *position
@@ -164,11 +175,7 @@ func (s *session) continueNative() (Result, error) {
 	} else if len(q.Validation) > 0 {
 		branch, _ = s.text("symbolic-ref", "HEAD")
 		before, _ = g.CommitOID(s.ctx, "HEAD")
-		marker := "MERGE_HEAD"
-		if q.Operation == "cherry-pick" {
-			marker = "CHERRY_PICK_HEAD"
-		}
-		base, _ = g.CommitOID(s.ctx, marker)
+		base, _ = g.CommitOID(s.ctx, integrationTargetMarker(q.Operation))
 	}
 	checkConfig := s.engine.Config
 	if len(q.Validation) > 0 {

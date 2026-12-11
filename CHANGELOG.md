@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Resolve conflicts from `git ez revert COMMIT` and resume a manually resolved
+  revert with `git ez revert --continue`.
+
 ## [0.2.0-alpha.1] - 2026-12-11
 
 ### Security

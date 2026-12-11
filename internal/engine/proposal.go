@@ -170,15 +170,14 @@ func (s *session) guardIntegration(identity *position) error {
 			return stopped("Resolver changed rebase identity or replay position")
 		}
 	} else {
-		marker := "MERGE_HEAD"
-		if s.request.Operation == "cherry-pick" {
-			marker = "CHERRY_PICK_HEAD"
+		marker := integrationTargetMarker(s.request.Operation)
+		if s.request.Operation == "cherry-pick" || s.request.Operation == "revert" {
 			seq, e := g.HasMarker(s.ctx, "sequencer")
 			if e != nil {
 				return e
 			}
 			if seq {
-				return stopped("Cherry-pick sequencer unexpectedly active")
+				return stopped("Git sequencer unexpectedly active")
 			}
 		}
 		oid, e := g.CommitOID(s.ctx, marker)

@@ -212,8 +212,12 @@ func (s *session) integrate(resumed bool) error {
 			args = append(args, q.Commit.Flags(true, false)...)
 			args = append(args, s.target.OID)
 			r, e = s.step("", nil, args...)
-		case "cherry-pick":
-			args := append([]string{"cherry-pick"}, q.Commit.Flags(false, false)...)
+		case "cherry-pick", "revert":
+			args := []string{q.Operation}
+			if q.Operation == "revert" {
+				args = append(args, "--no-edit")
+			}
+			args = append(args, q.Commit.Flags(false, false)...)
 			r, e = s.step("", nil, append(args, s.target.OID)...)
 		case "rebase":
 			r, e = s.initialRebase()
@@ -331,10 +335,10 @@ func (s *session) integrate(resumed bool) error {
 			}
 		}
 		switch q.Operation {
-		case "cherry-pick":
-			oid, err := g.CommitOID(s.ctx, "CHERRY_PICK_HEAD")
+		case "cherry-pick", "revert":
+			oid, err := g.CommitOID(s.ctx, integrationTargetMarker(q.Operation))
 			if err != nil || oid != s.target.OID {
-				return stopped("Cherry-pick target changed before Git continuation")
+				return stopped("Git operation target changed before continuation")
 			}
 			args := append([]string{"commit", "--no-edit"}, q.Commit.Flags(false, false)...)
 			r, e = s.step("", nil, append(args, trailer...)...)

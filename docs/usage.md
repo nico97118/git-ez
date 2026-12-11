@@ -6,12 +6,19 @@ requested `--check` still reports its execution and failures. Native
 `--continue` retains Git's editor, input and exit status; assistance only resumes
 at a verified subsequent rebase conflict.
 
+## Revert
+
+- `git ez revert COMMIT` reverts a single non-merge commit. Git-ez stages an
+  accepted resolution and completes the revert. After resolving and staging
+  a stopped revert manually, use `git ez revert --continue`. Use native Git
+  for commit sequences and reverts that require a mainline parent.
+
 ## Assistance and verbosity
 
-Integration commands (`merge`, `rebase`, `cherry-pick`, including `--continue`)
+Integration commands (`merge`, `rebase`, `cherry-pick`, `revert`, including `--continue`)
 accept `--quiet`/`-q` and `--verbose`/`-v`. Both control git-ez reporting. Quiet additionally passes native `--quiet` to
 initial merge/rebase commands and direct `commit` calls used by assisted
-resolution. Verbose is not forwarded to Git. The last verbosity option wins. Pass one shell command string to `--check`.
+resolution. Verbose is not forwarded to Git. The last verbosity option wins. Pass one shell command string to `--check` on commit-producing integration commands.
 Probe uses `--format=text` (the default)
 or `--format=json` to select its stdout report.
 
@@ -190,7 +197,7 @@ Git completion and validation success are separate facts. An unsuccessful final
 check retains its failure exit status and never recommends continuing completed
 Git integration. Other failures offer continuation only after observing an active
 matching Git operation. Cleanup uncertainty suppresses automatic recovery advice;
-inspect the reported retained state. Unsupported cherry-pick sequences receive
+inspect the reported retained state. Unsupported cherry-pick and revert sequences receive
 native Git advice only. Audit paths appear only for retained audits.
 
 ## Streams and terminal capabilities

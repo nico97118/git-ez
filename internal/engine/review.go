@@ -113,9 +113,9 @@ type capturedReview struct {
 	summary string
 }
 
-func (c *capturedReview) render(out io.Writer) error {
+func (c *capturedReview) render(out io.Writer, diffColor termstyle.Color) error {
 	color := termstyle.For(out)
-	if err := c.diff(out, color, -1); err != nil {
+	if err := c.diff(out, diffColor, -1); err != nil {
 		return err
 	}
 	return review.WriteRationale(out, color, c.summary)
@@ -650,7 +650,11 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 							return err
 						}
 					}
-					return captured.render(out)
+					diffColor, err := s.engine.Git.DiffColor(s.ctx, termstyle.IsTTY(out))
+					if err != nil {
+						return err
+					}
+					return captured.render(out, termstyle.Color(diffColor))
 				},
 				Files: captured.files, Summary: captured.summary, Heading: heading,
 				Confidence: decision.Confidence, ValidationFailed: failed,
@@ -659,8 +663,8 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					if err := verifyReviewEvidence(j, hashes); err != nil {
 						return err
 					}
-					return pager.DisplayRendered(ctx, s.engine.Git, out, func(dst io.Writer) error {
-						return captured.diff(dst, color, index)
+					return pager.DisplayRendered(ctx, s.engine.Git, out, func(dst io.Writer, diffColor termstyle.Color) error {
+						return captured.diff(dst, diffColor, index)
 					})
 				},
 			}
@@ -846,7 +850,7 @@ func (s *session) proposalDiff(j *journal.Journal, name string, paths []string) 
 	}
 	defer out.Close()
 	diagnostics := &validationCapture{limit: 8192}
-	args := append([]string{"git", "--no-pager", "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--binary", "HEAD", "--"}, paths...)
+	args := append([]string{"git", "--no-pager", "--literal-pathspecs", "diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color", "--binary", "HEAD", "--"}, paths...)
 	env := s.engine.Git.Env
 	if env == nil {
 		env = os.Environ()

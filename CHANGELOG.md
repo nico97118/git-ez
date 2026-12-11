@@ -21,6 +21,8 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Use Git’s color settings for captured proposal diffs, including when a pager is active.
+
 - Show the model-reported confidence as a percentage in the rich review action menu.
 
 - In rich review, highlight the selected action and failed checks, and keep

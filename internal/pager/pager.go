@@ -29,29 +29,31 @@ func lookup(g git.Client, key string) (string, bool) {
 	return "", false
 }
 func DisplayReader(ctx context.Context, g git.Client, input io.Reader, out, diagnostics io.Writer) error {
-	return displayReader(ctx, g, input, out, diagnostics, "FRX")
+	return displayReader(ctx, g, command(ctx, g, out), input, out, diagnostics, "FRX")
 }
 
-func displayReader(ctx context.Context, g git.Client, input io.Reader, out, diagnostics io.Writer, lessOptions string) error {
-	direct := func() error { _, e := io.Copy(out, input); return e }
+func command(ctx context.Context, g git.Client, out io.Writer) string {
 	inUse, _ := lookup(g, "GIT_PAGER_IN_USE")
 	if !termstyle.IsTTY(out) || inUse != "" {
-		return direct()
+		return ""
+	}
+	if pager, explicit := lookup(g, "GIT_PAGER"); explicit {
+		return pager
 	}
 	configured, _ := g.Text(ctx, "config", "--get", "pager.ez")
-	pager, explicit := lookup(g, "GIT_PAGER")
-	disabled := map[string]bool{"false": true, "no": true, "off": true, "0": true}
-	enabled := map[string]bool{"true": true, "yes": true, "on": true, "1": true}
-	if !explicit {
-		if disabled[strings.ToLower(configured)] {
-			return direct()
-		}
-		if configured != "" && !enabled[strings.ToLower(configured)] {
-			pager = configured
-		} else {
-			pager, _ = g.Text(ctx, "var", "GIT_PAGER")
-		}
+	switch strings.ToLower(configured) {
+	case "false", "no", "off", "0":
+		return ""
+	case "", "true", "yes", "on", "1":
+		pager, _ := g.Text(ctx, "var", "GIT_PAGER")
+		return pager
+	default:
+		return configured
 	}
+}
+
+func displayReader(ctx context.Context, g git.Client, pager string, input io.Reader, out, diagnostics io.Writer, lessOptions string) error {
+	direct := func() error { _, e := io.Copy(out, input); return e }
 	if pager == "" || pager == "cat" {
 		return direct()
 	}
@@ -81,14 +83,28 @@ func displayReader(ctx context.Context, g git.Client, input io.Reader, out, diag
 // DisplayRendered spools the sanitized display before lending the terminal
 // to the pager. The seekable input allows a full fallback if the pager fails
 // to start, and closing the pager early cannot interrupt the renderer.
-func DisplayRendered(ctx context.Context, g git.Client, out io.Writer, render func(io.Writer) error) (err error) {
+func DisplayRendered(ctx context.Context, g git.Client, out io.Writer, render func(io.Writer, termstyle.Color) error) (err error) {
+	pager := command(ctx, g, out)
+	tty := termstyle.IsTTY(out)
+	inUse, _ := lookup(g, "GIT_PAGER_IN_USE")
+	if tty && ((pager != "" && pager != "cat") || inUse == "true") {
+		value, err := g.Text(ctx, "config", "--type=bool", "--default=true", "--get", "color.pager")
+		if err != nil {
+			return err
+		}
+		tty = value == "true"
+	}
+	color, err := g.DiffColor(ctx, tty)
+	if err != nil {
+		return err
+	}
 	file, err := os.CreateTemp("", "git-ez-proposed-diff-")
 	if err != nil {
 		return err
 	}
 	defer os.Remove(file.Name())
 	defer file.Close()
-	if err := render(file); err != nil {
+	if err := render(file, termstyle.Color(color)); err != nil {
 		return err
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
@@ -101,5 +117,5 @@ func DisplayRendered(ctx context.Context, g git.Client, out io.Writer, render fu
 		}
 		defer func() { err = errors.Join(err, term.Restore(terminal.Fd(), state)) }()
 	}
-	return displayReader(ctx, g, file, out, out, "FR")
+	return displayReader(ctx, g, pager, file, out, out, "FR")
 }

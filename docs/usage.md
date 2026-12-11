@@ -201,10 +201,11 @@ Use `git ez probe --format=json` for the original structured report. Audit pager
 Git-ez styles human-readable output when the destination stream is a terminal
 and `TERM` is set to a value other than `dumb`. Bold identifies headings, green
 marks success, yellow highlights conflicts and uncertainty, and red marks
-failures. Proposed diffs use green additions and red removals. Each status also
-has a text label. Set nonempty `NO_COLOR` to disable color and emphasis across
-git-ez. Redirected streams, JSON, version output and the path printed by
-`audit export` have no styling. For colored audits with a custom pager, use a
+failures. Each status also has a text label. Set nonempty `NO_COLOR` to disable
+git-ez interface styling. Proposal diffs follow Git's color settings
+(`color.diff`, `color.ui`, and `color.pager`). When colored, they use green
+additions and red removals. JSON, version output, and the path printed by
+`audit export` have no styling. For colored output in a custom pager, use a
 pager that supports ANSI colors, such as `less -R`.
 
 On a capable stderr terminal, active model/tool/check stages use an ASCII spinner

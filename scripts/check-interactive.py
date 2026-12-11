@@ -61,6 +61,8 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
  pager_fixture = root / 'pager-fixture.py'
  pager_fixture.write_text("""import os, sys
 diff = sys.stdin.read()
+assert (chr(27) + '[32m+combined' in diff) == (sys.argv[1] == 'color'), diff
+assert chr(92) + 'u001b' not in diff, diff
 assert '+combined' in diff and '+delivery rule 096' in diff, diff
 scope = 'all files' if '+shipping policy' in diff else 'one file'
 if scope == 'one file':
@@ -149,6 +151,8 @@ if command:
      git('config','ez.validationAttempts','1')
      argv+=['--check','printf check-feedback && grep -qx combined file.txt']
     elif action == 'inspect':
+     git('config', 'color.pager', 'false')
+     git('config', 'color.diff', 'auto' if provider == 'openai' else 'always')
      argv += ['--check', 'true']
     elif action == 'edit':
      argv += ['--check', 'grep -q policy shipping.txt']
@@ -197,7 +201,7 @@ if command:
       steps += [(b'Accept proposal', resize_prompt), (b'Accept proposal', b'\x04')]
      rich_env = dict(env, NO_COLOR='1')
      if action == 'inspect':
-      rich_env['GIT_PAGER'] = shlex.join([sys.executable, str(pager_fixture)])
+      rich_env['GIT_PAGER'] = shlex.join([sys.executable, str(pager_fixture), 'plain' if provider == 'openai' else 'color'])
      if action == 'edit':
       editor = [a.vim, '-Nu', 'NONE', '-i', 'NONE', '-n', '-c', 'echo "Editor ready"'] if a.vim else [sys.executable, str(editor_fixture)]
       rich_env['GIT_EDITOR'] = shlex.join(editor)
@@ -350,7 +354,15 @@ if command:
      assert '\n\n\x1b[1mResolution summary and uncertainties:\x1b[0m\n(model-reported, not independently verified)\n\n' in result.stderr, result.stderr
      assert '\n\n\x1b[1mValidation (git-ez):\x1b[0m' in result.stderr, result.stderr
     else:
-     assert all(code not in result.stderr for code in ('\x1b[0m','\x1b[1m','\x1b[31m','\x1b[32m','\x1b[33m')), result.stderr
+     interface = result.stderr
+     if action == 'accept':
+      # NO_COLOR applies to the interface. Git's default diff color stays
+      # enabled because the review output is attached to a terminal.
+      before, marker, tail = interface.partition('\n\x1b[1mProposed diff:')
+      patch, summary, after = tail.partition('\n\nResolution summary and uncertainties:')
+      assert marker and summary and '\x1b[32m+combined\x1b[0m' in patch, interface
+      interface = before + summary + after
+     assert all(code not in interface for code in ('\x1b[0m','\x1b[1m','\x1b[31m','\x1b[32m','\x1b[33m')), interface
     presentation=result.stdout+result.stderr
     if action!='accept' or provider!='openai':
      assert '\n\nResolution summary and uncertainties:\n(model-reported, not independently verified)\n\n' in presentation, presentation

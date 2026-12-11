@@ -28,6 +28,7 @@ type ProposalDecision string
 
 const (
 	ProposalAccept ProposalDecision = "accept"
+	ProposalEdit   ProposalDecision = "edit"
 	ProposalRevise ProposalDecision = "revise"
 	ProposalStop   ProposalDecision = "stop"
 )

@@ -188,7 +188,7 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 				}
 			}
 			retained = append(retained, file)
-			captured.files = append(captured.files, review.ProposalFile{Path: path, Changes: stat})
+			captured.files = append(captured.files, review.ProposalFile{Path: path, Changes: stat, Editable: f.Content != nil})
 		}
 	}
 	if e := j.JSON("files.json", manifests); e != nil {
@@ -343,16 +343,21 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 	feedback := ""
 	previous := []resolver.ProposalEvidence{}
 	automatic := 0
+	var pending *editedProposal
 	for {
+		edited := pending
+		pending = nil
 		if e := s.ctx.Err(); e != nil {
 			return e
 		}
-		if len(previous) > 0 {
+		if edited == nil && len(previous) > 0 {
 			if e := state.Restore(s.ctx); e != nil {
 				return failure.Wrap(failure.Cleanup, "Cannot reset proposal for revision: "+e.Error(), e)
 			}
 		}
-		automatic++
+		if edited == nil {
+			automatic++
+		}
 		number := len(s.journal.View["reviews"].([]any)) + 1
 		name := fmt.Sprintf("proposal-%04d", number)
 		j, e := s.journal.Child(name)
@@ -396,31 +401,40 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e = s.journal.Save(); e != nil {
 				return e
 			}
-			current := stop
-			current.ArbitrationDecisions = append([]resolver.ArbitrationDecision(nil), decisions...)
-			current.Review = &resolver.Review{Round: number, Feedback: feedback, Previous: append([]resolver.ProposalEvidence{}, previous...)}
-			retain := stop.Retain
-			current.Retain = func(ev resolver.Evidence) error {
-				if err := retain(ev); err != nil {
-					return err
+			var decision resolver.Decision
+			var resolveErr error
+			if edited != nil {
+				decision = edited.decision
+				record["origin"] = "user_edit"
+				record["parent_artifacts"] = edited.parent
+				record["edited_path"] = string(s.journal.Redact([]byte(edited.path)))
+			} else {
+				current := stop
+				current.ArbitrationDecisions = append([]resolver.ArbitrationDecision(nil), decisions...)
+				current.Review = &resolver.Review{Round: number, Feedback: feedback, Previous: append([]resolver.ProposalEvidence{}, previous...)}
+				retain := stop.Retain
+				current.Retain = func(ev resolver.Evidence) error {
+					if err := retain(ev); err != nil {
+						return err
+					}
+					sessions := s.journal.View["sessions"].([]any)
+					last := sessions[len(sessions)-1].(map[string]any)
+					last["attempt"] = number
+					last["stop_id"] = stopID
+					record["session"] = last["artifacts"]
+					return s.journal.Save()
 				}
-				sessions := s.journal.View["sessions"].([]any)
-				last := sessions[len(sessions)-1].(map[string]any)
-				last["attempt"] = number
-				last["stop_id"] = stopID
-				record["session"] = last["artifacts"]
-				return s.journal.Save()
-			}
-			s.result.ResolverCalls++
-			if m := journal.ExecutionFrom(s.ctx); m != nil {
-				m.Summary.Resolution.Attempts++
-				if len(previous) == 0 {
-					m.Summary.Resolution.InitialAttempts++
+				s.result.ResolverCalls++
+				if m := journal.ExecutionFrom(s.ctx); m != nil {
+					m.Summary.Resolution.Attempts++
+					if len(previous) == 0 {
+						m.Summary.Resolution.InitialAttempts++
+					}
 				}
-			}
-			decision, resolveErr := s.resolveAttempt(current, len(previous)+1)
-			if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
-				return errors.Join(resolveErr, s.ctx.Err())
+				decision, resolveErr = s.resolveAttempt(current, len(previous)+1)
+				if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
+					return errors.Join(resolveErr, s.ctx.Err())
+				}
 			}
 			record["resolution"] = decision
 			if cleanupUncertain(resolveErr) {
@@ -467,6 +481,20 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			selected, files, e := collect()
 			if e != nil {
 				return e
+			}
+			if edited != nil {
+				current, err := s.baseline()
+				if err != nil {
+					return err
+				}
+				delete(current, edited.path)
+				fingerprint, err := s.engine.Git.Fingerprint(edited.path)
+				if err != nil {
+					return err
+				}
+				if !baselineEqual(edited.expected, current) || !git.SameFingerprint(edited.fingerprint, fingerprint) {
+					return stopped("Worktree changed before the edited proposal could be reviewed")
+				}
 			}
 			failed := false
 			diagnostic := ""
@@ -547,7 +575,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return e
 			}
 			history := resolver.ProposalEvidence{Directory: j.Directory, Feedback: feedback, ValidationDiagnostic: diagnostic, Decision: &decision}
-			if failed && automatic < s.engine.Config.ValidationAttempts {
+			if edited == nil && failed && automatic < s.engine.Config.ValidationAttempts {
 				record["status"] = "check_failed"
 				record["decision"] = "automatic_retry"
 				if m := journal.ExecutionFrom(s.ctx); m != nil {
@@ -583,6 +611,36 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					check = "User check: failed"
 				}
 			}
+			verifyProposal := func() error {
+				if e := verify(); e != nil {
+					return e
+				}
+				if e := s.checkFiles(files); e != nil {
+					return e
+				}
+				after, e := s.baseline()
+				if e != nil {
+					return e
+				}
+				changes, e := state.Changed()
+				if e != nil {
+					return e
+				}
+				currentPaths, _, err := s.proposalFiles(stop.Conflicts, baseline, changes)
+				if err != nil {
+					return err
+				}
+				if strings.Join(selected, "\x00") != strings.Join(currentPaths, "\x00") {
+					return stopped("Proposal paths changed during review")
+				}
+				if !baselineEqual(before, after) || strings.Join(tracked, "\x00") != strings.Join(changes, "\x00") {
+					return stopped("Worktree changed during review; review no longer applies")
+				}
+				if e := verifyReviewEvidence(j, hashes); e != nil {
+					return e
+				}
+				return nil
+			}
 			proposal := review.Proposal{
 				StageOnly: s.manual != nil,
 				Render: func(out io.Writer) error {
@@ -606,6 +664,32 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					})
 				},
 			}
+			if edited != nil {
+				proposal.UserEdited = true
+				proposal.EditedFile = slices.Index(selected, edited.path)
+				if proposal.EditedFile < 0 {
+					proposal.EditedFile = len(selected)
+				}
+			}
+			proposal.Edit = func(ctx context.Context, out io.Writer, fileIndex int) (bool, error) {
+				file := files[fileIndex]
+				markerSize := 0
+				for _, conflict := range stop.Conflicts {
+					if conflict.Path == file.Path {
+						markerSize = conflict.MarkerSize
+						break
+					}
+				}
+				fingerprint, err := s.editProposalFile(ctx, out, file, markerSize, verifyProposal)
+				if err != nil || fingerprint == nil {
+					return false, err
+				}
+				expected := maps.Clone(before)
+				delete(expected, file.Path)
+				pending = &editedProposal{decision: decision, path: file.Path, parent: name, expected: expected, fingerprint: fingerprint}
+				return true, nil
+			}
+
 			action, user, e := s.interaction.ReviewProposal(s.ctx, reviewOut, proposal)
 			record["decision"] = string(action)
 			record["user_feedback"] = string(s.journal.Redact([]byte(user)))
@@ -613,6 +697,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return saveErr
 			}
 			if e != nil {
+				if cleanupUncertain(e) || action == review.ProposalEdit {
+					return e
+				}
 				if s.ctx.Err() != nil {
 					return s.ctx.Err()
 				}
@@ -621,35 +708,12 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if action == review.ProposalStop {
 				return journal.Attribute(stopped("Resolution stopped by user"), "interruption", "user_quit", "review")
 			}
-			if e = s.guard(head, branch, index, identity); e != nil {
-				return e
+			if action == review.ProposalEdit && pending != nil {
+				record["status"] = "superseded"
+				return s.journal.Save()
 			}
-			if e = state.VerifyControl(s.ctx); e != nil {
-				return e
-			}
-			if e = s.checkFiles(files); e != nil {
-				return e
-			}
-			after, e := s.baseline()
-			if e != nil {
-				return e
-			}
-			changes, e := state.Changed()
-			if e != nil {
-				return e
-			}
-			currentPaths, _, err := s.proposalFiles(stop.Conflicts, baseline, changes)
-			if err != nil {
+			if err := verifyProposal(); err != nil {
 				return err
-			}
-			if strings.Join(selected, "\x00") != strings.Join(currentPaths, "\x00") {
-				return stopped("Proposal paths changed during review")
-			}
-			if !baselineEqual(before, after) || strings.Join(tracked, "\x00") != strings.Join(changes, "\x00") {
-				return stopped("Worktree changed during review; review no longer applies")
-			}
-			if e = verifyReviewEvidence(j, hashes); e != nil {
-				return e
 			}
 			if action == review.ProposalAccept && !failed {
 				if decision.Confidence < s.engine.Config.MinConfidence {

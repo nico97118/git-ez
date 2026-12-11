@@ -111,7 +111,13 @@ choose an action. Tab or Shift+Tab switches between the actions and files.
 In the file list, use Up and Down to select a file or **All files**, then
 press Enter or `v` to open the captured diff in the pager. Quit the pager to
 return to the same selection. A failed check blocks acceptance and shows the
-reason.
+reason. Press `e` on an existing proposed file to open a private copy in the
+editor selected by Git. The review returns to the same file when the editor
+closes. Saving changes creates a new proposal revision and reruns configured
+checks before it can be accepted. The confidence shown after an edit refers
+to the model's original proposal. If saved changes cannot be applied, the
+terminal reports where to find the copy.
+
 Git's pager settings apply, including `GIT_PAGER`
 and `pager.ez`. When the pager is disabled or unavailable, the diff is printed
 in the terminal. Acceptance applies to the whole proposal.

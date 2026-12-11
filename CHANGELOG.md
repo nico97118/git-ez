@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- In rich review, press `e` to edit the selected file in Git’s editor. Saving
+  a change updates the proposed diff and reruns the configured checks.
+
 - Use `--ui=rich` for enhanced conflict review prompts on compatible terminals or
   `--ui=plain` for text prompts, including when continuing an operation.
 

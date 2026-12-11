@@ -121,6 +121,11 @@ checks before it can be accepted. The confidence shown after an edit refers
 to the model's original proposal. If saved changes cannot be applied, the
 terminal reports where to find the copy.
 
+Press `c` on a conflicted file to see the two Git patches from the base
+to ours and from the base to theirs. During a rebase, ours is the rebased
+history and theirs is the commit being replayed. A missing base is shown
+explicitly. Quit the pager to return to the same file.
+
 Git's pager settings apply, including `GIT_PAGER`
 and `pager.ez`. When the pager is disabled or unavailable, the diff is printed
 in the terminal. Acceptance applies to the whole proposal.

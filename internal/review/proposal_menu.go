@@ -17,6 +17,8 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
+const inspectConflict ProposalDecision = "inspect_conflict"
+
 type proposalAction struct {
 	decision ProposalDecision
 	label    string
@@ -24,16 +26,17 @@ type proposalAction struct {
 
 type proposalMenu struct {
 	*huh.Note
-	color       termstyle.Color
-	files       []string
-	editable    []bool
-	actions     []proposalAction
-	file        int
-	action      int
-	actionFocus bool
-	decision    ProposalDecision
-	width       int
-	height      int
+	color           termstyle.Color
+	files           []string
+	editable        []bool
+	conflictContext []bool
+	actions         []proposalAction
+	file            int
+	action          int
+	actionFocus     bool
+	decision        ProposalDecision
+	width           int
+	height          int
 }
 
 func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal) (string, string, error) {
@@ -54,9 +57,11 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 	for _, file := range p.Files {
 		menu.files = append(menu.files, formatProposalFile(file, p.Color))
 		menu.editable = append(menu.editable, file.Editable && p.Edit != nil)
+		menu.conflictContext = append(menu.conflictContext, file.ConflictContext && p.InspectConflict != nil)
 	}
 	menu.files = append(menu.files, "All files")
 	menu.editable = append(menu.editable, false)
+	menu.conflictContext = append(menu.conflictContext, false)
 	if p.UserEdited {
 		menu.file = p.EditedFile
 		menu.actionFocus = false
@@ -82,6 +87,10 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 				index = -1
 			}
 			if err := p.Inspect(ctx, out, index); err != nil {
+				return "", "", err
+			}
+		case inspectConflict:
+			if err := p.InspectConflict(ctx, out, menu.file); err != nil {
 				return "", "", err
 			}
 		case ProposalEdit:
@@ -125,6 +134,11 @@ func (m *proposalMenu) Update(message tea.Msg) (huh.Model, tea.Cmd) {
 	case "right", "l":
 		if m.actionFocus {
 			m.action = min(len(m.actions)-1, m.action+1)
+		}
+	case "c":
+		if !m.actionFocus && m.conflictContext[m.file] {
+			m.decision = inspectConflict
+			return m, huh.NextField
 		}
 	case "e":
 		if !m.actionFocus && m.editable[m.file] {
@@ -194,6 +208,9 @@ func (m *proposalMenu) View() string {
 		view.WriteString("\n\n↑/↓ Move · Enter/v View diff")
 		if m.editable[m.file] {
 			view.WriteString(" · e Edit")
+		}
+		if m.conflictContext[m.file] {
+			view.WriteString(" · c Context")
 		}
 		view.WriteString(" · Tab Actions")
 	}

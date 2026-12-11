@@ -84,9 +84,10 @@ type LineChanges struct {
 // ProposalFile describes a file in the captured proposal. Changes is nil
 // when line counts are unavailable.
 type ProposalFile struct {
-	Editable bool
-	Path     string
-	Changes  *LineChanges
+	Editable        bool
+	ConflictContext bool
+	Path            string
+	Changes         *LineChanges
 }
 
 type Proposal struct {
@@ -94,6 +95,7 @@ type Proposal struct {
 	Render              func(io.Writer) error
 	Inspect             func(context.Context, io.Writer, int) error // -1 selects all files
 	Edit                func(context.Context, io.Writer, int) (bool, error)
+	InspectConflict     func(context.Context, io.Writer, int) error
 	EditedFile          int // file index to focus after publishing a user revision
 	UserEdited          bool
 	Files               []ProposalFile

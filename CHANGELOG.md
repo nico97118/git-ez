@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- In rich review, press `c` on a conflicted file to compare each side with
+  the Git conflict base in your pager.
+
 - Show the replay step, commit subject, and proposal revision when reviewing
   a rebase conflict.
 

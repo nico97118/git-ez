@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Smoke-test the installed interactive CLI with local scripted native protocols."""
 import argparse, errno, fcntl, hashlib, http.server, json, os, pathlib, pty, select, shlex, signal, struct, subprocess, sys, tempfile, termios, threading, time, types, zipfile
-p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required=True);p.add_argument('--evidence',type=pathlib.Path,required=True);p.add_argument('--vim',help='Use this Vim executable for the edit case');a=p.parse_args()
+p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required=True);p.add_argument('--evidence',type=pathlib.Path,required=True);p.add_argument('--vim',help='Use this Vim executable for the edit case');p.add_argument('--context-pager',help='Use this pager command for the conflict context case');a=p.parse_args()
 binary=a.binary.resolve();results=[]
 def rich_run(argv, directory, env, steps):
     """Drive the inline forms only after the current prompt has rendered."""
@@ -71,6 +71,19 @@ print('Pager received ' + scope, flush=True)
 with open(os.ttyname(sys.stderr.fileno())) as terminal:
     assert terminal.readline().strip() == 'q'
 """)
+ context_pager = root / 'context-pager.py'
+ context_pager.write_text("""import os, sys
+patch = sys.stdin.read()
+for side, content in [('ours', 'main'), ('theirs', 'feature')]:
+    assert f'b/{side}/file.txt' in patch and f'+{content}' in patch, patch
+    if sys.argv[1] == 'add-add':
+        assert 'This file is absent from the base.' in patch and '--- /dev/null' in patch, patch
+    else:
+        assert f'diff --git a/base/file.txt b/{side}/file.txt' in patch and '-base' in patch, patch
+print('Conflict context rendered', flush=True)
+with open(os.ttyname(sys.stderr.fileno())) as terminal:
+    assert terminal.readline().strip() == 'q'
+""")
  editor_fixture = root / 'editor-fixture.py'
  editor_fixture.write_text("""import pathlib, sys
 path = pathlib.Path(sys.argv[1])
@@ -84,7 +97,7 @@ if command:
  env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',TERM='xterm-256color',PATH=str(bin_dir)+':'+env['PATH'])
  for provider in ('openai','ollama'):
   plain_cases = ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit')
-  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-failed'):
+  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed'):
    action = case.removeprefix('rich-')
    directory=root/(provider+'-'+case);directory.mkdir();requests=[]
    class Model(http.server.BaseHTTPRequestHandler):
@@ -136,7 +149,20 @@ if command:
    def git(*argv,check=True):return subprocess.run(['git',*argv],cwd=directory,env=env,capture_output=True,text=True,check=check).stdout.strip()
    try:
     git('init','-b','main');git('config','user.name','Test');git('config','user.email','test@example.invalid');git('config','commit.gpgSign','false')
-    file=directory/'file.txt';file.write_text('base\n');git('add','file.txt');git('commit','-m','base');git('checkout','-b','feature');file.write_text('feature\n');git('commit','-am','feature');git('checkout','main');file.write_text('main\n');git('commit','-am','main')
+    file = directory / 'file.txt'
+    add_add = action == 'context' and provider == 'ollama'
+    initial = directory / 'unrelated.txt' if add_add else file
+    initial.write_text('base\n')
+    git('add', initial.name)
+    git('commit', '-m', 'base')
+    git('checkout', '-b', 'feature')
+    file.write_text('feature\n')
+    git('add', file.name)
+    git('commit', '-m', 'feature')
+    git('checkout', 'main')
+    file.write_text('main\n')
+    git('add', file.name)
+    git('commit', '-m', 'main')
     if action in ('inspect', 'edit'):
      shipping = directory / 'shipping.txt'
      shipping.write_text('old policy\n')
@@ -144,7 +170,7 @@ if command:
      git('commit', '-m', 'shipping policy')
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
-    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','edit':'','failed':''}[action]
+    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','edit':'','context':'','failed':''}[action]
     handoff=root/(provider+'-'+case+'.id')
     argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
@@ -177,6 +203,16 @@ if command:
        (b'Pager received all files', b'q\r'),
        (b'Proposed files', b'\t\r'),
       ]
+     elif action == 'context':
+      rendered = b'theirs/file.txt' if a.context_pager else b'Conflict context rendered'
+      quit_pager = b'q' if a.context_pager else b'q\r'
+      steps += [
+       (b'Tab Files', b'\tc'),
+       (rendered, quit_pager),
+       (b'Proposed files', b'c'),
+       (rendered, quit_pager),
+       (b'Proposed files', b'\t\r'),
+      ]
      elif action == 'edit':
       editor_ready = b'Editor ready'
       discard, invalid, valid = b'\r', b'blocked\r', b'revised policy\r'
@@ -202,6 +238,12 @@ if command:
      rich_env = dict(env, NO_COLOR='1')
      if action == 'inspect':
       rich_env['GIT_PAGER'] = shlex.join([sys.executable, str(pager_fixture), 'plain' if provider == 'openai' else 'color'])
+     if action == 'context':
+      rich_env['GIT_PAGER'] = a.context_pager or shlex.join([
+       sys.executable, str(context_pager), 'add-add' if add_add else 'shared-base'])
+      rich_env['LESS'] = '-R'
+      rich_env['LESSHISTFILE'] = '-'
+      rich_env['DELTA_PAGER'] = 'less -R'
      if action == 'edit':
       editor = [a.vim, '-Nu', 'NONE', '-i', 'NONE', '-n', '-c', 'echo "Editor ready"'] if a.vim else [sys.executable, str(editor_fixture)]
       rich_env['GIT_EDITOR'] = shlex.join(editor)
@@ -258,6 +300,18 @@ if command:
        os.close(slave)
       os.close(master)
     else:result=subprocess.run(argv,cwd=directory,env=env,input=answers,text=True,capture_output=True,timeout=60)
+    if case == 'rich-context':
+     presentation = result.stderr
+     assert result.returncode == 0 and len(requests) == 4, presentation
+     assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
+     assert presentation.count('❯ file.txt') >= 2, presentation
+     if a.context_pager:
+      assert 'ours/file.txt' in presentation and 'theirs/file.txt' in presentation, presentation
+      assert ('This file is absent from the base.' in presentation) == add_add, presentation
+     else:
+      assert presentation.count('Conflict context rendered') == 2, presentation
+     results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
+     continue
     if case == 'rich-edit':
      presentation = result.stderr
      assert result.returncode == 0 and len(requests) == 6, presentation

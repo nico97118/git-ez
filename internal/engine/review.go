@@ -340,6 +340,10 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 		}
 		return ask(ctx, "resolution", len(s.journal.View["reviews"].([]any)), request, verify)
 	}
+	conflicts := make(map[string]resolver.Conflict, len(stop.Conflicts))
+	for _, conflict := range stop.Conflicts {
+		conflicts[conflict.Path] = conflict
+	}
 	rebaseContext := ""
 	if s.request.Interactive && identity != nil {
 		subject, _ := s.engine.Git.Text(s.ctx, "show", "-s", "--format=%s", "--no-notes", "--no-show-signature", identity.OID, "--")
@@ -685,6 +689,15 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					})
 				},
 			}
+			for fileIndex, path := range selected {
+				if len(proposal.Files) == 0 {
+					break
+				}
+				_, proposal.Files[fileIndex].ConflictContext = conflicts[path]
+			}
+			proposal.InspectConflict = func(ctx context.Context, out io.Writer, index int) error {
+				return s.showConflictContext(ctx, out, conflicts[selected[index]])
+			}
 			if edited != nil {
 				proposal.UserEdited = true
 				proposal.EditedFile = slices.Index(selected, edited.path)
@@ -694,13 +707,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			proposal.Edit = func(ctx context.Context, out io.Writer, fileIndex int) (bool, error) {
 				file := files[fileIndex]
-				markerSize := 0
-				for _, conflict := range stop.Conflicts {
-					if conflict.Path == file.Path {
-						markerSize = conflict.MarkerSize
-						break
-					}
-				}
+				markerSize := conflicts[file.Path].MarkerSize
 				fingerprint, err := s.editProposalFile(ctx, out, file, markerSize, verifyProposal)
 				if err != nil || fingerprint == nil {
 					return false, err

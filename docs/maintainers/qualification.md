@@ -170,6 +170,15 @@ as documented in [terminal behavior](../usage.md).
 
 ## Assisted proposal and provider boundaries
 
+- Exercise clean, conflicting and rejected revert through the CLI in real
+  Git repositories. Verify inverse conflict stages, the native commit message,
+  and manual continuation with a final check.
+- Exercise clean, conflicting and rejected stash pop through the CLI in real
+  Git repositories. Verify that a clean pop drops the selected entry and that
+  a conflicting pop retains the entry and HEAD while staging an accepted
+  proposal. When a tracked conflict coincides with a failed restore of an
+  untracked file, preserve the native failure and the unresolved index.
+
 - A real Git conflict with a shorter `conflict-marker-size` must stay unmerged
   when a resolver leaves the native markers in the file.
 - Automatic and interactive staging must verify each selected path against the

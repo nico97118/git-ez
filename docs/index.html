@@ -6,7 +6,7 @@
     <title>git-ez | LLM-assisted Git conflict resolution</title>
     <meta
       name="description"
-      content="Resolve merge, rebase and cherry-pick conflicts with Git and a model you configure."
+      content="Resolve merge, rebase, cherry-pick, revert and stash pop conflicts with Git and a model you configure."
     />
     <link rel="stylesheet" href="styles.css?v=2" />
     <link rel="icon" href="assets/favicon.svg" />
@@ -71,11 +71,12 @@
         </p>
         <p>
           <span
-            data-fr="Résolvez vos conflits Git depuis le terminal avec un modèle local ou distant. Pendant un merge, un rebase ou un cherry-pick, vous pouvez examiner la proposition, demander des ajustements et lancer vos propres tests."
-            data-en="Resolve Git conflicts from your terminal with a local or remote model. During a merge, rebase or cherry-pick, you can review a proposed resolution, ask for changes and run your own tests."
+            data-fr="Résolvez vos conflits Git depuis le terminal avec un modèle local ou distant. Pendant un merge, un rebase, un cherry-pick, un revert ou un stash pop, vous pouvez examiner la proposition, demander des ajustements et lancer vos propres tests."
+            data-en="Resolve Git conflicts from your terminal with a local or remote model. During a merge, rebase, cherry-pick, revert or stash pop, you can review a proposed resolution, ask for changes and run your own tests."
             >Resolve Git conflicts from your terminal with a local or remote
-            model. During a merge, rebase or cherry-pick, you can review a
-            proposed resolution, ask for changes and run your own tests.</span
+            model. During a merge, rebase, cherry-pick, revert or stash pop, you
+            can review a proposed resolution, ask for changes and run your own
+            tests.</span
           >
         </p>
         <div class="snippet hero-command">
@@ -344,7 +345,9 @@ git ez probe</pre
             <pre>
 git ez merge main
 git ez rebase main
-git ez cherry-pick COMMIT</pre
+git ez cherry-pick COMMIT
+git ez revert COMMIT
+git ez stash pop</pre
             >
           </div>
           <p>

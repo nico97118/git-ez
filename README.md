@@ -14,7 +14,7 @@
 </p>
 
 AI-assisted Git integration, implemented in Go and licensed GPL-3.0-only.
-Git performs merges, rebases and cherry-picks. When eligible text conflicts remain,
+Git performs merges, rebases, cherry-picks, reverts and stash pops. When eligible text conflicts remain,
 git-ez asks a configured model to investigate the repository and propose edits.
 It independently checks the proposal, optionally runs your validation command,
 and records the additional LLM activity in a local audit journal.
@@ -96,6 +96,8 @@ The configuration guide also covers [OpenRouter](docs/configuration.md#openroute
 git ez merge main --check 'go test ./...'
 git ez rebase main --check 'go test ./...'
 git ez cherry-pick COMMIT --check 'go test ./...'
+git ez revert COMMIT --check 'go test ./...'
+git ez stash pop
 ```
 
 Pass a single shell command to `--check`. Git-Ez runs it with `/bin/sh -c`.

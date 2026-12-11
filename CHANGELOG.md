@@ -4,6 +4,13 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- Resolve conflicts from `git ez revert COMMIT` and resume a manually resolved
+  revert with `git ez revert --continue`.
+- Review and stage conflict resolutions from `git ez stash pop` while keeping
+  the stash entry available for inspection.
+
 ## [0.2.0-alpha.1] - 2026-12-11
 
 ### Security

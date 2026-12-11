@@ -22,9 +22,12 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 		if r.ResolverCalls == 0 {
 			return
 		}
-		if q.Command == "resolve" {
+		if q.Command == "resolve" || q.Command == "stash-pop" {
 			report.Highlight(termstyle.Success, "git-ez: Resolutions staged.")
 			report.Info("  Review staged changes with git diff --cached.")
+			if q.Command == "stash-pop" {
+				report.Info("  Git kept the stash entry. Inspect git status and git stash list before dropping it.")
+			}
 		} else {
 			report.Highlight(termstyle.Success, "git-ez: %s completed successfully.", name)
 			if r.FinalValidation == "passed" {
@@ -71,7 +74,7 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 	if r.Directory != "" {
 		report.Diagnostic("  Audit: %s", r.Directory)
 	}
-	if q.Command != "resolve" && !r.Integrated && !failure.IsKind(err, failure.Cleanup) {
+	if q.Command != "resolve" && q.Command != "stash-pop" && !r.Integrated && !failure.IsKind(err, failure.Cleanup) {
 		continuationHint(ctx, en.Git, en.Config, q, diagnostics)
 	}
 }

@@ -86,7 +86,7 @@ func ExecutionExitCode(r Request, code int, err error) int {
 	if err == nil {
 		return code
 	}
-	integration := r.Command == "merge" || r.Command == "rebase" || r.Command == "cherry-pick"
+	integration := r.Command == "merge" || r.Command == "rebase" || r.Command == "cherry-pick" || r.Command == "revert" || r.Command == "stash-pop"
 	if integration && !r.Continue && !r.Interactive && errors.Is(err, context.Canceled) {
 		return 1
 	}
@@ -116,7 +116,7 @@ func helpText(r Request, color termstyle.Color) string {
 	var b strings.Builder
 	path := "git ez"
 	if r.Command != "" {
-		path += " " + r.Command
+		path = r.String()
 	}
 	if r.AuditCommand != "" {
 		path += " " + r.AuditCommand
@@ -141,6 +141,10 @@ func helpText(r Request, color termstyle.Color) string {
 		fmt.Fprintf(&b, " {%s}\n\nPrint a shell completion script.\n", strings.Join(completionShells, ","))
 	case "man":
 		b.WriteString("\nPrint the manual page to stdout in roff format. View it without an installed copy: git ez man | man -l -\n")
+	case "stash":
+		b.WriteString(" pop [options] [stash@{N}]\n")
+	case "stash-pop":
+		b.WriteString(" [options] [stash@{N}]\n\nApply a stash and review any conflict resolution. If Git hits a conflict, the stash entry is retained.\n")
 	case "resolve":
 		b.WriteString(" [options]\n\nResolve and stage existing conflicts. Resume the Git operation yourself.\n")
 	case "probe":
@@ -170,10 +174,10 @@ func helpText(r Request, color termstyle.Color) string {
 		}
 		b.WriteByte('\n')
 	}
-	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" || r.Command == "resolve" {
+	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" || r.Command == "revert" || r.Command == "stash-pop" || r.Command == "resolve" {
 		b.WriteString("\nConflict proposals are reviewed by default. Use --assume-yes to apply eligible proposals automatically.\nUse --ui=rich for enhanced terminal prompts or --ui=plain for text prompts.\n")
 	}
-	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" {
+	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" || r.Command == "revert" {
 		b.WriteString("\nPass --check a single command string, for example --check 'go test ./...'. It runs with sh -c.\n")
 		b.WriteString("--quiet also requests native quiet mode where supported; --verbose controls git-ez reporting.\n")
 	}

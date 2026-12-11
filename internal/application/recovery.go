@@ -25,13 +25,13 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 	if err != nil || !active {
 		return
 	}
-	if q.Command == "cherry-pick" {
+	if q.Command == "cherry-pick" || q.Command == "revert" {
 		sequencer, err := g.HasMarker(ctx, "sequencer")
 		if err != nil {
 			return
 		}
 		if sequencer {
-			fmt.Fprintln(out, "Cherry-pick sequence is still in progress. Inspect it and use native Git in the repository:\n  git cherry-pick --continue\nTo abort the sequence:\n  git cherry-pick --abort")
+			fmt.Fprintf(out, "A Git sequence is still in progress. Inspect it and use native Git in the repository:\n  git %s --continue\nTo abort the sequence:\n  git %s --abort\n", q.Command, q.Command)
 			return
 		}
 	}

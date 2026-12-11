@@ -1,0 +1,106 @@
+// SPDX-FileCopyrightText: 2026 git-ez contributors
+// SPDX-License-Identifier: GPL-3.0-only
+package application_test
+
+import (
+	"bytes"
+	"context"
+	"os/exec"
+	"strings"
+	"testing"
+
+	"github.com/nico97118/git-ez-go/internal/application"
+	"github.com/nico97118/git-ez-go/internal/cli"
+	"github.com/nico97118/git-ez-go/internal/resolver"
+	"github.com/nico97118/git-ez-go/internal/testutil"
+)
+
+func TestStashPop(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_EDITOR", "true")
+
+	for _, scenario := range []string{"clean", "conflict", "rejected", "untracked-collision"} {
+		t.Run(scenario, func(t *testing.T) {
+			g := testutil.Repo(t)
+			testutil.Commit(t, g, "file.txt", "base\n", "base")
+			testutil.Must(t, g, "config", "ez.model", "deterministic")
+			testutil.Write(t, g, "file.txt", "stashed\n")
+			testutil.Write(t, g, "extra.txt", "stashed untracked\n")
+			push := func() {
+				t.Helper()
+				cmd := exec.Command("git", "stash", "push", "--include-untracked")
+				cmd.Dir, cmd.Env = g.Dir, g.Env
+				if output, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("git stash push: %v: %s", err, output)
+				}
+			}
+			push()
+			target := testutil.Must(t, g, "rev-parse", "refs/stash@{0}")
+			args := []string{"stash", "pop"}
+			var newest string
+			if scenario != "clean" {
+				testutil.Write(t, g, "newest.txt", "newest\n")
+				push()
+				newest = testutil.Must(t, g, "rev-parse", "refs/stash@{0}")
+				args = append(args, "stash@{1}")
+				testutil.Commit(t, g, "file.txt", "current\n", "later change")
+				if scenario == "untracked-collision" {
+					testutil.Commit(t, g, "extra.txt", "now tracked\n", "track an overlapping path")
+				}
+			}
+
+			before := testutil.Must(t, g, "rev-parse", "HEAD")
+			testutil.Must(t, g, "tag", "stash")
+			merged := "resolved\n"
+			fake := &testutil.FakeResolver{
+				Edits:    map[string]*string{"file.txt": &merged},
+				Decision: resolver.Decision{Rationale: "Review both sides", Confidence: .95},
+			}
+			if scenario == "rejected" {
+				fake.Decision.Confidence = .01
+			}
+			var out, diagnostics bytes.Buffer
+			streams := cli.Streams{Out: &out, Err: &diagnostics}
+			app := application.Application{Resolver: fake}
+			code := cli.RunCLI(context.Background(), append(args, "--repo", g.Dir, "-y"), "test", streams, app)
+			if testutil.Must(t, g, "rev-parse", "HEAD") != before {
+				t.Fatal("stash pop changed HEAD")
+			}
+			if scenario == "clean" {
+				if code != 0 || len(fake.Calls) != 0 || testutil.Must(t, g, "stash", "list") != "" ||
+					!strings.Contains(testutil.Must(t, g, "diff", "--", "file.txt"), "+stashed") {
+					t.Fatalf("clean pop did not apply and drop the selected stash: %d %s %s", code, &out, &diagnostics)
+				}
+				return
+			}
+			if testutil.Must(t, g, "rev-parse", "refs/stash@{0}") != newest ||
+				testutil.Must(t, g, "rev-parse", "refs/stash@{1}") != target {
+				t.Fatal("stash list changed after a conflict")
+			}
+			if scenario == "rejected" || scenario == "untracked-collision" {
+				if code == 0 || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
+					t.Fatalf("native failure lost its unresolved state: %d %s %s", code, &out, &diagnostics)
+				}
+				if scenario == "untracked-collision" && (len(fake.Calls) != 0 ||
+					!strings.Contains(diagnostics.String(), "untracked files from") ||
+					testutil.Must(t, g, "show", ":extra.txt") != "now tracked") {
+					t.Fatalf("untracked restore failure was not preserved: %s", &diagnostics)
+				}
+				return
+			}
+			if code != 0 || testutil.Must(t, g, "ls-files", "--unmerged") != "" ||
+				testutil.Must(t, g, "show", ":file.txt") != strings.TrimSpace(merged) ||
+				testutil.Must(t, g, "ls-files", "--others") != "extra.txt" {
+				t.Fatalf("stash resolution did not stage the proposal or restore the untracked file: %d %s %s", code, &out, &diagnostics)
+			}
+			if len(fake.Calls) != 1 || fake.Calls[0].Operation != "stash-pop" || fake.Calls[0].Target.OID != target || len(fake.Calls[0].Conflicts) != 1 {
+				t.Fatalf("unexpected resolver input: %+v", fake.Calls)
+			}
+			c := fake.Calls[0].Conflicts[0]
+			if c.Base == nil || *c.Base != "base\n" || c.Ours == nil || *c.Ours != "current\n" || c.Theirs == nil || *c.Theirs != "stashed\n" {
+				t.Fatalf("unexpected stash conflict stages: %+v", c)
+			}
+		})
+	}
+}

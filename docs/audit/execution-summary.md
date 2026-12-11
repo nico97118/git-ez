@@ -9,20 +9,23 @@ checked, and what was staged or integrated.
 ```sh
 git ez audit list
 git ez audit show
-git ez audit show <full-id> --verbose
+git ez audit inspect <full-id>
 git ez audit export <full-id> --output result.audit
 git ez audit show --path result.audit
+git ez audit inspect --path result.audit
 ```
 
 Consultation is offline and requires no provider credentials. On a compatible
-terminal, `git ez audit` and `git ez audit list` open a selector. Use the arrow
-keys and Enter to open a report in Git's pager. Closing the pager returns to
-the same audit. Press `q` to leave the selector. Use `--ui=plain` for the text
-table or latest report. Redirected streams also use text output.
+terminal, `git ez audit` opens a selector. Use the arrow keys to select a run,
+Enter to open its summary, or `i` to open its assistance journal when available.
+Closing Git's pager returns to the same run. Press `q` to leave the selector.
+Use `git ez audit list` for the text table, or `git ez audit --ui=plain` for the
+latest summary.
 
-`git ez audit show` selects the most recently finalized compact report for the
-current worktree. Use a full ID to pin the selection and `--repo` to select
-another worktree. `--verbose` shows detailed evidence when available.
+`git ez audit show` and `git ez audit inspect` default to the most recently
+finalized execution for the current worktree. Pass an ID to select a run and
+`--repo` to select another worktree. Native-only executions have a summary but
+no assistance journal.
 
 An `.audit` file is a compressed snapshot of a finalized run. Without an ID,
 export selects the latest finalized report. Without an output path, it writes

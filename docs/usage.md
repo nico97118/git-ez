@@ -11,8 +11,8 @@ at a verified subsequent rebase conflict.
 Integration commands (`merge`, `rebase`, `cherry-pick`, including `--continue`)
 accept `--quiet`/`-q` and `--verbose`/`-v`. Both control git-ez reporting. Quiet additionally passes native `--quiet` to
 initial merge/rebase commands and direct `commit` calls used by assisted
-resolution. Verbose is not forwarded to Git. The last verbosity option wins. Pass one shell command string to `--check`. `audit show --verbose` retains its
-existing evidence-expansion meaning. Probe uses `--format=text` (the default)
+resolution. Verbose is not forwarded to Git. The last verbosity option wins. Pass one shell command string to `--check`.
+Probe uses `--format=text` (the default)
 or `--format=json` to select its stdout report.
 
 Default output reports conflict sets, configured provider/model, resolution

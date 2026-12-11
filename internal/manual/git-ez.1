@@ -14,7 +14,7 @@ git-ez \- AI-assisted native Git integration
 .RI [ options ]
 .br
 .B git ez
-.RI "audit list|show|export " [ options ]
+.RI "audit list|show|inspect|export " [ options ]
 .br
 .B git ez probe
 .RI [ options ]
@@ -137,20 +137,16 @@ OpenAI-compatible and native Ollama. Consult the distributed
 .B docs/configuration.md
 for keys, defaults, credentials and TLS configuration.
 .SH AUDIT
-.B git ez audit list
+.B git ez audit
 opens an interactive list of saved operations on a compatible terminal.
-Select a report with Enter to open it in Git's pager. Closing the pager
-returns to the same audit. Press q to exit the selector. Use
-.B --ui=plain
-to print the table. Redirected streams use text output.
-.B git ez audit show
-inspects a saved run; use command help for verbose, artifact and session options.
+Press Enter for the execution summary or i for the detailed assistance journal
+when available. Closing Git's pager returns to the same audit. Press q to exit.
+.B git ez audit list
+prints the table of saved executions.
 Consultation is offline and does not require provider credentials.
 Every dispatched integration in a usable repository saves a compact report on
 controlled exit if storage is available. Model-free operations create only
 this compact report.
-.B git ez audit
-opens the selector when a terminal is available.
 .B git ez audit show
 selects the most recently finalized report for the current worktree or the
 worktree specified by --repo. Bare audit uses this same report with
@@ -158,14 +154,17 @@ worktree specified by --repo. Bare audit uses this same report with
 or when streams are redirected. Reports are stored in that worktree\(aqs Git directory.
 .B git ez audit show ID --format=json
 writes the selected execution report to stdout without a pager.
+.B git ez audit inspect
+opens the detailed assistance journal for the specified ID or latest execution.
 .PP
 .B git ez audit export
 writes a compressed .audit file for the selected finalized audit or the latest
 one. Use
 .BR --output " (" -o ") to set the destination."
 .B git ez audit show --path file.audit
-reads the archive offline, with --format=json for the compact report or
---verbose for any detailed evidence.
+reads the archive summary offline, with --format=json for structured output.
+.B git ez audit inspect --path file.audit
+opens its assistance journal.
 .SH SHELL COMPLETION
 .BR "git ez completion bash" ", " "git ez completion fish" ", and"
 .B git ez completion zsh

@@ -62,7 +62,7 @@ type flagSpec struct {
 const optionalValue = 2
 
 var commands = []string{"rebase", "merge", "cherry-pick", "resolve", "probe", "audit", "completion", "man"}
-var auditCommands = []string{"list", "show", "export"}
+var auditCommands = []string{"list", "show", "inspect", "export"}
 
 func continuationOption(name string) bool {
 	switch name {
@@ -87,7 +87,10 @@ func specs(command, subcommand string) []flagSpec {
 			s = append(s, flagSpec{"ui", "", 1})
 		}
 		if subcommand == "show" {
-			return append(s, flagSpec{"path", "", 1}, flagSpec{"verbose", "", 0}, flagSpec{"format", "", 1}, flagSpec{"latest", "", 0})
+			s = append(s, flagSpec{"format", "", 1})
+		}
+		if subcommand == "show" || subcommand == "inspect" {
+			return append(s, flagSpec{"path", "", 1}, flagSpec{"latest", "", 0})
 		}
 		return s
 	}
@@ -284,6 +287,9 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 					return r, e
 				}
 				if flag.name == "" {
+					if r.Command == "audit" && name == "verbose" {
+						return r, usage("Use git ez audit inspect to read the detailed journal")
+					}
 					if name == "check" {
 						return r, usage("--check is only supported after rebase, merge or cherry-pick")
 					}
@@ -447,9 +453,6 @@ func (r Request) Prepare() (Request, error) {
 	}
 	if r.Latest && (r.RunID != nil || r.AuditPath != nil) {
 		return r, usage("--latest cannot be combined with --path or a run identifier")
-	}
-	if r.Format == "json" && r.AuditCommand == "show" && r.Verbose {
-		return r, usage("--verbose requires text audit output")
 	}
 	if r.AuditPath != nil && r.Format == "json" && filepath.Ext(*r.AuditPath) != ".audit" {
 		return r, usage("--path requires text audit output")

@@ -557,7 +557,7 @@ function switchPart(k, slideIndex = 0) {
       title: "Journal d’audit",
       layout: "demo",
       cast: 2,
-      body: "<p><code>git ez audit list</code> puis <code>git ez audit show</code> et <code>--verbose</code></p>",
+      body: "<p><code>git ez audit list</code> puis <code>git ez audit show</code> et <code>git ez audit inspect</code></p>",
       note: "L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers.",
     },
 

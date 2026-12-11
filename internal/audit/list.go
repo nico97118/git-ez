@@ -17,7 +17,7 @@ import (
 )
 
 // Browse returns to the selected audit after displaying its report.
-func Browse(ctx context.Context, g git.Client, in io.Reader, out io.Writer, show func(string) error) error {
+func Browse(ctx context.Context, g git.Client, in io.Reader, out io.Writer, show func(string, bool) error) error {
 	runs, err := discover(ctx, g, out, true)
 	if err != nil {
 		return err
@@ -27,7 +27,9 @@ func Browse(ctx context.Context, g git.Client, in io.Reader, out io.Writer, show
 		return err
 	}
 	labels := make([]string, 0, len(runs))
+	inspectable := make([]bool, 0, len(runs))
 	for _, run := range runs {
+		inspectable = append(inspectable, !run.nativeOnly)
 		data := run.data
 		started := text(data["created_at"])
 		if instant, err := time.Parse(time.RFC3339Nano, started); err == nil {
@@ -40,11 +42,12 @@ func Browse(ctx context.Context, g git.Client, in io.Reader, out io.Writer, show
 	}
 	selected := 0
 	for {
-		selected, err = review.Select(ctx, in, out, "Select an audit", labels, selected)
+		index, inspect, err := review.Select(ctx, in, out, "Select an audit", labels, inspectable, selected)
+		selected = index
 		if err != nil || selected < 0 {
 			return err
 		}
-		if err := show(text(runs[selected].data["id"])); err != nil {
+		if err := show(text(runs[selected].data["id"]), inspect); err != nil {
 			return err
 		}
 	}

@@ -104,6 +104,12 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	if err != nil || len(entries) != 1 || entries[0].Name() != journal.ExecutionReportName || !entries[0].Type().IsRegular() {
 		t.Fatal(entries, err)
 	}
+	out.Reset()
+	diagnostics.Reset()
+	if code := cli.RunCLI(context.Background(), []string{"audit", "inspect", a.id, "--repo", g.Dir}, "test", streams, app); code == 0 ||
+		!strings.Contains(diagnostics.String(), "No assistance journal was recorded") {
+		t.Fatal(code, out.String(), diagnostics.String())
+	}
 	archived := roundTripAuditArchive(t, app, g.Dir, a.id, false)
 	if archived.AuditPath != nil || archived.Summary.Outcome.ExitCode != a.code {
 		t.Fatalf("%+v", archived)
@@ -139,6 +145,27 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	}
 	if _, err := os.Stat(*report.AuditPath); err != nil {
 		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		args     []string
+		detailed bool
+	}{
+		{[]string{"show", id}, false},
+		{[]string{"show", id[:8]}, false},
+		{[]string{"show", "--path", filepath.Dir(*report.AuditPath)}, false},
+		{[]string{"inspect"}, true},
+		{[]string{"inspect", id[:8]}, true},
+	} {
+		out.Reset()
+		diagnostics.Reset()
+		args := append([]string{"audit"}, tc.args...)
+		args = append(args, "--repo", linked)
+		code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+		if code != 0 || !strings.Contains(out.String(), id) ||
+			strings.Contains(out.String(), "Preserve both intentions") != tc.detailed ||
+			strings.Contains(out.String(), "Audit ID:") == tc.detailed {
+			t.Fatal(args, code, out.String(), diagnostics.String())
+		}
 	}
 	archived := roundTripAuditArchive(t, app, linked, id, true)
 	if archived.AuditPath == nil || *archived.AuditPath != "run.json" || archived.Summary.Conflicts.ResolvedByLLM != 1 {
@@ -211,7 +238,7 @@ func roundTripAuditArchive(t *testing.T, app application.Application, repo, id s
 		t.Fatal(err, out.String())
 	}
 	if detailed {
-		if code := run("audit", "show", "--path", path, "--verbose"); code != 0 ||
+		if code := run("audit", "inspect", "--path", path); code != 0 ||
 			!strings.Contains(out.String(), "Preserve both intentions") {
 			t.Fatal(code, out.String(), diagnostics.String())
 		}

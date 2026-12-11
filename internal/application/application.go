@@ -38,12 +38,17 @@ func displayAuditText(ctx context.Context, g git.Client, q cli.Request, streams 
 	}
 	defer os.Remove(report.Name())
 	defer report.Close()
-	handled := false
-	if q.AuditCommand == "show" {
-		handled, err = audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, false, q.Verbose, report, streams.Out)
-	}
-	if err == nil && !handled {
-		err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, q.Verbose, streams.Err, report, streams.Out)
+	inspect := q.AuditCommand == "inspect"
+	if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
+		err = audit.ShowArchive(ctx, *q.AuditPath, false, inspect, report, streams.Out)
+	} else {
+		handled := false
+		if q.AuditCommand == "show" || inspect {
+			handled, err = audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, false, inspect, report, streams.Out)
+		}
+		if err == nil && !handled {
+			err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, inspect, streams.Err, report, streams.Out)
+		}
 	}
 	if err != nil {
 		return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
@@ -60,7 +65,10 @@ func displayAuditText(ctx context.Context, g git.Client, q cli.Request, streams 
 func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Streams, execution *reportData) (int, error) {
 	if q.Command == "audit" {
 		if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
-			if err := audit.ShowArchive(ctx, *q.AuditPath, q.Format == "json", q.Verbose, streams.Out); err != nil {
+			if q.Format != "json" {
+				return displayAuditText(ctx, git.Client{Dir: q.Repo}, q, streams)
+			}
+			if err := audit.ShowArchive(ctx, *q.AuditPath, true, false, streams.Out, streams.Out); err != nil {
 				return 2, failure.Wrap(failure.Precondition, "Cannot read audit archive: "+err.Error(), err)
 			}
 			return 0, nil
@@ -79,11 +87,14 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 			}
 			return 0, nil
 		}
-		if (q.AuditCommand == "" || q.AuditCommand == "list") && q.UI != options.UIPlain &&
+		if q.AuditCommand == "" && q.UI != options.UIPlain &&
 			termstyle.IsTTY(streams.Out) && review.RichAvailable(options.UIRich, streams.In, streams.Err) {
-			err := audit.Browse(ctx, g, streams.In, streams.Err, func(id string) error {
+			err := audit.Browse(ctx, g, streams.In, streams.Err, func(id string, inspect bool) error {
 				selected := q
 				selected.AuditCommand, selected.RunID = "show", &id
+				if inspect {
+					selected.AuditCommand = "inspect"
+				}
 				_, err := displayAuditText(ctx, g, selected, streams)
 				return err
 			})
@@ -96,7 +107,7 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 			q.AuditCommand = "show"
 		}
 		if q.Format == "json" {
-			_, err := audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, true, q.Verbose, streams.Out, streams.Out)
+			_, err := audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, true, false, streams.Out, streams.Out)
 			if err != nil {
 				return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
 			}

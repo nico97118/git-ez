@@ -247,7 +247,7 @@ const casts = [
     [0.033, "o", "\r\n$ git ez audit show\r\n"],
     [0.049, "o", "\u001b[1mAudit ID:\u001b[0m ffc40e1b507b5f4cf9ec87556ffa09cf\r\nOperation: rebase\r\nStatus: \u001b[32msuccess\u001b[0m (exit 0)\r\nIntegration completed: true\r\nFinal validation: not_requested\r\nConflicts: 1 observed, 1 resolved by the model, 0 unconfirmed\r\n"],
     [0.049, "m", "Rapport synthétique"],
-    [0.05, "o", "\r\n$ git ez audit show --verbose | sed -n 1,72p\r\n"],
+    [0.05, "o", "\r\n$ git ez audit inspect | sed -n 1,72p\r\n"],
     [0.066, "o", "# git-ez — resolution journal\r\n\r\nRun: ffc40e1b507b5f4cf9ec87556ffa09cf\r\nRecorded status: succeeded\r\nOperation: rebase main\r\nBranch: feature\r\nProvider/model: openai / demo-fixture\r\nStarted: 2026-12-05T16:05:52.470924Z\r\nFinished: 2026-12-05T16:05:55.626923Z\r\n"],
     [0.066, "o", "Integration completed: true\r\nResult revision: 62b9bd62c70a6802735f334764ec8a59934c40a6\r\n"],
     [0.066, "m", "Journal détaillé de la résolution"],

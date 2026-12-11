@@ -13,7 +13,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - Select a saved audit from an interactive terminal list and open its report
-  in Git’s pager. Press `q` to leave the list or use `--ui=plain` for text output.
+  in Git’s pager. Press `q` to leave the selector.
 
 - In rich review, press `c` on a conflicted file to compare each side with
   the Git conflict base in your pager.
@@ -35,6 +35,11 @@ All notable changes to this project will be documented in this file.
   decision, even if it cannot propose a strategy yet.
 
 ### Changed
+
+- Use `git ez audit show` for execution summaries and `git ez audit inspect`
+  for detailed assistance journals. The audit selector opens the summary with
+  Enter and the journal with `i`. `git ez audit list` prints the execution table.
+- Replace `git ez audit show --verbose` with `git ez audit inspect`.
 
 - Return to the same selected audit after closing the report pager.
 

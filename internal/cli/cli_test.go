@@ -313,7 +313,7 @@ func TestReportingFlagsAreLocalAndFollowCheck(t *testing.T) {
 		}
 	}
 	q, err := Parse([]string{"audit", "show", "--verbose"})
-	if err != nil || !q.Verbose {
+	if err == nil || !strings.Contains(err.Error(), "audit inspect") {
 		t.Fatal(q, err)
 	}
 	for _, cmd := range []string{"probe", "audit"} {

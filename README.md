@@ -155,8 +155,8 @@ git ez audit list
 git ez audit show --repo /path/to/worktree
 git ez audit export --output result.audit
 git ez audit show --path result.audit
-git ez audit show --verbose
-git ez audit show --path /path/to/copied/run --verbose
+git ez audit inspect
+git ez audit inspect --path /path/to/copied/run
 ```
 
 Consultation is offline and needs no provider credentials. Native Git pager

@@ -545,32 +545,30 @@ if command:
 report = sys.stdin.read()
 ids = [value for value in sys.argv[1:] if value in report]
 assert len(ids) == 1, report
-print('Audit pager received ' + ids[0], flush=True)
+view = 'summary' if 'Audit ID:' in report else 'details'
+print('Audit pager received ' + view + ' ' + ids[0], flush=True)
 with open(os.ttyname(sys.stderr.fileno())) as terminal:
     assert terminal.readline().strip() == 'q'
 """)
  pager = shlex.join([sys.executable, str(audit_pager), assisted_id, native_id])
  with_pager = dict(env, GIT_PAGER=pager, NO_COLOR='1')
- assisted_marker = ('Audit pager received ' + assisted_id).encode()
- native_marker = ('Audit pager received ' + native_id).encode()
+ assisted_marker = ('Audit pager received summary ' + assisted_id).encode()
+ native_marker = ('Audit pager received summary ' + native_id).encode()
+ details_marker = ('Audit pager received details ' + assisted_id).encode()
  result = rich_run([str(binary), 'audit'], directory, with_pager, [
-     (assisted_id[:8].encode(), b'\x1b[B\r'),
-     (assisted_marker, b'q\r'),
+     (assisted_id[:8].encode(), b'i\x1b[Bi'),
+     (details_marker, b'q\r'),
      (b'Select an audit', b'\r'),
      (assisted_marker, b'q\r'),
      (b'Select an audit', b'\x1b[A\r'),
      (native_marker, b'q\r'),
      (b'Select an audit', b'q'),
  ])
- assert result.returncode == 0 and result.stderr.count(assisted_marker.decode()) == 2, result.stderr
+ assert result.returncode == 0 and result.stderr.count(assisted_marker.decode()) == 1 and result.stderr.count(details_marker.decode()) == 1, result.stderr
  assert result.stderr.count(native_marker.decode()) == 1, result.stderr
  results.append({'action': 'audit-browse', 'exit_code': 0, 'result': 'passed'})
- result = rich_run([str(binary), 'audit', 'list'], directory, with_pager, [
-     (assisted_id[:8].encode(), b'\r'),
-     (native_marker, b'q\r'),
-     (b'Select an audit', b'\x04'),
- ])
- assert result.returncode == 0 and native_marker.decode() in result.stderr, result.stderr
+ result = rich_run([str(binary), 'audit', 'list'], directory, dict(with_pager, GIT_PAGER='cat'), [])
+ assert result.returncode == 0 and assisted_id in result.stderr and 'Select an audit' not in result.stderr, result.stderr
  results.append({'action': 'audit-list', 'exit_code': 0, 'result': 'passed'})
  for argv, label in ((['audit', 'list', '--ui=plain'], 'ID'),
                      (['audit', 'list', '--ui=rich'], 'ID'),

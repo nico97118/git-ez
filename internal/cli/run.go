@@ -129,7 +129,9 @@ func helpText(r Request, color termstyle.Color) string {
 		if r.AuditCommand == "" {
 			fmt.Fprintf(&b, " [--repo DIRECTORY] [--ui=auto|plain|rich] [{%s} ...]\n\nOn a terminal, select an audit to read. Otherwise show the latest execution report.\n", strings.Join(auditCommands, ","))
 		} else if r.AuditCommand == "show" {
-			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit] [--format text|json] [--verbose]\n")
+			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit] [--format text|json]\n")
+		} else if r.AuditCommand == "inspect" {
+			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit]\n")
 		} else if r.AuditCommand == "export" {
 			b.WriteString(" [--repo DIRECTORY] [run-id] [--output file.audit]\n")
 		} else {

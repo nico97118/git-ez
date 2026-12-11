@@ -22,6 +22,8 @@ func TestCompletionCandidates(t *testing.T) {
 	}{
 		{[]string{"re"}, []string{"rebase", "resolve"}},
 		{[]string{"audit", "--repo", "some repo", "sh"}, []string{"show"}},
+		{[]string{"audit", "in"}, []string{"inspect"}},
+		{[]string{"audit", "inspect", "--p"}, []string{"--path"}},
 		{[]string{"audit", "export", "-o"}, []string{"-o"}},
 		{[]string{"audit", "list", "--format"}, nil},
 		{[]string{"audit", "list", "--u"}, []string{"--ui"}},

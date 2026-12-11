@@ -138,7 +138,11 @@ OpenAI-compatible and native Ollama. Consult the distributed
 for keys, defaults, credentials and TLS configuration.
 .SH AUDIT
 .B git ez audit list
-lists saved operations and detailed interventions in the selected worktree.
+opens an interactive list of saved operations on a compatible terminal.
+Select a report with Enter to open it in Git's pager. Closing the pager
+returns to the same audit. Press q to exit the selector. Use
+.B --ui=plain
+to print the table. Redirected streams use text output.
 .B git ez audit show
 inspects a saved run; use command help for verbose, artifact and session options.
 Consultation is offline and does not require provider credentials.
@@ -146,10 +150,12 @@ Every dispatched integration in a usable repository saves a compact report on
 controlled exit if storage is available. Model-free operations create only
 this compact report.
 .B git ez audit
-and
+opens the selector when a terminal is available.
 .B git ez audit show
-select the most recently finalized report for the current worktree or the
-worktree specified by --repo. Reports are stored in that worktree\(aqs Git directory.
+selects the most recently finalized report for the current worktree or the
+worktree specified by --repo. Bare audit uses this same report with
+.B --ui=plain
+or when streams are redirected. Reports are stored in that worktree\(aqs Git directory.
 .B git ez audit show ID --format=json
 writes the selected execution report to stdout without a pager.
 .PP

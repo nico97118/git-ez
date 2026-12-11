@@ -19,7 +19,7 @@ import (
 
 // ShowExecution uses a full ID as a direct lookup. The human-oriented
 // discovery path remains available for detailed audits and abbreviated IDs.
-func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine, verbose bool, out io.Writer) (bool, error) {
+func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine, verbose bool, out, destination io.Writer) (bool, error) {
 	if path != nil {
 		return false, nil
 	}
@@ -55,10 +55,10 @@ func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine,
 		if err != nil {
 			return true, err
 		}
-		return true, renderTo(detailed, true, out, termstyle.For(out))
+		return true, renderTo(detailed, true, out, termstyle.For(destination))
 	}
 	if machine || id == nil || report.AuditPath == nil {
-		return true, renderExecution(out, report, machine)
+		return true, renderExecution(out, report, machine, termstyle.For(destination))
 	}
 	return false, nil
 }
@@ -140,12 +140,11 @@ func latestExecution(gitdir string) (journal.ExecutionReport, error) {
 	return selected, nil
 }
 
-func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool) error {
+func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool, color termstyle.Color) error {
 	if machine {
 		return json.NewEncoder(out).Encode(report)
 	}
 	s := report.Summary
-	color := termstyle.For(out)
 	_, err := fmt.Fprintf(out, "%s %s\nOperation: %s\nStatus: %s (exit %d)\nIntegration completed: %t\nFinal validation: %s\nConflicts: %d observed, %d resolved by the model, %d unconfirmed\n",
 		color.Text(termstyle.Heading, "Audit ID:"), review.SafeText(s.ExecutionID), review.SafeText(s.Operation.Type),
 		color.Text(statusStyle(s.Outcome.Status), review.SafeText(s.Outcome.Status)),

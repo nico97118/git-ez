@@ -83,6 +83,9 @@ func specs(command, subcommand string) []flagSpec {
 		if subcommand == "export" {
 			return append(s, flagSpec{"output", "o", 1})
 		}
+		if subcommand == "" || subcommand == "list" {
+			s = append(s, flagSpec{"ui", "", 1})
+		}
 		if subcommand == "show" {
 			return append(s, flagSpec{"path", "", 1}, flagSpec{"verbose", "", 0}, flagSpec{"format", "", 1}, flagSpec{"latest", "", 0})
 		}
@@ -417,9 +420,6 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 		return r, nil
 	}
 	if r.Command == "audit" {
-		if r.AuditCommand == "" {
-			r.AuditCommand = "show"
-		}
 		return r, nil
 	}
 	if r.Command == "probe" || r.Command == "resolve" {

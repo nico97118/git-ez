@@ -24,6 +24,7 @@ func TestCompletionCandidates(t *testing.T) {
 		{[]string{"audit", "--repo", "some repo", "sh"}, []string{"show"}},
 		{[]string{"audit", "export", "-o"}, []string{"-o"}},
 		{[]string{"audit", "list", "--format"}, nil},
+		{[]string{"audit", "list", "--u"}, []string{"--ui"}},
 		{[]string{"merge", "--check", "--a"}, nil},
 		{[]string{"merge", "--check=./"}, nil},
 		{[]string{"merge", "--check", "echo --help && true", "--ass"}, []string{"--assume-yes"}},

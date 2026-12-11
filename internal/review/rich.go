@@ -9,11 +9,62 @@ import (
 	"io"
 	"strings"
 
+	"charm.land/bubbles/v2/key"
+	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 )
 
 type richInput struct {
 	in io.Reader
+}
+
+// Select opens a bounded terminal list and returns -1 when the user closes it.
+func Select(ctx context.Context, in io.Reader, out io.Writer, title string, labels []string, selected int) (int, error) {
+	options := make([]huh.Option[int], 0, len(labels))
+	for index, label := range labels {
+		options = append(options, huh.NewOption(label, index))
+	}
+	if len(options) == 0 {
+		return -1, nil
+	}
+	field := huh.NewSelect[int]().Title(title).Options(options...).Value(&selected)
+	if len(options) > 8 {
+		field.Height(10)
+	}
+	keys := richKeys()
+	if len(labels) <= 4 {
+		keys.Select.Filter.SetEnabled(false)
+	}
+	picker := &listPicker{Select: field}
+	err := (richInput{in: in}).run(ctx, out, picker, keys)
+	if errors.Is(err, errPromptAborted) || (err == nil && picker.closed) {
+		return -1, nil
+	}
+	return selected, err
+}
+
+type listPicker struct {
+	*huh.Select[int]
+	closed bool
+}
+
+var closeList = key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "quit"))
+
+func (p *listPicker) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
+	if press, ok := msg.(tea.KeyPressMsg); ok && !p.GetFiltering() && key.Matches(press, closeList) {
+		p.closed = true
+		return p, huh.NextField
+	}
+	_, cmd := p.Select.Update(msg)
+	return p, cmd
+}
+
+func (p *listPicker) KeyBinds() []key.Binding {
+	bindings := p.Select.KeyBinds()
+	if !p.GetFiltering() {
+		bindings = append(bindings, closeList)
+	}
+	return bindings
 }
 
 func (r richInput) choose(ctx context.Context, out io.Writer, label, _ string, choices []choice, selected string) (string, error) {

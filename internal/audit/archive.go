@@ -231,7 +231,7 @@ func ShowArchive(ctx context.Context, path string, machine, verbose bool, output
 			return renderTo(run, true, output, termstyle.For(output))
 		}
 	}
-	return renderExecution(output, report, machine)
+	return renderExecution(output, report, machine, termstyle.For(output))
 }
 
 func unpackArchive(ctx context.Context, archive *zip.Reader, directory string) error {

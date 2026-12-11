@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Select a saved audit from an interactive terminal list and open its report
+  in Git’s pager. Press `q` to leave the list or use `--ui=plain` for text output.
+
 - In rich review, press `c` on a conflicted file to compare each side with
   the Git conflict base in your pager.
 
@@ -26,6 +29,8 @@ All notable changes to this project will be documented in this file.
   decision, even if it cannot propose a strategy yet.
 
 ### Changed
+
+- Return to the same selected audit after closing the report pager.
 
 - Show the model summary and its self-reported confidence in plain review.
 

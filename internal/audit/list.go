@@ -4,14 +4,51 @@
 package audit
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"strings"
+	"time"
 	"unicode/utf8"
 
+	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
+
+// Browse returns to the selected audit after displaying its report.
+func Browse(ctx context.Context, g git.Client, in io.Reader, out io.Writer, show func(string) error) error {
+	runs, err := discover(ctx, g, out, true)
+	if err != nil {
+		return err
+	}
+	if len(runs) == 0 {
+		_, err := fmt.Fprintln(out, "No audit runs found.")
+		return err
+	}
+	labels := make([]string, 0, len(runs))
+	for _, run := range runs {
+		data := run.data
+		started := text(data["created_at"])
+		if instant, err := time.Parse(time.RFC3339Nano, started); err == nil {
+			started = instant.Format("2006-01-02 15:04 -0700")
+		}
+		label := fmt.Sprintf("%s · %s · %s · %.8s · %s", started, text(data["operation"]),
+			text(data["status"]), text(data["id"]), text(data["branch"]))
+		labels = append(labels, review.SafeText(strings.ReplaceAll(label, "\n", `
+`)))
+	}
+	selected := 0
+	for {
+		selected, err = review.Select(ctx, in, out, "Select an audit", labels, selected)
+		if err != nil || selected < 0 {
+			return err
+		}
+		if err := show(text(runs[selected].data["id"])); err != nil {
+			return err
+		}
+	}
+}
 
 func renderList(out io.Writer, runs []savedRun, color termstyle.Color, aligned bool) error {
 	columns := [...]struct{ key, heading string }{

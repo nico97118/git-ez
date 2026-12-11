@@ -530,4 +530,53 @@ if command:
       assert len(captured)==2 and b'file.txt' in captured[0] and captured[1]==b'private diagnostic payload'
     results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':len(reviews),'result':'passed','current_conflict_state_preserved':not success})
    finally:server.shutdown();server.server_close();thread.join()
+ # Reuse a completed assisted run and create a newer native-only report.
+ directory = root / 'openai-accept'
+ assisted_id = (root / 'openai-accept.id').read_text().strip()
+ native_id_file = root / 'audit-native.id'
+ subprocess.run([str(binary), 'merge', 'feature', '--run-id-file', str(native_id_file)],
+                cwd=directory, env=env, capture_output=True, check=True)
+ native_id = native_id_file.read_text().strip()
+ audit_pager = root / 'audit-pager.py'
+ audit_pager.write_text("""import os, sys
+report = sys.stdin.read()
+ids = [value for value in sys.argv[1:] if value in report]
+assert len(ids) == 1, report
+print('Audit pager received ' + ids[0], flush=True)
+with open(os.ttyname(sys.stderr.fileno())) as terminal:
+    assert terminal.readline().strip() == 'q'
+""")
+ pager = shlex.join([sys.executable, str(audit_pager), assisted_id, native_id])
+ with_pager = dict(env, GIT_PAGER=pager, NO_COLOR='1')
+ assisted_marker = ('Audit pager received ' + assisted_id).encode()
+ native_marker = ('Audit pager received ' + native_id).encode()
+ result = rich_run([str(binary), 'audit'], directory, with_pager, [
+     (assisted_id[:8].encode(), b'\x1b[B\r'),
+     (assisted_marker, b'q\r'),
+     (b'Select an audit', b'\r'),
+     (assisted_marker, b'q\r'),
+     (b'Select an audit', b'\x1b[A\r'),
+     (native_marker, b'q\r'),
+     (b'Select an audit', b'q'),
+ ])
+ assert result.returncode == 0 and result.stderr.count(assisted_marker.decode()) == 2, result.stderr
+ assert result.stderr.count(native_marker.decode()) == 1, result.stderr
+ results.append({'action': 'audit-browse', 'exit_code': 0, 'result': 'passed'})
+ result = rich_run([str(binary), 'audit', 'list'], directory, with_pager, [
+     (assisted_id[:8].encode(), b'\r'),
+     (native_marker, b'q\r'),
+     (b'Select an audit', b'\x04'),
+ ])
+ assert result.returncode == 0 and native_marker.decode() in result.stderr, result.stderr
+ results.append({'action': 'audit-list', 'exit_code': 0, 'result': 'passed'})
+ for argv, label in ((['audit', 'list', '--ui=plain'], 'ID'),
+                     (['audit', 'list', '--ui=rich'], 'ID'),
+                     (['audit'], 'Audit ID:')):
+    text = subprocess.check_output([str(binary), *argv], cwd=directory, env=env, text=True)
+    assert label in text and 'Select an audit' not in text, text
+ result = rich_run([str(binary), 'audit'], directory, dict(env, NO_COLOR='1'), [
+     (b'Select an audit', b'\x04'),
+ ])
+ assert result.returncode == 0 and 'Audit ID:' not in result.stderr, result.stderr
+ results.append({'action': 'audit-quit', 'exit_code': 0, 'result': 'passed'})
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps({'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'real_model_requests':0,'cases':results},indent=2)+'\n');print(json.dumps({'installed_interactive_cases':len(results),'failures':0}))

@@ -127,13 +127,13 @@ func helpText(r Request, color termstyle.Color) string {
 		fmt.Fprintf(&b, " {%s} ...\n\nLocal Git integration with traceable AI conflict resolution.\n", strings.Join(commands, ","))
 	case "audit":
 		if r.AuditCommand == "" {
-			fmt.Fprintf(&b, " [--repo DIRECTORY] {%s} ...\n\nWithout a subcommand, show the latest execution report.\n", strings.Join(auditCommands, ","))
+			fmt.Fprintf(&b, " [--repo DIRECTORY] [--ui=auto|plain|rich] [{%s} ...]\n\nOn a terminal, select an audit to read. Otherwise show the latest execution report.\n", strings.Join(auditCommands, ","))
 		} else if r.AuditCommand == "show" {
 			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit] [--format text|json] [--verbose]\n")
 		} else if r.AuditCommand == "export" {
 			b.WriteString(" [--repo DIRECTORY] [run-id] [--output file.audit]\n")
 		} else {
-			b.WriteString(" [--repo DIRECTORY]\n")
+			b.WriteString(" [--repo DIRECTORY] [--ui=auto|plain|rich]\n")
 		}
 	case "completion":
 		fmt.Fprintf(&b, " {%s}\n\nPrint a shell completion script.\n", strings.Join(completionShells, ","))

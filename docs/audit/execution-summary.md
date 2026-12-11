@@ -14,10 +14,15 @@ git ez audit export <full-id> --output result.audit
 git ez audit show --path result.audit
 ```
 
-Consultation is offline and requires no provider credentials. `git ez audit`
-and `git ez audit show` select the most recently finalized compact report for
-the current worktree. Use a full ID to pin the selection and `--repo` to
-select another worktree. `--verbose` shows detailed evidence when available.
+Consultation is offline and requires no provider credentials. On a compatible
+terminal, `git ez audit` and `git ez audit list` open a selector. Use the arrow
+keys and Enter to open a report in Git's pager. Closing the pager returns to
+the same audit. Press `q` to leave the selector. Use `--ui=plain` for the text
+table or latest report. Redirected streams also use text output.
+
+`git ez audit show` selects the most recently finalized compact report for the
+current worktree. Use a full ID to pin the selection and `--repo` to select
+another worktree. `--verbose` shows detailed evidence when available.
 
 An `.audit` file is a compressed snapshot of a finalized run. Without an ID,
 export selects the latest finalized report. Without an output path, it writes

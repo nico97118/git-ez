@@ -340,11 +340,20 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 		}
 		return ask(ctx, "resolution", len(s.journal.View["reviews"].([]any)), request, verify)
 	}
+	rebaseContext := ""
+	if s.request.Interactive && identity != nil {
+		subject, _ := s.engine.Git.Text(s.ctx, "show", "-s", "--format=%s", "--no-notes", "--no-show-signature", identity.OID, "--")
+		if subject == "" {
+			subject = fmt.Sprintf("%.7s", identity.OID)
+		}
+		rebaseContext = fmt.Sprintf("Rebase %s · %s", s.rebaseProgress(identity),
+			review.SafeText(string(s.journal.Redact([]byte(subject)))))
+	}
 	feedback := ""
 	previous := []resolver.ProposalEvidence{}
 	automatic := 0
 	var pending *editedProposal
-	for {
+	for revision := 1; ; revision++ {
 		edited := pending
 		pending = nil
 		if e := s.ctx.Err(); e != nil {
@@ -601,7 +610,11 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			color := termstyle.For(reviewOut)
 			heading := fmt.Sprintf("Review proposed resolution · Conflict set %d", s.result.ConflictSets)
-			if len(previous) > 0 {
+			replayLine := ""
+			if rebaseContext != "" {
+				replayLine = fmt.Sprintf("%s · Revision %d\n", rebaseContext, revision)
+				heading = replayLine + heading
+			} else if len(previous) > 0 {
 				heading += fmt.Sprintf(" · Attempt %d", len(previous)+1)
 			}
 			check := "User check: not requested"
@@ -644,7 +657,11 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			proposal := review.Proposal{
 				StageOnly: s.manual != nil,
 				Render: func(out io.Writer) error {
-					fmt.Fprintf(out, "\n%s\nConflict set %d | %s | Attempt %d\n", color.Text(termstyle.Heading, "git-ez: Review proposed resolution"), s.result.ConflictSets, terminal.Count(len(stop.Conflicts), "file"), len(previous)+1)
+					if _, err := fmt.Fprintf(out, "\n%s\n%sConflict set %d | %s | Attempt %d\n",
+						color.Text(termstyle.Heading, "git-ez: Review proposed resolution"), replayLine, s.result.ConflictSets,
+						terminal.Count(len(stop.Conflicts), "file"), len(previous)+1); err != nil {
+						return err
+					}
 					for _, c := range stop.Conflicts {
 						if _, err := fmt.Fprintln(out, review.SafeText(string(s.journal.Redact([]byte("  "+c.Path))))); err != nil {
 							return err

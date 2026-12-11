@@ -447,6 +447,8 @@ func TestInteractiveMultipleRebaseStopsAndGlobalFiles(t *testing.T) {
 			}
 			en := newEngine(t, g, f)
 			en.Out = io.Discard
+			var output bytes.Buffer
+			en.Err = &output
 			en.In = strings.NewReader("r\nrevise first\na\na\n")
 			q := engine.Request{Operation: "rebase", Target: "main", Interactive: true}
 			if kind == "global-files" {
@@ -467,6 +469,15 @@ func TestInteractiveMultipleRebaseStopsAndGlobalFiles(t *testing.T) {
 			}
 			reviews := view(t, r)["reviews"].([]any)
 			if kind == "multiple-stops" {
+				for _, want := range []string{
+					"Rebase 1/2 · feature · Revision 1\nConflict set 1",
+					"Rebase 1/2 · feature · Revision 2\nConflict set 1",
+					"Rebase 2/2 · second · Revision 1\nConflict set 2",
+				} {
+					if !strings.Contains(output.String(), want) {
+						t.Fatalf("missing %q in review output:\n%s", want, &output)
+					}
+				}
 				if len(reviews) != 3 {
 					t.Fatal("review rounds lost", reviews)
 				}

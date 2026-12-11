@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Show the replay step, commit subject, and proposal revision when reviewing
+  a rebase conflict.
+
 - In rich review, press `e` to edit the selected file in Git’s editor. Saving
   a change updates the proposed diff and reruns the configured checks.
 

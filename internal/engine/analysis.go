@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strconv"
 	"time"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
@@ -31,17 +30,8 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		}
 	}()
 	if position != nil {
-		counter := "end"
-		if position.Backend == "rebase-apply" {
-			counter = "last"
-		}
-		raw, _ := s.metadata(position.Backend + "/" + counter)
-		total, _ := strconv.Atoi(raw)
-		progress := strconv.Itoa(position.Step)
-		if total >= position.Step {
-			progress += "/" + strconv.Itoa(total)
-		}
-		if _, err = fmt.Fprintf(out, "Rebasing commit %s — %.7s\n\n", progress, position.OID); err != nil {
+
+		if _, err = fmt.Fprintf(out, "Rebasing commit %s — %.7s\n\n", s.rebaseProgress(position), position.OID); err != nil {
 			return nil, err
 		}
 	}

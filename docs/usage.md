@@ -105,6 +105,9 @@ unavailable. The option applies to one invocation, so an operation can be
 resumed with `git ez rebase --continue --ui=plain`. `--assume-yes` retains its
 usual behavior in all UI modes.
 
+During a rebase, proposal review shows the replay step, commit subject, and
+proposal revision. The total is shown when Git provides it.
+
 Rich proposal review shows the model summary, user check result, and proposed
 files. The proposal actions have focus first. Use Left, Right, and Enter to
 choose an action. Tab or Shift+Tab switches between the actions and files.

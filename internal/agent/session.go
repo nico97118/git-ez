@@ -8,7 +8,6 @@ package agent
 import (
 	"bytes"
 	"context"
-	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -32,12 +31,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 )
-
-//go:embed prompt.txt
-var policy string
-
-//go:embed prompt.txt
-var promptFS embed.FS
 
 type Adapter struct {
 	Config config.Config
@@ -239,10 +232,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		return decision, saveErr
 	}
 	s.bytes += count
-	phasePolicy := policy
-	if analysis != nil {
-		phasePolicy = analysisPolicy
-	}
+	phasePolicy := promptInstructions(analysis != nil)
 	if e = s.retain("instructions.txt", []byte(phasePolicy)); e != nil {
 		return decision, e
 	}

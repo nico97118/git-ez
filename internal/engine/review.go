@@ -697,7 +697,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			record["decision"] = string(action)
 			record["user_feedback"] = string(s.journal.Redact([]byte(user)))
 			if saveErr := s.journal.Save(); saveErr != nil {
-				return saveErr
+				return errors.Join(e, saveErr)
 			}
 			if e != nil {
 				if cleanupUncertain(e) || action == review.ProposalEdit {

@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Fixed
+
+- Preserve editor cleanup errors when saving the proposal audit also fails.
+
 ### Added
 
 - Select a saved audit from an interactive terminal list and open its report

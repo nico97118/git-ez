@@ -4,6 +4,10 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- Build release binaries with Go 1.27.5 to include its standard-library security fixes.
+
 ### Fixed
 
 - Preserve editor cleanup errors when saving the proposal audit also fails.

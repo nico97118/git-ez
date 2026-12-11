@@ -6,12 +6,14 @@ package pager
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"strings"
 
 	"github.com/charmbracelet/x/term"
 
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/process"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
@@ -66,8 +68,8 @@ func displayReader(ctx context.Context, g git.Client, pager string, input io.Rea
 		env = append(env, "LESS="+lessOptions)
 	}
 	result, e := process.Run(ctx, process.Request{Args: []string{"/bin/sh", "-c", pager}, Dir: g.Dir, Env: env, Stdin: input, Stdout: out, Stderr: diagnostics, Foreground: true})
-	if ctx.Err() != nil {
-		return ctx.Err()
+	if e != nil || ctx.Err() != nil {
+		return errors.Join(e, ctx.Err())
 	}
 	if result.ExitCode == 126 || result.ExitCode == 127 {
 		if seeker, ok := input.(io.Seeker); ok {
@@ -77,7 +79,10 @@ func displayReader(ctx context.Context, g git.Client, pager string, input io.Rea
 		}
 		return direct()
 	}
-	return e
+	if result.ExitCode != 0 {
+		return failure.New(failure.Execution, fmt.Sprintf("Pager exited with status %d", result.ExitCode))
+	}
+	return nil
 }
 
 // DisplayRendered spools the sanitized display before lending the terminal
@@ -115,7 +120,11 @@ func DisplayRendered(ctx context.Context, g git.Client, out io.Writer, render fu
 		if stateErr != nil {
 			return stateErr
 		}
-		defer func() { err = errors.Join(err, term.Restore(terminal.Fd(), state)) }()
+		defer func() {
+			if restoreErr := term.Restore(terminal.Fd(), state); restoreErr != nil {
+				err = errors.Join(err, failure.Wrap(failure.Cleanup, "Cannot restore terminal after paging", restoreErr))
+			}
+		}()
 	}
 	return displayReader(ctx, g, pager, file, out, out, "FR")
 }

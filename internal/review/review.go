@@ -7,11 +7,13 @@ package review
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"unicode"
 
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
@@ -167,14 +169,14 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 			}
 		case "v", "view diff":
 			if p.Inspect != nil {
-				if err = p.Inspect(ctx, out, -1); err != nil {
+				if err = reportInspectionError(ctx, out, "proposal diff", p.Inspect(ctx, out, -1)); err != nil {
 					return
 				}
 				continue
 			}
 		case "c", "view conflict":
 			if p.InspectConflict != nil {
-				if err = p.InspectConflict(ctx, out, -1); err != nil {
+				if err = reportInspectionError(ctx, out, "Git conflict context", p.InspectConflict(ctx, out, -1)); err != nil {
 					return
 				}
 				continue
@@ -198,6 +200,19 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 			return
 		}
 	}
+}
+
+// reportInspectionError allows another menu choice after a display failure.
+func reportInspectionError(ctx context.Context, out io.Writer, view string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) ||
+		failure.IsKind(err, failure.Cleanup) || failure.IsKind(err, failure.Audit) {
+		return err
+	}
+	_, writeErr := fmt.Fprintf(out, "Cannot display %s: %s\n", view, SafeText(err.Error()))
+	return writeErr
 }
 
 func writeProposalSummary(out io.Writer, p Proposal) error {

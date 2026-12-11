@@ -80,6 +80,8 @@ else:
 print('Pager received ' + scope, flush=True)
 with open(os.ttyname(sys.stderr.fileno())) as terminal:
     assert terminal.readline().strip() == 'q'
+if scope == 'one file':
+    sys.exit(7)
 """)
  context_pager = root / 'context-pager.py'
  context_pager.write_text("""import os, sys
@@ -385,6 +387,7 @@ if command:
      confidence = presentation.index('Model-reported confidence: 95%')
      inspect = presentation.index('Proposed files')
      single = presentation.index('Pager received one file')
+     assert 'Cannot display proposal diff: Pager exited with status 7' in presentation[single:], presentation
      complete = presentation.index('Pager received all files')
      assert summary < confidence < validation < inspect < single < complete < presentation.rindex('Proposed files'), presentation
      assert 'file.txt  +97 -1' in presentation and '❯' in presentation, presentation

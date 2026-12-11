@@ -7,6 +7,8 @@ All notable changes to this project will be documented in this file.
 ### Fixed
 
 - Preserve editor cleanup errors when saving the proposal audit also fails.
+- Report proposal diff and conflict view errors and return to the review menu
+  when it is safe to continue.
 
 ### Added
 

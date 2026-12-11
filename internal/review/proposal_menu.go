@@ -80,11 +80,11 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 			if index == len(p.Files) {
 				index = -1
 			}
-			if err := p.Inspect(ctx, out, index); err != nil {
+			if err := reportInspectionError(ctx, out, "proposal diff", p.Inspect(ctx, out, index)); err != nil {
 				return "", "", err
 			}
 		case inspectConflict:
-			if err := p.InspectConflict(ctx, out, menu.file); err != nil {
+			if err := reportInspectionError(ctx, out, "Git conflict context", p.InspectConflict(ctx, out, menu.file)); err != nil {
 				return "", "", err
 			}
 		case ProposalEdit:

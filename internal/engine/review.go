@@ -654,7 +654,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				Diagnostic: diagnostic, Validation: check, Color: color,
 				Inspect: func(ctx context.Context, out io.Writer, index int) error {
 					if err := verifyReviewEvidence(j, hashes); err != nil {
-						return err
+						return failure.Wrap(failure.Audit, "Cannot verify proposal evidence", err)
 					}
 					return pager.DisplayRendered(ctx, s.engine.Git, out, func(dst io.Writer, diffColor termstyle.Color) error {
 						return captured.diff(dst, diffColor, index)
@@ -706,7 +706,10 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				if s.ctx.Err() != nil {
 					return s.ctx.Err()
 				}
-				return stopped("Cannot read review input; proposal and Git operation preserved")
+				if errors.Is(e, io.EOF) {
+					return stopped("Cannot read review input; proposal and Git operation preserved")
+				}
+				return e
 			}
 			if action == review.ProposalStop {
 				return journal.Attribute(stopped("Resolution stopped by user"), "interruption", "user_quit", "review")

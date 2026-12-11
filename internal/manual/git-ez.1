@@ -51,6 +51,13 @@ assistance pauses for an answer. With --assume-yes, git-ez stops with status 1.
 When assistance stops or fails, the working tree and index remain in their
 current state. Use git status before resuming an active operation.
 .TP
+.BI --ui= mode
+Select conflict prompts for this invocation, including with --continue.
+Use rich for interactive selection and multiline editing on compatible
+terminals, or plain for text prompts. The default, auto, currently uses text
+prompts. Rich uses text prompts when input or the prompt output is redirected
+or the terminal lacks the required capabilities.
+.TP
 .BI --check " shell-command"
 Validate during rebase, merge or cherry-pick by running one command string with
 /bin/sh -c. For example, use --check 'go test ./...'.

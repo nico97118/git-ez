@@ -1,0 +1,88 @@
+// SPDX-FileCopyrightText: 2026 git-ez contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+package review
+
+import (
+	"context"
+	"errors"
+	"io"
+
+	"github.com/nico97118/git-ez-go/internal/options"
+	"github.com/nico97118/git-ez-go/internal/resolver"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
+)
+
+type AnalysisDecision string
+
+const (
+	AnalysisProceed   AnalysisDecision = "proceed"
+	AnalysisGuide     AnalysisDecision = "guidance"
+	AnalysisArbitrate AnalysisDecision = "arbitrate"
+	AnalysisRetry     AnalysisDecision = "retry"
+	AnalysisSkip      AnalysisDecision = "skip"
+	AnalysisStop      AnalysisDecision = "quit"
+)
+
+type ProposalDecision string
+
+const (
+	ProposalAccept ProposalDecision = "accept"
+	ProposalRevise ProposalDecision = "revise"
+	ProposalStop   ProposalDecision = "stop"
+)
+
+// Interaction presents decisions while the engine owns their effects.
+type Interaction interface {
+	ReviewAnalysis(context.Context, io.Writer, *resolver.Analysis, termstyle.Color, func(string) string) (AnalysisDecision, string, error)
+	RequestArbitration(context.Context, io.Writer, resolver.ArbitrationRequest, func(string) string) (resolver.ArbitrationResponse, error)
+	ReviewProposal(context.Context, io.Writer, Proposal) (ProposalDecision, string, error)
+}
+
+type interaction struct {
+	input promptInput
+}
+
+type choice struct {
+	key, label string
+}
+
+type promptInput interface {
+	choose(context.Context, io.Writer, string, string, []choice, string) (string, error)
+	prompt(context.Context, io.Writer, string) (string, error)
+}
+
+var errPromptAborted = errors.New("terminal prompt aborted")
+
+// NewInteraction selects one input implementation for the entire session.
+// Auto uses text until the rich path has completed platform qualification.
+func NewInteraction(mode options.UIMode, in io.Reader, out io.Writer) Interaction {
+	if mode == options.UIRich && termstyle.IsTTY(in) && termstyle.Capable(out) {
+		return interaction{input: richInput{in: in}}
+	}
+	return interaction{input: NewInput(in)}
+}
+
+func (i interaction) ReviewAnalysis(ctx context.Context, out io.Writer, analysis *resolver.Analysis, color termstyle.Color, display func(string) string) (AnalysisDecision, string, error) {
+	action, guidance, err := PromptAnalysis(ctx, i.input, out, analysis, color, display)
+	if errors.Is(err, errPromptAborted) {
+		return AnalysisStop, "", nil
+	}
+	return AnalysisDecision(action), guidance, err
+}
+
+func (i interaction) RequestArbitration(ctx context.Context, out io.Writer, request resolver.ArbitrationRequest, display func(string) string) (resolver.ArbitrationResponse, error) {
+	response, err := PromptArbitration(ctx, i.input, out, request, display)
+	if errors.Is(err, errPromptAborted) {
+		return resolver.ArbitrationResponse{}, nil
+	}
+	return response, err
+}
+
+func (i interaction) ReviewProposal(ctx context.Context, out io.Writer, proposal Proposal) (ProposalDecision, string, error) {
+	action, feedback, err := Prompt(ctx, i.input, out, proposal)
+	if errors.Is(err, errPromptAborted) {
+		return ProposalStop, "", nil
+	}
+	return ProposalDecision(action), feedback, err
+}

@@ -97,6 +97,14 @@ The guidance stays with this conflict set through proposal revisions. The
 existing review and validation still apply before staging. Use `--assume-yes` (`-y`) to start with resolution and apply eligible proposals
 without prompting.
 
+Use `--ui=rich` for inline menus and multiline guidance on a compatible terminal,
+or `--ui=plain` for text prompts, including with a screen reader. The default,
+`--ui=auto`, currently uses text prompts. Rich mode falls back to text when
+input or the prompt output is redirected, or when terminal capabilities are
+unavailable. The option applies to one invocation, so an operation can be
+resumed with `git ez rebase --continue --ui=plain`. `--assume-yes` retains its
+usual behavior in all UI modes.
+
 Interactive review appears on stderr, including in quiet mode. It identifies the
 conflict set, original conflicting paths and attempt, shows the captured proposed
 diff (including supporting edits), and labels the rationale as model-reported.

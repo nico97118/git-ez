@@ -82,7 +82,7 @@ func (s *session) interactiveArbitration(ctx context.Context, stopID, origin str
 	}
 	display := func(value string) string { return review.SafeText(string(s.journal.Redact([]byte(value)))) }
 	s.engine.Report.Stop()
-	answer, err := review.PromptArbitration(ctx, s.reviewInput, out, request, display)
+	answer, err := s.interaction.RequestArbitration(ctx, out, request, display)
 	if ctx.Err() != nil {
 		disposition = "abandoned"
 		return response, ctx.Err()

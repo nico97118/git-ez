@@ -144,7 +144,7 @@ func helpText(r Request, color termstyle.Color) string {
 	case "probe":
 		b.WriteString(" [--format text|json]\n\nWrite a readable compatibility report to stdout; use --format=json for JSON. Diagnostics use stderr.\n")
 	default:
-		fmt.Fprintf(&b, " [options] <target> [--check SHELL-COMMAND]\n       %s --continue [--repo DIRECTORY] [--assume-yes] [--quiet] [--verbose] [--run-id-file PATH] [--check SHELL-COMMAND]\n", path)
+		fmt.Fprintf(&b, " [options] <target> [--check SHELL-COMMAND]\n       %s --continue [--repo DIRECTORY] [--assume-yes] [--ui=auto|plain|rich] [--quiet] [--verbose] [--run-id-file PATH] [--check SHELL-COMMAND]\n", path)
 	}
 	fmt.Fprintf(&b, "\n%s\n", color.Text(termstyle.Heading, "options:"))
 	for _, flag := range specs(r.Command, r.AuditCommand) {
@@ -157,6 +157,8 @@ func helpText(r Request, color termstyle.Color) string {
 			fmt.Fprintf(&b, ", -%s", flag.short)
 		}
 		switch {
+		case flag.name == "ui":
+			b.WriteString("=auto|plain|rich")
 		case flag.name == "check":
 			b.WriteString(" SHELL-COMMAND")
 		case flag.name == "log":
@@ -167,7 +169,7 @@ func helpText(r Request, color termstyle.Color) string {
 		b.WriteByte('\n')
 	}
 	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" || r.Command == "resolve" {
-		b.WriteString("\nConflict proposals are reviewed by default. Use --assume-yes to apply eligible proposals automatically.\n")
+		b.WriteString("\nConflict proposals are reviewed by default. Use --assume-yes to apply eligible proposals automatically.\nUse --ui=rich for enhanced terminal prompts or --ui=plain for text prompts.\n")
 	}
 	if r.Command == "rebase" || r.Command == "merge" || r.Command == "cherry-pick" {
 		b.WriteString("\nPass --check a single command string, for example --check 'go test ./...'. It runs with sh -c.\n")

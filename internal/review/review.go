@@ -86,12 +86,20 @@ type Proposal struct {
 	Color               termstyle.Color
 }
 
-func writeMenu(out io.Writer, color termstyle.Color, menu string) error {
-	_, err := fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Heading, "How should git-ez proceed?"), menu)
-	return err
+func (i *Input) choose(ctx context.Context, out io.Writer, label, menu string, _ []choice, _ string) (string, error) {
+	if menu != "" {
+		if _, err := io.WriteString(out, menu); err != nil {
+			return "", err
+		}
+	}
+	return i.prompt(ctx, out, label)
 }
 
-func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, feedback string, err error) {
+func formatMenu(color termstyle.Color, menu string) string {
+	return "\n" + color.Text(termstyle.Heading, "How should git-ez proceed?") + "\n" + menu + "\n"
+}
+
+func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (action, feedback string, err error) {
 	if out == nil {
 		out = io.Discard
 	}
@@ -129,33 +137,32 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 		}
 	}
 	menu := "[a] Accept proposal\n[r] Revise with feedback\n[q] Stop assistance"
+	choices := []choice{{"a", "Accept proposal"}, {"r", "Revise with feedback"}, {"q", "Stop assistance"}}
 	if p.ValidationFailed {
+		choices = choices[1:]
 		menu = p.Color.Text(termstyle.Failure, "Acceptance unavailable because the check failed.") +
 			"\n[r] Revise with feedback\n[q] Stop assistance"
 	}
 	for {
-		if err = writeMenu(out, p.Color, menu); err != nil {
-			return
-		}
 		var answer string
-		answer, err = in.prompt(ctx, out, "Choice:")
+		answer, err = in.choose(ctx, out, "Choice:", formatMenu(p.Color, menu), choices, "q")
 		if err != nil {
 			return
 		}
 		switch strings.ToLower(answer) {
 		case "a", "accept":
 			if !p.ValidationFailed {
-				return "accept", "", nil
+				return string(ProposalAccept), "", nil
 			}
 		case "q", "quit", "s", "stop":
-			return "stop", "", nil
+			return string(ProposalStop), "", nil
 		case "r", "revise", "retry", "reject":
 			feedback, err = in.prompt(ctx, out, "Revision feedback:")
 			if err != nil {
 				return
 			}
 			if feedback != "" {
-				return "revise", feedback, nil
+				return string(ProposalRevise), feedback, nil
 			}
 			if err = display("Enter feedback to request a revision."); err != nil {
 				return

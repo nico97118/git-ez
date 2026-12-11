@@ -6,6 +6,9 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Use `--ui=rich` for enhanced conflict review prompts on compatible terminals or
+  `--ui=plain` for text prompts, including when continuing an operation.
+
 - Stop assistance when the model reports that it needs a human decision,
   including with `--assume-yes`.
 - Answer blocking questions during interactive resolution and keep those
@@ -21,6 +24,8 @@ All notable changes to this project will be documented in this file.
   The audit reports a staging failure if checks fail after Git writes the index.
 
 ### Fixed
+
+- Restore the terminal and exit when rich conflict review is interrupted by SIGINT.
 
 - Tell the model which arbitration kinds are accepted so a blocking question
   can reach the user during analysis or resolution.

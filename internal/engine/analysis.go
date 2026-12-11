@@ -73,11 +73,11 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		if analysisErr == nil {
 			result = &analysis
 		}
-		action, guidance, inputErr := review.PromptAnalysis(s.ctx, s.reviewInput, out, result, color, display)
-		if action == "arbitrate" {
+		action, guidance, inputErr := s.interaction.ReviewAnalysis(s.ctx, out, result, color, display)
+		if action == review.AnalysisArbitrate {
 			inputErr = arbitrate(attempt, *result.Arbitration)
 		}
-		record := map[string]any{"attempt": attempt, "stop_id": stopID, "analysis": result, "decision": action, "terminal_user_instruction": guidance, "duration_ms": elapsed.Milliseconds()}
+		record := map[string]any{"attempt": attempt, "stop_id": stopID, "analysis": result, "decision": string(action), "terminal_user_instruction": guidance, "duration_ms": elapsed.Milliseconds()}
 		if analysisErr != nil {
 			record["error"] = analysisErr.Error()
 		}
@@ -87,7 +87,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		if _, err = evidence.JSON(record); err != nil {
 			return nil, errors.Join(err, inputErr)
 		}
-		if action == "arbitrate" && inputErr != nil {
+		if action == review.AnalysisArbitrate && inputErr != nil {
 			return nil, inputErr
 		}
 		if inputErr != nil {
@@ -97,11 +97,11 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 			return nil, stopped("Cannot read analysis input; conflict preserved")
 		}
 		switch action {
-		case "quit":
+		case review.AnalysisStop:
 			return nil, journal.Attribute(stopped("Assistance stopped after analysis; conflict preserved"), "interruption", "user_quit", "analysis")
-		case "retry":
+		case review.AnalysisRetry:
 			continue
-		case "skip":
+		case review.AnalysisSkip:
 			return nil, verify()
 		default:
 			return &resolver.Guidance{Analysis: *result, UserInstruction: string(s.journal.Redact([]byte(guidance)))}, verify()

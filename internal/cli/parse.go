@@ -49,6 +49,7 @@ type Request struct {
 	Verbose               bool
 	Quiet                 bool
 	Format                string
+	UI                    options.UIMode
 }
 
 func usage(message string) error { return failure.New(failure.Usage, message) }
@@ -65,7 +66,7 @@ var auditCommands = []string{"list", "show", "export"}
 
 func continuationOption(name string) bool {
 	switch name {
-	case "help", "continue", "repo", "assume-yes", "quiet", "verbose", "run-id-file", "check":
+	case "help", "continue", "repo", "assume-yes", "quiet", "verbose", "run-id-file", "check", "ui":
 		return true
 	}
 	return false
@@ -93,7 +94,7 @@ func specs(command, subcommand string) []flagSpec {
 	if command == "probe" {
 		return append(s, flagSpec{"format", "", 1})
 	}
-	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"run-id-file", "", 1})
+	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"ui", "", 1}, flagSpec{"run-id-file", "", 1})
 	if command == "resolve" {
 		return append(s, flagSpec{"repo", "", 1})
 	}
@@ -139,7 +140,7 @@ func Parse(args []string) (Request, error) {
 // When completing a prefix, leave the current command context unnormalized
 // and skip the checks that require a complete invocation.
 func parse(args []string, optionsEnded *bool) (Request, error) {
-	r := Request{Repo: "."}
+	r := Request{Repo: ".", UI: options.UIAuto}
 	var unknown []string
 	literal := false
 	apply := func(name, value string) error {
@@ -154,6 +155,13 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			r.Action = Version
 		case "assume-yes":
 			r.Interactive = false
+		case "ui":
+			switch options.UIMode(value) {
+			case options.UIAuto, options.UIPlain, options.UIRich:
+				r.UI = options.UIMode(value)
+			default:
+				return usage("--ui must be auto, plain, or rich")
+			}
 		case "continue":
 			r.Continue = true
 		case "check":
@@ -422,7 +430,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			return r, usage("--continue cannot be combined with a target")
 		}
 		if r.Onto != nil || r.Rebase.Present() || r.Commit.Present() || r.MergeFF != "" || r.RerereAutoupdate.Present() || r.MessageFile != nil || len(r.MessageParagraphs) > 0 {
-			return r, usage("--continue only accepts --repo, --assume-yes, --quiet, --verbose, --run-id-file and --check")
+			return r, usage("--continue only accepts --repo, --assume-yes, --quiet, --verbose, --run-id-file, --ui and --check")
 		}
 	} else if r.Target == nil {
 		return r, usage("A target or --continue is required")

@@ -343,3 +343,33 @@ func TestResolveRunIDFilePreservesRepoAbbreviation(t *testing.T) {
 		t.Fatal(q, err)
 	}
 }
+
+func TestUIMode(t *testing.T) {
+	for _, test := range []struct {
+		args []string
+		mode string
+	}{
+		{[]string{"rebase", "main"}, "auto"},
+		{[]string{"merge", "--ui=rich", "topic"}, "rich"},
+		{[]string{"rebase", "--continue", "--ui", "plain"}, "plain"},
+		{[]string{"resolve", "--ui", "rich"}, "rich"},
+		{[]string{"cherry-pick", "topic", "--ui=auto", "--assume-yes"}, "auto"},
+	} {
+		request, err := Parse(test.args)
+		if err != nil || string(request.UI) != test.mode {
+			t.Errorf("Parse(%q) = %q, %v; want %q", test.args, request.UI, err, test.mode)
+		}
+		if slices.Contains(test.args, "--assume-yes") && request.Interactive {
+			t.Errorf("Parse(%q) enables interactive review with --assume-yes", test.args)
+		}
+	}
+	for _, args := range [][]string{
+		{"rebase", "main", "--ui=unknown"},
+		{"merge", "topic", "--ui"},
+		{"probe", "--ui=rich"},
+	} {
+		if _, err := Parse(args); err == nil {
+			t.Errorf("Parse(%q) accepted an invalid UI option", args)
+		}
+	}
+}

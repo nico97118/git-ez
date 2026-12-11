@@ -2,17 +2,68 @@
 # SPDX-FileCopyrightText: 2026 git-ez contributors
 # SPDX-License-Identifier: GPL-3.0-only
 """Smoke-test the installed interactive CLI with local scripted native protocols."""
-import argparse, errno, hashlib, http.server, json, os, pathlib, pty, select, signal, subprocess, tempfile, threading, time, types, zipfile
+import argparse, errno, fcntl, hashlib, http.server, json, os, pathlib, pty, select, signal, struct, subprocess, sys, tempfile, termios, threading, time, types, zipfile
 p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required=True);p.add_argument('--evidence',type=pathlib.Path,required=True);a=p.parse_args()
 binary=a.binary.resolve();results=[]
+def rich_run(argv, directory, env, steps):
+    """Drive the inline forms only after the current prompt has rendered."""
+    master, slave = pty.openpty()
+    output = bytearray()
+    position = 0
+    try:
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 90, 0, 0))
+        original = termios.tcgetattr(slave)
+        with subprocess.Popen(argv, cwd=directory, env=env, stdin=slave, stdout=slave, stderr=slave) as child:
+            try:
+                deadline = time.monotonic() + 60
+                for marker, keys in steps:
+                    while marker not in output[position:]:
+                        assert child.poll() is None and time.monotonic() < deadline, (marker, output.decode(errors='replace'))
+                        if select.select([master], [], [], .1)[0]:
+                            output.extend(os.read(master, 65536))
+                    position = len(output)
+                    # The PTY does not answer terminal capability queries. Pace
+                    # input so it does not race the next form's terminal setup.
+                    time.sleep(.6)
+                    if callable(keys):
+                        keys(child, slave)
+                    else:
+                        os.write(master, keys)
+                while child.poll() is None:
+                    assert time.monotonic() < deadline, (argv, output.decode(errors='replace'))
+                    if select.select([master], [], [], .1)[0]:
+                        output.extend(os.read(master, 65536))
+                while select.select([master], [], [], 0)[0]:
+                    output.extend(os.read(master, 65536))
+                restored = termios.tcgetattr(slave)
+                if sys.platform == 'darwin':
+                    # The Darwin tty may mark canonical input pending again.
+                    restored[3] &= ~termios.PENDIN
+                    original[3] &= ~termios.PENDIN
+                assert restored == original, (original, restored)
+                return types.SimpleNamespace(returncode=child.returncode,
+                                             stdout='', stderr=output.decode(errors='replace'))
+            finally:
+                if child.poll() is None:
+                    child.kill()
+    finally:
+        os.close(slave)
+        os.close(master)
+
+def resize_prompt(child, slave):
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 24, 45, 0, 0))
+    child.send_signal(signal.SIGWINCH)
+
 with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporary:
  root=pathlib.Path(temporary)
  bin_dir=root/'bin';bin_dir.mkdir();(bin_dir/'git-ez').symlink_to(binary)
  env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','GENKIT_','OTEL_')) and k not in ('OPENAI_API_KEY','OLLAMA_API_KEY','NO_COLOR')}
  env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',TERM='xterm-256color',PATH=str(bin_dir)+':'+env['PATH'])
  for provider in ('openai','ollama'):
-  for action in ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit'):
-   directory=root/(provider+'-'+action);directory.mkdir();requests=[]
+  plain_cases = ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit')
+  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt'):
+   action = case.removeprefix('rich-')
+   directory=root/(provider+'-'+case);directory.mkdir();requests=[]
    class Model(http.server.BaseHTTPRequestHandler):
     def log_message(self,*args):pass
     def do_POST(self):
@@ -57,12 +108,26 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
     answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n'}[action]
-    handoff=root/(provider+'-'+action+'.id')
+    handoff=root/(provider+'-'+case+'.id')
     argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
      git('config','ez.validationAttempts','1')
      argv+=['--check','printf check-feedback && grep -qx combined file.txt']
-    if action=='interrupt':
+    if case.startswith('rich-'):
+     steps = [(b'Proceed with proposed strategy', b'\r')]
+     if action == 'arbitration-answer':
+      steps += [
+       (b'Enter an instruction', b'\x1b[A\r'),
+       (b'Instruction (empty to return):', '\x1b[200~Keep strict inventory — café\nRespect both intents\x1b[201~'.encode()),
+       (b'Respect both intents', b'\r'),
+       (b'Accept proposal', b'\x1b[A\x1b[A\r'),
+      ]
+     elif action == 'interrupt':
+      steps.append((b'Accept proposal', lambda child, _: child.send_signal(signal.SIGINT)))
+     else:
+      steps += [(b'Accept proposal', resize_prompt), (b'Accept proposal', b'\x04')]
+     result = rich_run([*argv, '--ui=rich'], directory, dict(env, NO_COLOR='1'), steps)
+    elif action=='interrupt':
      child=subprocess.Popen(['git','ez',*argv[1:]],cwd=directory,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
      output=bytearray();deadline=time.monotonic()+60
      child.stdin.write(b'\n');child.stdin.flush()
@@ -94,7 +159,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      if provider=='ollama':
       run_env['NO_COLOR']='1'
      try:
-      with subprocess.Popen(argv,cwd=directory,env=run_env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=slave,text=True) as child:
+      with subprocess.Popen([*argv, '--ui=rich'],cwd=directory,env=run_env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=slave,text=True) as child:
        os.close(slave)
        slave = None
        reader = threading.Thread(target=drain, daemon=True)
@@ -114,6 +179,13 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
        os.close(slave)
       os.close(master)
     else:result=subprocess.run(argv,cwd=directory,env=env,input=answers,text=True,capture_output=True,timeout=60)
+    if case in ('rich-quit', 'rich-interrupt'):
+     assert result.returncode == (130 if action == 'interrupt' else 1), result.stderr
+     assert len(requests) == 4 and git('ls-files','--stage','-z') == index, result.stderr
+     if action == 'quit':
+      assert 'Resolution stopped by user' in result.stderr, result.stderr
+     results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':True})
+     continue
     if action.startswith('analysis-arbitration'):
      presentation=result.stdout+result.stderr
      success=action=='analysis-arbitration-answer'
@@ -129,7 +201,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      run=json.loads(records[0].read_text())
      assert len(run['arbitrations'])==1 and run['arbitrations'][0]['origin']=='analysis',run
      assert run['arbitrations'][0]['disposition']==('answered' if success else 'abandoned'),run
-     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':int(success),'result':'passed','current_conflict_state_preserved':not success})
+     results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':int(success),'result':'passed','current_conflict_state_preserved':not success})
      continue
     if action in ('arbitration','arbitration-eof'):
      presentation=result.stdout+result.stderr
@@ -140,17 +212,19 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      assert git('rev-parse','MERGE_HEAD')==git('rev-parse','feature')
      report=json.loads(git('ez','audit','show',handoff.read_text().strip(),'--format=json'))
      assert report['execution_summary']['outcome']['status']=='interrupted',report
-     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':0,'result':'passed','current_conflict_state_preserved':True})
+     results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':0,'result':'passed','current_conflict_state_preserved':True})
      continue
     if action=='arbitration-answer':
      presentation=result.stdout+result.stderr
      assert result.returncode==0 and len(requests)==5,(provider,result)
      assert 'Should backorders be allowed?' in presentation and 'Review proposed resolution' in presentation,presentation
-     assert 'Keep strict inventory' in json.dumps(requests[-1]['messages']),requests[-1]
+     expected = 'Keep strict inventory — café\nRespect both intents' if case.startswith('rich-') else 'Keep strict inventory'
+     tool_responses = [json.loads(message['content']) for message in requests[-1]['messages'] if message['role'] == 'tool']
+     assert {'terminal_user_instruction': expected} in tool_responses, tool_responses
      assert file.read_bytes()==b'partial proposal\n' and git('status','--porcelain')=='',(provider,presentation)
      report=json.loads(git('ez','audit','show',handoff.read_text().strip(),'--format=json'))
      assert report['execution_summary']['outcome']['status']=='success',report
-     results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
+     results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
     if action=='accept' and provider=='openai':
      assert '\x1b[1mConflict analysis (model-reported)\x1b[0m' in result.stderr, result.stderr
@@ -238,6 +312,6 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
          position+=span['length'];captured.append(output[span['offset']:position])
         assert position==len(output)
       assert len(captured)==2 and b'file.txt' in captured[0] and captured[1]==b'private diagnostic payload'
-    results.append({'provider':provider,'action':action,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':len(reviews),'result':'passed','current_conflict_state_preserved':not success})
+    results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':len(reviews),'result':'passed','current_conflict_state_preserved':not success})
    finally:server.shutdown();server.server_close();thread.join()
 a.evidence.parent.mkdir(parents=True,exist_ok=True);a.evidence.write_text(json.dumps({'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'real_model_requests':0,'cases':results},indent=2)+'\n');print(json.dumps({'installed_interactive_cases':len(results),'failures':0}))

@@ -233,8 +233,8 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 	if s.engine.Resolver == nil {
 		return stopped("No resolver is configured")
 	}
-	if s.reviewInput == nil {
-		s.reviewInput = review.NewInput(s.engine.In)
+	if s.interaction == nil {
+		s.interaction = review.NewInteraction(s.request.UI, s.engine.In, s.engine.Err)
 	}
 	verify := func() error {
 		if err := s.guard(head, branch, index, identity); err != nil {
@@ -530,8 +530,8 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					check = "User check: failed"
 				}
 			}
-			action, user, e := review.Prompt(s.ctx, s.reviewInput, reviewOut, review.Proposal{StageOnly: s.manual != nil, Render: display, Confidence: decision.Confidence, ValidationFailed: failed, Diagnostic: diagnostic, Validation: check, Color: color})
-			record["decision"] = action
+			action, user, e := s.interaction.ReviewProposal(s.ctx, reviewOut, review.Proposal{StageOnly: s.manual != nil, Render: display, Confidence: decision.Confidence, ValidationFailed: failed, Diagnostic: diagnostic, Validation: check, Color: color})
+			record["decision"] = string(action)
 			record["user_feedback"] = string(s.journal.Redact([]byte(user)))
 			if saveErr := s.journal.Save(); saveErr != nil {
 				return saveErr
@@ -542,7 +542,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				}
 				return stopped("Cannot read review input; proposal and Git operation preserved")
 			}
-			if action == "stop" {
+			if action == review.ProposalStop {
 				return journal.Attribute(stopped("Resolution stopped by user"), "interruption", "user_quit", "review")
 			}
 			if e = s.guard(head, branch, index, identity); e != nil {
@@ -575,7 +575,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if e = verifyReviewEvidence(j, hashes); e != nil {
 				return e
 			}
-			if action == "accept" && !failed {
+			if action == review.ProposalAccept && !failed {
 				if decision.Confidence < s.engine.Config.MinConfidence {
 					return stopped("Resolver confidence below threshold")
 				}

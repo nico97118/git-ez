@@ -542,7 +542,7 @@ function switchPart(k, slideIndex = 0) {
       title: "Rebase interactif",
       layout: "demo",
       cast: 1,
-      body: "<p><code>git ez rebase main</code></p>",
+      body: "<p><code>git ez rebase main --ui=rich</code></p>",
       note: "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le check utilisateur n’est pas demandé ; les trois contrôles sont exécutés après intégration.",
     },
     ...automaticIntro,
@@ -557,8 +557,8 @@ function switchPart(k, slideIndex = 0) {
       title: "Journal d’audit",
       layout: "demo",
       cast: 2,
-      body: "<p><code>git ez audit list</code> puis <code>git ez audit show</code> et <code>git ez audit inspect</code></p>",
-      note: "L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers.",
+      body: "<p><code>git ez audit</code> · <kbd>Enter</kbd> <span data-en='Summary'>Résumé</span> · <kbd>i</kbd> <span data-en='Assistance journal'>Journal d’assistance</span></p>",
+      note: "Ouvrir le résumé du rebase automatique avec Entrée. Quitter le pager, puis ouvrir le journal d’assistance avec i sur la même sélection.",
     },
 
     {
@@ -579,11 +579,6 @@ function switchPart(k, slideIndex = 0) {
     markers = [],
     passed = -1;
   function render(t, limit = Infinity) {
-    let lines = [[]],
-      row = 0,
-      col = 0,
-      color = "",
-      bold = false;
     const colors = {
       30: "#8492a6",
       31: "var(--red)",
@@ -594,67 +589,9 @@ function switchPart(k, slideIndex = 0) {
       36: "#80d9e8",
       37: "#E6EDF3",
     };
-    for (const [ei, e] of events.entries()) {
-      if (e[0] > t || ei > limit) break;
-      if (e[1] !== "o") continue;
-      let s = e[2];
-      for (let j = 0; j < s.length; j++) {
-        let c = s[j];
-        if (c === "\x1b") {
-          let m = s.slice(j).match(/^\x1b\[([0-?]*)([ -/]*)([@-~])/);
-          if (m) {
-            j += m[0].length - 1;
-            if (m[3] === "m") {
-              for (let n of (m[1] || "0").split(";").map(Number)) {
-                if (n === 0) {
-                  color = "";
-                  bold = false;
-                } else if (n === 1) bold = true;
-                else if (n === 39) color = "";
-                else if (colors[n]) color = colors[n];
-              }
-            } else if (m[3] === "K") {
-              if (m[1] === "2") lines[row] = [];
-              else lines[row].length = col;
-            }
-            continue;
-          }
-        }
-        if (c === "\r") {
-          col = 0;
-          continue;
-        }
-        if (c === "\n") {
-          row++;
-          lines[row] = [];
-          col = 0;
-          continue;
-        }
-        if (c === "\b") {
-          col = Math.max(0, col - 1);
-          continue;
-        }
-        if (c < " ") continue;
-        lines[row][col++] = { c, color, bold };
-      }
-    }
-    let pre = $("terminal");
+    const pre = $("terminal");
     if (!pre) return;
-    pre.innerHTML = lines
-      .map((l) =>
-        Array.from(l, (x) =>
-          x
-            ? '<span style="color:' +
-              (x.color || "#E6EDF3") +
-              ";font-weight:" +
-              (x.bold ? "700" : "400") +
-              '">' +
-              escapeHTML(x.c) +
-              "</span>"
-            : " ",
-        ).join(""),
-      )
-      .join("\n");
+    pre.innerHTML = renderCast(events, t, limit, colors);
     pre.scrollTop = pre.scrollHeight;
     $("seek").value = t;
     $("clock").textContent = t.toFixed(1) + " / " + duration.toFixed(1) + " s";
@@ -1070,6 +1007,7 @@ document.addEventListener("keydown", (event) => {
 switchPart(0);
 let language = "en";
 const dictionary = {
+  ...castChapters,
   "Que journalise git-ez ?": "What is recorded?",
   "Et si Git pouvait demander de l’aide ?": "What if Git could ask for help?",
   "Qui garde réellement le contrôle ?": "Who is actually in control?",
@@ -1465,8 +1403,8 @@ const dictionary = {
     "Show the native conflict, three files, proposal and Git continuation. The final three checks return 0, 0, 1.",
   "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le check utilisateur n’est pas demandé ; les trois contrôles sont exécutés après intégration.":
     "Show analysis, the first proposal ignoring reserved stock, revision feedback, corrected diff and acceptance. No user check was requested; three checks run after integration.",
-  "L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers.":
-    "The audit is from the automatic rebase. Success, integration complete, final validation not requested. The detailed journal shows the automatic decision, calls and diffs of three files.",
+  "Ouvrir le résumé du rebase automatique avec Entrée. Quitter le pager, puis ouvrir le journal d’assistance avec i sur la même sélection.":
+    "Open the automatic rebase summary with Enter. Close the pager, then use i to open the assistance journal for the same selection.",
   "Présenter les trois attentes avant les démonstrations. La fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Ces trois contrôles ne couvrent pas les huit tests du scénario.":
     "Present the three expectations before the demonstrations. The fixture demonstrates the user experience, not real model performance. These three checks do not cover all eight scenario tests.",
   "Rappeler les démonstrations de la partie II et la fuite mémoire de la partie I.":

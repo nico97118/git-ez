@@ -162,8 +162,11 @@ git ez audit inspect --path /path/to/copied/run
 Consultation is offline and needs no provider credentials. Native Git pager
 conventions apply. Journals explain model requests, tools, proposals, checks,
 review and application status; they do not duplicate native Git command streams.
-Each integration also saves a compact execution report. `git ez audit` and
-`git ez audit show` open the latest finalized report in this worktree.
+Each integration saves a compact execution report. On a compatible terminal,
+`git ez audit` opens the selector. Press Enter for the execution summary or
+`i` for the detailed assistance journal when available. `git ez audit list`
+prints the execution table. Use `git ez audit show` for the latest summary
+and `git ez audit inspect` for its assistance journal.
 Use `--run-id-file` and `git ez audit show <id> --format=json` to identify the
 exact invocation in CI. See the [execution report contract](docs/audit/execution-summary.md).
 

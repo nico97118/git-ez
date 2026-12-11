@@ -70,7 +70,7 @@ def main() -> None:
 
     if failures:
         raise SystemExit("\n".join(failures))
-    for script in ("app.js", "assets/casts.js", "presentation/app.js"):
+    for script in ("app.js", "assets/casts.js", "assets/terminal-player.js", "presentation/app.js"):
         subprocess.run(["node", "--check", str(ROOT / "docs" / script)], check=True)
     print("Documentation links, website paths and JavaScript syntax passed.")
 

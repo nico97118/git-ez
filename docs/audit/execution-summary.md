@@ -25,7 +25,8 @@ latest summary.
 `git ez audit show` and `git ez audit inspect` default to the most recently
 finalized execution for the current worktree. Pass an ID to select a run and
 `--repo` to select another worktree. Native-only executions have a summary but
-no assistance journal.
+no assistance journal. Use `git ez audit show <full-id> --format=json` for
+structured output in scripts.
 
 An `.audit` file is a compressed snapshot of a finalized run. Without an ID,
 export selects the latest finalized report. Without an output path, it writes

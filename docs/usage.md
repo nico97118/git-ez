@@ -99,7 +99,7 @@ without prompting.
 
 Use `--ui=rich` for inline menus and multiline guidance on a compatible terminal,
 or `--ui=plain` for text prompts, including with a screen reader. The default,
-`--ui=auto`, currently uses text prompts. Rich mode falls back to text when
+`--ui=auto`, uses text prompts for conflict review. Rich mode falls back to text when
 input or the prompt output is redirected, or when terminal capabilities are
 unavailable. The option applies to one invocation, so an operation can be
 resumed with `git ez rebase --continue --ui=plain`. `--assume-yes` retains its

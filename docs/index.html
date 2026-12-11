@@ -11,6 +11,7 @@
     <link rel="stylesheet" href="styles.css?v=2" />
     <link rel="icon" href="assets/favicon.svg" />
     <script defer src="assets/casts.js"></script>
+    <script defer src="assets/terminal-player.js"></script>
     <script defer src="app.js"></script>
   </head>
   <body>
@@ -366,11 +367,11 @@ git ez cherry-pick COMMIT</pre
             >
           </p>
           <p
-            data-fr="Utilisez --ui=rich pour les menus enrichis et la saisie multiligne sur un terminal compatible, ou --ui=plain pour les invites textuelles. Le mode auto utilise actuellement les invites textuelles. Vous pouvez choisir le mode à chaque appel, y compris avec --continue."
-            data-en="Use --ui=rich for enhanced menus and multiline input on a compatible terminal, or --ui=plain for text prompts. Auto currently uses text prompts. You can choose the mode for each invocation, including with --continue."
+            data-fr="Utilisez --ui=rich pour les menus enrichis et la saisie multiligne sur un terminal compatible, ou --ui=plain pour les invites textuelles. Le mode auto utilise les invites textuelles pour la revue des conflits. Vous pouvez choisir le mode à chaque appel, y compris avec --continue."
+            data-en="Use --ui=rich for enhanced menus and multiline input on a compatible terminal, or --ui=plain for text prompts. Auto uses text prompts for conflict review. You can choose the mode for each invocation, including with --continue."
           >
             Use --ui=rich for enhanced menus and multiline input on a compatible terminal, or
-            --ui=plain for text prompts. Auto currently uses text prompts. You can choose the mode
+            --ui=plain for text prompts. Auto uses text prompts for conflict review. You can choose the mode
             for each invocation, including with --continue.
           </p>
           <p
@@ -440,6 +441,7 @@ git rebase --continue</pre
                 <span data-fr="Copier" data-en="Copy">Copy</span>
               </button>
               <pre>
+git ez audit
 git ez audit list
 git ez audit show
 git ez audit inspect</pre
@@ -614,7 +616,7 @@ git ez audit inspect</pre
               >Interactive rebase</span
             >
           </h3>
-          <p><code>git ez rebase main</code></p>
+          <p><code>git ez rebase main --ui=rich</code></p>
           <div class="player" data-cast="1">
             <pre class="terminal" tabindex="0"></pre>
             <div class="controls">
@@ -654,10 +656,11 @@ git ez audit inspect</pre
           </div>
           <p class="context">
             <span
-              data-fr="La première proposition oublie de déduire le stock réservé. L’utilisateur demande une révision, puis accepte le diff corrigé."
-              data-en="The first proposal omits the deduction for reserved stock. The user requests a revision and accepts the corrected diff."
-              >The first proposal omits the deduction for reserved stock. The
-              user requests a revision and accepts the corrected diff.</span
+              data-fr="La synthèse présente trois fichiers. L’utilisateur ouvre le diff d’inventory.c, repère que le stock réservé reste disponible, puis demande une révision et accepte la proposition corrigée."
+              data-en="The summary lists three files. The user opens the diff for inventory.c, sees that reserved stock remains available, then requests a revision and accepts the corrected proposal."
+              >The summary lists three files. The user opens the diff for inventory.c,
+              sees that reserved stock remains available, then requests a revision
+              and accepts the corrected proposal.</span
             >
           </p>
         </div>
@@ -667,13 +670,7 @@ git ez audit inspect</pre
               >Resolution audit</span
             >
           </h3>
-          <p>
-            <code>git ez audit list</code>
-            <span data-fr="puis" data-en="then">then</span>
-            <code>git ez audit show</code>
-            <span data-fr="et" data-en="and">and</span>
-            <code>git ez audit inspect</code>
-          </p>
+          <p><code>git ez audit</code></p>
           <div class="player" data-cast="2">
             <pre class="terminal" tabindex="0"></pre>
             <div class="controls">
@@ -713,10 +710,10 @@ git ez audit inspect</pre
           </div>
           <p class="context">
             <span
-              data-fr="L’audit local consigne la décision d’acceptation, les appels au modèle et les diffs du rebase automatique."
-              data-en="The local audit records the acceptance decision, model calls and diffs for the automatic rebase."
-              >The local audit records the acceptance decision, model calls and
-              diffs for the automatic rebase.</span
+              data-fr="Dans le sélecteur, Entrée ouvre le résumé du rebase et i ouvre le journal d’assistance. Quitter le pager ramène au même audit."
+              data-en="In the selector, Enter opens the rebase summary and i opens the assistance journal. Closing the pager returns to the same audit."
+              >In the selector, Enter opens the rebase summary and i opens the
+              assistance journal. Closing the pager returns to the same audit.</span
             >
           </p>
         </div>

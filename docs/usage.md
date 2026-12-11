@@ -130,35 +130,29 @@ Git's pager settings apply, including `GIT_PAGER`
 and `pager.ez`. When the pager is disabled or unavailable, the diff is printed
 in the terminal. Acceptance applies to the whole proposal.
 
-Interactive review appears on stderr, including in quiet mode. It identifies the
-conflict set, original conflicting paths and attempt, shows the captured proposed
-diff (including supporting edits), and labels the rationale as model-reported.
-The free-form rationale includes the model's reported checks and uncertainties;
-it is not independent proof. Git-ez separately states its content/marker checks
-and whether the user check passed, failed or was not requested. Final integration
-verification remains required. Self-confidence remains in the audit and retains
-its existing admission policy, but is not displayed as an objective quality score.
+Interactive review appears on stderr, including in quiet mode. The plain
+review lists the proposed files and line counts, including supporting edits.
+Enter `v` to view the complete proposal diff or `c` to view the context for
+all conflicted files. Both use the configured pager and return to the same
+menu. When the pager is unavailable, the selected view is printed directly.
+Both modes show the model's rationale and self-reported confidence.
 
 ```text
-git-ez: Review proposed resolution
-Conflict set 1 | 1 file | Attempt 1
-  src/network.c
+Review proposed resolution · Conflict set 1
 
-Proposed diff:
-...
+Model summary
+Preserved the existing configuration validation.
 
-Resolution summary and uncertainties:
-(model-reported, not independently verified)
+Model-reported confidence: 95%
+  src/network.c  +26 -33
 
-Preserved configuration validation. Runtime behavior has not been verified.
+User check passed
 
-Validation (git-ez):
-  Proposal content and conflict-marker checks passed.
-  User check: passed
-Proposal ready for review; final integration verification remains required.
 How should git-ez proceed?
 [a] Accept proposal
 [r] Revise with feedback
+[v] View diff
+[c] View conflict
 [q] Stop assistance
 Choice:
 ```

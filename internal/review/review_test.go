@@ -22,7 +22,7 @@ func TestExplicitChoicesAndFailedCheckCannotBeAccepted(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			a, f, e := Prompt(context.Background(), NewInput(strings.NewReader(tc.input)), &out, Proposal{Display: "file\x1b[2J\rforged", Diagnostic: "failed check", Confidence: .9, ValidationFailed: tc.failed})
+			a, f, e := Prompt(context.Background(), NewInput(strings.NewReader(tc.input)), &out, Proposal{Files: []ProposalFile{{Path: "file\x1b[2J\rforged"}}, Diagnostic: "failed check", Confidence: .9, ValidationFailed: tc.failed})
 			if e != nil || a != tc.action || f != tc.feedback {
 				t.Fatal(a, f, e)
 			}

@@ -27,6 +27,11 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Show the model summary and its self-reported confidence in plain review.
+
+- In plain review, list the proposed files and line counts. Open the complete
+  diff or the context for all conflicts on demand.
+
 - Use Git’s color settings for captured proposal diffs, including when a pager is active.
 
 - Show the model-reported confidence as a percentage in the rich review action menu.

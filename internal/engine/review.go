@@ -26,7 +26,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/process"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
-	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
@@ -111,14 +110,6 @@ type capturedReview struct {
 	diff    func(io.Writer, termstyle.Color, int) error
 	files   []review.ProposalFile
 	summary string
-}
-
-func (c *capturedReview) render(out io.Writer, diffColor termstyle.Color) error {
-	color := termstyle.For(out)
-	if err := c.diff(out, diffColor, -1); err != nil {
-		return err
-	}
-	return review.WriteRationale(out, color, c.summary)
 }
 
 func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, selected []string, files []fileEvidence) (*capturedReview, map[string]reviewDigest, error) {
@@ -614,10 +605,8 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			color := termstyle.For(reviewOut)
 			heading := fmt.Sprintf("Review proposed resolution · Conflict set %d", s.result.ConflictSets)
-			replayLine := ""
 			if rebaseContext != "" {
-				replayLine = fmt.Sprintf("%s · Revision %d\n", rebaseContext, revision)
-				heading = replayLine + heading
+				heading = fmt.Sprintf("%s · Revision %d\n%s", rebaseContext, revision, heading)
 			} else if len(previous) > 0 {
 				heading += fmt.Sprintf(" · Attempt %d", len(previous)+1)
 			}
@@ -660,24 +649,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			proposal := review.Proposal{
 				StageOnly: s.manual != nil,
-				Render: func(out io.Writer) error {
-					if _, err := fmt.Fprintf(out, "\n%s\n%sConflict set %d | %s | Attempt %d\n",
-						color.Text(termstyle.Heading, "git-ez: Review proposed resolution"), replayLine, s.result.ConflictSets,
-						terminal.Count(len(stop.Conflicts), "file"), len(previous)+1); err != nil {
-						return err
-					}
-					for _, c := range stop.Conflicts {
-						if _, err := fmt.Fprintln(out, review.SafeText(string(s.journal.Redact([]byte("  "+c.Path))))); err != nil {
-							return err
-						}
-					}
-					diffColor, err := s.engine.Git.DiffColor(s.ctx, termstyle.IsTTY(out))
-					if err != nil {
-						return err
-					}
-					return captured.render(out, termstyle.Color(diffColor))
-				},
-				Files: captured.files, Summary: captured.summary, Heading: heading,
+				Files:     captured.files, Summary: captured.summary, Heading: heading,
 				Confidence: decision.Confidence, ValidationFailed: failed,
 				Diagnostic: diagnostic, Validation: check, Color: color,
 				Inspect: func(ctx context.Context, out io.Writer, index int) error {
@@ -696,7 +668,10 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				_, proposal.Files[fileIndex].ConflictContext = conflicts[path]
 			}
 			proposal.InspectConflict = func(ctx context.Context, out io.Writer, index int) error {
-				return s.showConflictContext(ctx, out, conflicts[selected[index]])
+				if index == -1 {
+					return s.showConflictContext(ctx, out, stop.Conflicts)
+				}
+				return s.showConflictContext(ctx, out, []resolver.Conflict{conflicts[selected[index]]})
 			}
 			if edited != nil {
 				proposal.UserEdited = true

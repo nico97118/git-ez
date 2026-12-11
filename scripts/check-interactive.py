@@ -61,12 +61,22 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
  pager_fixture = root / 'pager-fixture.py'
  pager_fixture.write_text("""import os, sys
 diff = sys.stdin.read()
-assert (chr(27) + '[32m+combined' in diff) == (sys.argv[1] == 'color'), diff
-assert chr(92) + 'u001b' not in diff, diff
-assert '+combined' in diff and '+delivery rule 096' in diff, diff
-scope = 'all files' if '+shipping policy' in diff else 'one file'
-if scope == 'one file':
-    assert 'shipping.txt' not in diff, diff
+if sys.argv[1] == 'plain-views':
+    if 'Git conflict context' in diff:
+        for name in ('file.txt', 'shipping.txt'):
+            for side in ('ours', 'theirs'):
+                assert f'diff --git a/base/{name} b/{side}/{name}' in diff, diff
+        scope = 'all conflicts'
+    else:
+        assert '+combined' in diff and '+delivery rule 096' in diff and '+shipping policy' in diff, diff
+        scope = 'all files'
+else:
+    assert (chr(27) + '[32m+combined' in diff) == (sys.argv[1] == 'color'), diff
+    assert chr(92) + 'u001b' not in diff, diff
+    assert '+combined' in diff and '+delivery rule 096' in diff, diff
+    scope = 'all files' if '+shipping policy' in diff else 'one file'
+    if scope == 'one file':
+        assert 'shipping.txt' not in diff, diff
 print('Pager received ' + scope, flush=True)
 with open(os.ttyname(sys.stderr.fileno())) as terminal:
     assert terminal.readline().strip() == 'q'
@@ -96,7 +106,7 @@ if command:
  long_proposal = 'combined\n' + ''.join(f'delivery rule {n:03}\n' for n in range(1, 97))
  env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',TERM='xterm-256color',PATH=str(bin_dir)+':'+env['PATH'])
  for provider in ('openai','ollama'):
-  plain_cases = ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit')
+  plain_cases = ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit', 'plain-views')
   for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed'):
    action = case.removeprefix('rich-')
    directory=root/(provider+'-'+case);directory.mkdir();requests=[]
@@ -130,17 +140,17 @@ if command:
      elif action=='accept' and number in (2,3):
       name='execute'
       arguments={'command':('git status --short' if number==2 else "printf 'private diagnostic payload'; printf 'diagnostic stderr' >&2; exit 7")}
-     elif action in ('inspect', 'edit') and number in (4, 5):
+     elif action in ('inspect', 'edit', 'plain-views') and number in (4, 5):
       name = 'read_file' if number == 4 else 'write_file'
       arguments = {'filePath': 'shipping.txt'}
       if number == 5:
        arguments['content'] = 'shipping policy\n'
      else:
-      start = 4 if action == 'accept' or (action in ('inspect', 'edit') and number >= 6) else 2
+      start = 4 if action == 'accept' or (action in ('inspect', 'edit', 'plain-views') and number >= 6) else 2
       proposal,phase=divmod(number-start,3)
       name=('read_file','write_file','finish')[phase];arguments={'filePath':'file.txt'}
       if phase==1:
-       arguments['content'] = long_proposal if action in ('inspect', 'edit') else 'bad\n' if action=='validation' and proposal==0 else 'combined\n'
+       arguments['content'] = long_proposal if action in ('inspect', 'edit', 'plain-views') else 'bad\n' if action=='validation' and proposal==0 else 'combined\n'
       if phase==2:arguments={'rationale':'Preserve both branch intents; independent checks requested where configured.','confidence':.95}
      if provider=='ollama':response={'model':'fixture','done':True,'done_reason':'stop','message':{'role':'assistant','content':'','tool_calls':[{'function':{'name':name,'arguments':arguments}}]},'prompt_eval_count':10,'eval_count':1}
      else:response={'id':'fixture','object':'chat.completion','model':'fixture','choices':[{'index':0,'finish_reason':'tool_calls','message':{'role':'assistant','content':'','tool_calls':[{'id':'call-'+str(number),'type':'function','function':{'name':name,'arguments':json.dumps(arguments)}}]}}],'usage':{'prompt_tokens':10,'completion_tokens':1}}
@@ -154,14 +164,24 @@ if command:
     initial = directory / 'unrelated.txt' if add_add else file
     initial.write_text('base\n')
     git('add', initial.name)
+    if action == 'plain-views':
+     shipping = directory / 'shipping.txt'
+     shipping.write_text('base shipping\n')
+     git('add', shipping.name)
     git('commit', '-m', 'base')
     git('checkout', '-b', 'feature')
     file.write_text('feature\n')
     git('add', file.name)
+    if action == 'plain-views':
+     shipping.write_text('feature shipping\n')
+     git('add', shipping.name)
     git('commit', '-m', 'feature')
     git('checkout', 'main')
     file.write_text('main\n')
     git('add', file.name)
+    if action == 'plain-views':
+     shipping.write_text('main shipping\n')
+     git('add', shipping.name)
     git('commit', '-m', 'main')
     if action in ('inspect', 'edit'):
      shipping = directory / 'shipping.txt'
@@ -170,7 +190,7 @@ if command:
      git('commit', '-m', 'shipping policy')
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
-    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','edit':'','context':'','failed':''}[action]
+    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','edit':'','context':'','plain-views':'','failed':''}[action]
     handoff=root/(provider+'-'+case+'.id')
     argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
@@ -248,6 +268,18 @@ if command:
       editor = [a.vim, '-Nu', 'NONE', '-i', 'NONE', '-n', '-c', 'echo "Editor ready"'] if a.vim else [sys.executable, str(editor_fixture)]
       rich_env['GIT_EDITOR'] = shlex.join(editor)
      result = rich_run([*argv, '--ui=rich'], directory, rich_env, steps)
+    elif action == 'plain-views':
+     plain_env = dict(env, NO_COLOR='1',
+                      GIT_PAGER=shlex.join([sys.executable, str(pager_fixture), 'plain-views']))
+     steps = [
+      (b'Choice:', b'\r'),
+      (b'[c] View conflict', b'v\r'),
+      (b'Pager received all files', b'q\r'),
+      (b'[c] View conflict', b'c\r'),
+      (b'Pager received all conflicts', b'q\r'),
+      (b'[c] View conflict', b'a\r'),
+     ]
+     result = rich_run([*argv, '--ui=plain'], directory, plain_env, steps)
     elif action=='interrupt':
      child=subprocess.Popen(['git','ez',*argv[1:]],cwd=directory,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
      output=bytearray();deadline=time.monotonic()+60
@@ -300,6 +332,19 @@ if command:
        os.close(slave)
       os.close(master)
     else:result=subprocess.run(argv,cwd=directory,env=env,input=answers,text=True,capture_output=True,timeout=60)
+    if case == 'plain-views':
+     presentation = result.stderr
+     assert result.returncode == 0 and len(requests) == 6, presentation
+     assert file.read_text() == long_proposal and shipping.read_text() == 'shipping policy\n', presentation
+     assert git('status', '--porcelain') == '', presentation
+     assert 'file.txt  +97 -1' in presentation and 'shipping.txt  +1 -1' in presentation, presentation
+     assert presentation.count('[c] View conflict') == 3, presentation
+     assert presentation.index('file.txt  +97 -1') < presentation.index('Pager received all files'), presentation
+     assert presentation.index('Pager received all files') < presentation.index('Pager received all conflicts'), presentation
+     assert presentation.index('Model summary') < presentation.index('Model-reported confidence: 95%') < presentation.index('Pager received all files'), presentation
+     assert 'Proposed diff:' not in presentation, presentation
+     results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
+     continue
     if case == 'rich-context':
      presentation = result.stderr
      assert result.returncode == 0 and len(requests) == 4, presentation
@@ -401,26 +446,14 @@ if command:
      assert report['execution_summary']['outcome']['status']=='success',report
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
-    if action=='accept' and provider=='openai':
+    if action == 'accept' and provider == 'openai':
      assert '\x1b[1mConflict analysis (model-reported)\x1b[0m' in result.stderr, result.stderr
      assert '\x1b[33mConflict detected' in result.stderr, result.stderr
-     assert '\x1b[32m+combined\x1b[0m' in result.stderr, result.stderr
-     assert '\n\n\x1b[1mResolution summary and uncertainties:\x1b[0m\n(model-reported, not independently verified)\n\n' in result.stderr, result.stderr
-     assert '\n\n\x1b[1mValidation (git-ez):\x1b[0m' in result.stderr, result.stderr
+     assert 'file.txt  \x1b[32m+1\x1b[0m \x1b[31m-1\x1b[0m' in result.stderr, result.stderr
     else:
-     interface = result.stderr
-     if action == 'accept':
-      # NO_COLOR applies to the interface. Git's default diff color stays
-      # enabled because the review output is attached to a terminal.
-      before, marker, tail = interface.partition('\n\x1b[1mProposed diff:')
-      patch, summary, after = tail.partition('\n\nResolution summary and uncertainties:')
-      assert marker and summary and '\x1b[32m+combined\x1b[0m' in patch, interface
-      interface = before + summary + after
-     assert all(code not in interface for code in ('\x1b[0m','\x1b[1m','\x1b[31m','\x1b[32m','\x1b[33m')), interface
+     assert all(code not in result.stderr for code in ('\x1b[0m','\x1b[1m','\x1b[31m','\x1b[32m','\x1b[33m')), result.stderr
     presentation=result.stdout+result.stderr
-    if action!='accept' or provider!='openai':
-     assert '\n\nResolution summary and uncertainties:\n(model-reported, not independently verified)\n\n' in presentation, presentation
-     assert '\n\nValidation (git-ez):' in presentation, presentation
+    assert '[v] View diff' in presentation and 'Proposed diff:' not in presentation, presentation
     for activity in (
      f'Model for conflict analysis: fixture ({provider})',
      'Checked the submitted conflict analysis',
@@ -444,12 +477,12 @@ if command:
     assert 'Agent confidence:' not in presentation,(provider,action,presentation)
     analysis_title='Conflict analysis (model-reported)'
     review_title='Review proposed resolution'
-    assert analysis_title in presentation and review_title in presentation and 'model-reported, not independently verified' in presentation,(provider,action,presentation)
+    assert analysis_title in presentation and review_title in presentation,(provider,action,presentation)
     assert presentation.index(analysis_title)<presentation.index(review_title),(provider,action,presentation)
     if action!='interrupt':assert analysis_title not in result.stdout and review_title not in result.stdout and 'Choice:\n' in result.stderr,(provider,action,result.stdout,result.stderr)
     if action=='validation':
      first_review=presentation.split(review_title,2)[1]
-     assert 'Acceptance unavailable because the check failed.' in first_review
+     assert 'User check failed. Acceptance is blocked.' in first_review
      assert '[a] Accept proposal' not in first_review and '[r] Revise with feedback' in first_review
     success=action in ('accept','revise','validation');assert result.returncode==(-signal.SIGINT if action=='interrupt' else 0 if success else 1),(provider,action,result.stdout,result.stderr)
     assert len(requests)==(7 if action in ('revise','validation') else 6 if action=='accept' else 4),(provider,action,len(requests))

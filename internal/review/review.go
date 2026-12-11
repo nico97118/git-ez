@@ -91,21 +91,20 @@ type ProposalFile struct {
 }
 
 type Proposal struct {
-	StageOnly           bool
-	Render              func(io.Writer) error
-	Inspect             func(context.Context, io.Writer, int) error // -1 selects all files
-	Edit                func(context.Context, io.Writer, int) (bool, error)
-	InspectConflict     func(context.Context, io.Writer, int) error
-	EditedFile          int // file index to focus after publishing a user revision
-	UserEdited          bool
-	Files               []ProposalFile
-	Summary             string
-	Heading             string
-	Display, Diagnostic string
-	Validation          string
-	Confidence          float64
-	ValidationFailed    bool
-	Color               termstyle.Color
+	StageOnly        bool
+	Inspect          func(context.Context, io.Writer, int) error // -1 selects all files
+	Edit             func(context.Context, io.Writer, int) (bool, error)
+	InspectConflict  func(context.Context, io.Writer, int) error
+	EditedFile       int // file index to focus after publishing a user revision
+	UserEdited       bool
+	Files            []ProposalFile
+	Summary          string
+	Heading          string
+	Diagnostic       string
+	Validation       string
+	Confidence       float64
+	ValidationFailed bool
+	Color            termstyle.Color
 }
 
 func (i *Input) choose(ctx context.Context, out io.Writer, label, menu string, _ []choice, _ string) (string, error) {
@@ -126,49 +125,38 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 		out = io.Discard
 	}
 	display := func(text string) error { _, e := fmt.Fprintln(out, SafeText(text)); return e }
-	if p.Render != nil {
-		err = p.Render(out)
-	} else {
-		err = display(p.Display)
-	}
-	if err != nil {
+	if err = writeProposalSummary(out, p); err != nil {
 		return
 	}
-	checkStyle := termstyle.Style("")
-	switch p.Validation {
-	case "User check: passed":
-		checkStyle = termstyle.Success
-	case "User check: failed":
-		checkStyle = termstyle.Failure
+	for _, file := range p.Files {
+		if _, err = fmt.Fprintln(out, "  "+formatProposalFile(file, p.Color)); err != nil {
+			return
+		}
 	}
-	if _, err = fmt.Fprintf(out, "\n%s\n  Proposal content and conflict-marker checks passed.\n  %s\n",
-		p.Color.Text(termstyle.Heading, "Validation (git-ez):"), p.Color.Text(checkStyle, SafeText(p.Validation))); err != nil {
+	if err = writeValidation(out, p); err != nil {
 		return
-	}
-	if p.ValidationFailed {
-		if _, err = fmt.Fprintln(out, SafeText(p.Diagnostic)); err != nil {
-			return
-		}
-	} else {
-		message := "Proposal ready for review; final integration verification remains required."
-		if p.StageOnly {
-			message = "Accept to stage the proposal and return control to you."
-		}
-		if err = display(message); err != nil {
-			return
-		}
 	}
 
-	menu := "[a] Accept proposal\n[r] Revise with feedback\n[q] Stop assistance"
-	choices := []choice{{"a", "Accept proposal"}, {"r", "Revise with feedback"}, {"q", "Stop assistance"}}
-	if p.ValidationFailed {
-		choices = choices[1:]
-		menu = p.Color.Text(termstyle.Failure, "Acceptance unavailable because the check failed.") +
-			"\n[r] Revise with feedback\n[q] Stop assistance"
+	var items []string
+	if !p.ValidationFailed {
+		label := "Accept proposal"
+		if p.StageOnly {
+			label = "Accept and stage"
+		}
+		items = append(items, "[a] "+label)
 	}
+	items = append(items, "[r] Revise with feedback")
+	if p.Inspect != nil {
+		items = append(items, "[v] View diff")
+	}
+	if p.InspectConflict != nil {
+		items = append(items, "[c] View conflict")
+	}
+	items = append(items, "[q] Stop assistance")
+	menu := formatMenu(p.Color, strings.Join(items, "\n"))
 	for {
 		var answer string
-		answer, err = in.choose(ctx, out, "Choice:", formatMenu(p.Color, menu), choices, "q")
+		answer, err = in.choose(ctx, out, "Choice:", menu, nil, "q")
 		if err != nil {
 			return
 		}
@@ -176,6 +164,20 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 		case "a", "accept":
 			if !p.ValidationFailed {
 				return string(ProposalAccept), "", nil
+			}
+		case "v", "view diff":
+			if p.Inspect != nil {
+				if err = p.Inspect(ctx, out, -1); err != nil {
+					return
+				}
+				continue
+			}
+		case "c", "view conflict":
+			if p.InspectConflict != nil {
+				if err = p.InspectConflict(ctx, out, -1); err != nil {
+					return
+				}
+				continue
 			}
 		case "q", "quit", "s", "stop":
 			return string(ProposalStop), "", nil
@@ -198,6 +200,17 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 	}
 }
 
+func writeProposalSummary(out io.Writer, p Proposal) error {
+	confidenceLabel := "Model-reported confidence"
+	if p.UserEdited {
+		confidenceLabel = "Model-reported confidence (before user edits)"
+	}
+	_, err := fmt.Fprintf(out, "\n%s\n\n%s\n%s\n\n%s: %.0f%%\n",
+		p.Color.Text(termstyle.Heading, p.Heading), p.Color.Text(termstyle.Heading, "Model summary"),
+		SafeText(p.Summary), confidenceLabel, p.Confidence*100)
+	return err
+}
+
 func formatProposalFile(file ProposalFile, color termstyle.Color) string {
 	line := SafeText(strings.ReplaceAll(file.Path, "\n", "\\n"))
 	if file.Changes != nil {
@@ -208,7 +221,7 @@ func formatProposalFile(file ProposalFile, color termstyle.Color) string {
 	return line
 }
 
-func writeRichValidation(out io.Writer, p Proposal) error {
+func writeValidation(out io.Writer, p Proposal) error {
 	if p.ValidationFailed {
 		if _, err := fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Failure, "User check failed. Acceptance is blocked.")); err != nil {
 			return err
@@ -224,13 +237,6 @@ func writeRichValidation(out io.Writer, p Proposal) error {
 		return err
 	}
 	return nil
-}
-
-// WriteRationale renders the captured model explanation as terminal-safe text.
-func WriteRationale(out io.Writer, color termstyle.Color, summary string) error {
-	_, err := fmt.Fprintf(out, "\n%s\n(model-reported, not independently verified)\n\n%s\n",
-		color.Text(termstyle.Heading, "Resolution summary and uncertainties:"), SafeText(summary))
-	return err
 }
 
 // WriteSafe streams UTF-8 terminal text without retaining whole artifacts.

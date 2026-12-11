@@ -19,9 +19,19 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-func (s *session) showConflictContext(ctx context.Context, out io.Writer, conflict resolver.Conflict) error {
+func (s *session) showConflictContext(ctx context.Context, out io.Writer, conflicts []resolver.Conflict) error {
 	return pager.DisplayRendered(ctx, s.engine.Git, out, func(dst io.Writer, color termstyle.Color) error {
-		return s.writeConflictContext(ctx, dst, color, conflict)
+		for index, conflict := range conflicts {
+			if index > 0 {
+				if _, err := fmt.Fprintln(dst); err != nil {
+					return err
+				}
+			}
+			if err := s.writeConflictContext(ctx, dst, color, conflict); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }
 

@@ -41,7 +41,7 @@ func TestInteractiveArbitrationResumesAndCarriesDecisionsIntoRevision(t *testing
 			}
 			var out bytes.Buffer
 			en.Err = &out
-			en.In = strings.NewReader("\n\n1\ng\nNever allow a waiver\nr\nRefine the proposal\na\n")
+			en.In = strings.NewReader("\n\n1\ng\nNever allow a waiver\nv\nr\nRefine the proposal\na\n")
 			result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "feature", Interactive: true})
 			if err != nil || !result.Integrated || result.ResolverCalls != 2 {
 				t.Fatalf("unexpected result %+v, %v\n%s", result, err, &out)

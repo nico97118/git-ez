@@ -40,16 +40,10 @@ type proposalMenu struct {
 }
 
 func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal) (string, string, error) {
-	confidenceLabel := "Model-reported confidence"
-	if p.UserEdited {
-		confidenceLabel = "Model-reported confidence (before user edits)"
-	}
-	if _, err := fmt.Fprintf(out, "\n%s\n\n%s\n%s\n\n%s: %.0f%%\n",
-		p.Color.Text(termstyle.Heading, p.Heading), p.Color.Text(termstyle.Heading, "Model summary"),
-		SafeText(p.Summary), confidenceLabel, p.Confidence*100); err != nil {
+	if err := writeProposalSummary(out, p); err != nil {
 		return "", "", err
 	}
-	if err := writeRichValidation(out, p); err != nil {
+	if err := writeValidation(out, p); err != nil {
 		return "", "", err
 	}
 

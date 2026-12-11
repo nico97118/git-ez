@@ -22,7 +22,11 @@ func (r richInput) choose(ctx context.Context, out io.Writer, label, _ string, c
 		options = append(options, huh.NewOption(item.label, item.key))
 	}
 	field := huh.NewSelect[string]().Title(label).Options(options...).Value(&selected)
-	if err := r.run(ctx, out, field); err != nil {
+	keys := richKeys()
+	if len(choices) <= 4 {
+		keys.Select.Filter.SetEnabled(false)
+	}
+	if err := r.run(ctx, out, field, keys); err != nil {
 		return "", err
 	}
 	return selected, nil
@@ -31,21 +35,35 @@ func (r richInput) choose(ctx context.Context, out io.Writer, label, _ string, c
 func (r richInput) prompt(ctx context.Context, out io.Writer, label string) (string, error) {
 	var value string
 	field := huh.NewText().Title(label).ExternalEditor(false).CharLimit(0).Value(&value)
-	if err := r.run(ctx, out, field); err != nil {
+	if err := r.run(ctx, out, field, richKeys()); err != nil {
 		return "", err
 	}
 	return strings.TrimSpace(value), nil
 }
 
-func (r richInput) run(ctx context.Context, out io.Writer, field huh.Field) error {
+func richKeys() *huh.KeyMap {
+	keys := huh.NewDefaultKeyMap()
+	keys.Quit.SetKeys("ctrl+c", "ctrl+d")
+	keys.Select.Submit.SetHelp("enter", "select")
+	keys.Text.Submit.SetHelp("enter", "send")
+	return keys
+}
+
+func richTheme(dark bool) *huh.Styles {
+	styles := huh.ThemeCharm(dark)
+	styles.Focused.SelectSelector = styles.Focused.SelectSelector.SetString("❯ ")
+	styles.Focused.SelectedOption = styles.Focused.SelectedOption.Bold(true)
+	return styles
+}
+
+func (r richInput) run(ctx context.Context, out io.Writer, field huh.Field, keys *huh.KeyMap) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	keys := huh.NewDefaultKeyMap()
-	keys.Quit.SetKeys("ctrl+c", "ctrl+d")
 	form := huh.NewForm(huh.NewGroup(field)).
 		WithInput(r.in).
 		WithOutput(out).
+		WithTheme(huh.ThemeFunc(richTheme)).
 		WithKeyMap(keys)
 	err := form.RunWithContext(ctx)
 	if ctx.Err() != nil {

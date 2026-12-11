@@ -16,7 +16,10 @@ import (
 func PromptAnalysis(ctx context.Context, in promptInput, out io.Writer, analysis *resolver.Analysis, color termstyle.Color, display func(string) string) (action, guidance string, err error) {
 	menu := "[Enter] Proceed with proposed strategy\n[g] Provide guidance\n[q] Stop assistance"
 	choices := []choice{{"", "Proceed with proposed strategy"}, {"g", "Provide guidance"}, {"q", "Stop assistance"}}
-	selected := ""
+	selected, title := "", "Choice:"
+	if _, rich := in.(richInput); rich {
+		title = "Next step"
+	}
 	switch {
 	case analysis == nil:
 		choices = []choice{{"r", "Retry analysis"}, {"p", "Generate without analysis"}, {"q", "Stop assistance"}}
@@ -44,7 +47,7 @@ func PromptAnalysis(ctx context.Context, in promptInput, out io.Writer, analysis
 		}
 	}
 	for {
-		answer, readErr := in.choose(ctx, out, "Choice:", formatMenu(color, menu), choices, selected)
+		answer, readErr := in.choose(ctx, out, title, formatMenu(color, menu), choices, selected)
 		if readErr != nil {
 			return "", "", readErr
 		}

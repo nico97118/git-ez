@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 git-ez contributors
 # SPDX-License-Identifier: GPL-3.0-only
 """Smoke-test the installed interactive CLI with local scripted native protocols."""
-import argparse, errno, fcntl, hashlib, http.server, json, os, pathlib, pty, select, signal, struct, subprocess, sys, tempfile, termios, threading, time, types, zipfile
+import argparse, errno, fcntl, hashlib, http.server, json, os, pathlib, pty, select, shlex, signal, struct, subprocess, sys, tempfile, termios, threading, time, types, zipfile
 p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required=True);p.add_argument('--evidence',type=pathlib.Path,required=True);a=p.parse_args()
 binary=a.binary.resolve();results=[]
 def rich_run(argv, directory, env, steps):
@@ -58,10 +58,22 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
  root=pathlib.Path(temporary)
  bin_dir=root/'bin';bin_dir.mkdir();(bin_dir/'git-ez').symlink_to(binary)
  env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','GENKIT_','OTEL_')) and k not in ('OPENAI_API_KEY','OLLAMA_API_KEY','NO_COLOR')}
+ pager_fixture = root / 'pager-fixture.py'
+ pager_fixture.write_text("""import os, sys
+diff = sys.stdin.read()
+assert '+combined' in diff and '+delivery rule 096' in diff, diff
+scope = 'all files' if '+shipping policy' in diff else 'one file'
+if scope == 'one file':
+    assert 'shipping.txt' not in diff, diff
+print('Pager received ' + scope, flush=True)
+with open(os.ttyname(sys.stderr.fileno())) as terminal:
+    assert terminal.readline().strip() == 'q'
+""")
+ long_proposal = 'combined\n' + ''.join(f'delivery rule {n:03}\n' for n in range(1, 97))
  env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',TERM='xterm-256color',PATH=str(bin_dir)+':'+env['PATH'])
  for provider in ('openai','ollama'):
   plain_cases = ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit')
-  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt'):
+  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-failed'):
    action = case.removeprefix('rich-')
    directory=root/(provider+'-'+case);directory.mkdir();requests=[]
    class Model(http.server.BaseHTTPRequestHandler):
@@ -82,6 +94,8 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      elif action.startswith('arbitration') and number==4:
       name='request_arbitration'
       arguments={'kind':'conflicting_intents','ours_intent':'Reject backorders.','theirs_intent':'Allow backorders.','reason':'These policies are mutually exclusive.','question':'Should backorders be allowed?'}
+      if case == 'rich-arbitration-answer':
+       arguments['options'] = [{'label':'Reject excess orders', 'instruction':'Keep strict inventory.', 'consequence':'Orders beyond stock will be rejected.'}]
      elif action.startswith('arbitration') and number in (2,3):
       name='read_file' if number==2 else 'write_file'
       arguments={'filePath':'file.txt'}
@@ -92,10 +106,17 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      elif action=='accept' and number in (2,3):
       name='execute'
       arguments={'command':('git status --short' if number==2 else "printf 'private diagnostic payload'; printf 'diagnostic stderr' >&2; exit 7")}
+     elif action == 'inspect' and number in (4, 5):
+      name = 'read_file' if number == 4 else 'write_file'
+      arguments = {'filePath': 'shipping.txt'}
+      if number == 5:
+       arguments['content'] = 'shipping policy\n'
      else:
-      proposal,phase=divmod(number-(4 if action=='accept' else 2),3)
+      start = 4 if action == 'accept' or (action == 'inspect' and number >= 6) else 2
+      proposal,phase=divmod(number-start,3)
       name=('read_file','write_file','finish')[phase];arguments={'filePath':'file.txt'}
-      if phase==1:arguments['content']='bad\n' if action=='validation' and proposal==0 else 'combined\n'
+      if phase==1:
+       arguments['content'] = long_proposal if action == 'inspect' else 'bad\n' if action=='validation' and proposal==0 else 'combined\n'
       if phase==2:arguments={'rationale':'Preserve both branch intents; independent checks requested where configured.','confidence':.95}
      if provider=='ollama':response={'model':'fixture','done':True,'done_reason':'stop','message':{'role':'assistant','content':'','tool_calls':[{'function':{'name':name,'arguments':arguments}}]},'prompt_eval_count':10,'eval_count':1}
      else:response={'id':'fixture','object':'chat.completion','model':'fixture','choices':[{'index':0,'finish_reason':'tool_calls','message':{'role':'assistant','content':'','tool_calls':[{'id':'call-'+str(number),'type':'function','function':{'name':name,'arguments':json.dumps(arguments)}}]}}],'usage':{'prompt_tokens':10,'completion_tokens':1}}
@@ -105,14 +126,24 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
    try:
     git('init','-b','main');git('config','user.name','Test');git('config','user.email','test@example.invalid');git('config','commit.gpgSign','false')
     file=directory/'file.txt';file.write_text('base\n');git('add','file.txt');git('commit','-m','base');git('checkout','-b','feature');file.write_text('feature\n');git('commit','-am','feature');git('checkout','main');file.write_text('main\n');git('commit','-am','main')
+    if action == 'inspect':
+     shipping = directory / 'shipping.txt'
+     shipping.write_text('old policy\n')
+     git('add', 'shipping.txt')
+     git('commit', '-m', 'shipping policy')
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
-    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n'}[action]
+    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','failed':''}[action]
     handoff=root/(provider+'-'+case+'.id')
     argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
      git('config','ez.validationAttempts','1')
      argv+=['--check','printf check-feedback && grep -qx combined file.txt']
+    elif action == 'inspect':
+     argv += ['--check', 'true']
+    elif action == 'failed':
+     git('config', 'ez.validationAttempts', '1')
+     argv += ['--check', "printf 'Inventory test failed'; exit 1"]
     if case.startswith('rich-'):
      steps = [(b'Proceed with proposed strategy', b'\r')]
      if action == 'arbitration-answer':
@@ -120,13 +151,27 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
        (b'Enter an instruction', b'\x1b[A\r'),
        (b'Instruction (empty to return):', '\x1b[200~Keep strict inventory — café\nRespect both intents\x1b[201~'.encode()),
        (b'Respect both intents', b'\r'),
-       (b'Accept proposal', b'\x1b[A\x1b[A\r'),
+       (b'Tab Files', b'\r'),
       ]
+     elif action == 'inspect':
+      steps += [
+       (b'Tab Files', b'\tv'),
+       (b'Pager received one file', b'q\r'),
+       (b'Proposed files', b'\t'),
+       (b'Tab File', b'\t\x1b[B\x1b[B\r'),
+       (b'Pager received all files', b'q\r'),
+       (b'Proposed files', b'\t\r'),
+      ]
+     elif action == 'failed':
+      steps.append((b'Tab Files', b'\x1b[C\r'))
      elif action == 'interrupt':
       steps.append((b'Accept proposal', lambda child, _: child.send_signal(signal.SIGINT)))
      else:
       steps += [(b'Accept proposal', resize_prompt), (b'Accept proposal', b'\x04')]
-     result = rich_run([*argv, '--ui=rich'], directory, dict(env, NO_COLOR='1'), steps)
+     rich_env = dict(env, NO_COLOR='1')
+     if action == 'inspect':
+      rich_env['GIT_PAGER'] = shlex.join([sys.executable, str(pager_fixture)])
+     result = rich_run([*argv, '--ui=rich'], directory, rich_env, steps)
     elif action=='interrupt':
      child=subprocess.Popen(['git','ez',*argv[1:]],cwd=directory,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,start_new_session=True)
      output=bytearray();deadline=time.monotonic()+60
@@ -179,11 +224,31 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
        os.close(slave)
       os.close(master)
     else:result=subprocess.run(argv,cwd=directory,env=env,input=answers,text=True,capture_output=True,timeout=60)
-    if case in ('rich-quit', 'rich-interrupt'):
+    if case == 'rich-inspect':
+     presentation = result.stderr
+     assert result.returncode == 0 and len(requests) == 6, presentation
+     assert file.read_text() == long_proposal and git('status','--porcelain') == '', presentation
+     summary = presentation.index('Model summary')
+     validation = presentation.index('User check passed')
+     confidence = presentation.index('Model-reported confidence: 95%')
+     inspect = presentation.index('Proposed files')
+     single = presentation.index('Pager received one file')
+     complete = presentation.index('Pager received all files')
+     assert summary < confidence < validation < inspect < single < complete < presentation.rindex('Proposed files'), presentation
+     assert 'file.txt  +97 -1' in presentation and '❯' in presentation, presentation
+     assert presentation.count('Pager received ') == 2, presentation
+     assert 'Proposed diff:' not in presentation[:inspect], presentation
+     results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
+     continue
+    if case in ('rich-quit', 'rich-interrupt', 'rich-failed'):
      assert result.returncode == (130 if action == 'interrupt' else 1), result.stderr
      assert len(requests) == 4 and git('ls-files','--stage','-z') == index, result.stderr
      if action == 'quit':
       assert 'Resolution stopped by user' in result.stderr, result.stderr
+      assert 'User check: not requested' not in result.stderr and 'Proposal ready for review' not in result.stderr, result.stderr
+     if action == 'failed':
+      assert 'User check failed. Acceptance is blocked.' in result.stderr, result.stderr
+      assert 'Inventory test failed' in result.stderr and 'Accept proposal' not in result.stderr, result.stderr
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':True})
      continue
     if action.startswith('analysis-arbitration'):
@@ -218,6 +283,9 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
      presentation=result.stdout+result.stderr
      assert result.returncode==0 and len(requests)==5,(provider,result)
      assert 'Should backorders be allowed?' in presentation and 'Review proposed resolution' in presentation,presentation
+     if case == 'rich-arbitration-answer':
+      assert 'Reject excess orders' in presentation and 'Orders beyond stock will be rejected.' in presentation, presentation
+      assert '[1] Reject excess orders' not in presentation and 'Decision required:' not in presentation, presentation
      expected = 'Keep strict inventory — café\nRespect both intents' if case.startswith('rich-') else 'Keep strict inventory'
      tool_responses = [json.loads(message['content']) for message in requests[-1]['messages'] if message['role'] == 'tool']
      assert {'terminal_user_instruction': expected} in tool_responses, tool_responses

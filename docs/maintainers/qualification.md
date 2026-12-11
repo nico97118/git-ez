@@ -149,7 +149,10 @@ arbitration with Unicode input, proposal acceptance, and interruption with
 Control-D or SIGINT without staging. It also resizes an active review and
 checks terminal attributes after rich-mode exits. On Darwin, the kernel's
 pending canonical input flag (PENDIN) may differ after restoring termios.
-Rich-to-text fallback is exercised with redirected input. Before
+The rich review fixture also verifies that the proposal summary and validation
+precede the action menu, a pager receives the complete captured proposal, and
+quitting it returns to the same review before acceptance. Rich-to-text
+fallback is exercised with redirected input. Before
 enabling rich prompts under `--ui=auto`, qualify both modes on supported release
 systems. On a real terminal, verify resize, SSH and terminal multiplexing, the
 plain flow with a screen reader, and rich prompt cancellation and restoration.

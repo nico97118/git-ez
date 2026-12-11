@@ -79,3 +79,13 @@ func TestColoredDiffEscapesArtifactControlsAndResetsLines(t *testing.T) {
 		}
 	}
 }
+
+func TestProposalFileColorsLineChanges(t *testing.T) {
+	file := ProposalFile{Path: "shipping.txt", Changes: &LineChanges{Added: 24, Deleted: 24}}
+	if got := formatProposalFile(file, true); got != "shipping.txt  \x1b[32m+24\x1b[0m \x1b[31m-24\x1b[0m" {
+		t.Fatalf("unexpected file label: %q", got)
+	}
+	if got := formatProposalFile(file, false); got != "shipping.txt  +24 -24" {
+		t.Fatalf("unexpected plain file label: %q", got)
+	}
+}

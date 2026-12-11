@@ -76,9 +76,25 @@ func SafeText(s string) string {
 	return out.String()
 }
 
+// LineChanges counts additions and deletions in the captured diff.
+type LineChanges struct {
+	Added, Deleted uint64
+}
+
+// ProposalFile describes a file in the captured proposal. Changes is nil
+// when line counts are unavailable.
+type ProposalFile struct {
+	Path    string
+	Changes *LineChanges
+}
+
 type Proposal struct {
 	StageOnly           bool
 	Render              func(io.Writer) error
+	Inspect             func(context.Context, io.Writer, int) error // -1 selects all files
+	Files               []ProposalFile
+	Summary             string
+	Heading             string
 	Display, Diagnostic string
 	Validation          string
 	Confidence          float64
@@ -136,6 +152,7 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 			return
 		}
 	}
+
 	menu := "[a] Accept proposal\n[r] Revise with feedback\n[q] Stop assistance"
 	choices := []choice{{"a", "Accept proposal"}, {"r", "Revise with feedback"}, {"q", "Stop assistance"}}
 	if p.ValidationFailed {
@@ -173,6 +190,41 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 			return
 		}
 	}
+}
+
+func formatProposalFile(file ProposalFile, color termstyle.Color) string {
+	line := SafeText(strings.ReplaceAll(file.Path, "\n", "\\n"))
+	if file.Changes != nil {
+		added := color.Text(termstyle.Success, fmt.Sprintf("+%d", file.Changes.Added))
+		deleted := color.Text(termstyle.Failure, fmt.Sprintf("-%d", file.Changes.Deleted))
+		line += "  " + added + " " + deleted
+	}
+	return line
+}
+
+func writeRichValidation(out io.Writer, p Proposal) error {
+	if p.ValidationFailed {
+		if _, err := fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Failure, "User check failed. Acceptance is blocked.")); err != nil {
+			return err
+		}
+		if p.Diagnostic != "" {
+			_, err := fmt.Fprintln(out, SafeText(p.Diagnostic))
+			return err
+		}
+		return nil
+	}
+	if p.Validation == "User check: passed" {
+		_, err := fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Success, "User check passed"))
+		return err
+	}
+	return nil
+}
+
+// WriteRationale renders the captured model explanation as terminal-safe text.
+func WriteRationale(out io.Writer, color termstyle.Color, summary string) error {
+	_, err := fmt.Fprintf(out, "\n%s\n(model-reported, not independently verified)\n\n%s\n",
+		color.Text(termstyle.Heading, "Resolution summary and uncertainties:"), SafeText(summary))
+	return err
 }
 
 // WriteSafe streams UTF-8 terminal text without retaining whole artifacts.

@@ -57,10 +57,15 @@ var errPromptAborted = errors.New("terminal prompt aborted")
 // NewInteraction selects one input implementation for the entire session.
 // Auto uses text until the rich path has completed platform qualification.
 func NewInteraction(mode options.UIMode, in io.Reader, out io.Writer) Interaction {
-	if mode == options.UIRich && termstyle.IsTTY(in) && termstyle.Capable(out) {
+	if RichAvailable(mode, in, out) {
 		return interaction{input: richInput{in: in}}
 	}
 	return interaction{input: NewInput(in)}
+}
+
+// RichAvailable reports whether the requested UI can use interactive terminal forms.
+func RichAvailable(mode options.UIMode, in io.Reader, out io.Writer) bool {
+	return mode == options.UIRich && termstyle.IsTTY(in) && termstyle.Capable(out)
 }
 
 func (i interaction) ReviewAnalysis(ctx context.Context, out io.Writer, analysis *resolver.Analysis, color termstyle.Color, display func(string) string) (AnalysisDecision, string, error) {
@@ -80,7 +85,13 @@ func (i interaction) RequestArbitration(ctx context.Context, out io.Writer, requ
 }
 
 func (i interaction) ReviewProposal(ctx context.Context, out io.Writer, proposal Proposal) (ProposalDecision, string, error) {
-	action, feedback, err := Prompt(ctx, i.input, out, proposal)
+	var action, feedback string
+	var err error
+	if input, rich := i.input.(richInput); rich && proposal.Inspect != nil {
+		action, feedback, err = input.reviewProposal(ctx, out, proposal)
+	} else {
+		action, feedback, err = Prompt(ctx, i.input, out, proposal)
+	}
 	if errors.Is(err, errPromptAborted) {
 		return ProposalStop, "", nil
 	}

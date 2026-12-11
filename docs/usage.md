@@ -105,6 +105,17 @@ unavailable. The option applies to one invocation, so an operation can be
 resumed with `git ez rebase --continue --ui=plain`. `--assume-yes` retains its
 usual behavior in all UI modes.
 
+Rich proposal review shows the model summary, user check result, and proposed
+files. The proposal actions have focus first. Use Left, Right, and Enter to
+choose an action. Tab or Shift+Tab switches between the actions and files.
+In the file list, use Up and Down to select a file or **All files**, then
+press Enter or `v` to open the captured diff in the pager. Quit the pager to
+return to the same selection. A failed check blocks acceptance and shows the
+reason.
+Git's pager settings apply, including `GIT_PAGER`
+and `pager.ez`. When the pager is disabled or unavailable, the diff is printed
+in the terminal. Acceptance applies to the whole proposal.
+
 Interactive review appears on stderr, including in quiet mode. It identifies the
 conflict set, original conflicting paths and attempt, shows the captured proposed
 diff (including supporting edits), and labels the rationale as model-reported.

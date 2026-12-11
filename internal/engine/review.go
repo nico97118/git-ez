@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -21,6 +22,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
+	"github.com/nico97118/git-ez-go/internal/pager"
 	"github.com/nico97118/git-ez-go/internal/process"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
@@ -105,17 +107,33 @@ type reviewDigest struct {
 	Bytes int64
 }
 
-func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, selected []string, files []fileEvidence) (func(io.Writer) error, map[string]reviewDigest, error) {
-	if e := s.proposalDiff(j, selected); e != nil {
+type capturedReview struct {
+	diff    func(io.Writer, termstyle.Color, int) error
+	files   []review.ProposalFile
+	summary string
+}
+
+func (c *capturedReview) render(out io.Writer) error {
+	color := termstyle.For(out)
+	if err := c.diff(out, color, -1); err != nil {
+		return err
+	}
+	return review.WriteRationale(out, color, c.summary)
+}
+
+func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, selected []string, files []fileEvidence) (*capturedReview, map[string]reviewDigest, error) {
+	if e := s.proposalDiff(j, "worktree.diff", selected); e != nil {
 		return nil, nil, e
 	}
 	names := []string{"worktree.diff", "files.json", "decision.json"}
 	manifests := []map[string]any{}
-	type retainedFile struct{ path, artifact string }
-	var withoutDiff []retainedFile
-	visible := make(map[string]bool)
+	type retainedFile struct{ path, artifact, diff string }
+	var retained []retainedFile
+	individualDiffs := len(files) > 1 && review.RichAvailable(s.request.UI, s.engine.In, s.engine.Err)
+	changes := make(map[string]*review.LineChanges)
+	captured := &capturedReview{summary: string(j.Redact([]byte(decision.Rationale)))}
 	if s.request.Interactive {
-		args := append([]string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z", "HEAD", "--"}, selected...)
+		args := append([]string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", "HEAD", "--"}, selected...)
 		result, err := s.engine.Git.Checked(s.ctx, args...)
 		if err != nil {
 			return nil, nil, err
@@ -124,8 +142,17 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 		if err != nil {
 			return nil, nil, err
 		}
-		for _, path := range paths {
-			visible[path] = true
+		for _, record := range paths {
+			fields := strings.SplitN(record, "\t", 3)
+			if len(fields) != 3 {
+				return nil, nil, stopped("Cannot read proposal diff statistics")
+			}
+			added, addErr := strconv.ParseUint(fields[0], 10, 64)
+			removed, removeErr := strconv.ParseUint(fields[1], 10, 64)
+			changes[fields[2]] = nil
+			if addErr == nil && removeErr == nil {
+				changes[fields[2]] = &review.LineChanges{Added: added, Deleted: removed}
+			}
 		}
 	}
 	for i, f := range files {
@@ -146,8 +173,22 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 			record["redacted"] = string(j.Redact([]byte(*f.Content))) != *f.Content
 			names = append(names, name)
 		}
-		if s.request.Interactive && !visible[f.Path] {
-			withoutDiff = append(withoutDiff, retainedFile{f.Path, artifact})
+		if s.request.Interactive {
+			stat, visible := changes[f.Path]
+			path := string(j.Redact([]byte(f.Path)))
+			file := retainedFile{path: path, artifact: artifact}
+			if visible {
+				file.diff = "worktree.diff"
+				if individualDiffs {
+					file.diff = fmt.Sprintf("file-%04d.diff", i+1)
+					if err := s.proposalDiff(j, file.diff, []string{f.Path}); err != nil {
+						return nil, nil, err
+					}
+					names = append(names, file.diff)
+				}
+			}
+			retained = append(retained, file)
+			captured.files = append(captured.files, review.ProposalFile{Path: path, Changes: stat})
 		}
 	}
 	if e := j.JSON("files.json", manifests); e != nil {
@@ -162,20 +203,34 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 		}
 		hashes[name] = reviewDigest{Hash: hash, Bytes: size}
 	}
-	render := func(out io.Writer) error {
-		color := termstyle.For(out)
-		if _, e := fmt.Fprintln(out, "\n"+color.Text(termstyle.Heading, "Proposed diff:")); e != nil {
-			return e
+	captured.diff = func(out io.Writer, color termstyle.Color, index int) error {
+		diff := "worktree.diff"
+		shown := retained
+		if index >= 0 {
+			shown = retained[index : index+1]
+			diff = shown[0].diff
 		}
-		source, e := j.OpenEvidence("worktree.diff")
-		if e != nil {
-			return e
+		if diff != "" {
+			heading := "Proposed diff:"
+			if index >= 0 {
+				heading += " " + review.SafeText(shown[0].path)
+			}
+			if _, err := fmt.Fprintln(out, "\n"+color.Text(termstyle.Heading, heading)); err != nil {
+				return err
+			}
+			source, err := j.OpenEvidence(diff)
+			if err != nil {
+				return err
+			}
+			if err = errors.Join(review.WriteDiff(out, source, color), source.Close()); err != nil {
+				return err
+			}
 		}
-		if e = errors.Join(review.WriteDiff(out, source, color), source.Close()); e != nil {
-			return e
-		}
-		for _, file := range withoutDiff {
-			path := review.SafeText(string(j.Redact([]byte(file.path))))
+		for _, file := range shown {
+			if file.diff != "" {
+				continue
+			}
+			path := review.SafeText(file.path)
 			if file.artifact == "" {
 				if _, err := fmt.Fprintln(out, "\n"+color.Text(termstyle.Heading, "Proposed deletion:")+" "+path); err != nil {
 					return err
@@ -196,12 +251,10 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 				return err
 			}
 		}
-		_, e = fmt.Fprintf(out, "\n%s\n(model-reported, not independently verified)\n\n%s\n",
-			color.Text(termstyle.Heading, "Resolution summary and uncertainties:"),
-			review.SafeText(string(j.Redact([]byte(decision.Rationale)))))
-		return e
+		return nil
 	}
-	return render, hashes, nil
+
+	return captured, hashes, nil
 }
 
 func verifyReviewEvidence(j *journal.Journal, hashes map[string]reviewDigest) error {
@@ -484,7 +537,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					return stopped("Validation changed proposal files; review requires a check that preserves the proposal")
 				}
 			}
-			display, hashes, e := s.captureReview(j, decision, selected, files)
+			captured, hashes, e := s.captureReview(j, decision, selected, files)
 			if e != nil {
 				return e
 			}
@@ -519,9 +572,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				reviewOut = io.Discard
 			}
 			color := termstyle.For(reviewOut)
-			fmt.Fprintf(reviewOut, "\n%s\nConflict set %d | %s | Attempt %d\n", color.Text(termstyle.Heading, "git-ez: Review proposed resolution"), s.result.ConflictSets, terminal.Count(len(stop.Conflicts), "file"), len(previous)+1)
-			for _, c := range stop.Conflicts {
-				fmt.Fprintln(reviewOut, review.SafeText(string(s.journal.Redact([]byte("  "+c.Path)))))
+			heading := fmt.Sprintf("Review proposed resolution · Conflict set %d", s.result.ConflictSets)
+			if len(previous) > 0 {
+				heading += fmt.Sprintf(" · Attempt %d", len(previous)+1)
 			}
 			check := "User check: not requested"
 			if len(s.request.Validation) > 0 {
@@ -530,7 +583,30 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					check = "User check: failed"
 				}
 			}
-			action, user, e := s.interaction.ReviewProposal(s.ctx, reviewOut, review.Proposal{StageOnly: s.manual != nil, Render: display, Confidence: decision.Confidence, ValidationFailed: failed, Diagnostic: diagnostic, Validation: check, Color: color})
+			proposal := review.Proposal{
+				StageOnly: s.manual != nil,
+				Render: func(out io.Writer) error {
+					fmt.Fprintf(out, "\n%s\nConflict set %d | %s | Attempt %d\n", color.Text(termstyle.Heading, "git-ez: Review proposed resolution"), s.result.ConflictSets, terminal.Count(len(stop.Conflicts), "file"), len(previous)+1)
+					for _, c := range stop.Conflicts {
+						if _, err := fmt.Fprintln(out, review.SafeText(string(s.journal.Redact([]byte("  "+c.Path))))); err != nil {
+							return err
+						}
+					}
+					return captured.render(out)
+				},
+				Files: captured.files, Summary: captured.summary, Heading: heading,
+				Confidence: decision.Confidence, ValidationFailed: failed,
+				Diagnostic: diagnostic, Validation: check, Color: color,
+				Inspect: func(ctx context.Context, out io.Writer, index int) error {
+					if err := verifyReviewEvidence(j, hashes); err != nil {
+						return err
+					}
+					return pager.DisplayRendered(ctx, s.engine.Git, out, func(dst io.Writer) error {
+						return captured.diff(dst, color, index)
+					})
+				},
+			}
+			action, user, e := s.interaction.ReviewProposal(s.ctx, reviewOut, proposal)
 			record["decision"] = string(action)
 			record["user_feedback"] = string(s.journal.Redact([]byte(user)))
 			if saveErr := s.journal.Save(); saveErr != nil {
@@ -689,7 +765,7 @@ func (s *session) captureFailedAttempt(j *journal.Journal, stages git.Conflicts,
 		record["truncated"] = false
 	}
 	if _, e := os.Lstat(filepath.Join(j.Directory, "worktree.diff")); os.IsNotExist(e) {
-		diffErr := s.proposalDiff(j, unique(names))
+		diffErr := s.proposalDiff(j, "worktree.diff", unique(names))
 		if cleanupUncertain(diffErr) {
 			return diffErr
 		}
@@ -699,8 +775,8 @@ func (s *session) captureFailedAttempt(j *journal.Journal, stages git.Conflicts,
 
 // proposalDiff streams complete mandatory proposal evidence, independently of
 // model context capacity. IO/resource failures prevent approval.
-func (s *session) proposalDiff(j *journal.Journal, paths []string) error {
-	out, e := j.Capture("worktree.diff")
+func (s *session) proposalDiff(j *journal.Journal, name string, paths []string) error {
+	out, e := j.Capture(name)
 	if e != nil {
 		return e
 	}

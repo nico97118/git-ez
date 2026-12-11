@@ -18,6 +18,15 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Show the model-reported confidence as a percentage in the rich review action menu.
+
+- In rich review, highlight the selected action and failed checks, and keep
+  arbitration options next to their consequences. Show line additions in green
+  and deletions in red in the proposal summary.
+
+- In rich review, focus the proposal actions first. Tab switches between the
+  actions and the file list. Closing the diff pager returns to the same file.
+
 - Leave the working tree and index in their current state when assistance stops
   or fails, including partial edits and any entries Git has already staged.
   Interactive revisions still restart from the original tracked conflict state.

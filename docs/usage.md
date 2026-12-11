@@ -11,8 +11,8 @@ at a verified subsequent rebase conflict.
 Integration commands (`merge`, `rebase`, `cherry-pick`, including `--continue`)
 accept `--quiet`/`-q` and `--verbose`/`-v`. Both control git-ez reporting. Quiet additionally passes native `--quiet` to
 initial merge/rebase commands and direct `commit` calls used by assisted
-resolution. Verbose is not forwarded to Git. The last verbosity option wins. Pass one shell command string to `--check`. `audit show --verbose` retains its
-existing evidence-expansion meaning. Probe uses `--format=text` (the default)
+resolution. Verbose is not forwarded to Git. The last verbosity option wins. Pass one shell command string to `--check`.
+Probe uses `--format=text` (the default)
 or `--format=json` to select its stdout report.
 
 Default output reports conflict sets, configured provider/model, resolution
@@ -97,35 +97,62 @@ The guidance stays with this conflict set through proposal revisions. The
 existing review and validation still apply before staging. Use `--assume-yes` (`-y`) to start with resolution and apply eligible proposals
 without prompting.
 
-Interactive review appears on stderr, including in quiet mode. It identifies the
-conflict set, original conflicting paths and attempt, shows the captured proposed
-diff (including supporting edits), and labels the rationale as model-reported.
-The free-form rationale includes the model's reported checks and uncertainties;
-it is not independent proof. Git-ez separately states its content/marker checks
-and whether the user check passed, failed or was not requested. Final integration
-verification remains required. Self-confidence remains in the audit and retains
-its existing admission policy, but is not displayed as an objective quality score.
+Use `--ui=rich` for inline menus and multiline guidance on a compatible terminal,
+or `--ui=plain` for text prompts, including with a screen reader. The default,
+`--ui=auto`, uses text prompts for conflict review. Rich mode falls back to text when
+input or the prompt output is redirected, or when terminal capabilities are
+unavailable. The option applies to one invocation, so an operation can be
+resumed with `git ez rebase --continue --ui=plain`. `--assume-yes` retains its
+usual behavior in all UI modes.
+
+During a rebase, proposal review shows the replay step, commit subject, and
+proposal revision. The total is shown when Git provides it.
+
+Rich proposal review shows the model summary, user check result, and proposed
+files. The proposal actions have focus first. Use Left, Right, and Enter to
+choose an action. Tab or Shift+Tab switches between the actions and files.
+In the file list, use Up and Down to select a file or **All files**, then
+press Enter or `v` to open the captured diff in the pager. Quit the pager to
+return to the same selection. A failed check blocks acceptance and shows the
+reason. Press `e` on an existing proposed file to open a private copy in the
+editor selected by Git. The review returns to the same file when the editor
+closes. Saving changes creates a new proposal revision and reruns configured
+checks before it can be accepted. The confidence shown after an edit refers
+to the model's original proposal. If saved changes cannot be applied, the
+terminal reports where to find the copy.
+
+Press `c` on a conflicted file to see the two Git patches from the base
+to ours and from the base to theirs. During a rebase, ours is the rebased
+history and theirs is the commit being replayed. A missing base is shown
+explicitly. Quit the pager to return to the same file.
+
+Git's pager settings apply, including `GIT_PAGER`
+and `pager.ez`. When the pager is disabled or unavailable, the diff is printed
+in the terminal. Acceptance applies to the whole proposal.
+
+Interactive review appears on stderr, including in quiet mode. The plain
+review lists the proposed files and line counts, including supporting edits.
+Enter `v` to view the complete proposal diff or `c` to view the context for
+all conflicted files. Both use the configured pager and return to the same
+menu. When the pager is unavailable, the selected view is printed directly.
+Both modes show the model's rationale and self-reported confidence.
 
 ```text
-git-ez: Review proposed resolution
-Conflict set 1 | 1 file | Attempt 1
-  src/network.c
+Review proposed resolution · Conflict set 1
 
-Proposed diff:
-...
+Model summary
+Preserved the existing configuration validation.
 
-Resolution summary and uncertainties:
-(model-reported, not independently verified)
+Model-reported confidence: 95%
+  src/network.c  +26 -33
 
-Preserved configuration validation. Runtime behavior has not been verified.
+User check passed
 
-Validation (git-ez):
-  Proposal content and conflict-marker checks passed.
-  User check: passed
-Proposal ready for review; final integration verification remains required.
 How should git-ez proceed?
 [a] Accept proposal
 [r] Revise with feedback
+[v] View diff
+[c] View conflict
 [q] Stop assistance
 Choice:
 ```
@@ -176,10 +203,11 @@ Use `git ez probe --format=json` for the original structured report. Audit pager
 Git-ez styles human-readable output when the destination stream is a terminal
 and `TERM` is set to a value other than `dumb`. Bold identifies headings, green
 marks success, yellow highlights conflicts and uncertainty, and red marks
-failures. Proposed diffs use green additions and red removals. Each status also
-has a text label. Set nonempty `NO_COLOR` to disable color and emphasis across
-git-ez. Redirected streams, JSON, version output and the path printed by
-`audit export` have no styling. For colored audits with a custom pager, use a
+failures. Each status also has a text label. Set nonempty `NO_COLOR` to disable
+git-ez interface styling. Proposal diffs follow Git's color settings
+(`color.diff`, `color.ui`, and `color.pager`). When colored, they use green
+additions and red removals. JSON, version output, and the path printed by
+`audit export` have no styling. For colored output in a custom pager, use a
 pager that supports ANSI colors, such as `less -R`.
 
 On a capable stderr terminal, active model/tool/check stages use an ASCII spinner

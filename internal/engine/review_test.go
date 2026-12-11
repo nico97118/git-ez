@@ -250,7 +250,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 			if !strings.Contains(presentation.String(), "Check in progress") || !strings.Contains(presentation.String(), "Validation failed") || strings.Contains(presentation.String(), key) {
 				t.Fatal(presentation.String())
 			}
-			if !success && (strings.Contains(presentation.String(), "[a] Accept") || !strings.Contains(presentation.String(), "Acceptance unavailable because the check failed.")) {
+			if !success && (strings.Contains(presentation.String(), "[a] Accept") || !strings.Contains(presentation.String(), "User check failed. Acceptance is blocked.")) {
 				t.Fatal(presentation.String())
 			}
 			metrics := summary(t, r)
@@ -367,7 +367,7 @@ func TestInteractiveStagesHintedPathsAndRejectsWrongExecutableMode(t *testing.T)
 			var reviewOutput bytes.Buffer
 			en.Out = io.Discard
 			en.Err = &reviewOutput
-			en.In = strings.NewReader("a\n")
+			en.In = strings.NewReader("v\na\n")
 			r, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
 			if kind == "mode-mismatch" {
 				if e == nil || r.Integrated ||
@@ -447,6 +447,8 @@ func TestInteractiveMultipleRebaseStopsAndGlobalFiles(t *testing.T) {
 			}
 			en := newEngine(t, g, f)
 			en.Out = io.Discard
+			var output bytes.Buffer
+			en.Err = &output
 			en.In = strings.NewReader("r\nrevise first\na\na\n")
 			q := engine.Request{Operation: "rebase", Target: "main", Interactive: true}
 			if kind == "global-files" {
@@ -467,6 +469,15 @@ func TestInteractiveMultipleRebaseStopsAndGlobalFiles(t *testing.T) {
 			}
 			reviews := view(t, r)["reviews"].([]any)
 			if kind == "multiple-stops" {
+				for _, want := range []string{
+					"Rebase 1/2 · feature · Revision 1\nReview proposed resolution · Conflict set 1",
+					"Rebase 1/2 · feature · Revision 2\nReview proposed resolution · Conflict set 1",
+					"Rebase 2/2 · second · Revision 1\nReview proposed resolution · Conflict set 2",
+				} {
+					if !strings.Contains(output.String(), want) {
+						t.Fatalf("missing %q in review output:\n%s", want, &output)
+					}
+				}
 				if len(reviews) != 3 {
 					t.Fatal("review rounds lost", reviews)
 				}

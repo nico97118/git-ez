@@ -10,6 +10,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
@@ -19,9 +20,25 @@ import (
 
 // ShowExecution uses a full ID as a direct lookup. The human-oriented
 // discovery path remains available for detailed audits and abbreviated IDs.
-func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine, verbose bool, out io.Writer) (bool, error) {
+func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine, inspect bool, out, destination io.Writer) (bool, error) {
 	if path != nil {
-		return false, nil
+		directory, err := filepath.EvalSymlinks(*path)
+		if err != nil {
+			return true, err
+		}
+		root, err := openRoot(directory)
+		if err != nil {
+			return true, err
+		}
+		defer root.Close()
+		report, err := readExecutionAt(root, directory, "")
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		if err != nil {
+			return true, err
+		}
+		return true, renderExecutionView(report, machine, inspect, out, destination)
 	}
 	gitdir, err := g.GitDir(ctx)
 	if err != nil {
@@ -36,7 +53,24 @@ func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine,
 	case machine:
 		return true, fmt.Errorf("JSON output requires a full execution report ID")
 	default:
-		return false, nil
+		runs, discoverErr := discover(ctx, g, nil, true)
+		if discoverErr != nil {
+			return true, discoverErr
+		}
+		var match string
+		for _, run := range runs {
+			candidate := text(run.data["id"])
+			if strings.HasPrefix(candidate, *id) {
+				if match != "" {
+					return true, fmt.Errorf("Ambiguous audit run identifier; use a longer prefix")
+				}
+				match = candidate
+			}
+		}
+		if match == "" || !journal.IsExecutionID(match) {
+			return false, nil
+		}
+		report, err = loadExecution(gitdir, match)
 	}
 	if os.IsNotExist(err) {
 		if id == nil {
@@ -50,17 +84,21 @@ func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine,
 	if err != nil {
 		return true, err
 	}
-	if verbose && report.AuditPath != nil {
+	return true, renderExecutionView(report, machine, inspect, out, destination)
+}
+
+func renderExecutionView(report journal.ExecutionReport, machine, inspect bool, out, destination io.Writer) error {
+	if inspect {
+		if report.AuditPath == nil {
+			return fmt.Errorf("No assistance journal was recorded for %s", report.Summary.ExecutionID)
+		}
 		detailed, err := decodeRun(filepath.Dir(*report.AuditPath))
 		if err != nil {
-			return true, err
+			return err
 		}
-		return true, renderTo(detailed, true, out, termstyle.For(out))
+		return renderTo(detailed, true, out, termstyle.For(destination))
 	}
-	if machine || id == nil || report.AuditPath == nil {
-		return true, renderExecution(out, report, machine)
-	}
-	return false, nil
+	return renderExecution(out, report, machine, termstyle.For(destination))
 }
 
 func openAuditPath(path string) (*os.Root, error) {
@@ -80,6 +118,10 @@ func loadExecution(gitdir, id string) (journal.ExecutionReport, error) {
 }
 
 func readExecution(root *os.Root, gitdir, id string) (journal.ExecutionReport, error) {
+	return readExecutionAt(root, journal.AuditDir(gitdir, id), id)
+}
+
+func readExecutionAt(root *os.Root, directory, id string) (journal.ExecutionReport, error) {
 	var report journal.ExecutionReport
 	raw, err := read(root, journal.ExecutionReportName, metadataLimit)
 	if err != nil {
@@ -88,11 +130,14 @@ func readExecution(root *os.Root, gitdir, id string) (journal.ExecutionReport, e
 	if err = json.Unmarshal(raw, &report); err != nil {
 		return report, err
 	}
-	if report.SchemaVersion != 1 || report.Summary.SchemaVersion != 1 || report.Summary.ExecutionID != id {
+	if id == "" {
+		id = report.Summary.ExecutionID
+	}
+	if report.SchemaVersion != 1 || report.Summary.SchemaVersion != 1 || !journal.IsExecutionID(id) || report.Summary.ExecutionID != id {
 		return report, fmt.Errorf("Invalid execution report for %s", id)
 	}
 	if report.AuditPath != nil {
-		path := filepath.Join(journal.AuditDir(gitdir, id), "run.json")
+		path := filepath.Join(directory, "run.json")
 		report.AuditPath = &path
 	}
 	return report, nil
@@ -140,12 +185,11 @@ func latestExecution(gitdir string) (journal.ExecutionReport, error) {
 	return selected, nil
 }
 
-func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool) error {
+func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool, color termstyle.Color) error {
 	if machine {
 		return json.NewEncoder(out).Encode(report)
 	}
 	s := report.Summary
-	color := termstyle.For(out)
 	_, err := fmt.Fprintf(out, "%s %s\nOperation: %s\nStatus: %s (exit %d)\nIntegration completed: %t\nFinal validation: %s\nConflicts: %d observed, %d resolved by the model, %d unconfirmed\n",
 		color.Text(termstyle.Heading, "Audit ID:"), review.SafeText(s.ExecutionID), review.SafeText(s.Operation.Type),
 		color.Text(statusStyle(s.Outcome.Status), review.SafeText(s.Outcome.Status)),

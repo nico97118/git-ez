@@ -14,22 +14,39 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-func PromptArbitration(ctx context.Context, in *Input, out io.Writer, request resolver.ArbitrationRequest, display func(string) string) (resolver.ArbitrationResponse, error) {
-	heading := termstyle.For(out).Text(termstyle.Warning, "Human arbitration required")
-	if _, err := fmt.Fprintf(out, "\n%s\n  Ours: %s\n  Theirs: %s\n  Dilemma: %s\n  Decision required: %s\n\n",
+func PromptArbitration(ctx context.Context, in promptInput, out io.Writer, request resolver.ArbitrationRequest, display func(string) string) (resolver.ArbitrationResponse, error) {
+	color := termstyle.For(out)
+	heading := color.Text(termstyle.Warning, "Human arbitration required")
+	_, rich := in.(richInput)
+	title := "Arbitration choice:"
+	if rich {
+		title = display(request.Question)
+		if _, err := fmt.Fprintf(out, "\n%s\n\n  %s  %s\n  %s  %s\n\n%s\n",
+			heading, color.Text(termstyle.Heading, "Ours"), display(request.OursIntent),
+			color.Text(termstyle.Heading, "Theirs"), display(request.TheirsIntent),
+			display(request.Reason)); err != nil {
+			return resolver.ArbitrationResponse{}, err
+		}
+	} else if _, err := fmt.Fprintf(out, "\n%s\n  Ours: %s\n  Theirs: %s\n  Dilemma: %s\n  Decision required: %s\n\n",
 		heading, display(request.OursIntent), display(request.TheirsIntent), display(request.Reason), display(request.Question)); err != nil {
 		return resolver.ArbitrationResponse{}, err
 	}
+	choices := make([]choice, 0, len(request.Options)+2)
 	for i, option := range request.Options {
-		if _, err := fmt.Fprintf(out, "[%d] %s\n    %s\n", i+1, display(option.Label), display(option.Consequence)); err != nil {
+		label := display(option.Label)
+		consequence := display(option.Consequence)
+		if rich {
+			label += "\n  " + consequence
+		} else if _, err := fmt.Fprintf(out, "[%d] %s\n    %s\n", i+1, label, consequence); err != nil {
 			return resolver.ArbitrationResponse{}, err
 		}
+		choices = append(choices, choice{strconv.Itoa(i + 1), label})
 	}
-	if _, err := fmt.Fprintln(out, "[g] Enter an instruction\n[q] Stop assistance"); err != nil {
-		return resolver.ArbitrationResponse{}, err
-	}
+	menu := "[g] Enter an instruction\n[q] Stop assistance\n"
+	choices = append(choices, choice{"g", "Enter an instruction"}, choice{"q", "Stop assistance"})
 	for {
-		answer, err := in.prompt(ctx, out, "Arbitration choice:")
+		answer, err := in.choose(ctx, out, title, menu, choices, "q")
+		menu = ""
 		if err != nil || answer == "q" {
 			return resolver.ArbitrationResponse{}, err
 		}

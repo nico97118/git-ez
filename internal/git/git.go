@@ -157,6 +157,15 @@ func (c Client) Text(ctx context.Context, args ...string) (string, error) {
 	}
 	return strings.TrimSpace(string(r.Stdout)), nil
 }
+
+// DiffColor resolves color.diff and its color.ui fallback with Git's own rules.
+func (c Client) DiffColor(ctx context.Context, stdoutIsTTY bool) (bool, error) {
+	// The caller supplies the effective terminal state, including color.pager.
+	c.Env = append(c.environment(false), "GIT_PAGER_IN_USE=false")
+	result, err := c.Text(ctx, "config", "--get-colorbool", "color.diff", strconv.FormatBool(stdoutIsTTY))
+	return result == "true", err
+}
+
 func (c Client) Foreground(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, args ...string) (process.Result, error) {
 	return process.Run(ctx, process.Request{Args: append([]string{"git"}, args...), Dir: c.Dir, Env: c.environment(false), Stdin: stdin, Stdout: stdout, Stderr: stderr, Foreground: true})
 }

@@ -1,4 +1,5 @@
 const dictionary = {
+  ...castChapters,
   "Au-delà des conflits Git.": "Beyond Git conflicts.",
   "Et si l’IA nous aidait à intégrer du code plutôt qu’à en écrire toujours plus ?":
     "What if AI helped us integrate code instead of just writing more of it?",
@@ -448,15 +449,7 @@ document.querySelectorAll(".player").forEach((root) => {
     id === "terminal"
       ? root.querySelector(".terminal")
       : root.querySelector("[data-" + id + "]");
-  function escape(s) {
-    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
   function render(t, limit = Infinity) {
-    let lines = [[]],
-      row = 0,
-      col = 0,
-      color = "",
-      bold = false;
     const colors = {
       30: "#8492a6",
       31: "#f08b8b",
@@ -467,67 +460,9 @@ document.querySelectorAll(".player").forEach((root) => {
       36: "#80d9e8",
       37: "#E6EDF3",
     };
-    for (const [ei, e] of events.entries()) {
-      if (e[0] > t || ei > limit) break;
-      if (e[1] !== "o") continue;
-      let s = e[2];
-      for (let j = 0; j < s.length; j++) {
-        let c = s[j];
-        if (c === "\x1b") {
-          let m = s.slice(j).match(/^\x1b\[([0-?]*)([ -/]*)([@-~])/);
-          if (m) {
-            j += m[0].length - 1;
-            if (m[3] === "m") {
-              for (let n of (m[1] || "0").split(";").map(Number)) {
-                if (n === 0) {
-                  color = "";
-                  bold = false;
-                } else if (n === 1) bold = true;
-                else if (n === 39) color = "";
-                else if (colors[n]) color = colors[n];
-              }
-            } else if (m[3] === "K") {
-              if (m[1] === "2") lines[row] = [];
-              else lines[row].length = col;
-            }
-            continue;
-          }
-        }
-        if (c === "\r") {
-          col = 0;
-          continue;
-        }
-        if (c === "\n") {
-          row++;
-          lines[row] = [];
-          col = 0;
-          continue;
-        }
-        if (c === "\b") {
-          col = Math.max(0, col - 1);
-          continue;
-        }
-        if (c < " ") continue;
-        lines[row][col++] = { c, color, bold };
-      }
-    }
-    let pre = $("terminal");
+    const pre = $("terminal");
     if (!pre) return;
-    pre.innerHTML = lines
-      .map((l) =>
-        Array.from(l, (x) =>
-          x
-            ? '<span style="color:' +
-              (x.color || "#E6EDF3") +
-              ";font-weight:" +
-              (x.bold ? "700" : "400") +
-              '">' +
-              escape(x.c) +
-              "</span>"
-            : " ",
-        ).join(""),
-      )
-      .join("\n");
+    pre.innerHTML = renderCast(events, t, limit, colors);
     pre.scrollTop = pre.scrollHeight;
     $("seek").value = t;
     $("clock").textContent = t.toFixed(1) + " / " + duration.toFixed(1) + " s";
@@ -543,6 +478,12 @@ document.querySelectorAll(".player").forEach((root) => {
     o.textContent = m[0].toFixed(1) + " s · " + m[2];
     chapter.append(o);
   });
+  function setMarker(index) {
+    const marker = $("marker");
+    marker.dataset.fr = markers[index]?.[2] ?? "";
+    marker.dataset.en = castChapters[marker.dataset.fr] ?? marker.dataset.fr;
+    marker.textContent = marker.dataset[language];
+  }
   function label() {
     const t = play.querySelector("[data-fr]");
     if (t) {
@@ -570,7 +511,7 @@ document.querySelectorAll(".player").forEach((root) => {
       pos = markers[k][0];
       render(pos, events.indexOf(markers[k]));
       chapter.value = k;
-      $("marker").textContent = translate(markers[k][2]);
+      setMarker(k);
       if ($("pause").checked) {
         stop();
         return;
@@ -592,7 +533,7 @@ document.querySelectorAll(".player").forEach((root) => {
       pos = 0;
       passed = -1;
       chapter.value = -1;
-      $("marker").textContent = "";
+      setMarker(-1);
     }
     playing = true;
     label();
@@ -604,7 +545,7 @@ document.querySelectorAll(".player").forEach((root) => {
     pos = 0;
     passed = -1;
     chapter.value = -1;
-    $("marker").textContent = "";
+    setMarker(-1);
     render(0);
   };
   seek.oninput = () => {
@@ -612,7 +553,7 @@ document.querySelectorAll(".player").forEach((root) => {
     pos = +seek.value;
     passed = markers.filter((m) => m[0] <= pos).length - 1;
     chapter.value = passed;
-    $("marker").textContent = passed < 0 ? "" : translate(markers[passed][2]);
+    setMarker(passed);
     render(pos);
   };
   chapter.onchange = () => {
@@ -620,7 +561,7 @@ document.querySelectorAll(".player").forEach((root) => {
     passed = +chapter.value;
     pos = passed < 0 ? 0 : markers[passed][0];
     render(pos, passed < 0 ? Infinity : events.indexOf(markers[passed]));
-    $("marker").textContent = passed < 0 ? "" : translate(markers[passed][2]);
+    setMarker(passed);
   };
   render(0);
 });

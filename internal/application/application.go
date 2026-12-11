@@ -19,7 +19,9 @@ import (
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/options"
 	"github.com/nico97118/git-ez-go/internal/resolver"
+	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
@@ -29,10 +31,44 @@ type Application struct {
 	Version  string
 }
 
+func displayAuditText(ctx context.Context, g git.Client, q cli.Request, streams cli.Streams) (int, error) {
+	report, err := os.CreateTemp("", "git-ez-audit-report-")
+	if err != nil {
+		return 1, err
+	}
+	defer os.Remove(report.Name())
+	defer report.Close()
+	inspect := q.AuditCommand == "inspect"
+	if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
+		err = audit.ShowArchive(ctx, *q.AuditPath, false, inspect, report, streams.Out)
+	} else {
+		handled := false
+		if q.AuditCommand == "show" || inspect {
+			handled, err = audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, false, inspect, report, streams.Out)
+		}
+		if err == nil && !handled {
+			err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, inspect, streams.Err, report, streams.Out)
+		}
+	}
+	if err != nil {
+		return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
+	}
+	if _, err = report.Seek(0, io.SeekStart); err != nil {
+		return 1, err
+	}
+	if err = audit.DisplayReader(ctx, g, report, streams.Out, streams.Err); err != nil {
+		return failure.ExitCode(err), err
+	}
+	return 0, nil
+}
+
 func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Streams, execution *reportData) (int, error) {
 	if q.Command == "audit" {
 		if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
-			if err := audit.ShowArchive(ctx, *q.AuditPath, q.Format == "json", q.Verbose, streams.Out); err != nil {
+			if q.Format != "json" {
+				return displayAuditText(ctx, git.Client{Dir: q.Repo}, q, streams)
+			}
+			if err := audit.ShowArchive(ctx, *q.AuditPath, true, false, streams.Out, streams.Out); err != nil {
 				return 2, failure.Wrap(failure.Precondition, "Cannot read audit archive: "+err.Error(), err)
 			}
 			return 0, nil
@@ -51,32 +87,33 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 			}
 			return 0, nil
 		}
-		if q.AuditCommand == "show" {
-			handled, reportErr := audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, q.Format == "json", q.Verbose, streams.Out)
-			if reportErr != nil {
-				return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+reportErr.Error(), reportErr)
+		if q.AuditCommand == "" && q.UI != options.UIPlain &&
+			termstyle.IsTTY(streams.Out) && review.RichAvailable(options.UIRich, streams.In, streams.Err) {
+			err := audit.Browse(ctx, g, streams.In, streams.Err, func(id string, inspect bool) error {
+				selected := q
+				selected.AuditCommand, selected.RunID = "show", &id
+				if inspect {
+					selected.AuditCommand = "inspect"
+				}
+				_, err := displayAuditText(ctx, g, selected, streams)
+				return err
+			})
+			if err != nil {
+				return failure.ExitCode(err), err
 			}
-			if handled {
-				return 0, nil
+			return 0, nil
+		}
+		if q.AuditCommand == "" {
+			q.AuditCommand = "show"
+		}
+		if q.Format == "json" {
+			_, err := audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, true, false, streams.Out, streams.Out)
+			if err != nil {
+				return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
 			}
+			return 0, nil
 		}
-		report, err := os.CreateTemp("", "git-ez-audit-report-")
-		if err != nil {
-			return 1, err
-		}
-		defer os.Remove(report.Name())
-		defer report.Close()
-		err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, q.Verbose, streams.Err, report, streams.Out)
-		if err != nil {
-			return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
-		}
-		if _, err = report.Seek(0, io.SeekStart); err != nil {
-			return 1, err
-		}
-		if err = audit.DisplayReader(ctx, g, report, streams.Out, streams.Err); err != nil {
-			return failure.ExitCode(err), err
-		}
-		return 0, nil
+		return displayAuditText(ctx, g, q, streams)
 	}
 	g, e := git.New(q.Repo)
 	if e != nil {
@@ -136,7 +173,7 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 	if q.Check != "" {
 		validation = []string{"/bin/sh", "-c", q.Check}
 	}
-	r, e := en.Run(ctx, engine.Request{Operation: q.Command, Target: target, Onto: q.Onto, Rebase: q.Rebase, Commit: q.Commit, MergeFF: q.MergeFF, Rerere: q.RerereAutoupdate, Validation: validation, Continue: q.Continue, Interactive: q.Interactive, Quiet: q.Quiet})
+	r, e := en.Run(ctx, engine.Request{Operation: q.Command, Target: target, Onto: q.Onto, Rebase: q.Rebase, Commit: q.Commit, MergeFF: q.MergeFF, Rerere: q.RerereAutoupdate, Validation: validation, Continue: q.Continue, Interactive: q.Interactive, UI: q.UI, Quiet: q.Quiet})
 	if execution != nil {
 		execution.result = r
 		execution.secret = en.Config.ResolvedAPIKey(nil)

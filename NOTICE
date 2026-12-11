@@ -2,7 +2,7 @@ git-ez
 Copyright 2026 git-ez contributors
 Project-owned source is licensed GPL-3.0-only; see LICENSE.
 
-Genkit and the OpenAI Go SDK, and their linked dependencies, retain their own
+Genkit, the OpenAI Go SDK, Huh and their linked dependencies retain their own
 licenses. Exact classifications are recorded in third_party/licenses.csv.
 Complete retained license texts are under third_party/licenses/.
 Go's LICENSE, PATENTS and relevant bundled third-party terms are under third_party/go/.

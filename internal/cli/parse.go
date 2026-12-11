@@ -49,6 +49,7 @@ type Request struct {
 	Verbose               bool
 	Quiet                 bool
 	Format                string
+	UI                    options.UIMode
 }
 
 func usage(message string) error { return failure.New(failure.Usage, message) }
@@ -61,11 +62,11 @@ type flagSpec struct {
 const optionalValue = 2
 
 var commands = []string{"rebase", "merge", "cherry-pick", "resolve", "probe", "audit", "completion", "man"}
-var auditCommands = []string{"list", "show", "export"}
+var auditCommands = []string{"list", "show", "inspect", "export"}
 
 func continuationOption(name string) bool {
 	switch name {
-	case "help", "continue", "repo", "assume-yes", "quiet", "verbose", "run-id-file", "check":
+	case "help", "continue", "repo", "assume-yes", "quiet", "verbose", "run-id-file", "check", "ui":
 		return true
 	}
 	return false
@@ -82,8 +83,14 @@ func specs(command, subcommand string) []flagSpec {
 		if subcommand == "export" {
 			return append(s, flagSpec{"output", "o", 1})
 		}
+		if subcommand == "" || subcommand == "list" {
+			s = append(s, flagSpec{"ui", "", 1})
+		}
 		if subcommand == "show" {
-			return append(s, flagSpec{"path", "", 1}, flagSpec{"verbose", "", 0}, flagSpec{"format", "", 1}, flagSpec{"latest", "", 0})
+			s = append(s, flagSpec{"format", "", 1})
+		}
+		if subcommand == "show" || subcommand == "inspect" {
+			return append(s, flagSpec{"path", "", 1}, flagSpec{"latest", "", 0})
 		}
 		return s
 	}
@@ -93,7 +100,7 @@ func specs(command, subcommand string) []flagSpec {
 	if command == "probe" {
 		return append(s, flagSpec{"format", "", 1})
 	}
-	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"run-id-file", "", 1})
+	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"ui", "", 1}, flagSpec{"run-id-file", "", 1})
 	if command == "resolve" {
 		return append(s, flagSpec{"repo", "", 1})
 	}
@@ -139,7 +146,7 @@ func Parse(args []string) (Request, error) {
 // When completing a prefix, leave the current command context unnormalized
 // and skip the checks that require a complete invocation.
 func parse(args []string, optionsEnded *bool) (Request, error) {
-	r := Request{Repo: "."}
+	r := Request{Repo: ".", UI: options.UIAuto}
 	var unknown []string
 	literal := false
 	apply := func(name, value string) error {
@@ -154,6 +161,13 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			r.Action = Version
 		case "assume-yes":
 			r.Interactive = false
+		case "ui":
+			switch options.UIMode(value) {
+			case options.UIAuto, options.UIPlain, options.UIRich:
+				r.UI = options.UIMode(value)
+			default:
+				return usage("--ui must be auto, plain, or rich")
+			}
 		case "continue":
 			r.Continue = true
 		case "check":
@@ -273,6 +287,9 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 					return r, e
 				}
 				if flag.name == "" {
+					if r.Command == "audit" && name == "verbose" {
+						return r, usage("Use git ez audit inspect to read the detailed journal")
+					}
 					if name == "check" {
 						return r, usage("--check is only supported after rebase, merge or cherry-pick")
 					}
@@ -409,9 +426,6 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 		return r, nil
 	}
 	if r.Command == "audit" {
-		if r.AuditCommand == "" {
-			r.AuditCommand = "show"
-		}
 		return r, nil
 	}
 	if r.Command == "probe" || r.Command == "resolve" {
@@ -422,7 +436,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			return r, usage("--continue cannot be combined with a target")
 		}
 		if r.Onto != nil || r.Rebase.Present() || r.Commit.Present() || r.MergeFF != "" || r.RerereAutoupdate.Present() || r.MessageFile != nil || len(r.MessageParagraphs) > 0 {
-			return r, usage("--continue only accepts --repo, --assume-yes, --quiet, --verbose, --run-id-file and --check")
+			return r, usage("--continue only accepts --repo, --assume-yes, --quiet, --verbose, --run-id-file, --ui and --check")
 		}
 	} else if r.Target == nil {
 		return r, usage("A target or --continue is required")
@@ -439,9 +453,6 @@ func (r Request) Prepare() (Request, error) {
 	}
 	if r.Latest && (r.RunID != nil || r.AuditPath != nil) {
 		return r, usage("--latest cannot be combined with --path or a run identifier")
-	}
-	if r.Format == "json" && r.AuditCommand == "show" && r.Verbose {
-		return r, usage("--verbose requires text audit output")
 	}
 	if r.AuditPath != nil && r.Format == "json" && filepath.Ext(*r.AuditPath) != ".audit" {
 		return r, usage("--path requires text audit output")

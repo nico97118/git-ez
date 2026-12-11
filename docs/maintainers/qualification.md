@@ -144,6 +144,21 @@ a managed check. These checks use synthetic local providers/processes, not real
 models. Cross-compilation alone does not establish native terminal behavior on a
 target platform; run the native suites and installed checks on each release target.
 
+The installed interactive fixture exercises explicit rich mode for analysis,
+arbitration with Unicode input, proposal acceptance, and interruption with
+Control-D or SIGINT without staging. It also resizes an active review and
+checks terminal attributes after rich-mode exits. On Darwin, the kernel's
+pending canonical input flag (PENDIN) may differ after restoring termios.
+The rich review fixture also verifies that the proposal summary and validation
+precede the action menu, a pager receives the complete captured proposal, and
+quitting it returns to the same review before acceptance. Rich-to-text
+fallback is exercised with redirected input. Before
+enabling rich prompts under `--ui=auto`, qualify both modes on supported release
+systems. On a real terminal, verify resize, SSH and terminal multiplexing, the
+plain flow with a screen reader, and rich prompt cancellation and restoration.
+Cancellation must leave the next prompt able to read input in the same process,
+and progress animations must release the terminal before a form starts.
+
 Native quiet forwarding must use documented flags without discarding stdout or
 stderr or changing continuation commands. `TestQuietUsesNativeFlagsOnSuccessfulMergeAndRebase`
 checks silent native success and unchanged default output in real repositories;

@@ -140,3 +140,12 @@ func appendToggle(args []string, name string, t Toggle) []string {
 	}
 	return args
 }
+
+// UIMode selects the presentation for conflict assistance prompts.
+type UIMode string
+
+const (
+	UIAuto  UIMode = "auto"
+	UIPlain UIMode = "plain"
+	UIRich  UIMode = "rich"
+)

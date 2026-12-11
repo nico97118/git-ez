@@ -16,11 +16,11 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
   result=subprocess.run([str(binary),*argv],cwd=repo,env=env,capture_output=True,text=True,timeout=15)
   assert 'schema-v4' not in result.stdout and (result.returncode==0)==(argv[-1]=='list'),(argv,result.stdout,result.stderr)
   cases.append(dict(case='shared audit excluded from '+' '.join(argv),exit_code=result.returncode,pager_invocations=0))
- for flags in ([],['--verbose']):
-  result=subprocess.run([str(binary),'audit','show','--path',str(destination),*flags],cwd=repo,env=env,capture_output=True,text=True,timeout=15)
-  assert result.returncode==0 and 'schema-v4' in result.stdout and 'synthetic-reference-secret' not in result.stdout,(flags,result.stdout,result.stderr)
-  if flags:assert 'git diff' in result.stdout and 'fixture-message' in result.stdout
-  cases.append(dict(case='redirected explicit audit '+' '.join(flags),exit_code=0,pager_invocations=0))
+ for action in ('show', 'inspect'):
+  result=subprocess.run([str(binary),'audit',action,'--path',str(destination)],cwd=repo,env=env,capture_output=True,text=True,timeout=15)
+  assert result.returncode==0 and 'schema-v4' in result.stdout and 'synthetic-reference-secret' not in result.stdout,(action,result.stdout,result.stderr)
+  if action == 'inspect':assert 'git diff' in result.stdout and 'fixture-message' in result.stdout
+  cases.append(dict(case='redirected explicit audit '+action,exit_code=0,pager_invocations=0))
  outside=root/'outside';outside.mkdir();result=subprocess.run([str(binary),'audit','show','--path',str(destination)],cwd=outside,env=env,capture_output=True,text=True,timeout=15);assert result.returncode==0 and '0.95' in result.stdout
  cases.append(dict(case='copied path outside repository without provider configuration',exit_code=0))
  no_git=dict(env,PATH='/nonexistent');result=subprocess.run([str(binary),'audit','show','--path',str(destination)],cwd=outside,env=no_git,capture_output=True,text=True,timeout=15);assert result.returncode==0 and '0.95' in result.stdout;cases.append(dict(case='explicit path without Git executable or provider configuration',exit_code=0))

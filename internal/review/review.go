@@ -7,11 +7,13 @@ package review
 import (
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"strings"
 	"unicode"
 
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
@@ -76,86 +78,118 @@ func SafeText(s string) string {
 	return out.String()
 }
 
+// LineChanges counts additions and deletions in the captured diff.
+type LineChanges struct {
+	Added, Deleted uint64
+}
+
+// ProposalFile describes a file in the captured proposal. Changes is nil
+// when line counts are unavailable.
+type ProposalFile struct {
+	Editable        bool
+	ConflictContext bool
+	Path            string
+	Changes         *LineChanges
+}
+
 type Proposal struct {
-	StageOnly           bool
-	Render              func(io.Writer) error
-	Display, Diagnostic string
-	Validation          string
-	Confidence          float64
-	ValidationFailed    bool
-	Color               termstyle.Color
+	StageOnly        bool
+	Inspect          func(context.Context, io.Writer, int) error // -1 selects all files
+	Edit             func(context.Context, io.Writer, int) (bool, error)
+	InspectConflict  func(context.Context, io.Writer, int) error
+	EditedFile       int // file index to focus after publishing a user revision
+	UserEdited       bool
+	Files            []ProposalFile
+	Summary          string
+	Heading          string
+	Diagnostic       string
+	Validation       string
+	Confidence       float64
+	ValidationFailed bool
+	Color            termstyle.Color
 }
 
-func writeMenu(out io.Writer, color termstyle.Color, menu string) error {
-	_, err := fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Heading, "How should git-ez proceed?"), menu)
-	return err
+func (i *Input) choose(ctx context.Context, out io.Writer, label, menu string, _ []choice, _ string) (string, error) {
+	if menu != "" {
+		if _, err := io.WriteString(out, menu); err != nil {
+			return "", err
+		}
+	}
+	return i.prompt(ctx, out, label)
 }
 
-func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, feedback string, err error) {
+func formatMenu(color termstyle.Color, menu string) string {
+	return "\n" + color.Text(termstyle.Heading, "How should git-ez proceed?") + "\n" + menu + "\n"
+}
+
+func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (action, feedback string, err error) {
 	if out == nil {
 		out = io.Discard
 	}
 	display := func(text string) error { _, e := fmt.Fprintln(out, SafeText(text)); return e }
-	if p.Render != nil {
-		err = p.Render(out)
-	} else {
-		err = display(p.Display)
-	}
-	if err != nil {
+	if err = writeProposalSummary(out, p); err != nil {
 		return
 	}
-	checkStyle := termstyle.Style("")
-	switch p.Validation {
-	case "User check: passed":
-		checkStyle = termstyle.Success
-	case "User check: failed":
-		checkStyle = termstyle.Failure
-	}
-	if _, err = fmt.Fprintf(out, "\n%s\n  Proposal content and conflict-marker checks passed.\n  %s\n",
-		p.Color.Text(termstyle.Heading, "Validation (git-ez):"), p.Color.Text(checkStyle, SafeText(p.Validation))); err != nil {
-		return
-	}
-	if p.ValidationFailed {
-		if _, err = fmt.Fprintln(out, SafeText(p.Diagnostic)); err != nil {
+	for _, file := range p.Files {
+		if _, err = fmt.Fprintln(out, "  "+formatProposalFile(file, p.Color)); err != nil {
 			return
 		}
-	} else {
-		message := "Proposal ready for review; final integration verification remains required."
+	}
+	if err = writeValidation(out, p); err != nil {
+		return
+	}
+
+	var items []string
+	if !p.ValidationFailed {
+		label := "Accept proposal"
 		if p.StageOnly {
-			message = "Accept to stage the proposal and return control to you."
+			label = "Accept and stage"
 		}
-		if err = display(message); err != nil {
-			return
-		}
+		items = append(items, "[a] "+label)
 	}
-	menu := "[a] Accept proposal\n[r] Revise with feedback\n[q] Stop assistance"
-	if p.ValidationFailed {
-		menu = p.Color.Text(termstyle.Failure, "Acceptance unavailable because the check failed.") +
-			"\n[r] Revise with feedback\n[q] Stop assistance"
+	items = append(items, "[r] Revise with feedback")
+	if p.Inspect != nil {
+		items = append(items, "[v] View diff")
 	}
+	if p.InspectConflict != nil {
+		items = append(items, "[c] View conflict")
+	}
+	items = append(items, "[q] Stop assistance")
+	menu := formatMenu(p.Color, strings.Join(items, "\n"))
 	for {
-		if err = writeMenu(out, p.Color, menu); err != nil {
-			return
-		}
 		var answer string
-		answer, err = in.prompt(ctx, out, "Choice:")
+		answer, err = in.choose(ctx, out, "Choice:", menu, nil, "q")
 		if err != nil {
 			return
 		}
 		switch strings.ToLower(answer) {
 		case "a", "accept":
 			if !p.ValidationFailed {
-				return "accept", "", nil
+				return string(ProposalAccept), "", nil
+			}
+		case "v", "view diff":
+			if p.Inspect != nil {
+				if err = reportInspectionError(ctx, out, "proposal diff", p.Inspect(ctx, out, -1)); err != nil {
+					return
+				}
+				continue
+			}
+		case "c", "view conflict":
+			if p.InspectConflict != nil {
+				if err = reportInspectionError(ctx, out, "Git conflict context", p.InspectConflict(ctx, out, -1)); err != nil {
+					return
+				}
+				continue
 			}
 		case "q", "quit", "s", "stop":
-			return "stop", "", nil
+			return string(ProposalStop), "", nil
 		case "r", "revise", "retry", "reject":
 			feedback, err = in.prompt(ctx, out, "Revision feedback:")
 			if err != nil {
 				return
 			}
 			if feedback != "" {
-				return "revise", feedback, nil
+				return string(ProposalRevise), feedback, nil
 			}
 			if err = display("Enter feedback to request a revision."); err != nil {
 				return
@@ -166,6 +200,58 @@ func Prompt(ctx context.Context, in *Input, out io.Writer, p Proposal) (action, 
 			return
 		}
 	}
+}
+
+// reportInspectionError allows another menu choice after a display failure.
+func reportInspectionError(ctx context.Context, out io.Writer, view string, err error) error {
+	if err == nil {
+		return nil
+	}
+	if ctx.Err() != nil || errors.Is(err, context.Canceled) ||
+		failure.IsKind(err, failure.Cleanup) || failure.IsKind(err, failure.Audit) {
+		return err
+	}
+	_, writeErr := fmt.Fprintf(out, "Cannot display %s: %s\n", view, SafeText(err.Error()))
+	return writeErr
+}
+
+func writeProposalSummary(out io.Writer, p Proposal) error {
+	confidenceLabel := "Model-reported confidence"
+	if p.UserEdited {
+		confidenceLabel = "Model-reported confidence (before user edits)"
+	}
+	_, err := fmt.Fprintf(out, "\n%s\n\n%s\n%s\n\n%s: %.0f%%\n",
+		p.Color.Text(termstyle.Heading, p.Heading), p.Color.Text(termstyle.Heading, "Model summary"),
+		SafeText(p.Summary), confidenceLabel, p.Confidence*100)
+	return err
+}
+
+func formatProposalFile(file ProposalFile, color termstyle.Color) string {
+	line := SafeText(strings.ReplaceAll(file.Path, "\n", "\\n"))
+	if file.Changes != nil {
+		added := color.Text(termstyle.Success, fmt.Sprintf("+%d", file.Changes.Added))
+		deleted := color.Text(termstyle.Failure, fmt.Sprintf("-%d", file.Changes.Deleted))
+		line += "  " + added + " " + deleted
+	}
+	return line
+}
+
+func writeValidation(out io.Writer, p Proposal) error {
+	if p.ValidationFailed {
+		if _, err := fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Failure, "User check failed. Acceptance is blocked.")); err != nil {
+			return err
+		}
+		if p.Diagnostic != "" {
+			_, err := fmt.Fprintln(out, SafeText(p.Diagnostic))
+			return err
+		}
+		return nil
+	}
+	if p.Validation == "User check: passed" {
+		_, err := fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Success, "User check passed"))
+		return err
+	}
+	return nil
 }
 
 // WriteSafe streams UTF-8 terminal text without retaining whole artifacts.

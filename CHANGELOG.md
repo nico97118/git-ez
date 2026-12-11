@@ -4,7 +4,32 @@ All notable changes to this project will be documented in this file.
 
 ## [Unreleased]
 
+### Security
+
+- Build release binaries with Go 1.27.5 to include its standard-library security fixes.
+
+### Fixed
+
+- Preserve editor cleanup errors when saving the proposal audit also fails.
+- Report proposal diff and conflict view errors and return to the review menu
+  when it is safe to continue.
+
 ### Added
+
+- Select a saved audit from an interactive terminal list and open its report
+  in Git’s pager. Press `q` to leave the selector.
+
+- In rich review, press `c` on a conflicted file to compare each side with
+  the Git conflict base in your pager.
+
+- Show the replay step, commit subject, and proposal revision when reviewing
+  a rebase conflict.
+
+- In rich review, press `e` to edit the selected file in Git’s editor. Saving
+  a change updates the proposed diff and reruns the configured checks.
+
+- Use `--ui=rich` for enhanced conflict review prompts on compatible terminals or
+  `--ui=plain` for text prompts, including when continuing an operation.
 
 - Stop assistance when the model reports that it needs a human decision,
   including with `--assume-yes`.
@@ -15,12 +40,37 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Use `git ez audit show` for execution summaries and `git ez audit inspect`
+  for detailed assistance journals. The audit selector opens the summary with
+  Enter and the journal with `i`. `git ez audit list` prints the execution table.
+- Replace `git ez audit show --verbose` with `git ez audit inspect`.
+
+- Return to the same selected audit after closing the report pager.
+
+- Show the model summary and its self-reported confidence in plain review.
+
+- In plain review, list the proposed files and line counts. Open the complete
+  diff or the context for all conflicts on demand.
+
+- Use Git’s color settings for captured proposal diffs, including when a pager is active.
+
+- Show the model-reported confidence as a percentage in the rich review action menu.
+
+- In rich review, highlight the selected action and failed checks, and keep
+  arbitration options next to their consequences. Show line additions in green
+  and deletions in red in the proposal summary.
+
+- In rich review, focus the proposal actions first. Tab switches between the
+  actions and the file list. Closing the diff pager returns to the same file.
+
 - Leave the working tree and index in their current state when assistance stops
   or fails, including partial edits and any entries Git has already staged.
   Interactive revisions still restart from the original tracked conflict state.
   The audit reports a staging failure if checks fail after Git writes the index.
 
 ### Fixed
+
+- Restore the terminal and exit when rich conflict review is interrupted by SIGINT.
 
 - Tell the model which arbitration kinds are accepted so a blocking question
   can reach the user during analysis or resolution.

@@ -13,10 +13,17 @@ import (
 )
 
 // PromptAnalysis handles the decision that precedes proposal generation.
-func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *resolver.Analysis, color termstyle.Color, display func(string) string) (action, guidance string, err error) {
+func PromptAnalysis(ctx context.Context, in promptInput, out io.Writer, analysis *resolver.Analysis, color termstyle.Color, display func(string) string) (action, guidance string, err error) {
 	menu := "[Enter] Proceed with proposed strategy\n[g] Provide guidance\n[q] Stop assistance"
+	choices := []choice{{"", "Proceed with proposed strategy"}, {"g", "Provide guidance"}, {"q", "Stop assistance"}}
+	selected, title := "", "Choice:"
+	if _, rich := in.(richInput); rich {
+		title = "Next step"
+	}
 	switch {
 	case analysis == nil:
+		choices = []choice{{"r", "Retry analysis"}, {"p", "Generate without analysis"}, {"q", "Stop assistance"}}
+		selected = "r"
 		menu = "[r] Retry analysis\n[p] Generate without analysis\n[q] Stop assistance"
 		if _, err = fmt.Fprintln(out, "\n"+color.Text(termstyle.Failure, "Conflict analysis failed.")+" See the local audit for details."); err != nil {
 			return "", "", err
@@ -36,31 +43,28 @@ func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *res
 			}
 		}
 		if analysis.Arbitration != nil {
-			return "arbitrate", "", nil
+			return string(AnalysisArbitrate), "", nil
 		}
 	}
 	for {
-		if err = writeMenu(out, color, menu); err != nil {
-			return "", "", err
-		}
-		answer, readErr := in.prompt(ctx, out, "Choice:")
+		answer, readErr := in.choose(ctx, out, title, formatMenu(color, menu), choices, selected)
 		if readErr != nil {
 			return "", "", readErr
 		}
 		switch strings.ToLower(answer) {
 		case "q", "quit":
-			return "quit", "", nil
+			return string(AnalysisStop), "", nil
 		case "":
 			if analysis != nil {
-				return "proceed", "", nil
+				return string(AnalysisProceed), "", nil
 			}
 		case "p":
 			if analysis == nil {
-				return "skip", "", nil
+				return string(AnalysisSkip), "", nil
 			}
 		case "r":
 			if analysis == nil {
-				return "retry", "", nil
+				return string(AnalysisRetry), "", nil
 			}
 		case "g":
 			if analysis != nil {
@@ -69,7 +73,7 @@ func PromptAnalysis(ctx context.Context, in *Input, out io.Writer, analysis *res
 					return "", "", err
 				}
 				if guidance != "" {
-					return "guidance", guidance, nil
+					return string(AnalysisGuide), guidance, nil
 				}
 				continue
 			}

@@ -169,7 +169,7 @@ func writeArchive(ctx context.Context, output io.Writer, root *os.Root, report j
 }
 
 // ShowArchive reads one exported audit outside its original worktree.
-func ShowArchive(ctx context.Context, path string, machine, verbose bool, output io.Writer) error {
+func ShowArchive(ctx context.Context, path string, machine, inspect bool, output, destination io.Writer) error {
 	file, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
 	if err != nil {
 		return err
@@ -227,11 +227,14 @@ func ShowArchive(ctx context.Context, path string, machine, verbose bool, output
 		if run.data["id"] != id {
 			return fmt.Errorf("Detailed audit identifier mismatch")
 		}
-		if verbose {
-			return renderTo(run, true, output, termstyle.For(output))
+		if inspect {
+			return renderTo(run, true, output, termstyle.For(destination))
 		}
 	}
-	return renderExecution(output, report, machine)
+	if inspect {
+		return fmt.Errorf("No assistance journal was recorded for %s", id)
+	}
+	return renderExecution(output, report, machine, termstyle.For(destination))
 }
 
 func unpackArchive(ctx context.Context, archive *zip.Reader, directory string) error {

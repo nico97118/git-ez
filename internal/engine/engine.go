@@ -36,6 +36,7 @@ type Request struct {
 	Rerere                options.Toggle
 	Validation            []string
 	Continue, Interactive bool
+	UI                    options.UIMode
 	Quiet                 bool
 }
 type Result struct {
@@ -72,7 +73,7 @@ type session struct {
 	autoResolved   bool
 	rerere         bool
 	prefix         []string
-	reviewInput    *review.Input
+	interaction    review.Interaction
 	manual         *manualStop
 }
 

@@ -5,13 +5,44 @@ package review
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
+
+func TestInspectionErrorsInPlainReview(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+		stop bool
+	}{
+		{"pager failure", errors.New("pager failed"), false},
+		{"uncertain cleanup", failure.New(failure.Cleanup, "pager still running"), true},
+		{"invalid evidence", failure.New(failure.Audit, "proposal evidence changed"), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, keys := range []string{"v\na\n", "c\na\n"} {
+				var output strings.Builder
+				show := func(context.Context, io.Writer, int) error { return tc.err }
+				action, _, err := Prompt(context.Background(), NewInput(strings.NewReader(keys)), &output, Proposal{
+					Inspect: show, InspectConflict: show,
+				})
+				if tc.stop {
+					if action != "" || !errors.Is(err, tc.err) {
+						t.Fatalf("got action %q, error %v", action, err)
+					}
+				} else if action != string(ProposalAccept) || err != nil || !strings.Contains(output.String(), tc.err.Error()) {
+					t.Fatalf("got action %q, error %v, output %q", action, err, output.String())
+				}
+			}
+		})
+	}
+}
 
 func TestExplicitChoicesAndFailedCheckCannotBeAccepted(t *testing.T) {
 	for _, tc := range []struct {
@@ -22,7 +53,7 @@ func TestExplicitChoicesAndFailedCheckCannotBeAccepted(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			a, f, e := Prompt(context.Background(), NewInput(strings.NewReader(tc.input)), &out, Proposal{Display: "file\x1b[2J\rforged", Diagnostic: "failed check", Confidence: .9, ValidationFailed: tc.failed})
+			a, f, e := Prompt(context.Background(), NewInput(strings.NewReader(tc.input)), &out, Proposal{Files: []ProposalFile{{Path: "file\x1b[2J\rforged"}}, Diagnostic: "failed check", Confidence: .9, ValidationFailed: tc.failed})
 			if e != nil || a != tc.action || f != tc.feedback {
 				t.Fatal(a, f, e)
 			}
@@ -77,5 +108,15 @@ func TestColoredDiffEscapesArtifactControlsAndResetsLines(t *testing.T) {
 		if output.String() != tc.want {
 			t.Fatalf("color %t: got %q, want %q", tc.color, output.String(), tc.want)
 		}
+	}
+}
+
+func TestProposalFileColorsLineChanges(t *testing.T) {
+	file := ProposalFile{Path: "shipping.txt", Changes: &LineChanges{Added: 24, Deleted: 24}}
+	if got := formatProposalFile(file, true); got != "shipping.txt  \x1b[32m+24\x1b[0m \x1b[31m-24\x1b[0m" {
+		t.Fatalf("unexpected file label: %q", got)
+	}
+	if got := formatProposalFile(file, false); got != "shipping.txt  +24 -24" {
+		t.Fatalf("unexpected plain file label: %q", got)
 	}
 }

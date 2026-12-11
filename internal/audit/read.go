@@ -27,8 +27,9 @@ import (
 const metadataLimit int64 = 16 << 20
 
 type savedRun struct {
-	directory string
-	data      map[string]any
+	nativeOnly bool
+	directory  string
+	data       map[string]any
 }
 
 func openRoot(path string) (*os.Root, error) {
@@ -152,7 +153,7 @@ func decodeRun(directory string) (savedRun, error) {
 	if _, ok := data["integrated"].(bool); !ok {
 		return savedRun{}, fmt.Errorf("Invalid integration status")
 	}
-	return savedRun{directory, data}, nil
+	return savedRun{directory: directory, data: data}, nil
 }
 func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNative bool) ([]savedRun, error) {
 	gitdir, e := g.GitDir(ctx)
@@ -190,7 +191,7 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 		if os.IsNotExist(e) && includeNative && journal.IsExecutionID(entry.Name()) {
 			report, err := loadExecution(gitdir, entry.Name())
 			if err == nil {
-				runs = append(runs, savedRun{directory: directory, data: map[string]any{
+				runs = append(runs, savedRun{nativeOnly: true, directory: directory, data: map[string]any{
 					"id": report.Summary.ExecutionID, "created_at": report.Summary.Timing.StartedAt.Format(time.RFC3339Nano),
 					"operation": report.Summary.Operation.Type, "branch": "-", "status": report.Summary.Outcome.Status,
 					"worktree": report.Worktree,

@@ -86,7 +86,7 @@ func (r *report) artifact(root *os.Root, name string, verbose bool) {
 	}
 	r.line("")
 	if !verbose && info.Size() > 8192 {
-		r.line("[Preview truncated; complete artifact available with --verbose: %s.]", name)
+		r.line("[Preview truncated; complete artifact available with audit inspect: %s.]", name)
 	}
 }
 
@@ -183,7 +183,7 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 				r.line("Agent session reference is incomplete: %s", sessionPath)
 			}
 		} else {
-			r.line("No direct agent-session link recorded for this attempt; inspect saved sessions with --verbose.")
+			r.line("No direct agent-session link recorded for this attempt; inspect saved sessions with audit inspect.")
 		}
 		if a["paths"] != nil {
 			r.line("Proposed paths: %s", text(a["paths"]))
@@ -272,7 +272,7 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 		r.styledLine(termstyle.Heading, "\n## Saved agent and proposal artifacts")
 		r.walk(root, "")
 	} else {
-		r.line("\nUse --verbose for saved model/tool events, configuration, instructions and artifacts.")
+		r.line("\nUse audit inspect for saved model/tool events, configuration, instructions and artifacts.")
 	}
 	r.line("Files: %s", run.directory)
 	return r.err

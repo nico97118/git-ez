@@ -59,6 +59,21 @@ func (s *session) readRebaseIdentity() (*rebaseIdentity, error) {
 	return nil, nil
 }
 
+// rebaseProgress formats Git's current replay step and its total when available.
+func (s *session) rebaseProgress(p *position) string {
+	counter := "end"
+	if p.Backend == "rebase-apply" {
+		counter = "last"
+	}
+	raw, _ := s.metadata(p.Backend + "/" + counter)
+	total, _ := strconv.Atoi(raw)
+	progress := strconv.Itoa(p.Step)
+	if total >= p.Step {
+		progress += "/" + strconv.Itoa(total)
+	}
+	return progress
+}
+
 func (s *session) position() *position {
 	identity, err := s.readRebaseIdentity()
 	if err != nil || identity == nil {

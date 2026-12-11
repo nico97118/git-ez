@@ -11,6 +11,11 @@ All notable changes to this project will be documented in this file.
 - Review and stage conflict resolutions from `git ez stash pop` while keeping
   the stash entry available for inspection.
 
+### Changed
+
+- Tailor model analysis and resolution instructions to the Git operation in
+  progress, including the meaning of each conflict side.
+
 ## [0.2.0-alpha.1] - 2026-12-11
 
 ### Security

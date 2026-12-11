@@ -18,29 +18,43 @@ var promptFS embed.FS
 
 const gitContextSlot = "{{git_context}}"
 
-const resolutionGitContext = `For cherry-pick, ours is the current branch, theirs is the selected commit,
-and base is its parent (or the empty tree for a root commit).
-For revert, ours is the current branch, base is the commit being reverted,
-and theirs is its parent (or the empty tree). Apply the inverse change while
-preserving later work.
-For stash-pop, ours is the current worktree's indexed version, theirs is the
-stashed worktree version, and base is the commit on which the stash was created.
-For merge, ours is the current branch and theirs is the target being merged.
-For rebase, ours is the pinned rebase base plus commits replayed so far.
-The upstream target selects commits and need not be contained in the result with
---onto or --keep-base. Use rebase_base_sha when supplied.
-Theirs is ONLY the source commit currently being replayed.`
-
-const analysisGitContext = `For a merge or cherry-pick, ours is the current
-branch and theirs is the incoming change. For a rebase, ours is the base plus
-commits replayed so far, and theirs is the commit currently being replayed.
-For revert, base is the reverted commit and theirs is its parent (or the empty
-tree). For stash-pop, theirs is the stashed worktree version and base is the
-stash's original HEAD. Ours is the current index for both operations.`
-
-func promptInstructions(analyzing bool) string {
+func promptInstructions(operation string, analyzing bool) string {
+	template := resolutionPrompt
 	if analyzing {
-		return strings.Replace(strings.TrimSuffix(analysisPrompt, "\n"), gitContextSlot, analysisGitContext, 1)
+		template = strings.TrimSuffix(analysisPrompt, "\n")
 	}
-	return strings.Replace(resolutionPrompt, gitContextSlot, resolutionGitContext, 1)
+	return strings.Replace(template, gitContextSlot, gitContext(operation), 1)
+}
+
+func gitContext(operation string) string {
+	switch operation {
+	case "merge":
+		return `Merge the incoming changes into the current branch. Ours is the current
+branch, theirs is the merge target, and base is Git's merge base version for
+the path. Preserve compatible changes from both sides.`
+	case "rebase":
+		return `Replay the current source commit on the accumulated rebased history. Ours
+is the rebase base plus commits replayed so far, theirs is the source commit
+at REBASE_HEAD, and base is its parent version for this replay. Preserve the
+commit's intent on the new base. Use rebase_base_sha when provided.
+The upstream target selects commits and need not be contained in the result
+with --onto or --keep-base.`
+	case "cherry-pick":
+		return `Apply the selected commit's change to the current branch. Ours is the current
+branch, theirs is the selected commit, and base is its parent version (absent
+for a root commit). Preserve the branch's other changes.`
+	case "revert":
+		return `Apply the inverse of the selected commit while preserving later work. Ours
+is the current branch, base is the commit being reverted, and theirs is its
+parent version (absent for a root commit). Use base-to-theirs as the change
+to apply.`
+	case "stash-pop":
+		return `Apply the stashed worktree changes to the current checkout. Ours is the
+checkout's indexed version before the pop, theirs is the stashed worktree
+version, and base is the stash's original HEAD. Preserve compatible changes
+from both sides.`
+	default:
+		return `Resolve the existing index conflicts from their base, ours, and theirs
+versions. Infer their roles from the available Git evidence.`
+	}
 }

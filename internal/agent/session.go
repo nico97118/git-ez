@@ -232,7 +232,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		return decision, saveErr
 	}
 	s.bytes += count
-	phasePolicy := promptInstructions(analysis != nil)
+	phasePolicy := promptInstructions(stop.Operation, analysis != nil)
 	if e = s.retain("instructions.txt", []byte(phasePolicy)); e != nil {
 		return decision, e
 	}
@@ -245,18 +245,20 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 	if err != nil {
 		return decision, err
 	}
-	mission := map[string]any{"operation": stop.Operation, "worktree": stop.Worktree, "conflicts": conflictNames(stop), "branch_sha": stop.BeforeOID, "target_sha": stop.Target.OID, "target_ref": stop.Target.Reference, "head_sha": stop.HeadOID, "validation_command": stop.Validation, "task": "Investigate both branches and resolve all conflicts together. Git lifecycle belongs to git-ez."}
+	mission := map[string]any{"operation": stop.Operation, "worktree": stop.Worktree, "conflicts": conflictNames(stop), "branch_sha": stop.BeforeOID, "target_sha": stop.Target.OID, "target_ref": stop.Target.Reference, "head_sha": stop.HeadOID, "validation_command": stop.Validation, "task": "Investigate the admitted index versions and resolve all conflicts together. Git lifecycle belongs to git-ez."}
 	if stop.Operation == "resolve" {
 		mission["task"] = "Investigate the index conflict versions and resolve all conflicts together. Git lifecycle belongs to the caller."
 	}
 	if stop.Onto != nil {
 		mission["onto_sha"] = stop.Onto.OID
 	}
-	if stop.ResultBaseOID != "" {
-		mission["rebase_base_sha"] = stop.ResultBaseOID
-	}
-	if stop.ReplayBoundaryOID != "" {
-		mission["replay_boundary_sha"] = stop.ReplayBoundaryOID
+	if stop.Operation == "rebase" {
+		if stop.ResultBaseOID != "" {
+			mission["rebase_base_sha"] = stop.ResultBaseOID
+		}
+		if stop.ReplayBoundaryOID != "" {
+			mission["replay_boundary_sha"] = stop.ReplayBoundaryOID
+		}
 	}
 	if analysis != nil {
 		mission["task"] = "Analyze the admitted conflicts together and submit one concise strategy. Use read-only tools. Do not generate a diff. Include a structured arbitration request only when resolution requires a human decision."

@@ -173,6 +173,9 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 	if s.before, er = e.Git.BranchOID(ctx, s.branch); er != nil {
 		return result, er
 	}
+	if q.Operation == "stash-pop" {
+		return s.popStash()
+	}
 	if s.target, er = s.pin(q.Target, false); er != nil {
 		return result, er
 	}
@@ -222,8 +225,14 @@ func validateRequest(q Request) error {
 		}
 		return nil
 	}
+	if q.Operation == "stash-pop" {
+		if q.Continue || q.Onto != nil || q.Commit.Present() || q.Rebase.Present() || q.MergeFF != "" || q.Rerere.Present() || q.Validation != nil {
+			return bad("Stash pop accepts a stash selector and repository, review and reporting options")
+		}
+		return nil
+	}
 	if q.Operation != "merge" && q.Operation != "rebase" && q.Operation != "cherry-pick" && q.Operation != "revert" {
-		return bad("Operation must be rebase, merge, cherry-pick, revert or resolve")
+		return bad("Operation must be rebase, merge, cherry-pick, revert, stash pop or resolve")
 	}
 	if e := q.Commit.Validate(); e != nil {
 		return e

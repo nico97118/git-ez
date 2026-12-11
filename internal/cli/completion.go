@@ -60,6 +60,8 @@ func completionCandidates(words []string) []string {
 		switch {
 		case r.Command == "":
 			candidates = commands
+		case r.Command == "stash":
+			candidates = []string{"pop"}
 		case r.Command == "audit" && r.AuditCommand == "":
 			candidates = auditCommands
 		case r.Command == "completion" && r.Target == nil:

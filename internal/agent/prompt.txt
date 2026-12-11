@@ -9,6 +9,8 @@ and base is its parent (or the empty tree for a root commit).
 For revert, ours is the current branch, base is the commit being reverted,
 and theirs is its parent (or the empty tree). Apply the inverse change while
 preserving later work.
+For stash-pop, ours is the current worktree's indexed version, theirs is the
+stashed worktree version, and base is the commit on which the stash was created.
 For merge, ours is the current branch and theirs is the target being merged.
 For rebase, ours is the pinned rebase base plus commits replayed so far.
 The upstream target selects commits and need not be contained in the result with

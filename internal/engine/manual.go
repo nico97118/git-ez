@@ -113,5 +113,10 @@ func (s *session) guardManualOperation(head, symbolic string) error {
 			return stopped("Git branch changed during resolution")
 		}
 	}
+	if s.request.Operation == "stash-pop" {
+		if err := s.verifyStashEntry(); err != nil {
+			return err
+		}
+	}
 	return s.manual.control.Verify()
 }

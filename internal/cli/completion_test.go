@@ -22,6 +22,9 @@ func TestCompletionCandidates(t *testing.T) {
 	}{
 		{[]string{"re"}, []string{"rebase", "revert", "resolve"}},
 		{[]string{"audit", "--repo", "some repo", "sh"}, []string{"show"}},
+		{[]string{"stash", "p"}, []string{"pop"}},
+		{[]string{"stash", "pop", "--r"}, []string{"--run-id-file", "--repo"}},
+		{[]string{"stash", "pop", "--con"}, nil},
 		{[]string{"audit", "in"}, []string{"inspect"}},
 		{[]string{"audit", "inspect", "--p"}, []string{"--path"}},
 		{[]string{"audit", "export", "-o"}, []string{"-o"}},

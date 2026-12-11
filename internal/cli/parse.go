@@ -61,7 +61,7 @@ type flagSpec struct {
 
 const optionalValue = 2
 
-var commands = []string{"rebase", "merge", "cherry-pick", "revert", "resolve", "probe", "audit", "completion", "man"}
+var commands = []string{"rebase", "merge", "cherry-pick", "revert", "stash", "resolve", "probe", "audit", "completion", "man"}
 var auditCommands = []string{"list", "show", "inspect", "export"}
 
 func continuationOption(name string) bool {
@@ -94,14 +94,14 @@ func specs(command, subcommand string) []flagSpec {
 		}
 		return s
 	}
-	if command == "completion" || command == "man" {
+	if command == "completion" || command == "man" || command == "stash" {
 		return s
 	}
 	if command == "probe" {
 		return append(s, flagSpec{"format", "", 1})
 	}
 	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"ui", "", 1}, flagSpec{"run-id-file", "", 1})
-	if command == "resolve" {
+	if command == "resolve" || command == "stash-pop" {
 		return append(s, flagSpec{"repo", "", 1})
 	}
 	s = append(s, flagSpec{"continue", "", 0}, flagSpec{"repo", "", 1}, flagSpec{"check", "", 1}, flagSpec{"gpg-sign", "S", optionalValue}, flagSpec{"no-gpg-sign", "", 0}, flagSpec{"signoff", "", 0}, flagSpec{"no-signoff", "", 0}, flagSpec{"rerere-autoupdate", "", 0}, flagSpec{"no-rerere-autoupdate", "", 0})
@@ -377,6 +377,15 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			literal = false
 			continue
 		}
+		if r.Command == "stash" {
+			if arg != "pop" {
+				return r, usage("stash requires the pop subcommand")
+			}
+			r.Command = "stash-pop"
+			r.Interactive = true
+			literal = false
+			continue
+		}
 		if r.Command == "audit" && r.AuditCommand == "" {
 			if !slices.Contains(auditCommands, arg) {
 				return r, usage("Unsupported audit command: " + arg)
@@ -428,7 +437,10 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 	if r.Command == "audit" {
 		return r, nil
 	}
-	if r.Command == "probe" || r.Command == "resolve" {
+	if r.Command == "stash" {
+		return r, usage("stash requires the pop subcommand")
+	}
+	if r.Command == "probe" || r.Command == "resolve" || r.Command == "stash-pop" {
 		return r, nil
 	}
 	if r.Continue {
@@ -505,4 +517,9 @@ func pathArgument(value string) string {
 	}
 	return v
 }
-func (r Request) String() string { return fmt.Sprintf("git ez %s", r.Command) }
+func (r Request) String() string {
+	if r.Command == "stash-pop" {
+		return "git ez stash pop"
+	}
+	return fmt.Sprintf("git ez %s", r.Command)
+}

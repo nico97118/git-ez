@@ -6,16 +6,23 @@ requested `--check` still reports its execution and failures. Native
 `--continue` retains Git's editor, input and exit status; assistance only resumes
 at a verified subsequent rebase conflict.
 
-## Revert
+## Revert and stash pop
 
 - `git ez revert COMMIT` reverts a single non-merge commit. Git-ez stages an
   accepted resolution and completes the revert. After resolving and staging
   a stopped revert manually, use `git ez revert --continue`. Use native Git
   for commit sequences and reverts that require a mainline parent.
+- `git ez stash pop` applies the latest stash from a clean checkout. Pass a
+  selector such as `'stash@{1}'` to apply an older entry. A clean pop drops the
+  selected entry through Git. After a conflict, git-ez stages accepted
+  resolutions and leaves the stash entry available. Review `git status` and
+  `git diff --cached` before dropping the entry yourself. Git-ez uses native
+  pop's default index behavior. If Git also fails to restore untracked files,
+  git-ez leaves the native failure and conflict entries for manual recovery.
 
 ## Assistance and verbosity
 
-Integration commands (`merge`, `rebase`, `cherry-pick`, `revert`, including `--continue`)
+Integration commands (`merge`, `rebase`, `cherry-pick`, `revert`, including `--continue`, and `stash pop`)
 accept `--quiet`/`-q` and `--verbose`/`-v`. Both control git-ez reporting. Quiet additionally passes native `--quiet` to
 initial merge/rebase commands and direct `commit` calls used by assisted
 resolution. Verbose is not forwarded to Git. The last verbosity option wins. Pass one shell command string to `--check` on commit-producing integration commands.

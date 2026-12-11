@@ -249,6 +249,7 @@
             "rebase",
             "cherry-pick",
             "revert",
+            "stash-pop",
             "resolve"
           ]
         },

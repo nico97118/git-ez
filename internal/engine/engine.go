@@ -408,7 +408,10 @@ func (s *session) execute(resumed bool) (Result, error) {
 			return err
 		}
 		if s.rawMergeTree != "" {
-			return s.recordConflict()
+			if err := s.recordConflict(); err != nil {
+				return journal.Attribute(err, "git", "record_conflict_failed", "integration")
+			}
+			return s.journal.Save()
 		}
 		return nil
 	})

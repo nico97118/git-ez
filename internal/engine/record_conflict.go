@@ -53,10 +53,15 @@ func (s *session) recordConflict() error {
 	if err != nil {
 		return err
 	}
-	resolved, err := s.text("commit-tree", signing, tree, "-p", raw, "-m", "Resolve merge conflicts", "-m", message)
+	input := strings.NewReader("Resolve merge conflicts\n\n" + message)
+	created, err := g.Foreground(s.ctx, input, nil, nil, "commit-tree", signing, tree, "-p", raw, "-F", "-")
 	if err != nil {
 		return err
 	}
+	if created.ExitCode != 0 {
+		return stopped("Git commit-tree failed: " + strings.TrimSpace(strings.ToValidUTF8(string(created.Stderr), "�")))
+	}
+	resolved := strings.TrimSpace(string(created.Stdout))
 	ref := "refs/heads/" + s.branch
 	current, err := s.text("symbolic-ref", "HEAD")
 	if err != nil || current != ref {
@@ -70,5 +75,5 @@ func (s *session) recordConflict() error {
 	if !s.request.Quiet {
 		s.engine.Report.Info("git-ez: Recorded conflict %s and resolution %s", raw, resolved)
 	}
-	return s.journal.Save()
+	return nil
 }

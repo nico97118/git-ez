@@ -44,7 +44,9 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 		}
 		return
 	}
-	if r.Integrated {
+	if journal.Classify(err).Code == "record_conflict_failed" {
+		report.DiagnosticStyle(termstyle.Failure, "git-ez: Could not record the conflict and resolution commits. Native merge: %s.", r.ResultOID)
+	} else if r.Integrated {
 		report.DiagnosticStyle(termstyle.Success, "git-ez: %s completed successfully.", name)
 		switch r.FinalValidation {
 		case "interrupted":

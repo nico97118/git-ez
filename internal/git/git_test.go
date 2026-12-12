@@ -37,6 +37,21 @@ func TestEnvironmentAndNativeForeground(t *testing.T) {
 		t.Fatalf("native error status lost: %+v %v %s", r, e, err.String())
 	}
 }
+func TestAutoMergeTreeUsesTheRootRef(t *testing.T) {
+	ctx := context.Background()
+	g := testutil.Conflicted(t)
+	want := testutil.Must(t, g, "rev-parse", "--verify", "AUTO_MERGE^{tree}")
+	testutil.Must(t, g, "branch", "AUTO_MERGE", "HEAD")
+	testutil.Must(t, g, "tag", "AUTO_MERGE", "MERGE_HEAD")
+	if got, found, err := g.AutoMergeTree(ctx); err != nil || !found || got != want {
+		t.Fatalf("Expected the native tree %s, got %q, found=%v, err=%v", want, got, found, err)
+	}
+	testutil.Must(t, g, "merge", "--abort")
+	if got, found, err := g.AutoMergeTree(ctx); err != nil || found || got != "" {
+		t.Fatalf("Unexpected result with only homonyms: %q, found=%v, err=%v", got, found, err)
+	}
+}
+
 func TestRevisionPathsStagesAndBlobLimits(t *testing.T) {
 	g := testutil.Conflicted(t)
 	c, e := g.Conflicts(context.Background())

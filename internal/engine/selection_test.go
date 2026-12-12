@@ -106,11 +106,13 @@ func TestRerereReuseHasNoResolverOrHookRetry(t *testing.T) {
 		t.Run(op, func(t *testing.T) {
 			g, f := fixture(t)
 			before := testutil.Must(t, g, "rev-parse", "HEAD")
+			target := testutil.Must(t, g, "rev-parse", "main")
 			testutil.Must(t, g, "config", "rerere.enabled", "true")
-			r, e := g.Run(context.Background(), op, "main")
+			r, e := g.Run(context.Background(), op, target)
 			if e != nil || r.ExitCode == 0 {
 				t.Fatal(r, e)
 			}
+			rawTree := testutil.Must(t, g, "rev-parse", "--verify", "AUTO_MERGE^{tree}")
 			testutil.Write(t, g, "file.txt", "combined\n")
 			testutil.Must(t, g, "add", "file.txt")
 			if op == "rebase" {
@@ -119,6 +121,8 @@ func TestRerereReuseHasNoResolverOrHookRetry(t *testing.T) {
 				testutil.Must(t, g, "commit", "--no-edit")
 			}
 			testutil.Must(t, g, "reset", "--hard", before)
+			// A homonymous ref with the same OID must not hide a new AUTO_MERGE.
+			testutil.Must(t, g, "tag", "AUTO_MERGE", rawTree)
 			r2 := run(t, newEngine(t, g, f), engine.Request{Operation: op, Target: "main", Rerere: options.Enabled, Interactive: true})
 			if len(f.Calls) > 0 || r2.ResolverCalls != 0 || r2.Directory != "" {
 				t.Fatal("rerere reuse invoked resolver")

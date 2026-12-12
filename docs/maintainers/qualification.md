@@ -74,6 +74,8 @@ establish native compatibility. Do not replace system Git or global configuratio
 * Keep retained-empty signoff/signature assertions and all integrity, recovery,
   staging and hook checks. Qualify installed interactive CLI, audit, signals,
   repository paths, installer and manual with minimum Git.
+* Verify that rerere detection reads Git's root `AUTO_MERGE` even with a
+  branch or tag of the same name, and treats those refs alone as absence.
 
 CI has one Linux amd64 `git-minimum` job. It builds the official 2.38.0 source
 archive under an isolated prefix, verifies its SHA-256 and selected executable,

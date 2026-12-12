@@ -144,9 +144,13 @@ func (s *session) step(editor string, files []*os.File, args ...string) (process
 func (s *session) stepWithEditors(sequenceEditor, commitEditor string, files []*os.File, args ...string) (process.Result, error) {
 	args = s.request.quietArgs(args)
 	g := s.engine.Git
-	prior, e := g.Run(s.ctx, "rev-parse", "--verify", "AUTO_MERGE^{tree}")
-	if e != nil {
-		return process.Result{}, e
+	var prior string
+	if s.rerere {
+		var err error
+		prior, _, err = g.AutoMergeTree(s.ctx)
+		if err != nil {
+			return process.Result{}, err
+		}
 	}
 	r, e := g.RunWithEditors(s.ctx, files, sequenceEditor, commitEditor, s.engine.Out, s.engine.Err, append(append([]string{}, s.prefix...), args...)...)
 	if e != nil {
@@ -163,15 +167,17 @@ func (s *session) stepWithEditors(sequenceEditor, commitEditor string, files []*
 		if e != nil {
 			return r, e
 		}
-		current, e := g.Run(s.ctx, "rev-parse", "--verify", "AUTO_MERGE^{tree}")
-		if e != nil {
-			return r, e
-		}
 		active, e := g.Active(s.ctx)
 		if e != nil {
 			return r, e
 		}
-		s.autoResolved = s.rerere && len(current.Stdout) > 0 && string(current.Stdout) != string(prior.Stdout) && active
+		if s.rerere && active {
+			current, found, err := g.AutoMergeTree(s.ctx)
+			if err != nil {
+				return r, err
+			}
+			s.autoResolved = found && current != prior
+		}
 		if (len(stages) == 0 || !active) && !s.autoResolved {
 			return r, journal.Attribute(stopped("Native Git command failed: "+strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�"))), "git", "command_failed", "integration")
 		}

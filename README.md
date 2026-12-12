@@ -125,7 +125,9 @@ creates these two commits. A failed check or an error creating the pair leaves
 the native merge in place. If Git signed the native merge, git-ez signs both
 new commits using the same Git signing configuration or explicit key.
 After a manual resolution, stage the edits and resume with
-`git ez merge --continue --record-conflict`.
+`git ez merge --continue --record-conflict`. This requires Git's native
+`AUTO_MERGE` snapshot and conflict evidence in the index. If that evidence
+is missing, use `git merge --continue` to finish the ordinary merge.
 The resolution commit uses the tree committed by the native merge. Unstaged
 changes and untracked files that Git allows remain in the checkout.
 

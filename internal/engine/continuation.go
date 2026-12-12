@@ -181,6 +181,19 @@ func (s *session) continueNative() (Result, error) {
 		if !strings.HasPrefix(branch, "refs/heads/") || before == "" || base == "" {
 			return s.result, bad("--record-conflict requires a merge in progress on a local branch")
 		}
+		conflicts, err := g.Conflicts(s.ctx)
+		if err != nil {
+			return s.result, err
+		}
+		if len(conflicts) == 0 {
+			resolved, err := g.HasResolveUndo(s.ctx)
+			if err != nil {
+				return s.result, err
+			}
+			if !resolved {
+				return s.result, bad("--record-conflict found no evidence of a merge conflict in the index; use git merge --continue to finish the merge")
+			}
+		}
 		if e = s.captureRawMerge(base); e != nil {
 			return s.result, e
 		}

@@ -134,6 +134,49 @@ func TestRecordConflictContinuationPreservesLocalEdits(t *testing.T) {
 	}
 }
 
+func TestRecordConflictContinuationRequiresNativeEvidence(t *testing.T) {
+	for _, mode := range []string{"clean", "cleared resolve-undo", "homonymous tag"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := context.Background()
+			g, f := fixture(t)
+			if mode == "clean" {
+				testutil.Must(t, g, "checkout", "-b", "clean-upstream", "main^")
+				testutil.Commit(t, g, "upstream.txt", "upstream\n", "Add upstream file")
+				testutil.Must(t, g, "checkout", "feature")
+				testutil.Must(t, g, "merge", "--no-commit", "clean-upstream")
+			} else {
+				r, err := g.Run(ctx, "merge", "main")
+				if err != nil || r.ExitCode != 1 {
+					t.Fatalf("Expected a native conflict: %+v %v", r, err)
+				}
+				testutil.Write(t, g, "file.txt", "resolved\n")
+				testutil.Must(t, g, "add", "file.txt")
+				if mode == "cleared resolve-undo" {
+					testutil.Must(t, g, "update-index", "--clear-resolve-undo")
+				}
+				if mode == "homonymous tag" {
+					testutil.Must(t, g, "update-ref", "--no-deref", "-d", "AUTO_MERGE")
+					testutil.Must(t, g, "tag", "AUTO_MERGE", "main")
+				}
+			}
+			head := testutil.Must(t, g, "rev-parse", "HEAD")
+			upstream := testutil.Must(t, g, "rev-parse", "MERGE_HEAD")
+			index := testutil.Must(t, g, "ls-files", "--stage")
+			want := "no evidence of a merge conflict"
+			if mode == "homonymous tag" {
+				want = "requires the native AUTO_MERGE tree"
+			}
+			r, err := newEngine(t, g, f).Run(ctx, engine.Request{Operation: "merge", Continue: true, RecordConflict: true})
+			if err == nil || !strings.Contains(err.Error(), want) || r.Integrated ||
+				testutil.Must(t, g, "rev-parse", "HEAD") != head ||
+				testutil.Must(t, g, "rev-parse", "MERGE_HEAD") != upstream ||
+				testutil.Must(t, g, "ls-files", "--stage") != index {
+				t.Fatalf("Expected refusal before native continuation: %+v %v", r, err)
+			}
+		})
+	}
+}
+
 func TestRecordConflictWithRerere(t *testing.T) {
 	ctx := context.Background()
 	g, f := fixture(t)
@@ -147,12 +190,23 @@ func TestRecordConflictWithRerere(t *testing.T) {
 	testutil.Write(t, g, "file.txt", "remembered\n")
 	testutil.Must(t, g, "add", "file.txt")
 	testutil.Must(t, g, "commit", "--no-edit")
-	testutil.Must(t, g, "checkout", "-b", "candidate", before)
-
-	run(t, newEngine(t, g, f), engine.Request{Operation: "merge", Target: "main", RecordConflict: true})
-	if len(f.Calls) != 0 ||
-		!strings.Contains(testutil.Must(t, g, "show", "HEAD^:file.txt"), "<<<<<<<") ||
-		testutil.Must(t, g, "show", "HEAD:file.txt") != "remembered" {
-		t.Fatal("Expected the raw conflict and the recalled resolution without a resolver call")
+	for _, mode := range []string{"initial", "continue"} {
+		t.Run(mode, func(t *testing.T) {
+			testutil.Must(t, g, "checkout", "-b", "candidate-"+mode, before)
+			q := engine.Request{Operation: "merge", Target: "main", RecordConflict: true}
+			if mode == "continue" {
+				r, err := g.Run(ctx, "merge", "main")
+				if err != nil || r.ExitCode != 1 || testutil.Must(t, g, "ls-files", "--unmerged") != "" {
+					t.Fatalf("Expected rerere to have staged a resolution: %+v %v", r, err)
+				}
+				q.Target, q.Continue = "", true
+			}
+			run(t, newEngine(t, g, f), q)
+			if len(f.Calls) != 0 ||
+				!strings.Contains(testutil.Must(t, g, "show", "HEAD^:file.txt"), "<<<<<<<") ||
+				testutil.Must(t, g, "show", "HEAD:file.txt") != "remembered" {
+				t.Fatal("Expected the raw conflict and the recalled resolution without a resolver call")
+			}
+		})
 	}
 }

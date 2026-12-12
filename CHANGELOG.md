@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 
 - Ignore branches and tags named `AUTO_MERGE` when detecting a native
   resolution reused by Git rerere.
+- Require native conflict evidence when resuming with `--record-conflict`.
 - Preserve unstaged changes and untracked files allowed by Git when recording
   a merge conflict and its resolution.
 

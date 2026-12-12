@@ -54,6 +54,33 @@ func TestNativeContinuationDoesNotRequireModelConfiguration(t *testing.T) {
 		t.Fatal("not completed")
 	}
 }
+
+func TestRecordConflictReportsFailureAfterNativeMerge(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_EDITOR", "true")
+	g := testutil.Conflicted(t)
+	testutil.Write(t, g, "file.txt", "manual\n")
+	testutil.Must(t, g, "add", "file.txt")
+	hook := []byte("#!/bin/sh\nif test \"$1\" = prepared && test -f .git/reject-finalization && grep -q ' refs/heads/main$'; then\n  exit 1\nfi\n")
+	hooks := filepath.Join(g.Dir, ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(hooks, "reference-transaction"), hook, 0755); err != nil {
+		t.Fatal(err)
+	}
+	var out, diagnostics bytes.Buffer
+	args := []string{"merge", "--continue", "--record-conflict", "--repo", g.Dir, "--check", "touch .git/reject-finalization"}
+	code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, application.Application{})
+	native := testutil.Must(t, g, "rev-parse", "HEAD")
+	want := "Could not record the conflict and resolution commits. Native merge: " + native
+	if code != 1 || !strings.Contains(diagnostics.String(), want) || strings.Contains(diagnostics.String(), "Merge completed successfully") {
+		t.Fatalf("Expected a finalization failure with the native commit: code=%d\n%s\n%s", code, out.String(), diagnostics.String())
+	}
+	testutil.Must(t, g, "rev-parse", "--verify", "HEAD^2")
+}
+
 func TestNativeContinuationPreflightsOnlyLocalCheckSettings(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")

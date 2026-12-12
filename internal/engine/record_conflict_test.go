@@ -44,6 +44,7 @@ func TestRecordConflict(t *testing.T) {
 				testutil.Write(t, g, "file.txt", "combined\n")
 				testutil.Write(t, g, "caller.txt", adapted)
 				testutil.Must(t, g, "add", "file.txt", "caller.txt")
+				testutil.Write(t, g, ".git/MERGE_MSG", "Merge upstream\n\n"+strings.Repeat("Long merge message line\n", 10000))
 				q.Target, q.Continue, q.Validation = "", true, nil
 			}
 			if mode == "check failure" {
@@ -86,6 +87,10 @@ func TestRecordConflict(t *testing.T) {
 			}
 			if got := testutil.Must(t, g, "rev-parse", native+"^{tree}"); got != testutil.Must(t, g, "rev-parse", "HEAD^{tree}") {
 				t.Fatal("Resolution tree differs from the native merge")
+			}
+			nativeMessage := testutil.Must(t, g, "show", "-s", "--format=%B", native)
+			if got := testutil.Must(t, g, "show", "-s", "--format=%B", head); got != "Resolve merge conflicts\n\n"+nativeMessage {
+				t.Fatal("Resolution commit did not retain the native message")
 			}
 		})
 	}

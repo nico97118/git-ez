@@ -150,7 +150,11 @@ func helpText(r Request, color termstyle.Color) string {
 	case "probe":
 		b.WriteString(" [--format text|json]\n\nWrite a readable compatibility report to stdout; use --format=json for JSON. Diagnostics use stderr.\n")
 	default:
-		fmt.Fprintf(&b, " [options] <target> [--check SHELL-COMMAND]\n       %s --continue [--repo DIRECTORY] [--assume-yes] [--ui=auto|plain|rich] [--quiet] [--verbose] [--run-id-file PATH] [--check SHELL-COMMAND]\n", path)
+		fmt.Fprintf(&b, " [options] <target> [--check SHELL-COMMAND]\n       %s --continue [--repo DIRECTORY] [--assume-yes] [--ui=auto|plain|rich] [--quiet] [--verbose] [--run-id-file PATH] [--check SHELL-COMMAND]", path)
+		if r.Command == "merge" {
+			b.WriteString(" [--record-conflict]")
+		}
+		b.WriteByte('\n')
 	}
 	fmt.Fprintf(&b, "\n%s\n", color.Text(termstyle.Heading, "options:"))
 	for _, flag := range specs(r.Command, r.AuditCommand) {

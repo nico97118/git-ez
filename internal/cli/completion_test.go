@@ -37,6 +37,7 @@ func TestCompletionCandidates(t *testing.T) {
 		{[]string{"merge", "--", "--ass"}, nil},
 		{[]string{"merge", "--continue", "--gpg"}, nil},
 		{[]string{"merge", "--continue", "--run"}, []string{"--run-id-file"}},
+		{[]string{"merge", "--continue", "--rec"}, []string{"--record-conflict"}},
 		{[]string{"rebase", "-qSkey", "--fo"}, []string{"--force-rebase", "--fork-point"}},
 		{[]string{"completion", "z"}, []string{"zsh"}},
 		{[]string{"completion", "f"}, []string{"fish"}},

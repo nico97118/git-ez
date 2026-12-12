@@ -195,7 +195,7 @@ func (s *session) integrate(resumed bool) error {
 	if resumed {
 		r.ExitCode = 1
 	} else {
-		branch, err := s.admit()
+		branch, err := s.admit(true)
 		if err != nil {
 			return err
 		}
@@ -251,6 +251,11 @@ func (s *session) integrate(resumed bool) error {
 		}
 	}
 	for r.ExitCode != 0 {
+		if q.RecordConflict {
+			if err := s.captureRawMerge(s.target.OID); err != nil {
+				return err
+			}
+		}
 		if q.Operation == "rebase" {
 			p := s.position()
 			if p == nil {

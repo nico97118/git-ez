@@ -37,6 +37,66 @@ func qualificationSigning(t *testing.T, g git.Client) string {
 	testutil.Must(t, g, "config", "gpg.ssh.allowedSignersFile", allowed)
 	return key
 }
+
+func TestRecordConflictSigning(t *testing.T) {
+	for _, mode := range []string{"configured", "explicit-key", "opt-out", "continue", "failure-after-native"} {
+		t.Run(mode, func(t *testing.T) {
+			ctx := context.Background()
+			g, f := fixture(t)
+			key := qualificationSigning(t, g)
+			testutil.Must(t, g, "config", "commit.gpgSign", "true")
+			q := engine.Request{Operation: "merge", Target: "main", RecordConflict: true}
+			switch mode {
+			case "explicit-key":
+				testutil.Must(t, g, "config", "commit.gpgSign", "false")
+				testutil.Must(t, g, "config", "user.signingkey", "/does-not-exist/default-key")
+				q.Commit.Signing = options.Signing{Policy: options.Enabled, Key: key}
+			case "opt-out":
+				q.Commit.Signing.Policy = options.Disabled
+			case "continue":
+				r, err := g.Run(ctx, "merge", "--no-edit", "main")
+				if err != nil || r.ExitCode != 1 {
+					t.Fatalf("Expected a native conflict: %+v %v", r, err)
+				}
+				testutil.Write(t, g, "file.txt", "combined\n")
+				testutil.Must(t, g, "add", "file.txt")
+				q.Target, q.Continue = "", true
+			case "failure-after-native":
+				hooks := filepath.Join(g.Dir, ".git", "hooks")
+				if err := os.MkdirAll(hooks, 0700); err != nil {
+					t.Fatal(err)
+				}
+				hook := []byte("#!/bin/sh\ngit config user.signingkey /does-not-exist/default-key\n")
+				if err := os.WriteFile(filepath.Join(hooks, "post-commit"), hook, 0755); err != nil {
+					t.Fatal(err)
+				}
+			}
+			r, err := newEngine(t, g, f).Run(ctx, q)
+			head := testutil.Must(t, g, "rev-parse", "HEAD")
+			if mode == "failure-after-native" {
+				if err == nil || !r.Integrated || r.ResultOID != head {
+					t.Fatalf("Expected to retain the native merge: %+v %v", r, err)
+				}
+				testutil.Must(t, g, "rev-parse", "--verify", "HEAD^2")
+				testutil.Must(t, g, "verify-commit", "HEAD")
+				return
+			}
+			if err != nil || !r.Integrated || r.ResultOID != head {
+				t.Fatalf("Expected the resolution commit: %+v %v", r, err)
+			}
+			for _, revision := range []string{"HEAD", "HEAD^"} {
+				if mode == "opt-out" {
+					if strings.Contains(testutil.Must(t, g, "cat-file", "commit", revision), "\ngpgsig ") {
+						t.Fatalf("Unexpected signature on %s", revision)
+					}
+				} else {
+					testutil.Must(t, g, "verify-commit", revision)
+				}
+			}
+		})
+	}
+}
+
 func TestSigningControlsAndEmptyCommitPolicies(t *testing.T) {
 	for _, op := range []string{"merge", "rebase", "cherry-pick"} {
 		for _, mode := range []string{"explicit-key", "configured-key", "no-sign"} {

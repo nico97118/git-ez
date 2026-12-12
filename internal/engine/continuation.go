@@ -172,10 +172,18 @@ func (s *session) continueNative() (Result, error) {
 			branch, before, base = identity.Branch, identity.Before, identity.Onto
 			previous = s.replayPosition(*identity)
 		}
-	} else if len(q.Validation) > 0 {
+	} else if len(q.Validation) > 0 || q.RecordConflict {
 		branch, _ = s.text("symbolic-ref", "HEAD")
 		before, _ = g.CommitOID(s.ctx, "HEAD")
 		base, _ = g.CommitOID(s.ctx, integrationTargetMarker(q.Operation))
+	}
+	if q.RecordConflict {
+		if !strings.HasPrefix(branch, "refs/heads/") || before == "" || base == "" {
+			return s.result, bad("--record-conflict requires a merge in progress on a local branch")
+		}
+		if e = s.captureRawMerge(base); e != nil {
+			return s.result, e
+		}
 	}
 	checkConfig := s.engine.Config
 	if len(q.Validation) > 0 {
@@ -215,7 +223,7 @@ func (s *session) continueNative() (Result, error) {
 			s.result.Status = "native_completed"
 		}
 	}
-	if code == 0 && len(q.Validation) > 0 {
+	if code == 0 && (len(q.Validation) > 0 || q.RecordConflict) {
 		active, e = g.Active(s.ctx)
 		if e != nil {
 			return s.result, e

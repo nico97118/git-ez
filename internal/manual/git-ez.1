@@ -81,6 +81,13 @@ Use a distinct path for each invocation.
 Continue an existing native operation. Assistance eligibility follows the current
 Git operation state; unrelated native failures remain manual recovery tasks.
 .TP
+.B --record-conflict
+For merge or merge continuation, record the native AUTO_MERGE snapshot in a
+merge commit and the full resolution in its child. Hooks and final validation
+run on the resolved native merge first. If Git signed the native merge, git-ez
+signs the two commits using the native signing configuration or explicit key.
+A failed check or an error creating the pair leaves the native merge in place.
+.TP
 .B --quiet, -q
 Suppress git-ez progress and successful assisted summaries. Also request native
 quiet mode for initial merge/rebase and direct assisted commit calls. Native

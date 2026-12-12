@@ -114,6 +114,21 @@ the command reports failure and retains the actual native result. Missing option
 validation output causes a warning, not a false check failure. Mandatory proposal
 evidence and integrity checks still precede staging.
 
+Use `git ez merge <target> --record-conflict` to record a conflicted merge as
+two commits. The merge commit contains Git's `AUTO_MERGE` snapshot, including
+text conflict markers. Its child contains the complete resolution, including
+edits to supporting files. Review it with `git show HEAD`. A clean merge or fast
+forward behaves as usual.
+
+Hooks and the final check run on the native resolved merge before git-ez
+creates these two commits. A failed check or an error creating the pair leaves
+the native merge in place. If Git signed the native merge, git-ez signs both
+new commits using the same Git signing configuration or explicit key.
+After a manual resolution, stage the edits and resume with
+`git ez merge --continue --record-conflict`.
+The resolution commit uses the tree committed by the native merge. Unstaged
+changes and untracked files that Git allows remain in the checkout.
+
 For a conflict from a Git operation you started yourself, use the same
 resolution workflow on the current index:
 

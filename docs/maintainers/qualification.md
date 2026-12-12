@@ -81,6 +81,8 @@ establish native compatibility. Do not replace system Git or global configuratio
   check failure. Verify both commit signatures under configured signing and
   with an explicit key, the explicit signing opt-out, and retention of the
   native merge if signing a new commit fails.
+* Reject a clean continuation, cleared resolve-undo data, and an
+  `AUTO_MERGE` homonym without a root ref.
 * Resume a conflicted merge with an unstaged edit and an untracked file.
   Verify that both remain in the checkout and the commits contain the raw
   and resolved trees.

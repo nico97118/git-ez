@@ -179,6 +179,12 @@ func (c Client) AutoMergeTree(ctx context.Context) (oid string, found bool, err 
 	return oid, err == nil, err
 }
 
+// HasResolveUndo reports whether the index still records resolved conflict stages.
+func (c Client) HasResolveUndo(ctx context.Context) (bool, error) {
+	r, err := c.Checked(ctx, "ls-files", "--resolve-undo", "-z")
+	return len(r.Stdout) > 0, err
+}
+
 // DiffColor resolves color.diff and its color.ui fallback with Git's own rules.
 func (c Client) DiffColor(ctx context.Context, stdoutIsTTY bool) (bool, error) {
 	// The caller supplies the effective terminal state, including color.pager.

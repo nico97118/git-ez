@@ -10,9 +10,12 @@ func (s *session) captureRawMerge(target string) error {
 	if err != nil || parent != target {
 		return stopped("--record-conflict requires a merge with one upstream parent")
 	}
-	tree, err := s.text("rev-parse", "--verify", "AUTO_MERGE^{tree}")
+	tree, found, err := s.engine.Git.AutoMergeTree(s.ctx)
 	if err != nil {
-		return stopped("--record-conflict requires the native AUTO_MERGE tree")
+		return err
+	}
+	if !found {
+		return stopped("--record-conflict requires the native AUTO_MERGE tree; resolve any conflicts and use git merge --continue")
 	}
 	s.rawMergeTree = tree
 	return nil

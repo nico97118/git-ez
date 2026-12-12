@@ -158,6 +158,27 @@ func (c Client) Text(ctx context.Context, args ...string) (string, error) {
 	return strings.TrimSpace(string(r.Stdout)), nil
 }
 
+// AutoMergeTree reads the tree named by Git's AUTO_MERGE root ref.
+func (c Client) AutoMergeTree(ctx context.Context) (oid string, found bool, err error) {
+	// With ambiguity warnings disabled, rev-parse reports the first match
+	// using Git's precedence. A root ref takes precedence over branches and tags.
+	r, err := c.Run(ctx, "-c", "core.warnAmbiguousRefs=false", "rev-parse", "--verify", "--quiet", "--symbolic-full-name", "AUTO_MERGE")
+	if err != nil {
+		return "", false, err
+	}
+	if r.ExitCode == 1 && len(r.Stderr) == 0 {
+		return "", false, nil
+	}
+	if r.ExitCode != 0 {
+		return "", false, failure.New(failure.Execution, "Cannot resolve Git AUTO_MERGE: "+strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�")))
+	}
+	if strings.TrimSpace(string(r.Stdout)) != "AUTO_MERGE" {
+		return "", false, nil
+	}
+	oid, err = c.Text(ctx, "rev-parse", "--verify", "AUTO_MERGE^{tree}")
+	return oid, err == nil, err
+}
+
 // DiffColor resolves color.diff and its color.ui fallback with Git's own rules.
 func (c Client) DiffColor(ctx context.Context, stdoutIsTTY bool) (bool, error) {
 	// The caller supplies the effective terminal state, including color.pager.

@@ -16,6 +16,11 @@ All notable changes to this project will be documented in this file.
 - Tailor model analysis and resolution instructions to the Git operation in
   progress, including the meaning of each conflict side.
 
+### Fixed
+
+- Ignore branches and tags named `AUTO_MERGE` when detecting a native
+  resolution reused by Git rerere.
+
 ## [0.2.0-alpha.1] - 2026-12-11
 
 ### Security

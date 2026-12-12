@@ -74,6 +74,16 @@ establish native compatibility. Do not replace system Git or global configuratio
 * Keep retained-empty signoff/signature assertions and all integrity, recovery,
   staging and hook checks. Qualify installed interactive CLI, audit, signals,
   repository paths, installer and manual with minimum Git.
+* For `merge --record-conflict`, verify the raw merge parents and marker
+  content, supporting-file edits in the resolution commit, and final checks
+  against the native merge. Cover a clean fast-forward, manual continuation,
+  rerere reuse without a resolver call, and retention of the native merge on
+  check failure. Verify both commit signatures under configured signing and
+  with an explicit key, the explicit signing opt-out, and retention of the
+  native merge if signing a new commit fails.
+* Resume a conflicted merge with an unstaged edit and an untracked file.
+  Verify that both remain in the checkout and the commits contain the raw
+  and resolved trees.
 * Verify that rerere detection reads Git's root `AUTO_MERGE` even with a
   branch or tag of the same name, and treats those refs alone as absence.
 

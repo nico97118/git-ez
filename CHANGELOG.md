@@ -10,6 +10,9 @@ All notable changes to this project will be documented in this file.
   revert with `git ez revert --continue`.
 - Review and stage conflict resolutions from `git ez stash pop` while keeping
   the stash entry available for inspection.
+- Use `merge --record-conflict` to keep the raw conflicted merge and its
+  resolution in separate commits for review. Both commits are signed when Git
+  signs the native merge.
 
 ### Changed
 
@@ -20,6 +23,8 @@ All notable changes to this project will be documented in this file.
 
 - Ignore branches and tags named `AUTO_MERGE` when detecting a native
   resolution reused by Git rerere.
+- Preserve unstaged changes and untracked files allowed by Git when recording
+  a merge conflict and its resolution.
 
 ## [0.2.0-alpha.1] - 2026-12-11
 

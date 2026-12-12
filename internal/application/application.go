@@ -173,7 +173,7 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 	if q.Check != "" {
 		validation = []string{"/bin/sh", "-c", q.Check}
 	}
-	r, e := en.Run(ctx, engine.Request{Operation: q.Command, Target: target, Onto: q.Onto, Rebase: q.Rebase, Commit: q.Commit, MergeFF: q.MergeFF, Rerere: q.RerereAutoupdate, Validation: validation, Continue: q.Continue, Interactive: q.Interactive, UI: q.UI, Quiet: q.Quiet})
+	r, e := en.Run(ctx, engine.Request{Operation: q.Command, Target: target, Onto: q.Onto, Rebase: q.Rebase, Commit: q.Commit, MergeFF: q.MergeFF, RecordConflict: q.RecordConflict, Rerere: q.RerereAutoupdate, Validation: validation, Continue: q.Continue, Interactive: q.Interactive, UI: q.UI, Quiet: q.Quiet})
 	if execution != nil {
 		execution.result = r
 		execution.secret = en.Config.ResolvedAPIKey(nil)

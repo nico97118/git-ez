@@ -33,6 +33,7 @@ type Request struct {
 	Rebase                options.Rebase
 	Commit                options.Commit
 	MergeFF               string
+	RecordConflict        bool
 	Rerere                options.Toggle
 	Validation            []string
 	Continue, Interactive bool
@@ -75,6 +76,7 @@ type session struct {
 	prefix         []string
 	interaction    review.Interaction
 	manual         *manualStop
+	rawMergeTree   string
 }
 
 func New(ctx context.Context, g git.Client, c config.Config, r resolver.Resolver) (*Engine, error) {
@@ -167,7 +169,7 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 	if er = e.Config.Validate(); er != nil {
 		return result, er
 	}
-	if s.branch, er = s.admit(); er != nil {
+	if s.branch, er = s.admit(true); er != nil {
 		return result, er
 	}
 	if s.before, er = e.Git.BranchOID(ctx, s.branch); er != nil {
@@ -219,6 +221,9 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 	return s.execute(false)
 }
 func validateRequest(q Request) error {
+	if q.RecordConflict && q.Operation != "merge" {
+		return bad("--record-conflict is only supported for merge")
+	}
 	if q.Operation == "resolve" {
 		if q.Continue || q.Target != "" || q.Onto != nil || q.Commit.Present() || q.Rebase.Present() || q.MergeFF != "" || q.Rerere.Present() || q.Validation != nil {
 			return bad("Resolve accepts only repository, review and reporting options")
@@ -267,7 +272,7 @@ func validateRequest(q Request) error {
 	return nil
 }
 func (s *session) text(args ...string) (string, error) { return s.engine.Git.Text(s.ctx, args...) }
-func (s *session) admit() (string, error) {
+func (s *session) admit(requireCleanCheckout bool) (string, error) {
 	g := s.engine.Git
 	r, e := g.Run(s.ctx, "symbolic-ref", "-q", "HEAD")
 	if e != nil {
@@ -291,12 +296,14 @@ func (s *session) admit() (string, error) {
 	if len(stages) > 0 {
 		return "", bad("Unmerged index entries require manual resolution")
 	}
-	r, e = g.Checked(s.ctx, "status", "--porcelain", "--untracked-files=all")
-	if e != nil {
-		return "", e
-	}
-	if len(r.Stdout) > 0 {
-		return "", bad("Repository must be clean before integration")
+	if requireCleanCheckout {
+		r, e = g.Checked(s.ctx, "status", "--porcelain", "--untracked-files=all")
+		if e != nil {
+			return "", e
+		}
+		if len(r.Stdout) > 0 {
+			return "", bad("Repository must be clean before integration")
+		}
 	}
 	for _, identity := range []string{"GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"} {
 		if _, e = g.Checked(s.ctx, "var", identity); e != nil {
@@ -397,7 +404,13 @@ func (s *session) execute(resumed bool) (Result, error) {
 				return err
 			}
 		}
-		return s.verifyResult()
+		if err := s.verifyResult(); err != nil {
+			return err
+		}
+		if s.rawMergeTree != "" {
+			return s.recordConflict()
+		}
+		return nil
 	})
 }
 
@@ -458,9 +471,11 @@ func (s *session) verifyResult() error {
 	if oid != s.result.ResultOID {
 		return stopped("Validation changed HEAD")
 	}
-	branch, e := s.admit()
+	// Recording the conflict only changes commit history. The resolved tree
+	// comes from the native merge commit, independently of local edits.
+	branch, e := s.admit(s.rawMergeTree == "")
 	if e != nil {
-		return stopped("Git result is not a clean completed checkout: " + e.Error())
+		return stopped("Git result failed checkout verification: " + e.Error())
 	}
 	if branch != s.branch {
 		return stopped("Checked-out branch changed during integration")

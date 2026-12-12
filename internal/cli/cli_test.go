@@ -297,6 +297,21 @@ func TestMessageFilePreservesPhysicalParentSemantics(t *testing.T) {
 	}
 }
 
+func TestRecordConflictOption(t *testing.T) {
+	for _, args := range [][]string{
+		{"merge", "--record-conflict", "main"},
+		{"merge", "--continue", "--record-conflict"},
+	} {
+		q, err := Parse(args)
+		if err != nil || !q.RecordConflict {
+			t.Errorf("Parse(%q) = %+v, %v", args, q, err)
+		}
+	}
+	if _, err := Parse([]string{"rebase", "--record-conflict", "main"}); err == nil {
+		t.Fatal("rebase accepted --record-conflict")
+	}
+}
+
 func TestReportingFlagsAreLocalAndFollowCheck(t *testing.T) {
 	for _, op := range []string{"merge", "rebase", "cherry-pick"} {
 		for _, tail := range [][]string{{"main"}, {"--continue"}} {

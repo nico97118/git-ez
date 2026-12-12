@@ -40,6 +40,7 @@ type Request struct {
 	Commit                options.Commit
 	RerereAutoupdate      options.Toggle
 	MergeFF               string
+	RecordConflict        bool
 	MessageParagraphs     []string
 	MessageFile           *string
 	RunID, AuditPath      *string
@@ -66,7 +67,7 @@ var auditCommands = []string{"list", "show", "inspect", "export"}
 
 func continuationOption(name string) bool {
 	switch name {
-	case "help", "continue", "repo", "assume-yes", "quiet", "verbose", "run-id-file", "check", "ui":
+	case "help", "continue", "repo", "assume-yes", "quiet", "verbose", "run-id-file", "check", "ui", "record-conflict":
 		return true
 	}
 	return false
@@ -111,6 +112,7 @@ func specs(command, subcommand string) []flagSpec {
 			s = append(s, flagSpec{name, "", 0}, flagSpec{"no-" + name, "", 0})
 		}
 	} else if command == "merge" {
+		s = append(s, flagSpec{"record-conflict", "", 0})
 		s = append(s, flagSpec{"ff", "", 0}, flagSpec{"no-ff", "", 0}, flagSpec{"ff-only", "", 0}, flagSpec{"message", "m", 1}, flagSpec{"file", "F", 1}, flagSpec{"log", "", 1}, flagSpec{"no-log", "", 0}, flagSpec{"cleanup", "", 1}, flagSpec{"verify-signatures", "", 0}, flagSpec{"no-verify-signatures", "", 0})
 	}
 	return s
@@ -170,6 +172,8 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			}
 		case "continue":
 			r.Continue = true
+		case "record-conflict":
+			r.RecordConflict = true
 		case "check":
 			if strings.TrimSpace(value) == "" {
 				return usage("--check requires a non-empty shell command")
@@ -448,7 +452,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			return r, usage("--continue cannot be combined with a target")
 		}
 		if r.Onto != nil || r.Rebase.Present() || r.Commit.Present() || r.MergeFF != "" || r.RerereAutoupdate.Present() || r.MessageFile != nil || len(r.MessageParagraphs) > 0 {
-			return r, usage("--continue only accepts --repo, --assume-yes, --quiet, --verbose, --run-id-file, --ui and --check")
+			return r, usage("--continue only accepts --repo, --assume-yes, --quiet, --verbose, --run-id-file, --ui, --check and merge's --record-conflict")
 		}
 	} else if r.Target == nil {
 		return r, usage("A target or --continue is required")

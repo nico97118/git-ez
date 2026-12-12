@@ -30,7 +30,7 @@ func (s *session) popStash() (Result, error) {
 		return s.result, err
 	}
 	return s.runJournaled(func() error {
-		branch, err := s.admit()
+		branch, err := s.admit(true)
 		if err != nil {
 			return err
 		}

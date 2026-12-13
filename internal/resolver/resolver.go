@@ -6,6 +6,7 @@
 package resolver
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"math"
@@ -20,6 +21,7 @@ type Pin struct {
 	Reference string
 }
 type Conflict struct {
+	ID                         string
 	MarkerSize                 int
 	Path                       string
 	Base, Ours, Theirs, Marked *string
@@ -95,9 +97,17 @@ type Stop struct {
 	Review                           *Review
 	Guidance                         *Guidance
 }
+type Assessment struct {
+	ConflictID string   `json:"conflict_id"`
+	Strategy   string   `json:"strategy" jsonschema:"enum=ours,enum=theirs,enum=combine,enum=rewrite,enum=delete"`
+	Rationale  string   `json:"rationale"`
+	Confidence float64  `json:"confidence"`
+	Risks      []string `json:"risks"`
+}
 type Decision struct {
-	Rationale  string  `json:"rationale"`
-	Confidence float64 `json:"confidence"`
+	Conflicts  []Assessment `json:"conflicts,omitempty"`
+	Rationale  string       `json:"rationale"`
+	Confidence float64      `json:"confidence"`
 }
 type Resolver interface {
 	Resolve(context.Context, Stop) (Decision, error)
@@ -110,25 +120,98 @@ func (d Decision) Validate() error {
 	if math.IsNaN(d.Confidence) || math.IsInf(d.Confidence, 0) || d.Confidence < 0 || d.Confidence > 1 {
 		return failure.New(failure.Execution, "Confidence must be a finite number between 0 and 1")
 	}
+	seen := map[string]bool{}
+	if d.Conflicts != nil && len(d.Conflicts) == 0 {
+		return failure.New(failure.Execution, "Empty conflict assessment list")
+	}
+	for _, a := range d.Conflicts {
+		switch a.Strategy {
+		case "ours", "theirs", "combine", "rewrite", "delete":
+		default:
+			return failure.New(failure.Execution, "Unknown conflict strategy")
+		}
+		if a.ConflictID == "" || seen[a.ConflictID] || a.Risks == nil {
+			return failure.New(failure.Execution, "Invalid or duplicate conflict assessment")
+		}
+		seen[a.ConflictID] = true
+		if err := (Decision{Rationale: a.Rationale, Confidence: a.Confidence}).Validate(); err != nil {
+			return err
+		}
+		for _, risk := range a.Risks {
+			if strings.TrimSpace(risk) == "" {
+				return failure.New(failure.Execution, "Empty risk")
+			}
+		}
+	}
 	return nil
 }
+
+func (d Decision) ValidateFor(conflicts []Conflict) error {
+	if err := d.Validate(); err != nil || d.Conflicts == nil {
+		return err
+	}
+	allowed := map[string]bool{}
+	for _, c := range conflicts {
+		allowed[c.ID] = true
+	}
+	for _, a := range d.Conflicts {
+		if !allowed[a.ConflictID] {
+			return failure.New(failure.Execution, "Unknown conflict ID")
+		}
+		delete(allowed, a.ConflictID)
+	}
+	if len(allowed) > 0 {
+		return failure.New(failure.Execution, "Assess each conflict exactly once")
+	}
+	return nil
+}
+
+// Validate the exact wire keys before decoding. A missing confidence must
+// never silently become an explicit zero.
+func decisionFields(raw []byte) map[string]json.RawMessage {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil
+	}
+	fields := map[string]json.RawMessage{}
+	for dec.More() {
+		key, err := dec.Token()
+		name, ok := key.(string)
+		if err != nil || !ok || fields[name] != nil {
+			return nil
+		}
+		var value json.RawMessage
+		if dec.Decode(&value) != nil || string(value) == "null" {
+			return nil
+		}
+		fields[name] = value
+	}
+	return fields
+}
+
 func ParseDecision(raw []byte) (Decision, error) {
-	invalid := failure.New(failure.Execution, "Decision must contain exactly rationale and confidence")
-	if !utf8.Valid(raw) {
-		return Decision{}, invalid
-	}
-	var fields map[string]json.RawMessage
-	if json.Unmarshal(raw, &fields) != nil || len(fields) != 2 {
-		return Decision{}, invalid
-	}
-	rationale, r := fields["rationale"]
-	confidence, c := fields["confidence"]
-	if !r || !c || string(confidence) == "null" {
-		return Decision{}, invalid
-	}
+	invalid := failure.New(failure.Execution, "Decision requires rationale, confidence and optional complete conflict assessments")
 	var d Decision
-	if json.Unmarshal(rationale, &d.Rationale) != nil || json.Unmarshal(confidence, &d.Confidence) != nil {
-		return d, invalid
+	if !utf8.Valid(raw) || json.Unmarshal(raw, &d) != nil {
+		return Decision{}, invalid
+	}
+	f := decisionFields(raw)
+	if f["rationale"] == nil || f["confidence"] == nil {
+		return Decision{}, invalid
+	}
+	if list, ok := f["conflicts"]; ok {
+		var entries []json.RawMessage
+		if len(f) != 3 || json.Unmarshal(list, &entries) != nil {
+			return Decision{}, invalid
+		}
+		for _, item := range entries {
+			a := decisionFields(item)
+			if len(a) != 5 || a["conflict_id"] == nil || a["strategy"] == nil || a["rationale"] == nil || a["confidence"] == nil || a["risks"] == nil {
+				return Decision{}, invalid
+			}
+		}
+	} else if len(f) != 2 {
+		return Decision{}, invalid
 	}
 	return d, d.Validate()
 }

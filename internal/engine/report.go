@@ -28,5 +28,8 @@ func (s *session) resolveAttempt(stop resolver.Stop, attempt int) (resolver.Deci
 	if arbitrationErr != nil && !failure.IsKind(err, failure.Arbitration) && !failure.IsKind(err, failure.ArbitrationProtocol) {
 		return resolver.Decision{}, errors.Join(arbitrationErr, err)
 	}
+	if err == nil && decision.Conflicts != nil {
+		err = decision.ValidateFor(stop.Conflicts)
+	}
 	return decision, err
 }

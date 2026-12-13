@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Review optional per-file model strategies, reasons, confidence and risks.
 - Compare verified index entries with committed blobs and warn near audit export limits.
 - Inspect the original conflict and selected changes together in assisted audits.
 - Resolve conflicts from `git ez revert COMMIT` and resume a manually resolved

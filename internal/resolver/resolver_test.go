@@ -6,6 +6,7 @@ import (
 	"context"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/testutil"
+	"strings"
 	"testing"
 )
 
@@ -37,5 +38,23 @@ func TestDeterministicResolverNeverStagesOrContinues(t *testing.T) {
 	cancel()
 	if _, e = f.Resolve(ctx, resolver.Stop{}); e == nil || len(f.Calls) != 1 {
 		t.Fatal("cancelled resolver executed")
+	}
+}
+
+func TestConflictAssessments(t *testing.T) {
+	raw := `{"confidence":1,"rationale":"overall","conflicts":[{"conflict_id":"a","strategy":"combine","confidence":0,"rationale":"local","risks":[]}]}`
+	d, err := resolver.ParseDecision([]byte(raw))
+	if err != nil || d.ValidateFor([]resolver.Conflict{{ID: "a"}}) != nil {
+		t.Fatal(d, err)
+	}
+	for _, set := range [][]resolver.Conflict{{{ID: "b"}}, {{ID: "a"}, {ID: "b"}}} {
+		if d.ValidateFor(set) == nil {
+			t.Fatal(set)
+		}
+	}
+	for _, bad := range []string{"", `"confidence":null,`, `"confidence":1,"confidence":0,`, `"confidence":0,"extra":1,`} {
+		if _, err := resolver.ParseDecision([]byte(strings.Replace(raw, `"confidence":0,`, bad, 1))); err == nil {
+			t.Fatal(bad)
+		}
 	}
 }

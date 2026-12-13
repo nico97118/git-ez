@@ -17,7 +17,10 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-const inspectConflict ProposalDecision = "inspect_conflict"
+const (
+	inspectConflict ProposalDecision = "inspect_conflict"
+	inspectCheck    ProposalDecision = "inspect_check"
+)
 
 type proposalAction struct {
 	decision ProposalDecision
@@ -34,6 +37,7 @@ type proposalMenu struct {
 	file            int
 	action          int
 	actionFocus     bool
+	checkLogs       bool
 	decision        ProposalDecision
 	width           int
 	height          int
@@ -47,7 +51,7 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 		return "", "", err
 	}
 
-	menu := &proposalMenu{Note: huh.NewNote(), color: p.Color, actionFocus: true}
+	menu := &proposalMenu{Note: huh.NewNote(), color: p.Color, actionFocus: true, checkLogs: p.InspectCheck != nil}
 	for _, file := range p.Files {
 		menu.files = append(menu.files, formatProposalFile(file, p.Color))
 		menu.editable = append(menu.editable, file.Editable && p.Edit != nil)
@@ -85,6 +89,10 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 			}
 		case inspectConflict:
 			if err := reportInspectionError(ctx, out, "Git conflict context", p.InspectConflict(ctx, out, menu.file)); err != nil {
+				return "", "", err
+			}
+		case inspectCheck:
+			if err := reportInspectionError(ctx, out, "check logs", p.InspectCheck(ctx, out)); err != nil {
 				return "", "", err
 			}
 		case ProposalEdit:
@@ -125,9 +133,14 @@ func (m *proposalMenu) Update(message tea.Msg) (huh.Model, tea.Cmd) {
 		if m.actionFocus {
 			m.action = max(0, m.action-1)
 		}
-	case "right", "l":
+	case "right":
 		if m.actionFocus {
 			m.action = min(len(m.actions)-1, m.action+1)
+		}
+	case "l":
+		if m.checkLogs {
+			m.decision = inspectCheck
+			return m, huh.NextField
 		}
 	case "c":
 		if !m.actionFocus && m.conflictContext[m.file] {
@@ -207,6 +220,9 @@ func (m *proposalMenu) View() string {
 			view.WriteString(" · c Context")
 		}
 		view.WriteString(" · Tab Actions")
+	}
+	if m.checkLogs {
+		view.WriteString(" · l Check logs")
 	}
 	return view.String()
 }

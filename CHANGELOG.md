@@ -26,6 +26,8 @@ All notable changes to this project will be documented in this file.
 - Allow explicit approval after a failed user check in interactive review.
   Show a warning and the failure diagnostics before approval.
 
+- Show a short check failure excerpt and open retained output with `l` in review.
+
 ### Fixed
 
 - Ignore branches and tags named `AUTO_MERGE` when detecting a native

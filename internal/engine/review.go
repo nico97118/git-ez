@@ -503,7 +503,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			failed := false
 			diagnostic := ""
 			if len(s.request.Validation) > 0 {
-				validationErr := s.validate()
+				validationErr := s.validate(true)
 				record["validation"] = maps.Clone(s.journal.View["validation"].(map[string]any))
 				if cleanupUncertain(validationErr) {
 					return validationErr
@@ -653,6 +653,11 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 						return captured.diff(dst, diffColor, index)
 					})
 				},
+			}
+			if failed {
+				proposal.InspectCheck = func(ctx context.Context, out io.Writer) error {
+					return s.showCheckLogs(ctx, out, j, proposal.ValidationCommand, record["validation"].(map[string]any))
+				}
 			}
 			if decision.Confidence < s.engine.Config.MinConfidence {
 				proposal.ConfidenceWarning = fmt.Sprintf("Model confidence (%g) is below the automatic acceptance threshold (%g).",

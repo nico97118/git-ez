@@ -3,11 +3,15 @@
 package engine
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"sync"
 
 	"github.com/nico97118/git-ez-go/internal/journal"
+	"github.com/nico97118/git-ez-go/internal/pager"
+	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 // A diagnostic storage error must not become a process-copy error or change the
@@ -63,4 +67,38 @@ func (s *session) diagnosticWarning(v map[string]any, stream string) {
 	if s.engine.Err != nil {
 		fmt.Fprintln(s.engine.Err, "git-ez: warning:", warning)
 	}
+}
+
+func (s *session) showCheckLogs(ctx context.Context, out io.Writer, attempt *journal.Journal, command string, validation map[string]any) error {
+	return pager.DisplayRendered(ctx, s.engine.Git, out, func(dst io.Writer, _ termstyle.Color) error {
+		if _, err := fmt.Fprintln(dst, "Check logs\n  Command: "+review.SafeText(command)); err != nil {
+			return err
+		}
+		if code, ok := validation["returncode"].(int); ok {
+			if _, err := fmt.Fprintf(dst, "  Exit code: %d\n", code); err != nil {
+				return err
+			}
+		}
+		for _, stream := range []string{"stdout", "stderr"} {
+			if validation[stream+"_available"] == true {
+				file, err := attempt.OpenEvidence("validation." + stream)
+				if err == nil {
+					_, err = fmt.Fprintln(dst, "\n"+stream)
+					if err == nil {
+						err = review.WriteSafe(dst, file)
+					}
+					file.Close()
+					if err != nil {
+						return err
+					}
+					continue
+				}
+			}
+			preview, _ := validation[stream+"_preview"].(string)
+			if _, err := fmt.Fprintf(dst, "\n%s (incomplete evidence)\n%s\n", stream, review.SafeText(preview)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }

@@ -185,12 +185,11 @@ with native Git.
 When supplied, `--check` runs on each proposal before interactive review and
 staging. Both review modes show the command and its result, including in quiet
 mode. Without `--check`, the review states that no user check was requested.
-Checks run with captured output. Failure diagnostics remain visible
-in quiet mode: command, exit code when available and a bounded excerpt (up to
-8192 bytes per stream). Captures that could not be retained use the existing
-bounded preview and warnings. A retained audit directory is identified as possibly
-incomplete; no promise of complete logs is made. Existing capture and retention
-policies apply.
+After a failed check, review displays a short excerpt. Press `l` to open the
+command and retained stdout and stderr in Git's pager. With paging disabled,
+the output is printed in the terminal. If capture is incomplete, the view
+shows the available preview. A final check failure also prints a short excerpt
+and identifies the retained audit when available.
 
 ```text
 git-ez: Validation failed.

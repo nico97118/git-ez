@@ -128,6 +128,12 @@ func helpText(r Request, color termstyle.Color) string {
 	case "audit":
 		if r.AuditCommand == "" {
 			fmt.Fprintf(&b, " [--repo DIRECTORY] [--ui=auto|plain|rich] [{%s} ...]\n\nOn a terminal, select an audit to read. Otherwise show the latest execution report.\n", strings.Join(auditCommands, ","))
+		} else if r.AuditCommand == "conflict" || r.AuditCommand == "conflicts" {
+			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit] [--format text|json]")
+			if r.AuditCommand == "conflict" {
+				b.WriteString(" --conflict NUMBER-OR-ID [--view summary|diff|timeline]")
+			}
+			b.WriteString("\n")
 		} else if r.AuditCommand == "show" {
 			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit] [--format text|json]\n")
 		} else if r.AuditCommand == "inspect" {

@@ -282,3 +282,11 @@ Inspect them with `git status` before resolving the conflict with native Git.
 
 The model may miss a functional incompatibility, so review the behavior of any
 proposed resolution.
+
+## Review one assisted file
+
+Run `git ez audit conflicts` to identify a stop, then
+`git ez audit conflict --conflict 1` to compare the original conflict with
+the selected change. Add `--view timeline` for tool activity or
+`--format=json` to pipe the result into another program. See the
+[offline conflict views](audit/execution-summary.md#follow-one-conflict).

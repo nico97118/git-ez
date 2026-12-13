@@ -46,6 +46,7 @@ type Request struct {
 	RunID, AuditPath      *string
 	RunIDFile             string
 	AuditOutput           string
+	Conflict, View        string
 	Latest                bool
 	Verbose               bool
 	Quiet                 bool
@@ -63,7 +64,7 @@ type flagSpec struct {
 const optionalValue = 2
 
 var commands = []string{"rebase", "merge", "cherry-pick", "revert", "stash", "resolve", "probe", "audit", "completion", "man"}
-var auditCommands = []string{"list", "show", "inspect", "export"}
+var auditCommands = []string{"list", "show", "inspect", "export", "conflicts", "conflict"}
 
 func continuationOption(name string) bool {
 	switch name {
@@ -87,10 +88,13 @@ func specs(command, subcommand string) []flagSpec {
 		if subcommand == "" || subcommand == "list" {
 			s = append(s, flagSpec{"ui", "", 1})
 		}
-		if subcommand == "show" {
+		if subcommand == "conflict" {
+			s = append(s, flagSpec{"conflict", "", 1}, flagSpec{"view", "", 1})
+		}
+		if subcommand == "conflict" || subcommand == "conflicts" || subcommand == "show" {
 			s = append(s, flagSpec{"format", "", 1})
 		}
-		if subcommand == "show" || subcommand == "inspect" {
+		if subcommand == "conflict" || subcommand == "conflicts" || subcommand == "show" || subcommand == "inspect" {
 			return append(s, flagSpec{"path", "", 1}, flagSpec{"latest", "", 0})
 		}
 		return s
@@ -245,6 +249,13 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			r.Commit.Cleanup = value
 		case "verify-signatures", "no-verify-signatures":
 			r.Commit.VerifySignatures = enable
+		case "conflict":
+			r.Conflict = value
+		case "view":
+			if value != "summary" && value != "timeline" && value != "diff" {
+				return usage("--view must be summary, timeline or diff")
+			}
+			r.View = value
 		case "latest":
 			r.Latest = true
 		case "run-id-file":
@@ -467,10 +478,13 @@ func (r Request) Prepare() (Request, error) {
 	if r.Action != Run {
 		return r, nil
 	}
+	if r.AuditCommand == "conflict" && r.Conflict == "" {
+		return r, usage("audit conflict requires --conflict NUMBER-OR-ID")
+	}
 	if r.Latest && (r.RunID != nil || r.AuditPath != nil) {
 		return r, usage("--latest cannot be combined with --path or a run identifier")
 	}
-	if r.AuditPath != nil && r.Format == "json" && filepath.Ext(*r.AuditPath) != ".audit" {
+	if r.AuditCommand == "show" && r.AuditPath != nil && r.Format == "json" && filepath.Ext(*r.AuditPath) != ".audit" {
 		return r, usage("--path requires text audit output")
 	}
 	if r.AuditPath != nil && r.RunID != nil {

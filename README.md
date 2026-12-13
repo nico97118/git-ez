@@ -172,12 +172,20 @@ See [shell completion setup](docs/installation.md#shell-completion) for Bash, Fi
 ```sh
 git ez audit
 git ez audit list
+git ez audit conflicts
+git ez audit conflict --conflict 1
+git ez audit conflict --conflict 1 --format=json
 git ez audit show --repo /path/to/worktree
 git ez audit export --output result.audit
 git ez audit show --path result.audit
 git ez audit inspect
 git ez audit inspect --path /path/to/copied/run
 ```
+
+Start with `audit conflicts` to find the number of a path at a specific stop.
+Use `audit conflict --conflict 1` to see the observed conflict, selected patch,
+model assessment, tool activity and Git outcome. The same path can recur in
+a rebase. Add `--view diff` or `--view timeline` to focus the output.
 
 Consultation is offline and needs no provider credentials. Native Git pager
 conventions apply. Journals explain model requests, tools, proposals, checks,

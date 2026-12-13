@@ -4,6 +4,52 @@ Use the audit to review the result of a Git operation after the command exits.
 For assisted conflicts, it also records what the model proposed, what was
 checked, and what was staged or integrated.
 
+## Follow one conflict
+
+```sh
+git ez audit conflicts
+git ez audit conflict --conflict 1
+git ez audit conflict --conflict 1 --view diff
+git ez audit conflict --conflict 1 --view timeline --format=json
+git ez audit conflict --path result.audit --conflict 1 --format=json
+```
+
+Choose the number or full conflict ID printed by `conflicts`. Each path gets
+a new number at each assisted stop, even if an earlier commit touched the
+same file. Both commands default to the latest finalized execution. Pass a
+full execution ID, `--latest` or `--path` to a directory or archive.
+
+The default text summary places the observed change next to the model's
+explanation, human revisions and final Git outcome. A path kept exactly as
+it was in HEAD can still show a resolution because the comparison starts
+with the conflicted file. Use `--view diff` to omit the activity log or
+`--view timeline` to omit patch contents. Direct actions name this path.
+Shared actions concern the stop. Unknown scope includes shell commands
+whose effects cannot be inferred safely from their arguments.
+
+### JSON output
+
+`--format=json` writes one versioned object to stdout without a pager.
+See the [conflict view schema](conflict-view-v1.schema.json). The list
+contains `conflicts`, `run_id`, `storage` and `diagnostics`. Native reports
+return an empty list. A single conflict adds `detail`, including
+`patch_text`, `reviews`, `timeline`, analyses, arbitration and final validation.
+An unknown or ambiguous selector fails. Older or damaged evidence may give
+a null patch and a diagnostic. In timeline mode a null patch is intentional.
+An attempt's `assessment_status` distinguishes a reported file assessment,
+a proposal-only score, a user edit without evaluation and no decision.
+
+```sh
+git ez audit conflict --conflict 1 --format=json | jq -r '.detail.patch_text'
+git ez audit conflicts --format=json | jq '.storage.by_category'
+```
+
+Storage counts logical bytes once per regular file, before archive compression.
+An incomplete measurement has a null total. A compact conflict diff does
+not cap overall storage. Full proposed contents remain mandatory for review
+and can dominate long rebases. The archive cannot reconstruct every source
+file from its stage IDs. Export sensitive evidence only to trusted locations.
+
 ## Inspect or export a run
 
 ```sh

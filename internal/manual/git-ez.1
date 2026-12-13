@@ -17,7 +17,7 @@ git-ez \- AI-assisted native Git integration
 .RI [ options ]
 .br
 .B git ez
-.RI "audit list|show|inspect|export " [ options ]
+.RI "audit list|show|inspect|conflicts|conflict|export " [ options ]
 .br
 .B git ez probe
 .RI [ options ]
@@ -175,6 +175,14 @@ worktree specified by --repo. Bare audit uses this same report with
 or when streams are redirected. Reports are stored in that worktree\(aqs Git directory.
 .B git ez audit show ID --format=json
 writes the selected execution report to stdout without a pager.
+.B git ez audit conflicts
+lists assisted paths by conflict number and stop.
+.B git ez audit conflict --conflict NUMBER-OR-ID
+shows the selected patch, attempts, model assessments, actions and Git outcome.
+Use --view diff or --view timeline to focus on one aspect.
+Both commands accept a full run ID, --latest or --path, and --format=text
+(default) or --format=json. JSON bypasses the pager.
+.PP
 .B git ez audit inspect
 opens the detailed assistance journal for the specified ID or latest execution.
 .PP

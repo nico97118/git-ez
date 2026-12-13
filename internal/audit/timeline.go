@@ -16,17 +16,18 @@ import (
 // Sequence numbers are session-local. A missing end is evidence of an
 // incomplete trace, never a successful edit.
 type action struct {
-	Session  string `json:"session"`
-	Phase    string `json:"phase"`
-	ReviewID string `json:"review_id,omitempty"`
-	Start    int    `json:"start"`
-	End      int    `json:"end,omitempty"`
-	At       string `json:"at"`
-	Name     string `json:"name"`
-	Scope    string `json:"scope"`
-	Path     string `json:"path,omitempty"`
-	Command  string `json:"command,omitempty"`
-	Status   string `json:"status"`
+	Session       string `json:"session"`
+	Phase         string `json:"phase"`
+	ReviewID      string `json:"review_id,omitempty"`
+	Start         int    `json:"start"`
+	End           int    `json:"end,omitempty"`
+	At            string `json:"at"`
+	Name          string `json:"name"`
+	Scope         string `json:"scope"`
+	Path          string `json:"path,omitempty"`
+	CommandResult fields `json:"command_result,omitempty"`
+	Command       string `json:"command,omitempty"`
+	Status        string `json:"status"`
 }
 
 func scanRecords(root *os.Root, name string, visit func(map[string]any)) error {
@@ -67,6 +68,7 @@ func timeline(root *os.Root, session map[string]any, path string) ([]action, err
 	name := text(session["artifacts"])
 	actions := []action{}
 	pending := map[string]int{}
+	commands := map[string]fields{}
 	var incomplete bool
 	err := scanRecords(root, name+"/events.jsonl", func(event map[string]any) {
 		kind := event["event"]
@@ -79,6 +81,8 @@ func timeline(root *os.Root, session map[string]any, path string) ([]action, err
 			id = "legacy:" + tool
 		}
 		switch kind {
+		case "command_finished":
+			commands[text(d["command_id"])] = pick(d, "command_id", "exit_code", "timed_out", "cleanup_uncertain", "duration_seconds")
 		case "tool_started":
 			if _, exists := pending[id]; exists {
 				incomplete = true
@@ -114,6 +118,16 @@ func timeline(root *os.Root, session map[string]any, path string) ([]action, err
 			delete(pending, id)
 			actions[i].End = int(seq)
 			actions[i].Status = "completed"
+			if tool == "execute" {
+				result := commands[text(d["command_id"])]
+				actions[i].CommandResult = result
+				if result == nil {
+					incomplete = true
+					actions[i].Status = "incomplete"
+				} else if result["exit_code"] != float64(0) {
+					failed = true
+				}
+			}
 			if failed {
 				actions[i].Status = "failed"
 			}

@@ -1,0 +1,346 @@
+// SPDX-FileCopyrightText: 2026 git-ez contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+package audit
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+
+	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/journal"
+)
+
+type fields = map[string]any
+
+type conflictView struct {
+	Version     int             `json:"schema_version"`
+	RunID       string          `json:"run_id"`
+	Operation   string          `json:"operation,omitempty"`
+	Model       any             `json:"model,omitempty"`
+	Threshold   any             `json:"min_confidence,omitempty"`
+	Storage     journal.Storage `json:"storage"`
+	Conflicts   []fields        `json:"conflicts"`
+	Diagnostics []string        `json:"diagnostics"`
+	Detail      *detail         `json:"detail,omitempty"`
+}
+type detail struct {
+	Patch        *string  `json:"patch_text"`
+	Selected     *string  `json:"selected_diff,omitempty"`
+	Integration  *string  `json:"integration_diff,omitempty"`
+	Reviews      []fields `json:"reviews"`
+	Timeline     []action `json:"timeline"`
+	Analyses     []fields `json:"analyses"`
+	Arbitrations []fields `json:"arbitrations"`
+	Validation   any      `json:"final_validation"`
+}
+
+// Conflicts uses the same offline reader for archives, worktrees and copied
+// journals. Empty selector requests the per-run list.
+func Conflicts(ctx context.Context, g git.Client, id, path *string, selector, view string, machine bool, out io.Writer) error {
+	show := func(dir string, report journal.ExecutionReport) error {
+		root, err := openRoot(dir)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		v := conflictView{Version: 1, RunID: report.Summary.ExecutionID, Storage: journal.Measure(root), Conflicts: []fields{}, Diagnostics: []string{}}
+		if v.Storage.Total == nil {
+			v.Diagnostics = append(v.Diagnostics, "storage_incomplete")
+		}
+		if v.RunID != "" && report.AuditPath == nil {
+			if selector != "" {
+				return fmt.Errorf("No assisted conflicts in this report")
+			}
+			v.Diagnostics = append(v.Diagnostics, "no_assistance_journal")
+		} else {
+			run, err := decodeRun(dir)
+			if err != nil {
+				return err
+			}
+			if v.RunID != "" && run.data["id"] != v.RunID {
+				return fmt.Errorf("Detailed audit identifier mismatch")
+			}
+			if err = v.collect(root, run.data, selector, view); err != nil {
+				return err
+			}
+		}
+		if machine {
+			return json.NewEncoder(out).Encode(v)
+		}
+		return v.render(out)
+	}
+	if path != nil {
+		if filepath.Ext(*path) == ".audit" {
+			return withArchive(ctx, *path, show)
+		}
+		dir, err := filepath.EvalSymlinks(*path)
+		if err != nil {
+			return err
+		}
+		root, err := openRoot(dir)
+		if err != nil {
+			return err
+		}
+		defer root.Close()
+		report, err := readExecutionAt(root, dir, "")
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return show(dir, report)
+	}
+	gitdir, err := g.GitDir(ctx)
+	if err != nil {
+		return err
+	}
+	var report journal.ExecutionReport
+	if id == nil {
+		report, err = latestExecution(gitdir)
+	} else if journal.IsExecutionID(*id) {
+		report, err = loadExecution(gitdir, *id)
+	} else {
+		return fmt.Errorf("Use a full execution report ID")
+	}
+	if err != nil {
+		return err
+	}
+	return show(journal.AuditDir(gitdir, report.Summary.ExecutionID), report)
+}
+
+func pick(m fields, names ...string) fields {
+	out := fields{}
+	for _, name := range names {
+		if value, ok := m[name]; ok {
+			out[name] = value
+		}
+	}
+	return out
+}
+
+func (v *conflictView) collect(root *os.Root, run fields, selector, view string) error {
+	v.RunID = text(run["id"])
+	v.Operation = text(run["operation"])
+	v.Model = run["model"]
+	v.Threshold = run["min_confidence"]
+	for _, raw := range array(run["conflicts"]) {
+		c := object(raw)
+		if selector != "" && selector != text(c["id"]) && selector != text(c["number"]) {
+			continue
+		}
+		v.Conflicts = append(v.Conflicts, pick(c, "id", "number", "path", "stop_id", "head", "replay_oid", "status", "application", "stages", "marker_size", "worktree_present", "initial_sha256", "evidence", "review_id", "index_entry", "index_verified", "integration", "integrated_at", "commit_oid", "raw_commit_oid", "integrated_entry", "comparison", "integration_diagnostic"))
+	}
+	if selector == "" {
+		return nil
+	}
+	if len(v.Conflicts) != 1 {
+		return fmt.Errorf("Expected one conflict matching %q, found %d", selector, len(v.Conflicts))
+	}
+	c := v.Conflicts[0]
+	d := &detail{Reviews: []fields{}, Timeline: []action{}, Analyses: []fields{}, Arbitrations: []fields{}, Validation: pick(object(run["validation"]), "command", "status", "returncode", "diagnostics_incomplete")}
+	v.Detail = d
+	stop, ok := c["stop_id"].(string)
+	cid, valid := c["id"].(string)
+	if !ok || !valid || stop == "" || cid == "" {
+		v.Diagnostics = append(v.Diagnostics, "missing_conflict_identity")
+		return nil
+	}
+	linked := map[string]bool{}
+	for _, item := range array(run["reviews"]) {
+		a := object(item)
+		if a["stop_id"] != stop || !slices.Contains(array(a["conflict_ids"]), any(cid)) {
+			continue
+		}
+		record := pick(a, "id", "attempt", "status", "decision", "application", "origin", "parent_review_id", "parent_artifacts", "edited_path", "feedback", "user_feedback", "paths", "error", "started_at", "decided_at", "staged_at")
+		record["validation"] = pick(object(a["validation"]), "status", "returncode", "command")
+		if s, ok := a["session"].(string); ok {
+			linked[s] = true
+		}
+		record["assessment_status"] = "no_decision"
+		decision := object(a["resolution"])
+		if a["origin"] == "user_edit" {
+			record["assessment_status"] = "not_evaluated"
+		} else if why, _ := decision["rationale"].(string); why != "" {
+			record["proposal"] = pick(decision, "rationale", "confidence")
+			record["assessment_status"] = "proposal_only"
+			for _, entry := range array(decision["conflicts"]) {
+				if local := object(entry); local["conflict_id"] == cid {
+					record["assessment_status"] = "reported"
+					if score, ok := local["confidence"].(json.Number); ok {
+						n, _ := score.Float64()
+						if threshold, ok := v.Threshold.(json.Number); ok {
+							limit, _ := threshold.Float64()
+							if n < limit {
+								record["below_auto_threshold"] = true
+							}
+						}
+					}
+					record["assessment"] = local
+				}
+			}
+		}
+		d.Reviews = append(d.Reviews, record)
+	}
+	if view != "timeline" {
+		v.readPatches(root, run, c)
+	}
+	if view != "diff" {
+		for _, item := range array(run["arbitrations"]) {
+			if a := object(item); a["stop_id"] == stop {
+				d.Arbitrations = append(d.Arbitrations, a)
+			}
+		}
+		name := "analysis-" + stop + ".jsonl"
+		if filepath.Base(name) == name {
+			if _, err := root.Lstat(name); !os.IsNotExist(err) {
+				err = scanRecords(root, name, func(a fields) {
+					if a["stop_id"] == stop {
+						d.Analyses = append(d.Analyses, a)
+					}
+				})
+				if err != nil {
+					v.Diagnostics = append(v.Diagnostics, "analysis_incomplete")
+				}
+			}
+		}
+		for _, item := range array(run["sessions"]) {
+			session := object(item)
+			name := text(session["artifacts"])
+			if session["stop_id"] != stop && !(session["stop_id"] == nil && linked[name]) {
+				continue
+			}
+			delete(linked, name)
+			actions, err := timeline(root, session, text(c["path"]))
+			d.Timeline = append(d.Timeline, actions...)
+			if err != nil {
+				v.Diagnostics = append(v.Diagnostics, "timeline_incomplete")
+			}
+		}
+		if len(linked) > 0 {
+			v.Diagnostics = append(v.Diagnostics, "missing_session")
+		}
+	}
+	return nil
+}
+
+func (v *conflictView) readPatches(root *os.Root, run, c fields) {
+	number, err := strconv.Atoi(text(c["number"]))
+	if err != nil || number < 1 {
+		v.Diagnostics = append(v.Diagnostics, "invalid_conflict_number")
+		return
+	}
+	evidence := object(c["evidence"])
+	readPatch := func(prefix string, reference any, hash any) *string {
+		name := fmt.Sprintf("%s-%04d.diff", prefix, number)
+		if reference == name {
+			raw, e := read(root, name, 64<<20)
+			if e == nil && (prefix != "conflict" || hash == fmt.Sprintf("%x", sha256.Sum256(raw))) {
+				s := string(raw)
+				return &s
+			}
+		}
+		v.Diagnostics = append(v.Diagnostics, prefix+"_evidence_unavailable")
+		return nil
+	}
+	v.Detail.Patch = readPatch("conflict", evidence["file"], evidence["sha256"])
+	if evidence["redacted"] == true {
+		v.Diagnostics = append(v.Diagnostics, "filtered_evidence")
+	}
+	for _, item := range array(run["conflicts"]) {
+		raw := object(item)
+		if raw["id"] != text(c["id"]) {
+			continue
+		}
+		if name := raw["selected_diff"]; name != nil {
+			v.Detail.Selected = readPatch("selected", name, nil)
+		}
+		if name := raw["integration_diff"]; name != nil {
+			v.Detail.Integration = readPatch("integration", name, nil)
+		}
+	}
+}
+
+func (v conflictView) render(out io.Writer) error {
+	r := report{out: out}
+	r.line("Run %s · %s", v.RunID, v.Operation)
+	for _, c := range v.Conflicts {
+		r.line("#%s  %s  ·  stop %s  ·  %s  ·  %s", text(c["number"]), text(c["path"]), text(c["stop_id"]), text(c["status"]), text(c["id"]))
+	}
+	if d := v.Detail; d != nil {
+		c := v.Conflicts[0]
+		if d.Patch != nil {
+			title := map[string]string{"markers": "Observed conflict", "stages": "Stage comparison (ours to theirs)", "resolution": "Observed conflict → selected proposal"}[text(object(c["evidence"])["kind"])]
+			r.line("\n%s\n%s", title, *d.Patch)
+		}
+		if d.Selected != nil {
+			r.line("Selected proposal\n%s", *d.Selected)
+		}
+		for _, a := range d.Analyses {
+			r.line("Analysis %s · %s", text(a["decision"]), text(a["analysis"]))
+			if a["terminal_user_instruction"] != "" && a["terminal_user_instruction"] != nil {
+				r.line("User instruction · %s", text(a["terminal_user_instruction"]))
+			}
+		}
+		for _, a := range d.Arbitrations {
+			r.line("Arbitration %s · %s", text(a["request"]), text(a["response"]))
+		}
+		for _, a := range d.Reviews {
+			r.line("\nAttempt %s · %s · %s · %s", text(a["attempt"]), text(a["decision"]), text(a["application"]), text(a["assessment_status"]))
+			if p := object(a["proposal"]); len(p) > 0 {
+				r.line("%s · proposal confidence %s · auto threshold %s\n%s", text(v.Model), text(p["confidence"]), text(v.Threshold), text(p["rationale"]))
+			}
+			if f := object(a["assessment"]); len(f) > 0 {
+				if a["below_auto_threshold"] == true {
+					r.line("File confidence is below the automatic proposal threshold.")
+				}
+				r.line("File strategy %s · confidence %s\n%s\nRisks %s", text(f["strategy"]), text(f["confidence"]), text(f["rationale"]), text(f["risks"]))
+			}
+			for _, k := range []string{"edited_path", "parent_review_id", "feedback", "user_feedback", "error"} {
+				if s, ok := a[k].(string); ok && s != "" {
+					r.line("%s · %s", k, s)
+				}
+			}
+			if check := object(a["validation"]); len(check) > 0 {
+				r.line("Review check · %s", text(check))
+			}
+		}
+		for _, a := range d.Timeline {
+			r.line("%s  %s %s%s · %s · %s", a.At, a.Name, a.Path, a.Command, a.Scope, a.Status)
+			if a.CommandResult != nil {
+				r.line("  Exit code %s", text(a.CommandResult["exit_code"]))
+			}
+		}
+		r.line("\nIndex verified %s · Git outcome %s · index vs commit %s", text(c["index_verified"]), text(c["integration"]), text(c["comparison"]))
+		if oid := c["commit_oid"]; oid != nil {
+			r.line("Commit %s", text(oid))
+		}
+		if d.Integration != nil {
+			r.line("Index to commit\n%s", *d.Integration)
+		}
+		if c["integration_diagnostic"] != nil {
+			r.line("Warning · %s", text(c["integration_diagnostic"]))
+		}
+		r.line("Final check · %s", text(object(d.Validation)["status"]))
+		if command := object(d.Validation)["command"]; command != nil {
+			r.line("Command · %s", text(command))
+		}
+	}
+	for _, diag := range v.Diagnostics {
+		if diag == "conflict_evidence_unavailable" {
+			r.line("Initial conflict unavailable or damaged.")
+		} else {
+			r.line("Notice · %s", diag)
+		}
+	}
+	if v.Storage.Total != nil {
+		r.line("Audit size %d bytes · %d files", *v.Storage.Total, v.Storage.Files)
+		r.line("Conflict files %d B · proposals %d B · agent events %d B", v.Storage.Categories["conflicts"], v.Storage.Categories["proposals"], v.Storage.Categories["events"])
+	}
+	return r.err
+}

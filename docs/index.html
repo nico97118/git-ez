@@ -447,6 +447,11 @@ git rebase --continue</pre
                 >Inspect the audit</span
               >
             </summary>
+            <p>
+              <span data-fr="Repérez le numéro du fichier à l’arrêt voulu, puis comparez le conflit et la solution retenue. Retrouvez les actions du modèle, sa justification et les contrôles en texte ou en JSON."
+                    data-en="Find the file number at the stop you want, then compare the conflict with the selected solution. Review model actions, rationale and checks in text or JSON."
+                >Find the file number at the stop you want, then compare the conflict with the selected solution. Review model actions, rationale and checks in text or JSON.</span>
+            </p>
             <div class="snippet">
               <button class="copy" type="button" aria-label="Copy command">
                 <span data-fr="Copier" data-en="Copy">Copy</span>
@@ -454,6 +459,9 @@ git rebase --continue</pre
               <pre>
 git ez audit
 git ez audit list
+git ez audit conflicts
+git ez audit conflict --conflict 1
+git ez audit conflict --conflict 1 --format=json
 git ez audit show
 git ez audit inspect</pre
               >

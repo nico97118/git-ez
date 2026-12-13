@@ -127,8 +127,9 @@ files. The proposal actions have focus first. Use Left, Right, and Enter to
 choose an action. Tab or Shift+Tab switches between the actions and files.
 In the file list, use Up and Down to select a file or **All files**, then
 press Enter or `v` to open the captured diff in the pager. Quit the pager to
-return to the same selection. A failed check blocks acceptance and shows the
-reason. Press `e` on an existing proposed file to open a private copy in the
+return to the same selection. When review shows a failed check, it displays
+the reason and initially selects revision. You can explicitly accept despite
+the failure. Press `e` on an existing proposed file to open a private copy in the
 editor selected by Git. The review returns to the same file when the editor
 closes. Saving changes creates a new proposal revision and reruns configured
 checks before it can be accepted. The confidence shown after an edit refers
@@ -174,8 +175,8 @@ How should git-ez proceed?
 Choice:
 ```
 
-Existing input bindings remain accepted. A failed check cannot be accepted;
-revision requires feedback. A revision starts from the original tracked conflict
+In text mode, `a` explicitly accepts even when the check failed.
+Revision requires feedback and starts from the original tracked conflict
 state. When assistance stops or fails, git-ez leaves the working tree and index
 in their current state. This can include partial edits or staged entries. Use
 `git status` to inspect the result, then continue or abort any active operation

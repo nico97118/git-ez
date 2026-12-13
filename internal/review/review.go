@@ -110,6 +110,17 @@ type Proposal struct {
 	Color             termstyle.Color
 }
 
+func (p Proposal) acceptLabel() string {
+	label := "Accept proposal"
+	if p.StageOnly {
+		label = "Accept and stage"
+	}
+	if p.ValidationFailed {
+		label += " despite failed check"
+	}
+	return label
+}
+
 func (i *Input) choose(ctx context.Context, out io.Writer, label, menu string, _ []choice, _ string) (string, error) {
 	if menu != "" {
 		if _, err := io.WriteString(out, menu); err != nil {
@@ -140,15 +151,7 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 		return
 	}
 
-	var items []string
-	if !p.ValidationFailed {
-		label := "Accept proposal"
-		if p.StageOnly {
-			label = "Accept and stage"
-		}
-		items = append(items, "[a] "+label)
-	}
-	items = append(items, "[r] Revise with feedback")
+	items := []string{"[a] " + p.acceptLabel(), "[r] Revise with feedback"}
 	if p.Inspect != nil {
 		items = append(items, "[v] View diff")
 	}
@@ -165,9 +168,7 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 		}
 		switch strings.ToLower(answer) {
 		case "a", "accept":
-			if !p.ValidationFailed {
-				return string(ProposalAccept), "", nil
-			}
+			return string(ProposalAccept), "", nil
 		case "v", "view diff":
 			if p.Inspect != nil {
 				if err = reportInspectionError(ctx, out, "proposal diff", p.Inspect(ctx, out, -1)); err != nil {
@@ -244,7 +245,7 @@ func writeValidation(out io.Writer, p Proposal) error {
 	status := "User check: not requested"
 	switch {
 	case p.ValidationFailed:
-		status = p.Color.Text(termstyle.Failure, "User check failed. Acceptance is blocked.")
+		status = p.Color.Text(termstyle.Warning, "User check failed. You can revise, stop, or accept despite the failed check.")
 	case p.ValidationCommand != "":
 		status = p.Color.Text(termstyle.Success, "User check passed")
 	}

@@ -44,12 +44,12 @@ func TestInspectionErrorsInPlainReview(t *testing.T) {
 	}
 }
 
-func TestExplicitChoicesAndFailedCheckCannotBeAccepted(t *testing.T) {
+func TestExplicitChoicesIncludingApprovalAfterFailedCheck(t *testing.T) {
 	for _, tc := range []struct {
 		name, input, action, feedback string
 		failed                        bool
 	}{
-		{"accept", "accept\n", "accept", "", false}, {"quit", "s\n", "stop", "", false}, {"invalid-feedback", "\ninvalid\nr\n\nr\nkeep both\n", "revise", "keep both", false}, {"failed-accept", "a\nq\n", "stop", "", true}, {"failed-retry", "retry\nfix tests\n", "revise", "fix tests", true},
+		{"accept", "accept\n", "accept", "", false}, {"quit", "s\n", "stop", "", false}, {"invalid-feedback", "\ninvalid\nr\n\nr\nkeep both\n", "revise", "keep both", false}, {"failed-accept", "a\n", "accept", "", true}, {"failed-retry", "retry\nfix tests\n", "revise", "fix tests", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
@@ -60,8 +60,9 @@ func TestExplicitChoicesAndFailedCheckCannotBeAccepted(t *testing.T) {
 			if strings.ContainsAny(out.String(), "\x1b\r") {
 				t.Fatal("terminal controls displayed")
 			}
-			if tc.failed && strings.Contains(out.String(), "[a] Accept proposal") {
-				t.Fatal("failed check offered acceptance")
+			if tc.failed && (!strings.Contains(out.String(), "User check failed.") ||
+				!strings.Contains(out.String(), "[a] Accept proposal despite failed check")) {
+				t.Fatal("failed check review omitted the warning or explicit approval", out.String())
 			}
 		})
 	}

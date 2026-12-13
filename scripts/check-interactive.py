@@ -192,7 +192,7 @@ if command:
      git('commit', '-m', 'shipping policy')
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
-    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','edit':'','context':'','plain-views':'','failed':'','low-confidence':''}[action]
+    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'r\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','edit':'','context':'','plain-views':'','failed':'','low-confidence':''}[action]
     handoff=root/(provider+'-'+case+'.id')
     argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
@@ -254,7 +254,7 @@ if command:
        (b'Proposed files', b'\t\r'),
       ]
      elif action == 'failed':
-      steps.append((b'Tab Files', b'\x1b[C\r'))
+      steps.append((b'Tab Files', b'\x1b[D\r'))
      elif action == 'low-confidence':
       steps.append((b'Tab Files', b'\r'))
      elif action == 'interrupt':
@@ -368,7 +368,7 @@ if command:
      assert result.returncode == 0 and len(requests) == 6, presentation
      assert shipping.read_text() == 'revised policy\n' and git('status', '--porcelain') == '', presentation
      assert presentation.count('User check passed') == 2, presentation
-     assert presentation.count('User check failed. Acceptance is blocked.') == 1, presentation
+     assert presentation.count('User check failed. You can revise, stop, or accept despite the failed check.') == 1, presentation
      assert presentation.count('Model-reported confidence (before user edits): 95%') == 2, presentation
      runs = list((directory / '.git/ez/audits').glob('*/run.json'))
      assert len(runs) == 1, runs
@@ -408,16 +408,22 @@ if command:
      assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
-    if case in ('rich-quit', 'rich-interrupt', 'rich-failed'):
+    if case == 'rich-failed':
+     presentation = result.stderr
+     assert result.returncode == 1 and len(requests) == 4, presentation
+     assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
+     assert 'User check failed.' in presentation and 'Inventory test failed' in presentation, presentation
+     assert '❯ [ Revise with feedback ]' in presentation and 'Accept proposal despite failed check' in presentation, presentation
+     assert 'Final validation failed.' in presentation, presentation
+     results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
+     continue
+    if case in ('rich-quit', 'rich-interrupt'):
      assert result.returncode == (130 if action == 'interrupt' else 1), result.stderr
      assert len(requests) == 4 and git('ls-files','--stage','-z') == index, result.stderr
      if action == 'quit':
       assert 'Resolution stopped by user' in result.stderr, result.stderr
       assert result.stderr.index('User check: not requested') < result.stderr.index('Accept proposal'), result.stderr
       assert 'Proposal ready for review' not in result.stderr, result.stderr
-     if action == 'failed':
-      assert 'User check failed. Acceptance is blocked.' in result.stderr, result.stderr
-      assert 'Inventory test failed' in result.stderr and 'Accept proposal' not in result.stderr, result.stderr
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':True})
      continue
     if action.startswith('analysis-arbitration'):
@@ -499,8 +505,8 @@ if command:
     if action!='interrupt':assert analysis_title not in result.stdout and review_title not in result.stdout and 'Choice:\n' in result.stderr,(provider,action,result.stdout,result.stderr)
     if action=='validation':
      first_review=presentation.split(review_title,2)[1]
-     assert 'User check failed. Acceptance is blocked.' in first_review
-     assert '[a] Accept proposal' not in first_review and '[r] Revise with feedback' in first_review
+     assert 'User check failed. You can revise, stop, or accept despite the failed check.' in first_review
+     assert '[a] Accept proposal despite failed check' in first_review and '[r] Revise with feedback' in first_review
     success=action in ('accept','revise','validation');assert result.returncode==(-signal.SIGINT if action=='interrupt' else 0 if success else 1),(provider,action,result.stdout,result.stderr)
     assert len(requests)==(7 if action in ('revise','validation') else 6 if action=='accept' else 4),(provider,action,len(requests))
     if success:assert git('status','--porcelain')=='' and file.read_text()=='combined\n'

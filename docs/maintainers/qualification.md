@@ -178,6 +178,10 @@ plain flow with a screen reader, and rich prompt cancellation and restoration.
 Cancellation must leave the next prompt able to read input in the same process,
 and progress animations must release the terminal before a form starts.
 
+The installed theme fixture answers the background query with light and dark
+colors, verifies the same accent in form and review headings and focus, and
+checks that `NO_COLOR` keeps the focus markers without emitting color codes.
+
 Native quiet forwarding must use documented flags without discarding stdout or
 stderr or changing continuation commands. `TestQuietUsesNativeFlagsOnSuccessfulMergeAndRebase`
 checks silent native success and unchanged default output in real repositories;

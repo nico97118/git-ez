@@ -27,6 +27,11 @@ function renderCast(events, time, limit, colors) {
   for (let i = 0; i < output.length; i++) {
     const character = output[i];
     if (character === "\x1b") {
+      const osc = output.slice(i).match(/^\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/);
+      if (osc) {
+        i += osc[0].length - 1;
+        continue;
+      }
       const sequence = output.slice(i).match(/^\x1b(?:\[([0-?]*)([ -/]*)([@-~])|[=>])/);
       if (!sequence) continue;
       i += sequence[0].length - 1;

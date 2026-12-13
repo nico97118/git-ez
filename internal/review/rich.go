@@ -12,6 +12,8 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
+
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type richInput struct {
@@ -119,21 +121,63 @@ func richKeys() *huh.KeyMap {
 	return keys
 }
 
-func richTheme(dark bool) *huh.Styles {
-	styles := huh.ThemeCharm(dark)
-	styles.Focused.SelectSelector = styles.Focused.SelectSelector.SetString("❯ ")
-	styles.Focused.SelectedOption = styles.Focused.SelectedOption.Bold(true)
+func richTheme(dark, color bool) *huh.Styles {
+	var styles *huh.Styles
+	if color {
+		styles = huh.ThemeCharm(dark)
+	} else {
+		styles = huh.ThemeBase(dark)
+	}
+	for _, field := range []*huh.FieldStyles{&styles.Focused, &styles.Blurred} {
+		field.Title = field.Title.Bold(true)
+		field.SelectSelector = field.SelectSelector.SetString("❯ ")
+		field.SelectedOption = field.SelectedOption.Bold(true)
+		if color {
+			accent := field.Title.GetForeground()
+			field.SelectSelector = field.SelectSelector.Foreground(accent)
+			field.SelectedOption = field.SelectedOption.Foreground(accent)
+		}
+	}
 	return styles
+}
+
+// Huh applies the theme again when the terminal reports its background.
+// Request it when the single field gains focus, without waiting for a reply.
+type richFormField struct {
+	huh.Field
+	color           bool
+	backgroundKnown bool
+}
+
+func (f *richFormField) Focus() tea.Cmd {
+	focus := f.Field.Focus()
+	if f.color && !f.backgroundKnown {
+		return tea.Batch(focus, tea.RequestBackgroundColor)
+	}
+	return focus
+}
+
+func (f *richFormField) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
+	if _, ok := msg.(tea.BackgroundColorMsg); ok {
+		f.backgroundKnown = true
+	}
+	field, cmd := f.Field.Update(msg)
+	f.Field = field.(huh.Field)
+	return f, cmd
 }
 
 func (r richInput) run(ctx context.Context, out io.Writer, field huh.Field, keys *huh.KeyMap) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	form := huh.NewForm(huh.NewGroup(field)).
+	themed := &richFormField{Field: field, color: bool(termstyle.For(out))}
+	theme := huh.ThemeFunc(func(dark bool) *huh.Styles {
+		return richTheme(dark, themed.color && themed.backgroundKnown)
+	})
+	form := huh.NewForm(huh.NewGroup(themed)).
 		WithInput(r.in).
 		WithOutput(out).
-		WithTheme(huh.ThemeFunc(richTheme)).
+		WithTheme(theme).
 		WithKeyMap(keys)
 	err := form.RunWithContext(ctx)
 	if ctx.Err() != nil {

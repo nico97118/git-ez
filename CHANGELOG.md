@@ -36,6 +36,8 @@ All notable changes to this project will be documented in this file.
   action prompt when returning from the pager.
 - Keep analysis, proposal and check progress concise. Show per-phase model
   details and completed model tool actions in verbose mode.
+- Use the same focus and heading styles in rich forms and proposal review.
+  Adapt the accent to the terminal background and keep focus visible with `NO_COLOR`.
 
 ### Fixed
 

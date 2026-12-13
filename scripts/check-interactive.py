@@ -2,14 +2,32 @@
 # SPDX-FileCopyrightText: 2026 git-ez contributors
 # SPDX-License-Identifier: GPL-3.0-only
 """Smoke-test the installed interactive CLI with local scripted native protocols."""
-import argparse, errno, fcntl, hashlib, http.server, json, os, pathlib, pty, select, shlex, signal, struct, subprocess, sys, tempfile, termios, threading, time, types, zipfile
+import argparse, errno, fcntl, hashlib, http.server, json, os, pathlib, pty, re, select, shlex, signal, struct, subprocess, sys, tempfile, termios, threading, time, types, zipfile
 p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required=True);p.add_argument('--evidence',type=pathlib.Path,required=True);p.add_argument('--vim',help='Use this Vim executable for the edit case');p.add_argument('--context-pager',help='Use this pager command for the conflict context case');a=p.parse_args()
 binary=a.binary.resolve();results=[]
-def rich_run(argv, directory, env, steps):
+sgr = re.compile(rb'\x1b\[([0-9;:]*)m')
+
+def rich_run(argv, directory, env, steps, background=None):
     """Drive the inline forms only after the current prompt has rendered."""
     master, slave = pty.openpty()
     output = bytearray()
     position = 0
+    queries = 0
+
+    def read():
+        nonlocal queries
+        output.extend(os.read(master, 65536))
+        requests = output.count(b'\x1b]11;?\x07') + output.count(b'\x1b]11;?\x1b\\')
+        while background is not None and queries < requests:
+            os.write(master, b'\x1b]11;rgb:' + background + b'\x1b\\')
+            queries += 1
+
+    def seen(marker):
+        frame = output[position:]
+        if isinstance(marker, bytes):
+            return marker in sgr.sub(b'', frame)
+        return marker.search(frame)
+
     try:
         fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack('HHHH', 32, 90, 0, 0))
         original = termios.tcgetattr(slave)
@@ -17,13 +35,12 @@ def rich_run(argv, directory, env, steps):
             try:
                 deadline = time.monotonic() + 60
                 for marker, keys in steps:
-                    while marker not in output[position:]:
+                    while not seen(marker):
                         assert child.poll() is None and time.monotonic() < deadline, (marker, output.decode(errors='replace'))
                         if select.select([master], [], [], .1)[0]:
-                            output.extend(os.read(master, 65536))
+                            read()
                     position = len(output)
-                    # The PTY does not answer terminal capability queries. Pace
-                    # input so it does not race the next form's terminal setup.
+                    # Pace input so it does not race the next form's terminal setup.
                     time.sleep(.6)
                     if callable(keys):
                         keys(child, slave)
@@ -32,9 +49,9 @@ def rich_run(argv, directory, env, steps):
                 while child.poll() is None:
                     assert time.monotonic() < deadline, (argv, output.decode(errors='replace'))
                     if select.select([master], [], [], .1)[0]:
-                        output.extend(os.read(master, 65536))
+                        read()
                 while select.select([master], [], [], 0)[0]:
-                    output.extend(os.read(master, 65536))
+                    read()
                 restored = termios.tcgetattr(slave)
                 if sys.platform == 'darwin':
                     # The Darwin tty may mark canonical input pending again.
@@ -42,7 +59,8 @@ def rich_run(argv, directory, env, steps):
                     original[3] &= ~termios.PENDIN
                 assert restored == original, (original, restored)
                 return types.SimpleNamespace(returncode=child.returncode,
-                                             stdout='', stderr=output.decode(errors='replace'))
+                                             stdout='', stderr=output.decode(errors='replace'),
+                                             background_queries=queries)
             finally:
                 if child.poll() is None:
                     child.kill()
@@ -109,7 +127,8 @@ if command:
  env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',TERM='xterm-256color',PATH=str(bin_dir)+':'+env['PATH'])
  for provider in ('openai','ollama'):
   plain_cases = ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit', 'plain-views')
-  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed', 'rich-low-confidence'):
+  theme_cases = ('rich-theme-light', 'rich-theme-dark', 'rich-theme-no-color') if provider == 'openai' else ()
+  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed', 'rich-low-confidence', *theme_cases):
    action = case.removeprefix('rich-')
    directory=root/(provider+'-'+case);directory.mkdir();requests=[]
    class Model(http.server.BaseHTTPRequestHandler):
@@ -192,7 +211,7 @@ if command:
      git('commit', '-m', 'shipping policy')
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
-    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'l\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','edit':'','context':'','plain-views':'','failed':'','low-confidence':''}[action]
+    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'l\nr\nfix the proposal\na\n','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n'}.get(action, '')
     handoff=root/(provider+'-'+case+'.id')
     argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
@@ -209,7 +228,7 @@ if command:
     elif action == 'failed':
      git('config', 'ez.validationAttempts', '1')
      argv += ['--check', "printf 'Inventory test failed\\n'; seq 30; exit 1"]
-    elif action == 'low-confidence':
+    elif action == 'low-confidence' or case in theme_cases:
      git('config', 'ez.minConfidence', '0.99')
     if case.startswith('rich-'):
      steps = [(b'Proceed with proposed strategy', b'\r')]
@@ -262,7 +281,7 @@ if command:
        (b'l Check logs', b'\t'),
        ('❯ [r] Revise with feedback'.encode(), b'a'),
       ]
-     elif action == 'low-confidence':
+     elif action == 'low-confidence' or case in theme_cases:
       steps += [
        (b'Tab actions', b'\t'),
        ('❯ [r] Revise with feedback'.encode(), b'a'),
@@ -285,7 +304,19 @@ if command:
      if action == 'edit':
       editor = [a.vim, '-Nu', 'NONE', '-i', 'NONE', '-n', '-c', 'echo "Editor ready"'] if a.vim else [sys.executable, str(editor_fixture)]
       rich_env['GIT_EDITOR'] = shlex.join(editor)
-     result = rich_run([*argv, '--ui=rich'], directory, rich_env, steps)
+     background = None
+     if case in theme_cases:
+      background = b'ffff/ffff/ffff' if action == 'theme-light' else b'1010/1010/1010'
+      rich_env['COLORTERM'] = 'truecolor'
+      if action != 'theme-no-color':
+       rich_env.pop('NO_COLOR')
+       rgb = b'90;86;224' if action == 'theme-light' else b'117;113;249'
+       accent = rb'\x1b\[[0-9;]*38;2;' + rgb + rb'(?:;[0-9]+)*m'
+       focused_accent = accent + '❯ '.encode() + rb'(?:\x1b\[[0-9;]*m)*'
+       steps[0] = (re.compile(accent + b'Next step'), b'\r')
+       steps[1] = (re.compile(focused_accent + b'All files'), b'\t')
+      git('config', 'color.ui', 'false')
+     result = rich_run([*argv, '--ui=rich'], directory, rich_env, steps, background)
     elif action == 'plain-views':
      plain_env = dict(env, NO_COLOR='1',
                       GIT_PAGER=shlex.join([sys.executable, str(pager_fixture), 'plain-views']))
@@ -350,6 +381,28 @@ if command:
        os.close(slave)
       os.close(master)
     else:result=subprocess.run(argv,cwd=directory,env=env,input=answers,text=True,capture_output=True,timeout=60)
+    if case in theme_cases:
+     raw = result.stderr.encode()
+     presentation = sgr.sub(b'', raw).decode()
+     assert result.returncode == 0 and len(requests) == 4, presentation
+     assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
+     assert '❯ All files' in presentation and '❯ [r] Revise with feedback' in presentation, presentation
+     assert 'below 99% auto threshold' in presentation, presentation
+     if action == 'theme-no-color':
+      assert result.background_queries == 0, raw
+      assert not re.search(rb'(?:^|;)(?:[34][0-8]|9[0-7]|10[0-7])(?:;|:|$)', b';'.join(sgr.findall(raw))), raw
+      assert b'\x1b[1mProposed files' in raw, raw
+     else:
+      assert result.background_queries >= 2, raw
+      # The form title and review section titles use the same adaptive accent.
+      for title in (b'Next step', b'Proposed files', b'Review actions'):
+       assert re.search(accent + re.escape(title), raw), (title, raw)
+      for focused in (b'Proceed with proposed strategy', b'All files', b'[r] Revise with feedback'):
+       assert re.search(focused_accent + re.escape(focused), raw), (focused, raw)
+     results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
+     continue
+    if case.startswith('rich-'):
+     result.stderr = sgr.sub(b'', result.stderr.encode()).decode()
     if case == 'plain-views':
      presentation = result.stderr
      assert result.returncode == 0 and len(requests) == 6, presentation

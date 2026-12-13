@@ -678,9 +678,6 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if edited != nil {
 				proposal.UserEdited = true
 				proposal.EditedFile = slices.Index(selected, edited.path)
-				if proposal.EditedFile < 0 {
-					proposal.EditedFile = len(selected)
-				}
 			}
 			proposal.Edit = func(ctx context.Context, out io.Writer, fileIndex int) (bool, error) {
 				file := files[fileIndex]

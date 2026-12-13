@@ -24,6 +24,7 @@ const (
 
 type proposalAction struct {
 	decision ProposalDecision
+	key      string
 	label    string
 }
 
@@ -51,26 +52,26 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 		return "", "", err
 	}
 
-	menu := &proposalMenu{Note: huh.NewNote(), color: p.Color, actionFocus: true, checkLogs: p.InspectCheck != nil}
+	menu := &proposalMenu{
+		Note: huh.NewNote(), color: p.Color, checkLogs: p.InspectCheck != nil,
+		files: []string{"All files"}, editable: []bool{false}, conflictContext: []bool{p.InspectConflict != nil},
+	}
 	for _, file := range p.Files {
 		menu.files = append(menu.files, formatProposalFile(file, p.Color))
 		menu.editable = append(menu.editable, file.Editable && p.Edit != nil)
 		menu.conflictContext = append(menu.conflictContext, file.ConflictContext && p.InspectConflict != nil)
 	}
-	menu.files = append(menu.files, "All files")
-	menu.editable = append(menu.editable, false)
-	menu.conflictContext = append(menu.conflictContext, false)
-	if p.UserEdited {
-		menu.file = p.EditedFile
-		menu.actionFocus = false
-	}
 	menu.actions = []proposalAction{
-		{ProposalAccept, p.acceptLabel()},
-		{ProposalRevise, "Revise with feedback"},
-		{ProposalStop, "Stop assistance"},
+		{ProposalAccept, "a", p.acceptLabel()},
+		{ProposalRevise, "r", "Revise with feedback"},
+		{ProposalStop, "q", "Stop assistance"},
 	}
-	if p.ValidationFailed {
-		menu.action = 1 // Default to revision when the check failed.
+	if p.ValidationFailed || p.ConfidenceWarning != "" {
+		menu.action = 1 // Select revision when the action list receives focus.
+	}
+	if p.UserEdited {
+		menu.file = p.EditedFile + 1
+		menu.actionFocus = false
 	}
 
 	for {
@@ -80,15 +81,11 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 		}
 		switch menu.decision {
 		case "":
-			index := menu.file
-			if index == len(p.Files) {
-				index = -1
-			}
-			if err := reportInspectionError(ctx, out, "proposal diff", p.Inspect(ctx, out, index)); err != nil {
+			if err := reportInspectionError(ctx, out, "proposal diff", p.Inspect(ctx, out, menu.file-1)); err != nil {
 				return "", "", err
 			}
 		case inspectConflict:
-			if err := reportInspectionError(ctx, out, "Git conflict context", p.InspectConflict(ctx, out, menu.file)); err != nil {
+			if err := reportInspectionError(ctx, out, "Git conflict context", p.InspectConflict(ctx, out, menu.file-1)); err != nil {
 				return "", "", err
 			}
 		case inspectCheck:
@@ -96,7 +93,7 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 				return "", "", err
 			}
 		case ProposalEdit:
-			changed, err := p.Edit(ctx, out, menu.file)
+			changed, err := p.Edit(ctx, out, menu.file-1)
 			if err != nil || changed {
 				return string(ProposalEdit), "", err
 			}
@@ -118,7 +115,14 @@ func (m *proposalMenu) Update(message tea.Msg) (huh.Model, tea.Cmd) {
 	if !ok {
 		return m, nil
 	}
-	switch event.String() {
+	pressed := event.String()
+	for _, action := range m.actions {
+		if pressed == action.key {
+			m.decision = action.decision
+			return m, huh.NextField
+		}
+	}
+	switch pressed {
 	case "tab", "shift+tab":
 		m.actionFocus = !m.actionFocus
 	case "up", "k":
@@ -143,19 +147,17 @@ func (m *proposalMenu) Update(message tea.Msg) (huh.Model, tea.Cmd) {
 			return m, huh.NextField
 		}
 	case "c":
-		if !m.actionFocus && m.conflictContext[m.file] {
+		if m.conflictContext[m.file] {
 			m.decision = inspectConflict
 			return m, huh.NextField
 		}
 	case "e":
-		if !m.actionFocus && m.editable[m.file] {
+		if m.editable[m.file] {
 			m.decision = ProposalEdit
 			return m, huh.NextField
 		}
 	case "v":
-		if !m.actionFocus {
-			return m, huh.NextField
-		}
+		return m, huh.NextField
 	case "enter":
 		if m.actionFocus {
 			m.decision = m.actions[m.action].decision
@@ -193,7 +195,7 @@ func (m *proposalMenu) View() string {
 	}
 	column := 0
 	for index, action := range m.actions {
-		label := "[ " + action.label + " ]"
+		label := "[" + action.key + "] " + action.label
 		if index == m.action && m.actionFocus {
 			label = "❯ " + m.color.Text(termstyle.Heading, label)
 		}
@@ -210,16 +212,16 @@ func (m *proposalMenu) View() string {
 		column += size
 	}
 	if m.actionFocus {
-		view.WriteString("\n\n←/→ Move · Enter Confirm · Tab Files")
+		view.WriteString("\n\n←/→ Move · Enter select · Tab files")
 	} else {
-		view.WriteString("\n\n↑/↓ Move · Enter/v View diff")
-		if m.editable[m.file] {
-			view.WriteString(" · e Edit")
-		}
-		if m.conflictContext[m.file] {
-			view.WriteString(" · c Context")
-		}
-		view.WriteString(" · Tab Actions")
+		view.WriteString("\n\n↑/↓ Move · Enter diff · Tab actions")
+	}
+	view.WriteString("\nv Diff")
+	if m.conflictContext[m.file] {
+		view.WriteString(" · c Context")
+	}
+	if m.editable[m.file] {
+		view.WriteString(" · e Edit")
 	}
 	if m.checkLogs {
 		view.WriteString(" · l Check logs")

@@ -122,17 +122,15 @@ usual behavior in all UI modes.
 During a rebase, proposal review shows the replay step, commit subject, and
 proposal revision. The total is shown when Git provides it.
 
-Rich proposal review shows the model summary, user check result, and proposed
-files. The proposal actions have focus first. Use Left, Right, and Enter to
-choose an action. Tab or Shift+Tab switches between the actions and files.
-In the file list, use Up and Down to select a file or **All files**, then
-press Enter or `v` to open the captured diff in the pager. Quit the pager to
-return to the same selection. When review shows a failed check, it displays
-the reason and initially selects revision. You can explicitly accept despite
-the failure. Press `e` on an existing proposed file to open a private copy in the
-editor selected by Git. The review returns to the same file when the editor
-closes. Saving changes creates a new proposal revision and reruns configured
-checks before it can be accepted. The confidence shown after an edit refers
+Rich review opens on **All files**. Press Enter to view the full diff, or
+use Up and Down to select a file. Tab switches between files and actions.
+The action list initially selects **Accept** or, when the check failed or
+the model confidence is below the configured threshold, **Revise with feedback**.
+The `v` shortcut opens the selected diff from either focus. Press `a` to
+accept, `r` to request a revision, or `q` to stop assistance. Press `e` on
+an existing proposed file to edit a private copy in Git's editor. The review returns to the same
+file. Saving changes creates a new proposal revision and reruns the check.
+The confidence shown after an edit refers
 to the model's original proposal. If saved changes cannot be applied, the
 terminal reports where to find the copy.
 

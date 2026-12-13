@@ -627,7 +627,7 @@ git ez audit inspect</pre
               >Interactive rebase</span
             >
           </h3>
-          <p><code>git ez rebase main --ui=rich</code></p>
+          <p><code>git ez rebase main --ui=rich --check 'sh ./check-inventory.sh'</code></p>
           <div class="player" data-cast="1">
             <pre class="terminal" tabindex="0"></pre>
             <div class="controls">
@@ -667,11 +667,11 @@ git ez audit inspect</pre
           </div>
           <p class="context">
             <span
-              data-fr="La synthèse présente trois fichiers. L’utilisateur ouvre le diff d’inventory.c, repère que le stock réservé reste disponible, puis demande une révision et accepte la proposition corrigée."
-              data-en="The summary lists three files. The user opens the diff for inventory.c, sees that reserved stock remains available, then requests a revision and accepts the corrected proposal."
-              >The summary lists three files. The user opens the diff for inventory.c,
-              sees that reserved stock remains available, then requests a revision
-              and accepts the corrected proposal.</span
+              data-fr="Le premier check échoue sur le stock réservé. L’utilisateur ouvre les logs avec l, consulte le diff, puis demande une révision. Après le nouveau check, il accepte la proposition corrigée."
+              data-en="The first check fails on reserved stock. Open the logs with l, inspect the diff, then request a revision. The user accepts the corrected proposal after the new check passes."
+              >The first check fails on reserved stock. Open the logs with l,
+              inspect the diff, then request a revision. The user accepts the
+              corrected proposal after the new check passes.</span
             >
           </p>
         </div>

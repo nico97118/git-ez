@@ -542,8 +542,8 @@ function switchPart(k, slideIndex = 0) {
       title: "Rebase interactif",
       layout: "demo",
       cast: 1,
-      body: "<p><code>git ez rebase main --ui=rich</code></p>",
-      note: "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le check utilisateur n’est pas demandé ; les trois contrôles sont exécutés après intégration.",
+      body: "<p><code>git ez rebase main --ui=rich --check 'sh ./check-inventory.sh'</code></p>",
+      note: "Montrer le check en échec, les logs avec l, puis le diff et la demande de révision. Attendre le résultat du nouveau check avant d’accepter. Les trois cas affichés après le rebase illustrent les deux règles.",
     },
     ...automaticIntro,
     {

@@ -104,6 +104,7 @@ type Proposal struct {
 	Heading           string
 	Diagnostic        string
 	ValidationCommand string
+	InspectCheck      func(context.Context, io.Writer) error
 	ConfidenceWarning string
 	Confidence        float64
 	ValidationFailed  bool
@@ -158,6 +159,9 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 	if p.InspectConflict != nil {
 		items = append(items, "[c] View conflict")
 	}
+	if p.InspectCheck != nil {
+		items = append(items, "[l] Check logs")
+	}
 	items = append(items, "[q] Stop assistance")
 	menu := formatMenu(p.Color, strings.Join(items, "\n"))
 	for {
@@ -179,6 +183,13 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 		case "c", "view conflict":
 			if p.InspectConflict != nil {
 				if err = reportInspectionError(ctx, out, "Git conflict context", p.InspectConflict(ctx, out, -1)); err != nil {
+					return
+				}
+				continue
+			}
+		case "l", "check logs":
+			if p.InspectCheck != nil {
+				if err = reportInspectionError(ctx, out, "check logs", p.InspectCheck(ctx, out)); err != nil {
 					return
 				}
 				continue
@@ -245,23 +256,39 @@ func writeValidation(out io.Writer, p Proposal) error {
 	status := "User check: not requested"
 	switch {
 	case p.ValidationFailed:
-		status = p.Color.Text(termstyle.Warning, "User check failed. You can revise, stop, or accept despite the failed check.")
+		status = p.Color.Text(termstyle.Warning, "User check failed.")
 	case p.ValidationCommand != "":
 		status = p.Color.Text(termstyle.Success, "User check passed")
 	}
 	if _, err := fmt.Fprintln(out, "\n"+status); err != nil {
 		return err
 	}
-	if p.ValidationCommand != "" {
+	if p.ValidationCommand != "" && (!p.ValidationFailed || p.InspectCheck == nil) {
 		if _, err := fmt.Fprintln(out, "  Command: "+SafeText(p.ValidationCommand)); err != nil {
 			return err
 		}
 	}
 	if p.ValidationFailed && p.Diagnostic != "" {
-		_, err := fmt.Fprintln(out, SafeText(p.Diagnostic))
+		_, err := fmt.Fprintln(out, DiagnosticPreview(p.Diagnostic))
 		return err
 	}
 	return nil
+}
+
+// DiagnosticPreview bounds both the lines and length of terminal excerpts.
+func DiagnosticPreview(output string) string {
+	lines := strings.SplitN(strings.TrimSpace(output), "\n", 4)
+	for i, line := range lines[:min(3, len(lines))] {
+		safe := []rune(SafeText(line))
+		if len(safe) > 96 {
+			safe = append(safe[:95], '…')
+		}
+		lines[i] = "  " + string(safe)
+	}
+	if len(lines) == 4 {
+		lines[3] = "  …"
+	}
+	return strings.Join(lines, "\n")
 }
 
 // WriteSafe streams UTF-8 terminal text without retaining whole artifacts.

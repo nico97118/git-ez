@@ -398,7 +398,7 @@ func (s *session) execute(resumed bool) (Result, error) {
 			}
 		}
 		if len(s.request.Validation) > 0 {
-			if err := s.validate(); err != nil {
+			if err := s.validate(false); err != nil {
 				validation, _ := s.journal.View["validation"].(map[string]any)
 				s.result.FinalValidationFailed = validation["status"] != "passed"
 				return err
@@ -531,7 +531,7 @@ func (s *session) validationCommand() string {
 	return terminal.Command(displayArgs)
 }
 
-func (s *session) validate() error {
+func (s *session) validate(proposal bool) error {
 	s.result.FinalValidation = "not_started"
 	v := map[string]any{"command": s.request.Validation, "status": "running"}
 	s.journal.View["validation"] = v
@@ -605,6 +605,8 @@ func (s *session) validate() error {
 	}
 	if v["status"] != "passed" {
 		s.engine.Report.DiagnosticStyle(termstyle.Failure, "git-ez: Validation failed.")
+	}
+	if v["status"] != "passed" && !proposal {
 		s.engine.Report.Diagnostic("  Command: %s", command)
 		if r.Started && r.ExitCode >= 0 {
 			s.engine.Report.Diagnostic("  Exit code: %d", r.ExitCode)
@@ -613,24 +615,15 @@ func (s *session) validate() error {
 		if destination == nil {
 			destination = io.Discard
 		}
-		for _, stream := range []string{"stdout", "stderr"} {
-			if v[stream+"_available"] != true {
-				if preview, _ := v[stream+"_preview"].(string); preview != "" {
-					fmt.Fprintf(destination, "Validation %s (incomplete evidence):\n%s\n", stream, review.SafeText(preview))
-				}
-				continue
-			}
-			raw, readErr := s.journal.Window("validation."+stream, 0, 8193)
-			if readErr == nil && len(raw) > 0 {
-				fmt.Fprintf(destination, "Validation %s:\n%s\n", stream, review.SafeText(string(raw[:min(len(raw), 8192)])))
-				if len(raw) > 8192 {
-					fmt.Fprintln(destination, "[Output preview truncated; rerun the validation command for complete output.]")
-				}
+		for _, stream := range []string{"stderr", "stdout"} {
+			if preview, _ := v[stream+"_preview"].(string); strings.TrimSpace(preview) != "" {
+				fmt.Fprintln(destination, review.DiagnosticPreview(preview))
+				break
 			}
 		}
-	}
-	if v["status"] != "passed" && s.journal.Persistent() {
-		s.engine.Report.Diagnostic("  Retained diagnostics (may be incomplete): %s", s.journal.Directory)
+		if s.journal.Persistent() {
+			s.engine.Report.Diagnostic("  Retained diagnostics (may be incomplete): %s", s.journal.Directory)
+		}
 	}
 	if saveErr := s.journal.Save(); saveErr != nil {
 		return errors.Join(e, saveErr)

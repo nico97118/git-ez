@@ -218,7 +218,9 @@ with elapsed time and, once the provider reports usage, the cumulative model
 tokens of the invocation. Each animation stops before native Git, review prompts
 or final diagnostics. Redirected stderr and terminals without control-sequence
 support receive plain stage lines without animation. Native Git and external
-commands retain their own terminal formatting.
+commands retain their own terminal formatting. Use `--verbose` to see the
+model used for each phase, completed model tool actions, and the check command
+during progress.
 
 ### Human output compatibility
 

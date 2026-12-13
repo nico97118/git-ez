@@ -191,7 +191,7 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 	r.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(raw)), nil }
 	if s.report != nil {
 		if index == 1 {
-			s.report.Info("git-ez: Model for %s: %s (%s)", s.phaseLabel(), s.config.Model, s.config.Provider)
+			s.report.Detail("git-ez: Model for %s: %s (%s)", s.phaseLabel(), s.config.Model, s.config.Provider)
 		}
 		if bytes.Contains(raw, summarizeRequestMarker) {
 			s.report.Info("git-ez: Compressing conversation history to fit the model context (trigger: %d input tokens)", s.trigger())

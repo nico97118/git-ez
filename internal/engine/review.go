@@ -472,7 +472,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				}
 				return failure.Wrap(failure.Execution, "Resolver failed; worktree left in its current state", resolveErr)
 			}
-			s.engine.Report.Info("git-ez: Validating proposal...")
+			s.engine.Report.Detail("git-ez: Validating proposal...")
 			if e = s.validateDecision(decision); e != nil {
 				return e
 			}

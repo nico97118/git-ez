@@ -502,6 +502,8 @@ if command:
      assert all(code not in result.stderr for code in ('\x1b[0m','\x1b[1m','\x1b[31m','\x1b[32m','\x1b[33m')), result.stderr
     presentation=result.stdout+result.stderr
     assert '[v] View diff' in presentation and 'Proposed diff:' not in presentation, presentation
+    assert f'Model: fixture ({provider})' in presentation, presentation
+    assert 'Preparing conflict analysis' in presentation and 'Resolution attempt 1 · Preparing proposal' in presentation, presentation
     for activity in (
      f'Model for conflict analysis: fixture ({provider})',
      'Checked the submitted conflict analysis',
@@ -510,9 +512,7 @@ if command:
      'Edited "file.txt"',
      'Checked the submitted resolution',
     ):
-     assert activity in presentation,(provider,action,activity,presentation)
-     if action!='interrupt':
-      assert activity not in result.stdout,(provider,action,activity,result.stdout)
+     assert activity not in presentation,(provider,action,activity,presentation)
     if action=='accept':
      assert '\x1b[2K  Waiting for model response · request 1 (0s)' in result.stderr, result.stderr
      assert 'Git status finished (exit 0)' in presentation
@@ -531,6 +531,7 @@ if command:
     if action=='validation':
      first_review=presentation.split(review_title,2)[1]
      assert 'Check failed (exit 1) · [l] Check logs\n  check-feedback' in first_review, first_review
+     assert 'git-ez: Validation failed.' not in presentation and 'Validating resolution' not in presentation, presentation
      assert first_review.index('Check failed') < first_review.index('file.txt  +1 -1') < first_review.index('Accept proposal'), first_review
      assert '[a] Accept proposal despite failed check' in first_review and '[r] Revise  [q] Stop' in first_review
      assert '[l] Check logs' in first_review and 'Check logs\n  Command:' in first_review

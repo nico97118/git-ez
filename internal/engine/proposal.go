@@ -461,6 +461,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	review["decision"] = "automatic_accept"
+	review["origin"] = "model"
 	if e = s.journal.Save(); e != nil {
 		return e
 	}

@@ -522,6 +522,15 @@ func (s *session) verifyResult() error {
 	}
 	return nil
 }
+func (s *session) validationCommand() string {
+	// Redact literal arguments before shell-style quoting can split a secret.
+	displayArgs := make([]string, len(s.request.Validation))
+	for i, arg := range s.request.Validation {
+		displayArgs[i] = string(s.journal.Redact([]byte(arg)))
+	}
+	return terminal.Command(displayArgs)
+}
+
 func (s *session) validate() error {
 	s.result.FinalValidation = "not_started"
 	v := map[string]any{"command": s.request.Validation, "status": "running"}
@@ -533,12 +542,7 @@ func (s *session) validate() error {
 	stdout := newDiagnostic(s.journal, "validation.stdout")
 	stderr := newDiagnostic(s.journal, "validation.stderr")
 	s.engine.Report.SetSecret(s.engine.Config.ResolvedAPIKey(s.lookupEnv))
-	// Redact literal arguments before shell-style quoting can split a secret.
-	displayArgs := make([]string, len(s.request.Validation))
-	for i, arg := range s.request.Validation {
-		displayArgs[i] = string(s.journal.Redact([]byte(arg)))
-	}
-	command := terminal.Command(displayArgs)
+	command := s.validationCommand()
 	s.engine.Report.Info("git-ez: Validating resolution")
 	s.engine.Report.Info("  Running: %s", command)
 	stopProgress := s.engine.Report.Begin(s.ctx, "Check in progress")

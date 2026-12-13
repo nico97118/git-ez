@@ -388,12 +388,13 @@ if command:
      assert file.read_text() == long_proposal and git('status','--porcelain') == '', presentation
      summary = presentation.index('Model summary')
      validation = presentation.index('User check passed')
+     check_command = presentation.index('Command:', validation)
      confidence = presentation.index('Model-reported confidence: 95%')
      inspect = presentation.index('Proposed files')
      single = presentation.index('Pager received one file')
      assert 'Cannot display proposal diff: Pager exited with status 7' in presentation[single:], presentation
      complete = presentation.index('Pager received all files')
-     assert summary < confidence < validation < inspect < single < complete < presentation.rindex('Proposed files'), presentation
+     assert summary < confidence < validation < check_command < inspect < single < complete < presentation.rindex('Proposed files'), presentation
      assert 'file.txt  +97 -1' in presentation and '❯' in presentation, presentation
      assert presentation.count('Pager received ') == 2, presentation
      assert 'Proposed diff:' not in presentation[:inspect], presentation
@@ -412,7 +413,8 @@ if command:
      assert len(requests) == 4 and git('ls-files','--stage','-z') == index, result.stderr
      if action == 'quit':
       assert 'Resolution stopped by user' in result.stderr, result.stderr
-      assert 'User check: not requested' not in result.stderr and 'Proposal ready for review' not in result.stderr, result.stderr
+      assert result.stderr.index('User check: not requested') < result.stderr.index('Accept proposal'), result.stderr
+      assert 'Proposal ready for review' not in result.stderr, result.stderr
      if action == 'failed':
       assert 'User check failed. Acceptance is blocked.' in result.stderr, result.stderr
       assert 'Inventory test failed' in result.stderr and 'Accept proposal' not in result.stderr, result.stderr

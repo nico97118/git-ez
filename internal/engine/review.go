@@ -610,13 +610,6 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			} else if len(previous) > 0 {
 				heading += fmt.Sprintf(" · Attempt %d", len(previous)+1)
 			}
-			check := "User check: not requested"
-			if len(s.request.Validation) > 0 {
-				check = "User check: passed"
-				if failed {
-					check = "User check: failed"
-				}
-			}
 			verifyProposal := func() error {
 				if e := verify(); e != nil {
 					return e
@@ -651,7 +644,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				StageOnly: s.manual != nil,
 				Files:     captured.files, Summary: captured.summary, Heading: heading,
 				Confidence: decision.Confidence, ValidationFailed: failed,
-				Diagnostic: diagnostic, Validation: check, Color: color,
+				Diagnostic: diagnostic, ValidationCommand: s.validationCommand(), Color: color,
 				Inspect: func(ctx context.Context, out io.Writer, index int) error {
 					if err := verifyReviewEvidence(j, hashes); err != nil {
 						return failure.Wrap(failure.Audit, "Cannot verify proposal evidence", err)

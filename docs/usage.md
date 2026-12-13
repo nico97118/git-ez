@@ -163,6 +163,7 @@ Model-reported confidence: 95%
   src/network.c  +26 -33
 
 User check passed
+  Command: /bin/sh -c 'make test'
 
 How should git-ez proceed?
 [a] Accept proposal
@@ -180,8 +181,10 @@ in their current state. This can include partial edits or staged entries. Use
 `git status` to inspect the result, then continue or abort any active operation
 with native Git.
 
-Checks run with captured output. Their command and in-progress stage appear by
-default, followed by a concise success message. Failure diagnostics remain visible
+When supplied, `--check` runs on each proposal before interactive review and
+staging. Both review modes show the command and its result, including in quiet
+mode. Without `--check`, the review states that no user check was requested.
+Checks run with captured output. Failure diagnostics remain visible
 in quiet mode: command, exit code when available and a bounded excerpt (up to
 8192 bytes per stream). Captures that could not be retained use the existing
 bounded preview and warnings. A retained audit directory is identified as possibly

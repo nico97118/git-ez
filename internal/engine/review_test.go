@@ -258,6 +258,15 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 			if !strings.Contains(presentation.String(), "Check in progress") || !strings.Contains(presentation.String(), "Validation failed") || strings.Contains(presentation.String(), key) {
 				t.Fatal(presentation.String())
 			}
+			if success {
+				output := presentation.String()
+				reviewStart := strings.Index(output, "Review proposed resolution")
+				approval := strings.Index(output, "[a] Accept proposal")
+				if reviewStart < 0 || approval < reviewStart ||
+					!strings.Contains(output[reviewStart:approval], "User check passed\n  Command:") {
+					t.Fatal("review must show the completed check before approval", output)
+				}
+			}
 			if !success && (strings.Contains(presentation.String(), "[a] Accept") || !strings.Contains(presentation.String(), "User check failed. Acceptance is blocked.")) {
 				t.Fatal(presentation.String())
 			}

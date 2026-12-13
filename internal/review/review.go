@@ -103,7 +103,7 @@ type Proposal struct {
 	Summary           string
 	Heading           string
 	Diagnostic        string
-	Validation        string
+	ValidationCommand string
 	ConfidenceWarning string
 	Confidence        float64
 	ValidationFailed  bool
@@ -241,18 +241,23 @@ func formatProposalFile(file ProposalFile, color termstyle.Color) string {
 }
 
 func writeValidation(out io.Writer, p Proposal) error {
-	if p.ValidationFailed {
-		if _, err := fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Failure, "User check failed. Acceptance is blocked.")); err != nil {
-			return err
-		}
-		if p.Diagnostic != "" {
-			_, err := fmt.Fprintln(out, SafeText(p.Diagnostic))
-			return err
-		}
-		return nil
+	status := "User check: not requested"
+	switch {
+	case p.ValidationFailed:
+		status = p.Color.Text(termstyle.Failure, "User check failed. Acceptance is blocked.")
+	case p.ValidationCommand != "":
+		status = p.Color.Text(termstyle.Success, "User check passed")
 	}
-	if p.Validation == "User check: passed" {
-		_, err := fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Success, "User check passed"))
+	if _, err := fmt.Fprintln(out, "\n"+status); err != nil {
+		return err
+	}
+	if p.ValidationCommand != "" {
+		if _, err := fmt.Fprintln(out, "  Command: "+SafeText(p.ValidationCommand)); err != nil {
+			return err
+		}
+	}
+	if p.ValidationFailed && p.Diagnostic != "" {
+		_, err := fmt.Fprintln(out, SafeText(p.Diagnostic))
 		return err
 	}
 	return nil

@@ -207,7 +207,11 @@ Git-ez styles human-readable output when the destination stream is a terminal
 and `TERM` is set to a value other than `dumb`. Bold identifies headings, green
 marks success, yellow highlights conflicts and uncertainty, and red marks
 failures. Each status also has a text label. Set nonempty `NO_COLOR` to disable
-git-ez interface styling. Proposal diffs follow Git's color settings
+git-ez interface colors. Rich forms and proposal review share a focus accent
+that adapts to a reported light or dark terminal background. If the terminal
+does not report its background, headings and focus use its default text color.
+The focus cursor and text labels also work with `NO_COLOR`.
+Proposal diffs follow Git's color settings
 (`color.diff`, `color.ui`, and `color.pager`). When colored, they use green
 additions and red removals. JSON, version output, and the path printed by
 `audit export` have no styling. For colored output in a custom pager, use a

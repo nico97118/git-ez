@@ -13,8 +13,6 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
 	"charm.land/lipgloss/v2"
-
-	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 const (
@@ -30,7 +28,8 @@ type proposalAction struct {
 
 type proposalMenu struct {
 	*huh.Note
-	color           termstyle.Color
+	theme           huh.Theme
+	dark            bool
 	files           []string
 	editable        []bool
 	conflictContext []bool
@@ -53,7 +52,7 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 	}
 
 	menu := &proposalMenu{
-		Note: huh.NewNote(), color: p.Color, checkLogs: p.InspectCheck != nil,
+		Note: huh.NewNote(), checkLogs: p.InspectCheck != nil,
 		files: []string{"All files"}, editable: []bool{false}, conflictContext: []bool{p.InspectConflict != nil},
 	}
 	for _, file := range p.Files {
@@ -111,6 +110,10 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 // The form owns terminal setup and restoration. Both focus zones belong to
 // this field so switching between them never submits the proposal.
 func (m *proposalMenu) Update(message tea.Msg) (huh.Model, tea.Cmd) {
+	if background, ok := message.(tea.BackgroundColorMsg); ok {
+		m.dark = background.IsDark()
+		return m, nil
+	}
 	event, ok := message.(tea.KeyPressMsg)
 	if !ok {
 		return m, nil
@@ -168,27 +171,35 @@ func (m *proposalMenu) Update(message tea.Msg) (huh.Model, tea.Cmd) {
 }
 
 func (m *proposalMenu) View() string {
+	theme := m.theme
+	if theme == nil {
+		theme = huh.ThemeFunc(func(dark bool) *huh.Styles { return richTheme(dark, false) })
+	}
+	style := theme.Theme(m.dark).Focused
+	cursor := style.SelectSelector.String()
 	var view strings.Builder
-	fmt.Fprintln(&view, m.color.Text(termstyle.Heading, "Proposed files"))
+	fmt.Fprintln(&view, style.Title.Render("Proposed files"))
 	rows := min(8, len(m.files))
 	if m.height > 0 {
 		rows = min(rows, max(1, m.height-10))
 	}
 	start := min(max(0, m.file-rows+1), len(m.files)-rows)
 	for index := start; index < start+rows; index++ {
-		cursor := "  "
+		prefix := "  "
+		label := m.files[index]
 		if index == m.file {
-			cursor = "› "
+			prefix = "› "
 			if !m.actionFocus {
-				cursor = "❯ "
+				prefix = cursor
+				label = style.SelectedOption.Render(label)
 			}
 		}
-		fmt.Fprintln(&view, cursor+m.files[index])
+		fmt.Fprintln(&view, prefix+label)
 	}
 	if rows < len(m.files) {
 		fmt.Fprintf(&view, "  %d of %d\n", m.file+1, len(m.files))
 	}
-	fmt.Fprintln(&view, "\n"+m.color.Text(termstyle.Heading, "Review actions"))
+	fmt.Fprintln(&view, "\n"+style.Title.Render("Review actions"))
 	width := m.width
 	if width <= 0 {
 		width = 80
@@ -197,7 +208,7 @@ func (m *proposalMenu) View() string {
 	for index, action := range m.actions {
 		label := "[" + action.key + "] " + action.label
 		if index == m.action && m.actionFocus {
-			label = "❯ " + m.color.Text(termstyle.Heading, label)
+			label = cursor + style.SelectedOption.Render(label)
 		}
 		size := lipgloss.Width(label)
 		if column > 0 && column+2+size > width {
@@ -231,6 +242,11 @@ func (m *proposalMenu) View() string {
 
 func (m *proposalMenu) Skip() bool              { return false }
 func (m *proposalMenu) KeyBinds() []key.Binding { return nil }
+
+func (m *proposalMenu) WithTheme(theme huh.Theme) huh.Field {
+	m.theme = theme
+	return m
+}
 
 func (m *proposalMenu) WithWidth(width int) huh.Field {
 	m.width = width

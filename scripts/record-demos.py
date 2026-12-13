@@ -222,8 +222,10 @@ class Recording:
                 output = bytearray()
                 decoder = codecs.getincrementaldecoder("utf-8")()
                 offset = 0
+                background_queries = 0
 
                 def read(timeout):
+                    nonlocal background_queries
                     if select.select([master], [], [], timeout)[0]:
                         try:
                             chunk = os.read(master, 65536)
@@ -232,6 +234,10 @@ class Recording:
                                 return False
                             raise
                         output.extend(chunk)
+                        queries = output.count(b"\x1b]11;?\x07") + output.count(b"\x1b]11;?\x1b\\")
+                        while background_queries < queries:
+                            os.write(master, b"\x1b]11;rgb:0d0d/1111/1717\x1b\\")
+                            background_queries += 1
                         text = decoder.decode(chunk)
                         if text:
                             self.add("o", text)
@@ -343,7 +349,7 @@ def main():
         env = {
             k: v for k, v in os.environ.items()
             if not k.startswith(("GIT_", "EZ_", "GENKIT_", "OTEL_"))
-            and k not in ("OPENAI_API_KEY", "OLLAMA_API_KEY", "NO_COLOR")
+            and k not in ("OPENAI_API_KEY", "OLLAMA_API_KEY", "NO_COLOR", "COLORTERM")
         }
         env.update({
             "PATH": str(tools) + os.pathsep + env["PATH"], "TERM": "xterm-256color",

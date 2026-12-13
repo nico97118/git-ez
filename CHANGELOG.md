@@ -32,6 +32,8 @@ All notable changes to this project will be documented in this file.
 - Summarize Git completion and final check status together, with one audit
   command. Show timings and token totals in verbose mode.
 - Show the model name and its reported confidence on one line in proposal review.
+- Put check results and failure excerpts first in plain review, with a compact
+  action prompt when returning from the pager.
 
 ### Fixed
 

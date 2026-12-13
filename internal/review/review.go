@@ -105,6 +105,9 @@ type Proposal struct {
 	Heading           string
 	Diagnostic        string
 	ValidationCommand string
+	ValidationStatus  string
+	ValidationExit    *int
+	ValidationPreview string
 	InspectCheck      func(context.Context, io.Writer) error
 	Model             string
 	Confidence        float64
@@ -142,36 +145,46 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 		out = io.Discard
 	}
 	display := func(text string) error { _, e := fmt.Fprintln(out, SafeText(text)); return e }
-	if err = writeProposalSummary(out, p); err != nil {
+	if _, err = fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Heading, p.Heading)); err != nil {
 		return
+	}
+	if err = writeModelConfidence(out, p, ""); err != nil {
+		return
+	}
+	if err = writePlainValidation(out, p); err != nil {
+		return
+	}
+	if p.Summary != "" {
+		if err = display("\n" + p.Summary); err != nil {
+			return
+		}
 	}
 	for _, file := range p.Files {
 		if _, err = fmt.Fprintln(out, "  "+formatProposalFile(file, p.Color)); err != nil {
 			return
 		}
 	}
-	if err = writeValidation(out, p); err != nil {
-		return
-	}
 
-	items := []string{"[a] " + p.acceptLabel(), "[r] Revise with feedback"}
+	var inspection []string
 	if p.Inspect != nil {
-		items = append(items, "[v] View diff")
+		inspection = append(inspection, "[v] View diff")
 	}
 	if p.InspectConflict != nil {
-		items = append(items, "[c] View conflict")
+		inspection = append(inspection, "[c] View conflict")
 	}
+	actions := "[a] " + p.acceptLabel() + "  [r] Revise  [q] Stop"
+	menu := plainProposalMenu(inspection, actions)
 	if p.InspectCheck != nil {
-		items = append(items, "[l] Check logs")
+		inspection = append(inspection, "[l] Check logs")
 	}
-	items = append(items, "[q] Stop assistance")
-	menu := formatMenu(p.Color, strings.Join(items, "\n"))
+	repeatMenu := plainProposalMenu(inspection, actions)
 	for {
 		var answer string
 		answer, err = in.choose(ctx, out, "Choice:", menu, nil, "q")
 		if err != nil {
 			return
 		}
+		menu = repeatMenu
 		switch strings.ToLower(answer) {
 		case "a", "accept":
 			return string(ProposalAccept), "", nil
@@ -217,6 +230,13 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 	}
 }
 
+func plainProposalMenu(inspection []string, actions string) string {
+	if len(inspection) > 0 {
+		return "\n" + strings.Join(inspection, "  ") + "\n" + actions + "\n"
+	}
+	return "\n" + actions + "\n"
+}
+
 // reportInspectionError allows another menu choice after a display failure.
 func reportInspectionError(ctx context.Context, out io.Writer, view string, err error) error {
 	if err == nil {
@@ -244,9 +264,16 @@ func writeProposalSummary(out io.Writer, p Proposal) error {
 			SafeText(p.Summary))
 	}
 
-	lowConfidence := p.lowConfidence()
-	if err != nil || (p.UserEdited && !lowConfidence) {
+	if err != nil {
 		return err
+	}
+	return writeModelConfidence(out, p, "\n")
+}
+
+func writeModelConfidence(out io.Writer, p Proposal, prefix string) error {
+	lowConfidence := p.lowConfidence()
+	if p.UserEdited && !lowConfidence {
+		return nil
 	}
 	model := SafeText(strings.ReplaceAll(p.Model, "\n", "\\n"))
 	line := fmt.Sprintf("Model: %s · Reported confidence: %s", model, confidencePercent(p.Confidence))
@@ -257,7 +284,7 @@ func writeProposalSummary(out io.Writer, p Proposal) error {
 		line += " · below " + confidencePercent(p.MinConfidence) + " auto threshold"
 		line = p.Color.Text(termstyle.Warning, line)
 	}
-	_, err = fmt.Fprintln(out, "\n"+line)
+	_, err := fmt.Fprintln(out, prefix+line)
 	return err
 }
 
@@ -297,6 +324,40 @@ func writeValidation(out io.Writer, p Proposal) error {
 	}
 	if p.ValidationFailed && p.Diagnostic != "" {
 		_, err := fmt.Fprintln(out, DiagnosticPreview(p.Diagnostic))
+		return err
+	}
+	return nil
+}
+
+func writePlainValidation(out io.Writer, p Proposal) error {
+	status := "Check: not requested"
+	suffix := ""
+	switch {
+	case p.ValidationFailed:
+		switch p.ValidationStatus {
+		case "timed_out":
+			status = "Check timed out"
+		case "not_started":
+			status = "Check could not start"
+		default:
+			status = "Check failed"
+			if p.ValidationExit != nil {
+				status += fmt.Sprintf(" (exit %d)", *p.ValidationExit)
+			}
+		}
+		status = p.Color.Text(termstyle.Warning, status)
+		if p.InspectCheck != nil {
+			suffix = " · [l] Check logs"
+		}
+	case p.ValidationCommand != "":
+		status = p.Color.Text(termstyle.Success, "Check passed")
+		suffix = " · " + SafeText(p.ValidationCommand)
+	}
+	if _, err := fmt.Fprintln(out, "\n"+status+suffix); err != nil {
+		return err
+	}
+	if p.ValidationFailed && p.ValidationPreview != "" {
+		_, err := fmt.Fprintln(out, DiagnosticPreview(p.ValidationPreview))
 		return err
 	}
 	return nil

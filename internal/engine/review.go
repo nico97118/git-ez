@@ -580,6 +580,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			history := resolver.ProposalEvidence{Directory: j.Directory, Feedback: feedback, ValidationDiagnostic: diagnostic, Decision: &decision}
 			if edited == nil && failed && automatic < s.engine.Config.ValidationAttempts {
+				s.engine.Report.DiagnosticStyle(termstyle.Warning, "git-ez: Check failed · Revising proposal")
 				record["status"] = "check_failed"
 				record["decision"] = "automatic_retry"
 				if m := journal.ExecutionFrom(s.ctx); m != nil {
@@ -656,8 +657,20 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				},
 			}
 			if failed {
+				validation := record["validation"].(map[string]any)
+				proposal.ValidationStatus = s.result.FinalValidation
+				if code, ok := validation["returncode"].(int); ok && code >= 0 {
+					proposal.ValidationExit = &code
+				}
+				stderr, _ := validation["stderr_preview"].(string)
+				stdout, _ := validation["stdout_preview"].(string)
+				proposal.ValidationPreview = strings.TrimSpace(strings.TrimSpace(stderr) + "\n" + strings.TrimSpace(stdout))
+				if proposal.ValidationPreview == "" && proposal.ValidationExit == nil {
+					// Keep the execution error visible when the check produced no output.
+					proposal.ValidationPreview, _, _ = strings.Cut(diagnostic, "\n")
+				}
 				proposal.InspectCheck = func(ctx context.Context, out io.Writer) error {
-					return s.showCheckLogs(ctx, out, j, proposal.ValidationCommand, record["validation"].(map[string]any))
+					return s.showCheckLogs(ctx, out, j, proposal.ValidationCommand, validation)
 				}
 			}
 			for fileIndex, path := range selected {

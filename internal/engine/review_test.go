@@ -110,7 +110,7 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 						t.Fatal("explicit approval did not stage the low-confidence proposal", record)
 					}
 					if output := diagnostics.String(); !strings.Contains(output, "[a] Accept proposal") ||
-						!strings.Contains(output, "Model confidence (0.01) is below the automatic acceptance threshold (0.8).") {
+						!strings.Contains(output, "Reported confidence: 1% · below 80% auto threshold") {
 						t.Fatal("unexpected low-confidence review", output)
 					}
 				}

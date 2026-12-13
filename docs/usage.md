@@ -145,7 +145,8 @@ review lists the proposed files and line counts, including supporting edits.
 Enter `v` to view the complete proposal diff or `c` to view the context for
 all conflicted files. Both use the configured pager and return to the same
 menu. When the pager is unavailable, the selected view is printed directly.
-Both modes show the model's rationale and self-reported confidence. Below
+Both modes show the model's rationale, the configured model and its
+self-reported confidence. Below
 `ez.minConfidence`, the review warns and still allows explicit approval.
 `--assume-yes` stops before staging a proposal below that threshold.
 
@@ -155,7 +156,7 @@ Review proposed resolution · Conflict set 1
 Model summary
 Preserved the existing configuration validation.
 
-Model-reported confidence: 95%
+Model: demo-fixture · Reported confidence: 95%
   src/network.c  +26 -33
 
 User check passed

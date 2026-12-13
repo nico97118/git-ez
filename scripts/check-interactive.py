@@ -204,6 +204,8 @@ if command:
      argv += ['--check', 'true']
     elif action == 'edit':
      argv += ['--check', 'grep -q policy shipping.txt']
+     if provider == 'ollama':
+      git('config', 'ez.minConfidence', '0.99')
     elif action == 'failed':
      git('config', 'ez.validationAttempts', '1')
      argv += ['--check', "printf 'Inventory test failed\\n'; seq 30; exit 1"]
@@ -357,7 +359,7 @@ if command:
      assert presentation.count('[c] View conflict') == 3, presentation
      assert presentation.index('file.txt  +97 -1') < presentation.index('Pager received all files'), presentation
      assert presentation.index('Pager received all files') < presentation.index('Pager received all conflicts'), presentation
-     assert presentation.index('Model summary') < presentation.index('Model-reported confidence: 95%') < presentation.index('Pager received all files'), presentation
+     assert presentation.index('Model summary') < presentation.index('Model: fixture · Reported confidence: 95%') < presentation.index('Pager received all files'), presentation
      assert 'Proposed diff:' not in presentation, presentation
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
@@ -381,6 +383,8 @@ if command:
      assert presentation.count('User check failed.') == 1, presentation
      assert presentation.count('Model summary') == 1, presentation
      assert 'Review revision 2 · shipping.txt' in presentation and 'Review revision 3 · shipping.txt' in presentation, presentation
+     warning = 'Before edits · Model: fixture · Reported confidence: 95% · below 99% auto threshold'
+     assert presentation.count(warning) == (2 if provider == 'ollama' else 0), presentation
      runs = list((directory / '.git/ez/audits').glob('*/run.json'))
      assert len(runs) == 1, runs
      records = json.loads(runs[0].read_text())['reviews']
@@ -400,7 +404,7 @@ if command:
      summary = presentation.index('Model summary')
      validation = presentation.index('User check passed')
      check_command = presentation.index('Command:', validation)
-     confidence = presentation.index('Model-reported confidence: 95%')
+     confidence = presentation.index('Model: fixture · Reported confidence: 95%')
      inspect = presentation.index('Proposed files')
      single = presentation.index('Pager received one file')
      assert 'Cannot display proposal diff: Pager exited with status 7' in presentation[single:], presentation
@@ -416,7 +420,7 @@ if command:
     if case == 'rich-low-confidence':
      presentation = result.stderr
      assert result.returncode == 0 and len(requests) == 4, presentation
-     warning = 'Model confidence (0.95) is below the automatic acceptance threshold (0.99).'
+     warning = 'Model: fixture · Reported confidence: 95% · below 99% auto threshold'
      assert presentation.index(warning) < presentation.index('Accept proposal'), presentation
      assert '❯ All files' in presentation and '❯ [r] Revise with feedback' in presentation, presentation
      assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation

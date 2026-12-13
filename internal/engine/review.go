@@ -643,7 +643,8 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			proposal := review.Proposal{
 				StageOnly: s.manual != nil,
 				Files:     captured.files, Summary: captured.summary, Heading: heading,
-				Confidence: decision.Confidence, ValidationFailed: failed,
+				Model:      string(s.journal.Redact([]byte(s.engine.Config.Model))),
+				Confidence: decision.Confidence, MinConfidence: s.engine.Config.MinConfidence, ValidationFailed: failed,
 				Diagnostic: diagnostic, ValidationCommand: s.validationCommand(), Color: color,
 				Inspect: func(ctx context.Context, out io.Writer, index int) error {
 					if err := verifyReviewEvidence(j, hashes); err != nil {
@@ -658,10 +659,6 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				proposal.InspectCheck = func(ctx context.Context, out io.Writer) error {
 					return s.showCheckLogs(ctx, out, j, proposal.ValidationCommand, record["validation"].(map[string]any))
 				}
-			}
-			if decision.Confidence < s.engine.Config.MinConfidence {
-				proposal.ConfidenceWarning = fmt.Sprintf("Model confidence (%g) is below the automatic acceptance threshold (%g).",
-					decision.Confidence, s.engine.Config.MinConfidence)
 			}
 			for fileIndex, path := range selected {
 				if len(proposal.Files) == 0 {

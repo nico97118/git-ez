@@ -31,6 +31,7 @@ All notable changes to this project will be documented in this file.
 - Show a compact review update with the edited file, revision and fresh check result.
 - Summarize Git completion and final check status together, with one audit
   command. Show timings and token totals in verbose mode.
+- Show the model name and its reported confidence on one line in proposal review.
 
 ### Fixed
 

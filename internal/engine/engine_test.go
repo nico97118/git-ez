@@ -475,11 +475,35 @@ func TestConflictEvidence(t *testing.T) {
 	result := run(t, e, engine.Request{Operation: "merge", Target: "main"})
 	v := view(t, result)
 	c := v["conflicts"].([]any)[0].(map[string]any)
+	if c["comparison"] != "same" || c["commit_oid"] != result.ResultOID || c["index_verified"] != true {
+		t.Fatal(c)
+	}
 	if c["review_id"] != v["reviews"].([]any)[0].(map[string]any)["id"] || len(c["stages"].(map[string]any)) != 3 {
 		t.Fatal(c)
 	}
 	b, err := os.ReadFile(filepath.Join(result.Directory, "conflict-0001.diff"))
 	if err != nil || !strings.Contains(string(b), "-<<<<<<<") || !strings.Contains(string(b), "+combined") {
 		t.Fatal(string(b), err)
+	}
+}
+
+// A small edit in a large file should not add another full copy per stop.
+func TestConflictEvidenceStorage(t *testing.T) {
+	g := testutil.Repo(t)
+	padding := strings.Repeat("unchanged configuration entry\n", 9000)
+	content := func(line string) string { return padding + line + "\n" + padding }
+	testutil.Commit(t, g, "config", content("base"), "base")
+	testutil.Must(t, g, "checkout", "-b", "topic")
+	testutil.Commit(t, g, "config", content("topic"), "topic")
+	testutil.Must(t, g, "checkout", "main")
+	testutil.Commit(t, g, "config", content("main"), "main")
+	text := content("main and topic")
+	f := &testutil.FakeResolver{Edits: map[string]*string{"config": &text}, Decision: resolver.Decision{Rationale: "combine", Confidence: 1}}
+	e := newEngine(t, g, f)
+	e.Config.MaxFileBytes = 1000000
+	result := run(t, e, engine.Request{Operation: "merge", Target: "topic"})
+	info, err := os.Stat(filepath.Join(result.Directory, "conflict-0001.diff"))
+	if err != nil || info.Size() > 1024 {
+		t.Fatal(info, err)
 	}
 }

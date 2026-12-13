@@ -115,6 +115,9 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 		}
 		if s != nil && s.journal != nil {
 			defer s.journal.Close()
+			if e.Err != nil && s.journal.NearArchiveLimit() {
+				fmt.Fprintln(e.Err, "git-ez: warning: audit reached 80% of an export limit (256 MiB or 10000 files); export may fail")
+			}
 			s.finalizeSummary(result, err)
 			if finishErr := s.journal.Finish(err); finishErr != nil {
 				err = errors.Join(err, finishErr)
@@ -452,6 +455,9 @@ func (s *session) runJournaled(run func() error) (result Result, err error) {
 		result = s.result
 	}()
 	err = run()
+	if s.journal.Persistent() && !cleanupUncertain(err) {
+		s.noteCommit()
+	}
 	return s.result, err
 }
 

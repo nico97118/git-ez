@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Compare verified index entries with committed blobs and warn near audit export limits.
 - Inspect the original conflict and selected changes together in assisted audits.
 - Resolve conflicts from `git ez revert COMMIT` and resume a manually resolved
   revert with `git ez revert --continue`.

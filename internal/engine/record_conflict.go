@@ -70,6 +70,9 @@ func (s *session) recordConflict() error {
 	if _, err = g.Checked(s.ctx, "update-ref", "-m", "git-ez: record merge conflict and resolution", ref, resolved, native); err != nil {
 		return err
 	}
+	for _, item := range s.journal.View["conflicts"].([]any) {
+		item.(map[string]any)["raw_commit_oid"] = raw
+	}
 	s.result.ResultOID = resolved
 	s.journal.View["result_oid"] = resolved
 	if !s.request.Quiet {

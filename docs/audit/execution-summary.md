@@ -153,3 +153,11 @@ the comparison. Selection alone does not establish staging or integration.
 Human edits link to the previous review through `parent_review_id`. An edited
 revision has no model assessment, even if only a supporting file changed.
 The interactive warning about low confidence refers to the original proposal.
+
+A verified index entry includes its mode and blob ID (null for deletion).
+For a verified merge, cherry-pick or revert, compare it with the recorded
+commit entry. A difference may have an additional integration diff. A rebase
+can advance several commits at once, so an advanced stop does not identify
+the final tip as its resolution. Standalone resolve and stash conflict
+resolution do not publish resolution commits. An audit warning at 80% of
+either export limit leaves Git's result unchanged.

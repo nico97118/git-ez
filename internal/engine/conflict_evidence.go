@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
@@ -173,4 +174,95 @@ func (s *session) selectedConflicts(stop resolver.Stop, files []fileEvidence, re
 		record["review_id"] = review["id"]
 	}
 	return s.journal.Save()
+}
+
+// A rebase may advance through multiple commits. Only claim the transition
+// that the engine observed; the final tip is not necessarily its resolution.
+func (s *session) noteAdvancement() {
+	for _, item := range s.journal.View["conflicts"].([]any) {
+		c := item.(map[string]any)
+		if c["application"] != "staged" || c["integration"] != nil {
+			continue
+		}
+		switch s.request.Operation {
+		case "resolve", "stash-pop":
+			c["integration"] = "not_applicable"
+		case "rebase":
+			c["integration"] = "advanced"
+		}
+	}
+}
+
+func (s *session) noteCommit() {
+	if !s.result.Integrated || s.result.ResultOID == "" || s.request.Operation == "rebase" {
+		return
+	}
+	for _, item := range s.journal.View["conflicts"].([]any) {
+		c := item.(map[string]any)
+		if c["application"] != "staged" || c["integration"] != nil {
+			continue
+		}
+		c["integration"] = "integrated"
+		c["commit_oid"] = s.result.ResultOID
+		c["comparison"] = "unknown"
+		if err := s.compareEntry(c); err != nil {
+			c["integration_diagnostic"] = "Could not capture the complete index-to-commit comparison"
+			if s.engine.Err != nil {
+				fmt.Fprintln(s.engine.Err, "git-ez: warning:", c["integration_diagnostic"])
+			}
+		}
+	}
+}
+
+func (s *session) compareEntry(c map[string]any) error {
+	r, err := s.engine.Git.Checked(s.ctx, "ls-tree", "-z", s.result.ResultOID, "--", c["path"].(string))
+	if err != nil {
+		return err
+	}
+	var committed git.Stage
+	if len(r.Stdout) > 0 {
+		header, name, ok := bytes.Cut(r.Stdout, []byte{'\t'})
+		fields := strings.Fields(string(header))
+		if !ok || len(fields) != 3 || fields[1] != "blob" || string(name) != c["path"].(string)+"\x00" {
+			return stopped("Unexpected tree entry")
+		}
+		committed = git.Stage{Mode: fields[0], OID: fields[2]}
+		c["integrated_entry"] = committed
+	} else {
+		c["integrated_entry"] = nil
+	}
+	staged, _ := c["index_entry"].(git.Stage)
+	if staged == committed {
+		c["comparison"] = "same"
+		return nil
+	}
+	c["comparison"] = "different"
+	if staged.OID == committed.OID {
+		return nil
+	}
+	var parts [2]*string
+	for i, stage := range []git.Stage{staged, committed} {
+		if stage.OID == "" {
+			continue
+		}
+		raw, err := s.engine.Git.Blob(s.ctx, stage, 10_000_000)
+		if err != nil {
+			return err
+		}
+		if !utf8.Valid(raw) || bytes.ContainsRune(raw, 0) {
+			return stopped("Non-text tree entry")
+		}
+		data := string(raw)
+		parts[i] = &data
+	}
+	delta, err := s.evidenceDiff(parts[0], parts[1])
+	if err != nil {
+		return err
+	}
+	name := fmt.Sprintf("integration-%04d.diff", c["number"])
+	if err = s.journal.Write(name, []byte(delta)); err != nil {
+		return err
+	}
+	c["integration_diff"] = name
+	return nil
 }

@@ -379,7 +379,8 @@ if command:
      assert shipping.read_text() == 'revised policy\n' and git('status', '--porcelain') == '', presentation
      assert presentation.count('User check passed') == 2, presentation
      assert presentation.count('User check failed.') == 1, presentation
-     assert presentation.count('Model-reported confidence (before user edits): 95%') == 2, presentation
+     assert presentation.count('Model summary') == 1, presentation
+     assert 'Review revision 2 · shipping.txt' in presentation and 'Review revision 3 · shipping.txt' in presentation, presentation
      runs = list((directory / '.git/ez/audits').glob('*/run.json'))
      assert len(runs) == 1, runs
      records = json.loads(runs[0].read_text())['reviews']

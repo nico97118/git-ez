@@ -86,7 +86,6 @@ function renderCast(events, time, limit, colors) {
     else if (character === "\n") {
       row++;
       lines[row] ??= [];
-      col = 0;
     } else if (character === "\b") col = Math.max(0, col - 1);
     else if (character === "\t") col += 8 - (col % 8);
     else if (character >= " ") {

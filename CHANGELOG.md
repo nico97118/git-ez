@@ -41,6 +41,8 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Preserve the cursor column during line feeds in website terminal recordings.
+
 - Keep short excerpts from both output streams when the final check fails.
 - Ignore branches and tags named `AUTO_MERGE` when detecting a native
   resolution reused by Git rerere.

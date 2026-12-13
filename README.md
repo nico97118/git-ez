@@ -102,8 +102,9 @@ git ez stash pop
 
 Pass a single shell command to `--check`. Git-Ez runs it with `/bin/sh -c`.
 By default, review covers the whole proposal: accept,
-reject/reprompt with feedback, or quit. Failed validation cannot be accepted;
-validation feedback can trigger another attempt. Revisions start from the original
+revise with feedback, or quit. Validation feedback can trigger another attempt.
+When a failed check reaches interactive review, git-ez shows a warning and
+allows explicit approval. Revisions start from the original
 tracked conflict state. When assistance stops or fails, the working tree and index
 are left in their current state, including edits from the last attempt. Use
 `git status` to decide how to proceed with native Git.

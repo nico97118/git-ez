@@ -23,6 +23,8 @@ All notable changes to this project will be documented in this file.
   low-confidence proposals are blocked.
 - Show the user check command and result in interactive review, including in
   quiet mode. State when no check was requested.
+- Allow explicit approval after a failed user check in interactive review.
+  Show a warning and the failure diagnostics before approval.
 
 ### Fixed
 

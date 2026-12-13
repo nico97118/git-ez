@@ -241,7 +241,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 			en.Out = io.Discard
 			input := "a\n"
 			if !success {
-				input = "a\nr\nretain compatibility\nq\n"
+				input = "r\nretain compatibility\nq\n"
 			}
 			en.In = strings.NewReader(input)
 			command := []string{"/bin/sh", "-c", "printf 'diagnostic synthetic-secret'; grep -qx good file.txt"}
@@ -267,7 +267,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 					t.Fatal("review must show the completed check before approval", output)
 				}
 			}
-			if !success && (strings.Contains(presentation.String(), "[a] Accept") || !strings.Contains(presentation.String(), "User check failed. Acceptance is blocked.")) {
+			if !success && (!strings.Contains(presentation.String(), "[a] Accept proposal despite failed check") || !strings.Contains(presentation.String(), "User check failed.")) {
 				t.Fatal(presentation.String())
 			}
 			metrics := summary(t, r)
@@ -283,7 +283,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 			for _, item := range view(t, r)["reviews"].([]any) {
 				record := item.(map[string]any)
 				if record["decision"] == "accept" && record["validation"].(map[string]any)["status"] != "passed" {
-					t.Fatal("accepted failed check")
+					t.Fatal("accepted a failed check without explicit approval in the fixture")
 				}
 				for _, stream := range []string{"stdout", "stderr"} {
 					if _, e := os.Stat(filepath.Join(r.Directory, record["artifacts"].(string), "validation."+stream)); e != nil {

@@ -60,14 +60,14 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 		menu.file = p.EditedFile
 		menu.actionFocus = false
 	}
-	if !p.ValidationFailed {
-		label := "Accept proposal"
-		if p.StageOnly {
-			label = "Accept and stage"
-		}
-		menu.actions = append(menu.actions, proposalAction{ProposalAccept, label})
+	menu.actions = []proposalAction{
+		{ProposalAccept, p.acceptLabel()},
+		{ProposalRevise, "Revise with feedback"},
+		{ProposalStop, "Stop assistance"},
 	}
-	menu.actions = append(menu.actions, proposalAction{ProposalRevise, "Revise with feedback"}, proposalAction{ProposalStop, "Stop assistance"})
+	if p.ValidationFailed {
+		menu.action = 1 // Default to revision when the check failed.
+	}
 
 	for {
 		menu.decision = ""

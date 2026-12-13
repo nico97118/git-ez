@@ -38,7 +38,7 @@ func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testi
 					e.Err = &warnings
 					e.Report = terminal.New(&warnings, terminal.Quiet, "")
 					result, err := e.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: interactive, Validation: []string{"/bin/sh", "-c", fmt.Sprintf("printf 'available diagnostic-secret'; printf 'available diagnostic-secret' >&2; exit %d", exit)}})
-					if result.FinalValidationFailed != (!interactive && exit != 0) {
+					if result.FinalValidationFailed != (exit != 0) {
 						t.Fatal("diagnostic loss changed final check status", result, err)
 					}
 					if exit == 0 && strings.Contains(warnings.String(), "Validation failed") {
@@ -47,7 +47,7 @@ func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testi
 					if (err == nil) != (exit == 0) {
 						t.Fatal(result, err)
 					}
-					if result.Integrated != (!interactive || exit == 0) {
+					if !result.Integrated {
 						t.Fatal(result, err)
 					}
 					data := view(t, result)
@@ -66,8 +66,12 @@ func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testi
 					if exit == 0 && data["status"] != "succeeded" {
 						t.Fatal(data)
 					}
-					if interactive && exit != 0 && result.ResolverCalls != 1 {
-						t.Fatal("Failed validation was accepted or retried beyond policy", result)
+					if interactive && exit != 0 {
+						record := data["reviews"].([]any)[0].(map[string]any)
+						if result.ResolverCalls != 1 || record["decision"] != "accept" || record["application"] != "staged" ||
+							record["validation"].(map[string]any)["status"] != "failed" {
+							t.Fatal("explicit approval must preserve the failed check in the audit", result, record)
+						}
 					}
 				})
 			}

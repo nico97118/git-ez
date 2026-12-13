@@ -110,6 +110,17 @@ navigation across parts, fullscreen mode, and playback position when switching
 languages. Speaker notes remain in the slide source and are excluded from the
 audience view.
 
+To regenerate the three terminal recordings shared by both pages, build
+the current CLI and run the recorder on a Unix host with Git, Python 3 and a
+C compiler. It creates temporary repositories and uses a scripted provider
+on localhost.
+
+```sh
+go build -o /tmp/git-ez-demo ./cmd/git-ez
+python3 scripts/record-demos.py --binary /tmp/git-ez-demo
+python3 scripts/check-docs.py
+```
+
 In [GitHub Pages settings](https://github.com/nico97118/git-ez/settings/pages),
 select **Deploy from a branch**, then **main** and **/docs**. GitHub Pages
 publishes changes to that branch at `/git-ez/` and `/git-ez/presentation/`.

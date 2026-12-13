@@ -93,20 +93,21 @@ type ProposalFile struct {
 }
 
 type Proposal struct {
-	StageOnly        bool
-	Inspect          func(context.Context, io.Writer, int) error // -1 selects all files
-	Edit             func(context.Context, io.Writer, int) (bool, error)
-	InspectConflict  func(context.Context, io.Writer, int) error
-	EditedFile       int // file index to focus after publishing a user revision
-	UserEdited       bool
-	Files            []ProposalFile
-	Summary          string
-	Heading          string
-	Diagnostic       string
-	Validation       string
-	Confidence       float64
-	ValidationFailed bool
-	Color            termstyle.Color
+	StageOnly         bool
+	Inspect           func(context.Context, io.Writer, int) error // -1 selects all files
+	Edit              func(context.Context, io.Writer, int) (bool, error)
+	InspectConflict   func(context.Context, io.Writer, int) error
+	EditedFile        int // file index to focus after publishing a user revision
+	UserEdited        bool
+	Files             []ProposalFile
+	Summary           string
+	Heading           string
+	Diagnostic        string
+	Validation        string
+	ConfidenceWarning string
+	Confidence        float64
+	ValidationFailed  bool
+	Color             termstyle.Color
 }
 
 func (i *Input) choose(ctx context.Context, out io.Writer, label, menu string, _ []choice, _ string) (string, error) {
@@ -223,6 +224,9 @@ func writeProposalSummary(out io.Writer, p Proposal) error {
 	_, err := fmt.Fprintf(out, "\n%s\n\n%s\n%s\n\n%s: %.0f%%\n",
 		p.Color.Text(termstyle.Heading, p.Heading), p.Color.Text(termstyle.Heading, "Model summary"),
 		SafeText(p.Summary), confidenceLabel, p.Confidence*100)
+	if err == nil && p.ConfidenceWarning != "" {
+		_, err = fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Warning, SafeText(p.ConfidenceWarning)))
+	}
 	return err
 }
 

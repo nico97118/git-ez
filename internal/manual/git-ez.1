@@ -57,6 +57,8 @@ native path semantics.
 Apply eligible conflict proposals automatically. By default, git-ez shows an
 analysis and asks for approval before applying each proposal. Validation and
 proposal integrity checks apply in both modes.
+The ez.minConfidence setting is a threshold for automatic acceptance.
+Interactive review warns below that threshold and allows explicit approval.
 If preliminary analysis or resolution requires a human decision, interactive
 assistance pauses for an answer. With --assume-yes, git-ez stops with status 1.
 When assistance stops or fails, the working tree and index remain in their
@@ -111,8 +113,8 @@ terminals receive stage lines without animation. No colors are used, including
 when NO_COLOR is set. Model tokens, reasoning and tool payloads are not
 streamed.
 .PP
-Review separates captured diffs and model-reported rationale from git-ez content
-checks and user check results. Numerical model confidence remains in the audit.
+Review shows captured diffs, the model's rationale and self-reported confidence,
+and user check results. The audit also records the model confidence.
 Check output is captured; failure shows bounded excerpts and retained diagnostic
 locations when available. A final check failure does not undo completed Git
 integration and never recommends continuing an already completed operation.

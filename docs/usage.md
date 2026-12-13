@@ -149,7 +149,9 @@ review lists the proposed files and line counts, including supporting edits.
 Enter `v` to view the complete proposal diff or `c` to view the context for
 all conflicted files. Both use the configured pager and return to the same
 menu. When the pager is unavailable, the selected view is printed directly.
-Both modes show the model's rationale and self-reported confidence.
+Both modes show the model's rationale and self-reported confidence. Below
+`ez.minConfidence`, the review warns and still allows explicit approval.
+`--assume-yes` stops before staging a proposal below that threshold.
 
 ```text
 Review proposed resolution · Conflict set 1

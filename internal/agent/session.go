@@ -177,9 +177,6 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		}
 		if s.finish != nil {
 			summary["decision"] = *s.finish
-			if s.finish.Confidence < s.config.MinConfidence {
-				summary["status"] = "low_confidence"
-			}
 		}
 		if failure.IsKind(err, failure.Arbitration) {
 			summary["status"] = "arbitration_required"
@@ -392,10 +389,6 @@ func (s *session) resolutionTools(g *genkit.Genkit, artifact ai.ToolRef) []ai.To
 	finish := genkit.DefineTool(g, "finish", "Finish ALL conflicts alone after actual edits. Explain checks and uncertainties; the engine owns staging and Git continuation.", func(tc *ai.ToolContext, d resolver.Decision) (string, error) {
 		if e := d.Validate(); e != nil {
 			return "", tool.Fail(tc, e)
-		}
-		if d.Confidence < s.config.MinConfidence {
-			s.finish = &d
-			return "", s.abort(fail("Agent confidence below threshold; worktree preserved"))
 		}
 		if e := s.verifyProposal(tc); e != nil {
 			return "", tool.Fail(tc, e)

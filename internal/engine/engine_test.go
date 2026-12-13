@@ -300,6 +300,9 @@ func TestGuardLowConfidenceAndUnsafeProposals(t *testing.T) {
 			if e == nil || result.Integrated || result.ResolverCalls != 1 {
 				t.Fatal(result, e)
 			}
+			if kind == "low-confidence" && !strings.Contains(e.Error(), "Resolver confidence below threshold") {
+				t.Fatal("automatic acceptance did not report the confidence threshold", e)
+			}
 			if kind != "index" {
 				stages, e := g.Conflicts(context.Background())
 				if e != nil || len(stages) == 0 {

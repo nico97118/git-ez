@@ -20,7 +20,7 @@ the continuation needs assisted resolution.
 | caBundle | unset | Native Git-expanded path to a regular CA bundle |
 | requestOptions | `{}` | JSON object of native provider/model options; explicit options retain reference precedence |
 | timeout | 120 | Command/request time control in seconds, 0.1–3600 |
-| minConfidence | 0.8 | Acceptance policy, 0–1; confidence is not a correctness guarantee |
+| minConfidence | 0.8 | Minimum model confidence for automatic acceptance with `--assume-yes` (0–1). Interactive review warns below this threshold and allows explicit approval. |
 | maxFileBytes | 131072 | Eligible automatic text-file policy, 1–10000000 |
 | validationAttempts | 3 | Independent check/repair policy, 1–1000 |
 | maxRounds | 100 | Integration conflict-stop budget, 1–10000 |

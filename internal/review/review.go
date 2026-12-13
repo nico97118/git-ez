@@ -106,8 +106,9 @@ type Proposal struct {
 	Diagnostic        string
 	ValidationCommand string
 	InspectCheck      func(context.Context, io.Writer) error
-	ConfidenceWarning string
+	Model             string
 	Confidence        float64
+	MinConfidence     float64
 	ValidationFailed  bool
 	Color             termstyle.Color
 }
@@ -237,18 +238,35 @@ func writeProposalSummary(out io.Writer, p Proposal) error {
 			heading += " · " + SafeText(strings.ReplaceAll(p.Files[p.EditedFile].Path, "\n", "\\n"))
 		}
 		_, err = fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Heading, heading))
-		if p.ConfidenceWarning != "" {
-			p.ConfidenceWarning = "Before user edits: " + p.ConfidenceWarning
-		}
 	} else {
-		_, err = fmt.Fprintf(out, "\n%s\n\n%s\n%s\n\nModel-reported confidence: %.0f%%\n",
+		_, err = fmt.Fprintf(out, "\n%s\n\n%s\n%s\n",
 			p.Color.Text(termstyle.Heading, p.Heading), p.Color.Text(termstyle.Heading, "Model summary"),
-			SafeText(p.Summary), p.Confidence*100)
+			SafeText(p.Summary))
 	}
-	if err == nil && p.ConfidenceWarning != "" {
-		_, err = fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Warning, SafeText(p.ConfidenceWarning)))
+
+	lowConfidence := p.lowConfidence()
+	if err != nil || (p.UserEdited && !lowConfidence) {
+		return err
 	}
+	model := SafeText(strings.ReplaceAll(p.Model, "\n", "\\n"))
+	line := fmt.Sprintf("Model: %s · Reported confidence: %s", model, confidencePercent(p.Confidence))
+	if p.UserEdited {
+		line = "Before edits · " + line
+	}
+	if lowConfidence {
+		line += " · below " + confidencePercent(p.MinConfidence) + " auto threshold"
+		line = p.Color.Text(termstyle.Warning, line)
+	}
+	_, err = fmt.Fprintln(out, "\n"+line)
 	return err
+}
+
+func (p Proposal) lowConfidence() bool {
+	return p.Confidence < p.MinConfidence
+}
+
+func confidencePercent(score float64) string {
+	return strings.TrimRight(strings.TrimRight(fmt.Sprintf("%.4f", score*100), "0"), ".") + "%"
 }
 
 func formatProposalFile(file ProposalFile, color termstyle.Color) string {

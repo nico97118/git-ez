@@ -72,7 +72,22 @@ def main() -> None:
         raise SystemExit("\n".join(failures))
     for script in ("app.js", "assets/casts.js", "assets/terminal-player.js", "presentation/app.js"):
         subprocess.run(["node", "--check", str(ROOT / "docs" / script)], check=True)
-    print("Documentation links, website paths and JavaScript syntax passed.")
+    player = ROOT / "docs/assets/terminal-player.js"
+    subprocess.run(
+        ["node", "-e", r"""
+const assert = require("node:assert/strict");
+const vm = require("node:vm");
+const fs = require("node:fs");
+const { renderCast } = vm.runInNewContext(
+  fs.readFileSync(process.argv[1], "utf8") + "\n({ renderCast })"
+);
+const output = "Accept  Revise\r\n› Files\r\x1b[A\x1b[2C\nX\x1b]11;?\x07";
+const text = renderCast([[0, "o", output]], 0, 0, {}).replace(/<[^>]+>/g, "");
+assert.equal(text, "Accept  Revise\n› Xiles");
+""", str(player)],
+        check=True,
+    )
+    print("Documentation links, website paths, JavaScript syntax and terminal playback passed.")
 
 
 if __name__ == "__main__":

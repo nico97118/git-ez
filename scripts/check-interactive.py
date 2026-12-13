@@ -109,7 +109,7 @@ if command:
  env.update(HOME=str(root),GIT_CONFIG_GLOBAL='/dev/null',GIT_CONFIG_NOSYSTEM='1',GIT_EDITOR='true',GENKIT_ENV='prod',TERM='xterm-256color',PATH=str(bin_dir)+':'+env['PATH'])
  for provider in ('openai','ollama'):
   plain_cases = ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit', 'plain-views')
-  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed'):
+  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed', 'rich-low-confidence'):
    action = case.removeprefix('rich-')
    directory=root/(provider+'-'+case);directory.mkdir();requests=[]
    class Model(http.server.BaseHTTPRequestHandler):
@@ -192,7 +192,7 @@ if command:
      git('commit', '-m', 'shipping policy')
     git('-c','merge.conflictStyle=diff3','merge','--no-autostash','--no-edit',git('rev-parse','feature'),check=False);index=git('ls-files','--stage','-z');git('merge','--abort')
     git('config','ez.model','fixture');git('config','ez.provider',provider);suffix='/v1/chat/completions' if provider=='openai' else '/api/chat';git('config','ez.endpoint',f'http://127.0.0.1:{server.server_port}'+suffix)
-    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','edit':'','context':'','plain-views':'','failed':''}[action]
+    answers='\n'+{'accept':'a\n','quit':'q\n','revise':'r\nkeep both intents\na\n','eof':'','validation':'a\nr\nfix the proposal\na\n','interrupt':'','arbitration':'q\n','arbitration-eof':'','arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-answer':'g\nKeep strict inventory\na\n','analysis-arbitration-quit':'q\n','inspect':'','edit':'','context':'','plain-views':'','failed':'','low-confidence':''}[action]
     handoff=root/(provider+'-'+case+'.id')
     argv=[str(binary),'merge','feature','--run-id-file',str(handoff)]
     if action=='validation':
@@ -207,6 +207,8 @@ if command:
     elif action == 'failed':
      git('config', 'ez.validationAttempts', '1')
      argv += ['--check', "printf 'Inventory test failed'; exit 1"]
+    elif action == 'low-confidence':
+     git('config', 'ez.minConfidence', '0.99')
     if case.startswith('rich-'):
      steps = [(b'Proceed with proposed strategy', b'\r')]
      if action == 'arbitration-answer':
@@ -253,6 +255,8 @@ if command:
       ]
      elif action == 'failed':
       steps.append((b'Tab Files', b'\x1b[C\r'))
+     elif action == 'low-confidence':
+      steps.append((b'Tab Files', b'\r'))
      elif action == 'interrupt':
       steps.append((b'Accept proposal', lambda child, _: child.send_signal(signal.SIGINT)))
      else:
@@ -393,6 +397,14 @@ if command:
      assert 'file.txt  +97 -1' in presentation and '❯' in presentation, presentation
      assert presentation.count('Pager received ') == 2, presentation
      assert 'Proposed diff:' not in presentation[:inspect], presentation
+     results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
+     continue
+    if case == 'rich-low-confidence':
+     presentation = result.stderr
+     assert result.returncode == 0 and len(requests) == 4, presentation
+     warning = 'Model confidence (0.95) is below the automatic acceptance threshold (0.99).'
+     assert presentation.index(warning) < presentation.index('Accept proposal'), presentation
+     assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
     if case in ('rich-quit', 'rich-interrupt', 'rich-failed'):

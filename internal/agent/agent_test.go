@@ -247,6 +247,9 @@ func TestFinishErrorsAndFeedback(t *testing.T) {
 			if !good && (e == nil || r.Integrated) {
 				t.Fatal(r, e)
 			}
+			if name == "low-confidence" && !strings.Contains(e.Error(), "Resolver confidence below threshold") {
+				t.Fatal("automatic acceptance should reject the proposal in the engine", e)
+			}
 
 			if name == "batched-repair" {
 				fixture.mu.Lock()

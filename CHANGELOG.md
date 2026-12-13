@@ -18,6 +18,9 @@ All notable changes to this project will be documented in this file.
 
 - Tailor model analysis and resolution instructions to the Git operation in
   progress, including the meaning of each conflict side.
+- Warn when model confidence is below the automatic acceptance threshold.
+  Interactive review still allows explicit approval. With `--assume-yes`,
+  low-confidence proposals are blocked.
 
 ### Fixed
 
@@ -28,6 +31,8 @@ All notable changes to this project will be documented in this file.
   recording the conflict and resolution fails.
 - Preserve unstaged changes and untracked files allowed by Git when recording
   a merge conflict and its resolution.
+- Let low-confidence model proposals reach interactive review through the
+  Genkit adapter. The engine still enforces the threshold for automatic acceptance.
 
 ## [0.2.0-alpha.1] - 2026-12-11
 

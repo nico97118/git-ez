@@ -65,8 +65,9 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 					return decision, e
 				})
 				en := newEngine(t, g, rr)
-				var out bytes.Buffer
+				var out, diagnostics bytes.Buffer
 				en.Out = &out
+				en.Err = &diagnostics
 				answers := "a\n"
 				if choice == "stop" {
 					answers = "q\n"
@@ -79,7 +80,7 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 				}
 				en.In = strings.NewReader(answers)
 				r, e := en.Run(context.Background(), engine.Request{Operation: op, Target: "main", Interactive: true})
-				success := choice == "accept" || choice == "revise"
+				success := choice == "accept" || choice == "revise" || choice == "low-confidence"
 				if success != (e == nil && r.Integrated) {
 					t.Fatal(r, e)
 				}
@@ -103,8 +104,15 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 						t.Fatal(e)
 					}
 				}
-				if choice == "low-confidence" && reviews[0].(map[string]any)["decision"] != "accept" {
-					t.Fatal("confidence bypass test did not reach explicit approval")
+				if choice == "low-confidence" {
+					record := reviews[0].(map[string]any)
+					if record["decision"] != "accept" || record["application"] != "staged" {
+						t.Fatal("explicit approval did not stage the low-confidence proposal", record)
+					}
+					if output := diagnostics.String(); !strings.Contains(output, "[a] Accept proposal") ||
+						!strings.Contains(output, "Model confidence (0.01) is below the automatic acceptance threshold (0.8).") {
+						t.Fatal("unexpected low-confidence review", output)
+					}
 				}
 				lock, e := locking.Acquire(context.Background(), g)
 				if e != nil {

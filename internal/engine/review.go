@@ -661,6 +661,10 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					})
 				},
 			}
+			if decision.Confidence < s.engine.Config.MinConfidence {
+				proposal.ConfidenceWarning = fmt.Sprintf("Model confidence (%g) is below the automatic acceptance threshold (%g).",
+					decision.Confidence, s.engine.Config.MinConfidence)
+			}
 			for fileIndex, path := range selected {
 				if len(proposal.Files) == 0 {
 					break
@@ -722,9 +726,6 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return err
 			}
 			if action == review.ProposalAccept && !failed {
-				if decision.Confidence < s.engine.Config.MinConfidence {
-					return stopped("Resolver confidence below threshold")
-				}
 				record["application"] = "staging_failed"
 				if e = s.stageProposal(selected, files); e != nil {
 					return e

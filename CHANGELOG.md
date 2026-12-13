@@ -21,6 +21,8 @@ All notable changes to this project will be documented in this file.
 - Warn when model confidence is below the automatic acceptance threshold.
   Interactive review still allows explicit approval. With `--assume-yes`,
   low-confidence proposals are blocked.
+- Show the user check command and result in interactive review, including in
+  quiet mode. State when no check was requested.
 
 ### Fixed
 

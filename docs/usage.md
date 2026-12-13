@@ -73,13 +73,10 @@ git-ez: Validating proposal...
 git-ez: Conflict set resolved (24.3s)
 Successfully rebased and updated refs/heads/topic.
 git-ez: Rebase completed successfully.
-  1 conflict set resolved (1 file occurrence)
-  Resolution time: 24.3s
-  Tokens used: 41.3k (input 39.7k, output 1.6k)
-  Audit: /repository/.git/ez/audits/<id>
+git-ez: View audit: git ez audit show <id>
 ```
 
-Statistics cover assistance in the current invocation, including new stops adopted
+In verbose mode, statistics cover assistance in the current invocation, including new stops adopted
 by `--continue`; earlier invocations retain their own audits and counts.
 A conflict set is one native Git stop handed to assistance. File occurrences sum
 the number of conflicting paths at those stops, excluding supporting edits and
@@ -181,26 +178,20 @@ in their current state. This can include partial edits or staged entries. Use
 with native Git.
 
 When supplied, `--check` runs on each proposal before interactive review and
-staging. Both review modes show the command and its result, including in quiet
-mode. Without `--check`, the review states that no user check was requested.
+staging. Both review modes show the result, including in quiet mode. The command
+appears in the review on success and in the logs on failure. Without `--check`, the review states that no user check was requested.
 After a failed check, review displays a short excerpt. Press `l` to open the
 command and retained stdout and stderr in Git's pager. With paging disabled,
 the output is printed in the terminal. If capture is incomplete, the view
-shows the available preview. A final check failure also prints a short excerpt
-and identifies the retained audit when available.
+shows the available preview. A final check failure prints a short excerpt
+from each nonempty output stream and links to the audit.
 
 ```text
-git-ez: Validation failed.
-  Command: make test
   Exit code: 2
-Validation stderr:
-make: *** [test] Error 1
-...
-git-ez: Rebase completed successfully.
-  Final validation failed.
-  Review the diagnostics before proceeding.
-git-ez: Audit ID: <id>
-  View audit: git ez audit show <id>
+  stderr:
+  make: *** [test] Error 1
+git-ez: Rebase completed · Final check failed
+git-ez: View audit: git ez audit show <id>
 ```
 
 Git completion and validation success are separate facts. An unsuccessful final

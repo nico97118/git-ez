@@ -603,11 +603,11 @@ func (s *session) validate(proposal bool) error {
 	if v["status"] == "passed" {
 		s.engine.Report.Highlight(termstyle.Success, "git-ez: Check passed.")
 	}
-	if v["status"] != "passed" {
+	if v["status"] != "passed" && proposal {
 		s.engine.Report.DiagnosticStyle(termstyle.Failure, "git-ez: Validation failed.")
 	}
 	if v["status"] != "passed" && !proposal {
-		s.engine.Report.Diagnostic("  Command: %s", command)
+		s.engine.Report.Detail("  Command: %s", command)
 		if r.Started && r.ExitCode >= 0 {
 			s.engine.Report.Diagnostic("  Exit code: %d", r.ExitCode)
 		}
@@ -617,12 +617,12 @@ func (s *session) validate(proposal bool) error {
 		}
 		for _, stream := range []string{"stderr", "stdout"} {
 			if preview, _ := v[stream+"_preview"].(string); strings.TrimSpace(preview) != "" {
+				s.engine.Report.Diagnostic("  %s:", stream)
 				fmt.Fprintln(destination, review.DiagnosticPreview(preview))
-				break
 			}
 		}
 		if s.journal.Persistent() {
-			s.engine.Report.Diagnostic("  Retained diagnostics (may be incomplete): %s", s.journal.Directory)
+			s.engine.Report.Detail("  Retained diagnostics (may be incomplete): %s", s.journal.Directory)
 		}
 	}
 	if saveErr := s.journal.Save(); saveErr != nil {

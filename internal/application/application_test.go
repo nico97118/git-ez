@@ -242,7 +242,7 @@ func TestInterruptedFinalValidationDoesNotRecommendContinuingCompletedGit(t *tes
 			if native {
 				expected = 130
 			}
-			if !<-done || code != expected || !strings.Contains(diag.String(), "Merge completed successfully.") || !strings.Contains(diag.String(), "Final validation interrupted.") || strings.Contains(out.String(), "Git integration completed:") || strings.Contains(diag.String(), "git ez merge --continue") {
+			if !<-done || code != expected || !strings.Contains(diag.String(), "Merge completed · Final check interrupted") || strings.Contains(out.String(), "Git integration completed:") || strings.Contains(diag.String(), "git ez merge --continue") {
 				t.Fatal(code, out.String(), diag.String())
 			}
 			active, err := g.Active(context.Background())
@@ -263,10 +263,26 @@ func TestModelFreeValidationFailureKeepsDiagnosticsWithoutPersistentAudit(t *tes
 	testutil.Must(t, g, "checkout", "main")
 	testutil.Must(t, g, "config", "ez.model", "unused")
 	testutil.Must(t, g, "config", "ez.apiKey", "diagnostic-secret")
+	testutil.Write(t, g, ".git/final-check.sh", `printf '%s\n' 'native check stdout' 'line two' 'line three' 'hidden diagnostic tail'
+printf '%s\n' 'native check stderr diagnostic-secret' >&2
+exit 7
+`)
 	var out, diag bytes.Buffer
-	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--repo", g.Dir, "--check", "printf native-check-diagnostic; printf diagnostic-secret >&2; exit 7"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
-	if code != 1 || !strings.Contains(diag.String(), "Merge completed successfully.") || !strings.Contains(diag.String(), "Final validation failed.") || strings.Contains(out.String(), "Git integration completed:") || !strings.Contains(diag.String(), "native-check-diagnostic") || !strings.Contains(diag.String(), "<redacted>") || strings.Contains(diag.String(), "diagnostic-secret") {
-		t.Fatal(code, out.String(), diag.String())
+	args := []string{"merge", "feature", "--repo", g.Dir, "--quiet", "--check", "sh .git/final-check.sh"}
+	code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+	diagnostics := diag.String()
+	if code != 1 || strings.Contains(out.String(), "Git integration completed:") {
+		t.Fatal(code, out.String(), diagnostics)
+	}
+	for _, want := range []string{"Merge completed · Final check failed", "stdout:\n  native check stdout", "stderr:\n  native check stderr <redacted>"} {
+		if !strings.Contains(diagnostics, want) {
+			t.Fatal("missing diagnostic", want, diagnostics)
+		}
+	}
+	for _, unwanted := range []string{"hidden diagnostic tail", "diagnostic-secret"} {
+		if strings.Contains(diagnostics, unwanted) {
+			t.Fatal("unexpected diagnostic", unwanted, diagnostics)
+		}
 	}
 	if entries, err := filepath.Glob(filepath.Join(g.Dir, ".git/ez/audits/*/run.json")); err != nil || len(entries) != 0 {
 		t.Fatal("native validation created persistent LLM audit", err)

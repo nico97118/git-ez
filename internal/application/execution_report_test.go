@@ -139,7 +139,6 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	report := readExecutionReport(t, app, linked, id)
 	if report.AuditPath == nil || *report.AuditPath != filepath.Join(gitdir, "ez", "audits", id, "run.json") ||
 		report.Summary.Conflicts.Encountered != 1 || report.Summary.Conflicts.ResolvedByLLM != 1 ||
-		!strings.Contains(diagnostics.String(), "Audit ID: "+id) ||
 		!strings.Contains(diagnostics.String(), "View audit: git ez audit show "+id+" --repo '"+linked+"'") {
 		t.Fatalf("%+v\n%s", report, diagnostics.String())
 	}

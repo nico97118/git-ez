@@ -28,39 +28,33 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 			if q.Command == "stash-pop" {
 				report.Info("  Git kept the stash entry. Inspect git status and git stash list before dropping it.")
 			}
+		} else if r.FinalValidation == "passed" {
+			report.Highlight(termstyle.Success, "git-ez: %s completed · Final check passed", name)
 		} else {
 			report.Highlight(termstyle.Success, "git-ez: %s completed successfully.", name)
-			if r.FinalValidation == "passed" {
-				report.Highlight(termstyle.Success, "  Final validation passed.")
-			}
 		}
-		report.Info("  %s resolved (%s)", terminal.Count(r.ConflictSets, "conflict set"), terminal.Count(r.ConflictFiles, "file occurrence"))
-		report.Info("  Resolution time: %.1fs", r.ResolutionTime.Seconds())
+		report.Detail("  %s resolved (%s)", terminal.Count(r.ConflictSets, "conflict set"), terminal.Count(r.ConflictFiles, "file occurrence"))
+		report.Detail("  Resolution time: %.1fs", r.ResolutionTime.Seconds())
 		if total := r.TokensInput + r.TokensOutput; total > 0 {
-			report.Info("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
-		}
-		if r.Directory != "" {
-			report.Info("  Audit: %s", r.Directory)
+			report.Detail("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
 		}
 		return
 	}
 	if journal.Classify(err).Code == "record_conflict_failed" {
 		report.DiagnosticStyle(termstyle.Failure, "git-ez: Could not record the conflict and resolution commits. Native merge: %s.", r.ResultOID)
 	} else if r.Integrated {
-		report.DiagnosticStyle(termstyle.Success, "git-ez: %s completed successfully.", name)
 		switch r.FinalValidation {
 		case "interrupted":
-			report.DiagnosticStyle(termstyle.Warning, "  Final validation interrupted.")
+			report.DiagnosticStyle(termstyle.Warning, "git-ez: %s completed · Final check interrupted", name)
 		case "timed_out":
-			report.DiagnosticStyle(termstyle.Failure, "  Final validation timed out.")
+			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check timed out", name)
 		case "not_started":
-			report.DiagnosticStyle(termstyle.Failure, "  Final validation could not start.")
+			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check could not start", name)
 		case "failed":
-			report.DiagnosticStyle(termstyle.Failure, "  Final validation failed.")
-		case "passed":
-			report.DiagnosticStyle(termstyle.Success, "  Final validation passed.")
+			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check failed", name)
+		default:
+			report.DiagnosticStyle(termstyle.Warning, "git-ez: %s completed · Verification failed", name)
 		}
-		report.Diagnostic("  Review the diagnostics before proceeding.")
 	} else if r.ConflictSets > 0 {
 		if errors.Is(err, context.Canceled) {
 			report.DiagnosticStyle(termstyle.Warning, "git-ez: Conflict resolution interrupted.")
@@ -71,10 +65,7 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 		report.Diagnostic("  Inspect the current state with git status.")
 	}
 	if total := r.TokensInput + r.TokensOutput; total > 0 {
-		report.Diagnostic("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
-	}
-	if r.Directory != "" {
-		report.Diagnostic("  Audit: %s", r.Directory)
+		report.Detail("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
 	}
 	if q.Command != "resolve" && q.Command != "stash-pop" && !r.Integrated && !failure.IsKind(err, failure.Cleanup) {
 		continuationHint(ctx, en.Git, en.Config, q, diagnostics)

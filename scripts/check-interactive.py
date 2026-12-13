@@ -431,7 +431,7 @@ if command:
      assert '❯ [r] Revise with feedback' in presentation, presentation
      assert presentation.index('❯ All files') < presentation.index('diff --git a/file.txt b/file.txt'), presentation
      assert presentation.replace('\r\n', '\n').index('diff --git a/file.txt b/file.txt') < presentation.replace('\r\n', '\n').index('Check logs\n  Command:'), presentation
-     assert 'Final validation failed.' in presentation, presentation
+     assert 'Merge completed · Final check failed' in presentation, presentation
      assert presentation.splitlines().count('30') == 1, presentation
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue

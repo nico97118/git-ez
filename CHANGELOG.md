@@ -25,8 +25,9 @@ All notable changes to this project will be documented in this file.
   quiet mode. State when no check was requested.
 - Allow explicit approval after a failed user check in interactive review.
   Show a warning and the failure diagnostics before approval.
-
 - Show a short check failure excerpt and open retained output with `l` in review.
+- Focus the full diff in rich review. Tab preselects acceptance, or revision
+  after a check or confidence warning. Add direct shortcuts for review actions.
 
 ### Fixed
 

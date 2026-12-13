@@ -216,26 +216,26 @@ if command:
        (b'Enter an instruction', b'\x1b[A\r'),
        (b'Instruction (empty to return):', '\x1b[200~Keep strict inventory — café\nRespect both intents\x1b[201~'.encode()),
        (b'Respect both intents', b'\r'),
-       (b'Tab Files', b'\r'),
+       (b'Tab actions', b'a'),
       ]
      elif action == 'inspect':
       steps += [
-       (b'Tab Files', b'\tv'),
-       (b'Pager received one file', b'q\r'),
-       (b'Proposed files', b'\t'),
-       (b'Tab File', b'\t\x1b[B\x1b[B\r'),
+       (b'Tab actions', b'\r'),
        (b'Pager received all files', b'q\r'),
-       (b'Proposed files', b'\t\r'),
+       (b'Tab actions', b'\x1b[Bv'),
+       (b'Pager received one file', b'q\r'),
+       (b'Tab actions', b'\t'),
+       ('❯ [a] Accept proposal'.encode(), b'\r'),
       ]
      elif action == 'context':
       rendered = b'theirs/file.txt' if a.context_pager else b'Conflict context rendered'
       quit_pager = b'q' if a.context_pager else b'q\r'
       steps += [
-       (b'Tab Files', b'\tc'),
+       (b'Tab actions', b'\x1b[Bc'),
        (rendered, quit_pager),
        (b'Proposed files', b'c'),
        (rendered, quit_pager),
-       (b'Proposed files', b'\t\r'),
+       (b'Tab actions', b'a'),
       ]
      elif action == 'edit':
       editor_ready = b'Editor ready'
@@ -245,18 +245,26 @@ if command:
        invalid = b'ccblocked\x1b:wq\r'
        valid = b'ccrevised policy\x1b:wq\r'
       steps += [
-       (b'Tab Files', b'\t\x1b[Be'),
+       (b'Tab actions', b'\x1b[B\x1b[Be'),
        (editor_ready, discard),
-       (b'Proposed files', b'e'),
+       (b'Tab actions', b'e'),
        (editor_ready, invalid),
-       (b'Proposed files', b'e'),
+       (b'Tab actions', b'e'),
        (editor_ready, valid),
-       (b'Proposed files', b'\t\r'),
+       (b'Tab actions', b'a'),
       ]
      elif action == 'failed':
-      steps += [(b'l Check logs', b'l'), (b'Check logs\r\n  Command:', b''), (b'l Check logs', b'\x1b[D\r')]
+      steps += [
+       (b'l Check logs', b'\r'),
+       (b'l Check logs', b'l'),
+       (b'l Check logs', b'\t'),
+       ('❯ [r] Revise with feedback'.encode(), b'a'),
+      ]
      elif action == 'low-confidence':
-      steps.append((b'Tab Files', b'\r'))
+      steps += [
+       (b'Tab actions', b'\t'),
+       ('❯ [r] Revise with feedback'.encode(), b'a'),
+      ]
      elif action == 'interrupt':
       steps.append((b'Accept proposal', lambda child, _: child.send_signal(signal.SIGINT)))
      else:
@@ -396,7 +404,9 @@ if command:
      single = presentation.index('Pager received one file')
      assert 'Cannot display proposal diff: Pager exited with status 7' in presentation[single:], presentation
      complete = presentation.index('Pager received all files')
-     assert summary < confidence < validation < check_command < inspect < single < complete < presentation.rindex('Proposed files'), presentation
+     assert summary < confidence < validation < check_command < inspect < complete < single < presentation.rindex('Proposed files'), presentation
+     assert '❯ All files' in presentation[:complete], presentation
+     assert '❯ [a] Accept proposal' in presentation, presentation
      assert 'file.txt  +97 -1' in presentation and '❯' in presentation, presentation
      assert presentation.count('Pager received ') == 2, presentation
      assert 'Proposed diff:' not in presentation[:inspect], presentation
@@ -407,6 +417,7 @@ if command:
      assert result.returncode == 0 and len(requests) == 4, presentation
      warning = 'Model confidence (0.95) is below the automatic acceptance threshold (0.99).'
      assert presentation.index(warning) < presentation.index('Accept proposal'), presentation
+     assert '❯ All files' in presentation and '❯ [r] Revise with feedback' in presentation, presentation
      assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
@@ -415,7 +426,10 @@ if command:
      assert result.returncode == 1 and len(requests) == 4, presentation
      assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
      assert 'User check failed.' in presentation and 'Inventory test failed' in presentation, presentation
-     assert '❯ [ Revise with feedback ]' in presentation and 'Accept proposal despite failed check' in presentation, presentation
+     assert '❯ All files' in presentation and 'Accept proposal despite failed check' in presentation, presentation
+     assert '❯ [r] Revise with feedback' in presentation, presentation
+     assert presentation.index('❯ All files') < presentation.index('diff --git a/file.txt b/file.txt'), presentation
+     assert presentation.replace('\r\n', '\n').index('diff --git a/file.txt b/file.txt') < presentation.replace('\r\n', '\n').index('Check logs\n  Command:'), presentation
      assert 'Final validation failed.' in presentation, presentation
      assert presentation.splitlines().count('30') == 1, presentation
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})

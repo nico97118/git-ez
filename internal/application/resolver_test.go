@@ -7,14 +7,16 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"github.com/nico97118/git-ez-go/internal/application"
-	"github.com/nico97118/git-ez-go/internal/cli"
-	"github.com/nico97118/git-ez-go/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"regexp"
+	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/nico97118/git-ez-go/internal/application"
+	"github.com/nico97118/git-ez-go/internal/cli"
+	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
 func TestCLIResolvesUsingActualGenkitAdapter(t *testing.T) {
@@ -83,9 +85,17 @@ func testCLIResolvesUsingActualGenkitAdapter(t *testing.T, manual bool) {
 	if code != 0 || calls != 3 || !bytes.Contains(err.Bytes(), []byte(success)) || bytes.Contains(out.Bytes(), []byte("git-ez:")) {
 		t.Fatal(code, calls, out.String(), err.String())
 	}
-	wantLines := []string{"Model for resolution proposal: fixture (openai)", `Read "file.txt"`, `Edited "file.txt"`, "Checked the submitted resolution"}
+	wantLines := []string{"Model: fixture (openai)", "Resolution attempt 1 · Preparing proposal"}
+	details := []string{"Model for resolution proposal: fixture (openai)", `Read "file.txt"`, `Edited "file.txt"`, "Checked the submitted resolution"}
 	if manual {
+		wantLines = append(wantLines, details...)
 		wantLines = append(wantLines, "Tool 1: read_file", "Reported tokens:", "Model request finished")
+	} else {
+		for _, detail := range details {
+			if strings.Contains(err.String(), detail) {
+				t.Fatal("standard output exposed verbose progress", detail, err.String())
+			}
+		}
 	}
 	for _, want := range wantLines {
 		if !bytes.Contains(err.Bytes(), []byte(want)) {

@@ -206,7 +206,11 @@ func (s *session) resolve(stages git.Conflicts, round int) (err error) {
 	s.result.ConflictSets++
 	s.result.ConflictFiles += len(stages)
 	s.engine.Report.Highlight(termstyle.Warning, "git-ez: Resolving conflict set %d (%s)", s.result.ConflictSets, terminal.Count(len(stages), "file"))
-	s.engine.Report.Info("  Model: %s (%s)", s.engine.Config.Model, s.engine.Config.Provider)
+	if s.result.ConflictSets == 1 {
+		s.engine.Report.Info("  Model: %s (%s)", s.engine.Config.Model, s.engine.Config.Provider)
+	} else {
+		s.engine.Report.Detail("  Model: %s (%s)", s.engine.Config.Model, s.engine.Config.Provider)
+	}
 	defer func() {
 		s.describeArbitration(err)
 		elapsed := time.Since(started)
@@ -434,7 +438,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.ctx.Err(); e != nil {
 		return e
 	}
-	s.engine.Report.Info("git-ez: Validating proposal...")
+	s.engine.Report.Detail("git-ez: Validating proposal...")
 	if e = s.validateDecision(decision); e != nil {
 		return e
 	}

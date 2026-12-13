@@ -5,14 +5,14 @@ package engine
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
 func (s *session) resolveAttempt(stop resolver.Stop, attempt int) (resolver.Decision, error) {
-	s.engine.Report.Info("git-ez: Resolution attempt %d", attempt)
-	done := s.engine.Report.Begin(s.ctx, "Preparing resolution proposal")
+	done := s.engine.Report.Begin(s.ctx, fmt.Sprintf("Resolution attempt %d · Preparing proposal", attempt))
 	defer done()
 	var arbitrationErr error
 	arbitrate := stop.Arbitrate

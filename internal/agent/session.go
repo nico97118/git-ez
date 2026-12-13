@@ -723,7 +723,7 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			if e != nil {
 				s.report.Info("  %s did not complete", activity.running)
 			} else if name != "execute" {
-				s.report.Info("  %s", s.completedTool(name, activity.completed, effective.Request.Input))
+				s.report.Detail("  %s", s.completedTool(name, activity.completed, effective.Request.Input))
 			}
 			recordedResult := map[string]any{"name": p.Request.Name, "failed": e != nil}
 			if p.Request.Name == "execute" {

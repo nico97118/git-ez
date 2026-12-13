@@ -34,6 +34,8 @@ All notable changes to this project will be documented in this file.
 - Show the model name and its reported confidence on one line in proposal review.
 - Put check results and failure excerpts first in plain review, with a compact
   action prompt when returning from the pager.
+- Keep analysis, proposal and check progress concise. Show per-phase model
+  details and completed model tool actions in verbose mode.
 
 ### Fixed
 

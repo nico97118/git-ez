@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
@@ -203,6 +204,7 @@ func (s *session) noteCommit() {
 			continue
 		}
 		c["integration"] = "integrated"
+		c["integrated_at"] = time.Now().UTC()
 		c["commit_oid"] = s.result.ResultOID
 		c["comparison"] = "unknown"
 		if err := s.compareEntry(c); err != nil {

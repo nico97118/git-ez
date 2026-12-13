@@ -28,6 +28,7 @@ All notable changes to this project will be documented in this file.
 - Show a short check failure excerpt and open retained output with `l` in review.
 - Focus the full diff in rich review. Tab preselects acceptance, or revision
   after a check or confidence warning. Add direct shortcuts for review actions.
+- Show a compact review update with the edited file, revision and fresh check result.
 
 ### Fixed
 

@@ -130,9 +130,9 @@ The `v` shortcut opens the selected diff from either focus. Press `a` to
 accept, `r` to request a revision, or `q` to stop assistance. Press `e` on
 an existing proposed file to edit a private copy in Git's editor. The review returns to the same
 file. Saving changes creates a new proposal revision and reruns the check.
-The confidence shown after an edit refers
-to the model's original proposal. If saved changes cannot be applied, the
-terminal reports where to find the copy.
+After an edit the review shows the revision, selected file and new check
+result. Any confidence warning still refers to the original proposal. If
+saved changes cannot be applied, the terminal shows where to find the copy.
 
 Press `c` on a conflicted file to see the two Git patches from the base
 to ours and from the base to theirs. During a rebase, ours is the rebased

@@ -98,6 +98,7 @@ type Proposal struct {
 	Edit              func(context.Context, io.Writer, int) (bool, error)
 	InspectConflict   func(context.Context, io.Writer, int) error
 	EditedFile        int // file index to focus after publishing a user revision
+	Revision          int
 	UserEdited        bool
 	Files             []ProposalFile
 	Summary           string
@@ -229,13 +230,21 @@ func reportInspectionError(ctx context.Context, out io.Writer, view string, err 
 }
 
 func writeProposalSummary(out io.Writer, p Proposal) error {
-	confidenceLabel := "Model-reported confidence"
+	var err error
 	if p.UserEdited {
-		confidenceLabel = "Model-reported confidence (before user edits)"
+		heading := fmt.Sprintf("Review revision %d", p.Revision)
+		if p.EditedFile >= 0 && p.EditedFile < len(p.Files) {
+			heading += " · " + SafeText(strings.ReplaceAll(p.Files[p.EditedFile].Path, "\n", "\\n"))
+		}
+		_, err = fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Heading, heading))
+		if p.ConfidenceWarning != "" {
+			p.ConfidenceWarning = "Before user edits: " + p.ConfidenceWarning
+		}
+	} else {
+		_, err = fmt.Fprintf(out, "\n%s\n\n%s\n%s\n\nModel-reported confidence: %.0f%%\n",
+			p.Color.Text(termstyle.Heading, p.Heading), p.Color.Text(termstyle.Heading, "Model summary"),
+			SafeText(p.Summary), p.Confidence*100)
 	}
-	_, err := fmt.Fprintf(out, "\n%s\n\n%s\n%s\n\n%s: %.0f%%\n",
-		p.Color.Text(termstyle.Heading, p.Heading), p.Color.Text(termstyle.Heading, "Model summary"),
-		SafeText(p.Summary), confidenceLabel, p.Confidence*100)
 	if err == nil && p.ConfidenceWarning != "" {
 		_, err = fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Warning, SafeText(p.ConfidenceWarning)))
 	}

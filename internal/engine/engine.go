@@ -600,11 +600,8 @@ func (s *session) validate(proposal bool) error {
 	if r.TimedOut {
 		v["status"] = "timed_out"
 	}
-	if v["status"] == "passed" {
+	if v["status"] == "passed" && !proposal && s.result.ResolverCalls == 0 {
 		s.engine.Report.Highlight(termstyle.Success, "git-ez: Check passed.")
-	}
-	if v["status"] != "passed" && proposal {
-		s.engine.Report.DiagnosticStyle(termstyle.Failure, "git-ez: Validation failed.")
 	}
 	if v["status"] != "passed" && !proposal {
 		s.engine.Report.Detail("  Command: %s", command)

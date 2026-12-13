@@ -84,7 +84,7 @@ func TestInteractiveTerminalReviewIsOnStderrAndQuietStillReviews(t *testing.T) {
 				t.Fatal(code, diag.String())
 			}
 			s := diag.String()
-			for _, want := range []string{"Review proposed resolution · Conflict set 1", "Model summary", "Runtime behavior has not been verified.", "Model: fixture · Reported confidence: 95%", "file.txt  +1 -1", "[v] View diff", "[c] View conflict", "Choice:"} {
+			for _, want := range []string{"Review proposed resolution · Conflict set 1", "Runtime behavior has not been verified.", "Model: fixture · Reported confidence: 95%", "Check: not requested", "file.txt  +1 -1", "[v] View diff", "[c] View conflict", "Choice:"} {
 				if !strings.Contains(s, want) || strings.Contains(out.String(), want) {
 					t.Fatal(want, out.String(), s)
 				}

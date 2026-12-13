@@ -255,7 +255,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 					t.Fatal(r, e, calls)
 				}
 			}
-			if !strings.Contains(presentation.String(), "Check in progress") || !strings.Contains(presentation.String(), "Validation failed") || strings.Contains(presentation.String(), key) {
+			if !strings.Contains(presentation.String(), "Check in progress") || !strings.Contains(presentation.String(), "Check failed · Revising proposal") || strings.Contains(presentation.String(), key) {
 				t.Fatal(presentation.String())
 			}
 			if success {
@@ -263,11 +263,11 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 				reviewStart := strings.Index(output, "Review proposed resolution")
 				approval := strings.Index(output, "[a] Accept proposal")
 				if reviewStart < 0 || approval < reviewStart ||
-					!strings.Contains(output[reviewStart:approval], "User check passed\n  Command:") {
+					!strings.Contains(output[reviewStart:approval], "Check passed · /bin/sh") {
 					t.Fatal("review must show the completed check before approval", output)
 				}
 			}
-			if !success && (!strings.Contains(presentation.String(), "[a] Accept proposal despite failed check") || !strings.Contains(presentation.String(), "User check failed.")) {
+			if !success && (!strings.Contains(presentation.String(), "[a] Accept proposal despite failed check") || !strings.Contains(presentation.String(), "Check failed (exit 1)")) {
 				t.Fatal(presentation.String())
 			}
 			metrics := summary(t, r)

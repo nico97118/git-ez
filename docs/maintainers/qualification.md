@@ -159,6 +159,10 @@ a managed check. These checks use synthetic local providers/processes, not real
 models. Cross-compilation alone does not establish native terminal behavior on a
 target platform; run the native suites and installed checks on each release target.
 
+The installed plain review fixture verifies the check outcome and failure
+excerpt before the approval controls. Returning from the diff or conflict
+pager repeats the compact actions without printing the proposal again.
+
 The installed interactive fixture exercises explicit rich mode for analysis,
 arbitration with Unicode input, proposal acceptance, and interruption with
 Control-D or SIGINT without staging. It also resizes an active review and

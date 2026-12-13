@@ -141,10 +141,11 @@ and `pager.ez`. When the pager is disabled or unavailable, the diff is printed
 in the terminal. Acceptance applies to the whole proposal.
 
 Interactive review appears on stderr, including in quiet mode. The plain
-review lists the proposed files and line counts, including supporting edits.
+review puts the check result above the model's rationale and lists the proposed
+files and line counts, including supporting edits.
 Enter `v` to view the complete proposal diff or `c` to view the context for
-all conflicted files. Both use the configured pager and return to the same
-menu. When the pager is unavailable, the selected view is printed directly.
+all conflicted files. Both use the configured pager and return to a compact
+action prompt. When the pager is unavailable, the selected view is printed directly.
 Both modes show the model's rationale, the configured model and its
 self-reported confidence. Below
 `ez.minConfidence`, the review warns and still allows explicit approval.
@@ -152,22 +153,15 @@ self-reported confidence. Below
 
 ```text
 Review proposed resolution · Conflict set 1
-
-Model summary
-Preserved the existing configuration validation.
-
 Model: demo-fixture · Reported confidence: 95%
+
+Check passed · /bin/sh -c 'make test'
+
+Preserved the existing configuration validation.
   src/network.c  +26 -33
 
-User check passed
-  Command: /bin/sh -c 'make test'
-
-How should git-ez proceed?
-[a] Accept proposal
-[r] Revise with feedback
-[v] View diff
-[c] View conflict
-[q] Stop assistance
+[v] View diff  [c] View conflict
+[a] Accept proposal  [r] Revise  [q] Stop
 Choice:
 ```
 

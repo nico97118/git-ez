@@ -359,7 +359,10 @@ if command:
      assert presentation.count('[c] View conflict') == 3, presentation
      assert presentation.index('file.txt  +97 -1') < presentation.index('Pager received all files'), presentation
      assert presentation.index('Pager received all files') < presentation.index('Pager received all conflicts'), presentation
-     assert presentation.index('Model summary') < presentation.index('Model: fixture · Reported confidence: 95%') < presentation.index('Pager received all files'), presentation
+     assert presentation.count('Review proposed resolution') == 1, presentation
+     assert presentation.count('Model: fixture · Reported confidence: 95%') == 1, presentation
+     assert presentation.index('Check: not requested') < presentation.index('file.txt  +97 -1'), presentation
+     assert 'Model summary' not in presentation and 'How should git-ez proceed?' not in presentation.split('Review proposed resolution', 1)[1], presentation
      assert 'Proposed diff:' not in presentation, presentation
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
@@ -527,8 +530,9 @@ if command:
     if action!='interrupt':assert analysis_title not in result.stdout and review_title not in result.stdout and 'Choice:\n' in result.stderr,(provider,action,result.stdout,result.stderr)
     if action=='validation':
      first_review=presentation.split(review_title,2)[1]
-     assert 'User check failed.' in first_review
-     assert '[a] Accept proposal despite failed check' in first_review and '[r] Revise with feedback' in first_review
+     assert 'Check failed (exit 1) · [l] Check logs\n  check-feedback' in first_review, first_review
+     assert first_review.index('Check failed') < first_review.index('file.txt  +1 -1') < first_review.index('Accept proposal'), first_review
+     assert '[a] Accept proposal despite failed check' in first_review and '[r] Revise  [q] Stop' in first_review
      assert '[l] Check logs' in first_review and 'Check logs\n  Command:' in first_review
     success=action in ('accept','revise','validation');assert result.returncode==(-signal.SIGINT if action=='interrupt' else 0 if success else 1),(provider,action,result.stdout,result.stderr)
     assert len(requests)==(7 if action in ('revise','validation') else 6 if action=='accept' else 4),(provider,action,len(requests))

@@ -53,14 +53,14 @@ func TestExplicitChoicesIncludingApprovalAfterFailedCheck(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			a, f, e := Prompt(context.Background(), NewInput(strings.NewReader(tc.input)), &out, Proposal{Files: []ProposalFile{{Path: "file\x1b[2J\rforged"}}, Diagnostic: "failed check", Confidence: .9, ValidationFailed: tc.failed})
+			a, f, e := Prompt(context.Background(), NewInput(strings.NewReader(tc.input)), &out, Proposal{Files: []ProposalFile{{Path: "file\x1b[2J\rforged"}}, ValidationPreview: "failed check", Confidence: .9, ValidationFailed: tc.failed})
 			if e != nil || a != tc.action || f != tc.feedback {
 				t.Fatal(a, f, e)
 			}
 			if strings.ContainsAny(out.String(), "\x1b\r") {
 				t.Fatal("terminal controls displayed")
 			}
-			if tc.failed && (!strings.Contains(out.String(), "User check failed.") ||
+			if tc.failed && (!strings.Contains(out.String(), "Check failed\n  failed check") ||
 				!strings.Contains(out.String(), "[a] Accept proposal despite failed check")) {
 				t.Fatal("failed check review omitted the warning or explicit approval", out.String())
 			}

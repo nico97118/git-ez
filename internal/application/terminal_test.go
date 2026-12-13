@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -53,16 +52,12 @@ func TestAssistedTerminalLevelsAndStreams(t *testing.T) {
 				if strings.Contains(s, "completed successfully.") != (mode != "--quiet") || strings.Contains(s, "Resolution attempt 1") != (mode != "--quiet") {
 					t.Fatal(s)
 				}
-				if mode != "--quiet" {
-					for _, want := range []string{"Model: fixture", "1 conflict set resolved (1 file occurrence)", "Resolution time:", "Tokens used: 18.0k (input 12.4k, output 5.6k)", "Audit:"} {
-						if !strings.Contains(s, want) {
-							t.Fatal(want, s)
-						}
-					}
-					at := strings.LastIndex(s, "Audit: ")
-					path, _, _ := strings.Cut(s[at+len("Audit: "):], "\n")
-					if _, err := os.Stat(filepath.Join(path, "run.json")); err != nil {
-						t.Fatal(err, s)
+				if mode != "--quiet" && (!strings.Contains(s, "Model: fixture") || strings.Count(s, "View audit:") != 1) {
+					t.Fatal(s)
+				}
+				for _, detail := range []string{"1 conflict set resolved (1 file occurrence)", "Resolution time:", "Tokens used: 18.0k (input 12.4k, output 5.6k)"} {
+					if strings.Contains(s, detail) != (mode == "--verbose") {
+						t.Fatal(detail, s)
 					}
 				}
 				if strings.Contains(s, "\x1b") || strings.Contains(s, "presentation-secret") {
@@ -149,13 +144,13 @@ func TestTerminalFailuresReportActualGitState(t *testing.T) {
 				if active || strings.Contains(s, "git ez merge --continue") {
 					t.Fatal(s)
 				}
-				for _, want := range []string{"Final validation failed.", "Merge completed successfully.", "Exit code: 7", "retained-check-diagnostic", "Retained diagnostics (may be incomplete):"} {
+				for _, want := range []string{"Merge completed · Final check failed", "Exit code: 7", "retained-check-diagnostic"} {
 					if !strings.Contains(s, want) {
 						t.Fatal(want, s)
 					}
 				}
 			}
-			if !strings.Contains(s, "Audit:") || strings.Contains(out.String(), "Status:") {
+			if strings.Count(s, "View audit:") != 1 || strings.Contains(out.String(), "Status:") {
 				t.Fatal(out.String(), s)
 			}
 		})

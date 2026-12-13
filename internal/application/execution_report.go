@@ -52,6 +52,10 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	id, publishErr := saveExecution(publishCtx, q, data, metrics, exitCode, err)
 	if publishErr != nil {
 		fmt.Fprintln(streams.Err, "git-ez: Warning: could not publish the execution report ("+review.SafeText(publishErr.Error())+").")
+		if data.result.Directory != "" {
+			report := terminal.New(streams.Err, terminal.Default, data.secret)
+			report.Diagnostic("  Audit: %s", data.result.Directory)
+		}
 		return code, err
 	}
 	if handoff != "" {
@@ -59,9 +63,8 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 			fmt.Fprintln(streams.Err, "git-ez: Warning: could not write --run-id-file ("+review.SafeText(handoffErr.Error())+").")
 		}
 	}
-	if !q.Quiet && (exitCode != 0 || data.result.ResolverCalls > 0) {
+	if exitCode != 0 || (!q.Quiet && data.result.ResolverCalls > 0) {
 		report := terminal.New(streams.Err, terminal.Default, data.secret)
-		report.Highlight(termstyle.Heading, "git-ez: Audit ID: %s", id)
 		args := []string{"git", "ez", "audit", "show", id}
 		if q.Repo != "." {
 			repo := q.Repo
@@ -70,7 +73,7 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 			}
 			args = append(args, "--repo", repo)
 		}
-		report.Info("  View audit: %s", terminal.Command(args))
+		report.Highlight(termstyle.Heading, "git-ez: View audit: %s", terminal.Command(args))
 	}
 	return code, err
 }

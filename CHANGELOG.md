@@ -29,9 +29,12 @@ All notable changes to this project will be documented in this file.
 - Focus the full diff in rich review. Tab preselects acceptance, or revision
   after a check or confidence warning. Add direct shortcuts for review actions.
 - Show a compact review update with the edited file, revision and fresh check result.
+- Summarize Git completion and final check status together, with one audit
+  command. Show timings and token totals in verbose mode.
 
 ### Fixed
 
+- Keep short excerpts from both output streams when the final check fails.
 - Ignore branches and tags named `AUTO_MERGE` when detecting a native
   resolution reused by Git rerere.
 - Require native conflict evidence when resuming with `--record-conflict`.

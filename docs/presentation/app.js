@@ -495,7 +495,7 @@ function switchPart(k, slideIndex = 0) {
         <g text-anchor="middle" fill="var(--text)" font-size="17">
           <g font-family="var(--mono)" fill="var(--blue)">
             <text x="157" y="312">conflicts/conflict-0001.diff</text>
-            <text x="517" y="312">run.json + *.jsonl</text>
+            <text x="517" y="312">evidence.audit</text>
             <text x="860" y="312">report.json</text>
           </g>
           <text x="157" y="340" data-en="Conflict → resolution">Conflit → résolution</text>
@@ -504,7 +504,7 @@ function switchPart(k, slideIndex = 0) {
         </g>
       </svg>
       <p class="annotation" data-en="Git records the history of changes. git-ez records the decisions that resolved the conflicts.">Git conserve l’histoire des modifications. git-ez conserve l’histoire des décisions qui ont permis de les résoudre.</p>`,
-      note: "Le rapport local report.json existe aussi sans assistance. Pour chaque conflit assisté, suivre le fichier à cet arrêt dans run.json. Ici, advanced indique la progression du rebase. Pour un merge, integrated indique un commit observé. Si le diff initial ne couvre pas tous les blocs, conflicts/selected-0001.diff complète la trace. Les copies complètes restent disponibles pendant la revue. Après vérification, git-ez peut remplacer les copies par des diffs. À la fin de l’arrêt, run.json indique où retrouver la session dans sessions.jsonl et la proposition dans proposals.jsonl. La session renvoie aux actions dans events.jsonl. Ces journaux sont partagés par tous les arrêts de la même exécution. Le journal peut contenir des données sensibles.",
+      note: "Le rapport local report.json existe aussi sans assistance. Pour chaque conflit assisté, suivre le fichier à cet arrêt dans run.json. Ici, advanced indique la progression du rebase. Pour un merge, integrated indique un commit observé. Si le diff initial ne couvre pas tous les blocs, conflicts/selected-0001.diff complète la trace. Les copies complètes restent disponibles pendant la revue. Après vérification, git-ez peut remplacer les copies par des diffs. À la fin de l’arrêt, run.json indique où retrouver la session dans sessions.jsonl et la proposition dans proposals.jsonl. La session renvoie aux actions dans events.jsonl. Tous les arrêts partagent ces journaux. À la fin de l’exécution, evidence.audit regroupe le manifeste, les journaux et les diffs. On peut consulter un conflit sans extraire le ZIP. Le rapport reste accessible séparément. Le journal peut contenir des données sensibles.",
     },
     {
       title: "Choix du modèle",

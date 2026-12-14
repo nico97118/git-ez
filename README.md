@@ -192,7 +192,9 @@ model assessment, tool activity and Git outcome. The same path can recur in
 a rebase. Add `--view diff` or `--view timeline` to focus the output.
 After each stop, git-ez replaces eligible proposal copies with verified diffs.
 The [shared JSONL logs](docs/audit/execution-summary.md#reading-the-shared-journals)
-group sessions, actions and proposals by run. Conflict diffs live in `conflicts/`.
+group sessions, actions and proposals by run. After an assisted run, git-ez
+normally leaves `report.json` and a portable `evidence.audit` ZIP. The CLI
+reads the logs and per-conflict diffs directly inside that archive.
 Check the [storage breakdown and retention rules](docs/audit/execution-summary.md#proposal-storage)
 before sharing an audit.
 

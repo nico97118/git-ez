@@ -58,6 +58,16 @@ Validation output files are optional diagnostics:
 loss does not change the command result, but incomplete evidence is explicit and
 available redacted previews remain. Metadata/proposal integrity failures stay fatal.
 
+At controlled exit, the application asks `internal/audit` to archive closed
+evidence. The external report selects the committed layout. Archive
+publication and report publication both precede cleanup. The report alone
+supports discovery and summary views for archived runs. The direct ZIP
+reader validates entry names, types, collisions and size limits. Per-session
+offsets address uncompressed bytes in a single Deflate stream. The reader
+skips the prefix and authenticates the requested range against the manifest
+digest. Large ranges use a second streaming pass to bound memory. A digest
+checks consistency within the audit and does not establish its provenance.
+
 Audit reports stream offline through native Git pager conventions. No database,
 external observability platform, repository instruction loader, persistent agent
 recovery or OS sandbox is provided. The approved lexical/no-follow Git metadata

@@ -73,7 +73,11 @@ git ez audit conflicts 1 --format=json | jq -r '.detail.patch_text'
 git ez audit conflicts --format=json | jq '.storage.by_category'
 ```
 
-Storage counts logical bytes once per regular file, before archive compression.
+Storage counts logical bytes once per regular file in the selected source.
+For a local archived run, this normally means two files (`metadata` for the
+external report and `archive` for the compressed evidence). When reading an
+explicit `.audit` file with `--path`, the breakdown describes the expanded
+entries inside the ZIP. Filesystem allocation can differ from both totals.
 An incomplete measurement has a null total. The archive cannot reconstruct
 every source file from its stage IDs. Export sensitive evidence only to trusted
 locations.
@@ -112,7 +116,7 @@ incomplete captures or failed verification can leave full copies in place.
 Existing audits are unchanged. Large rewrites, additions and model logs can
 still dominate storage.
 
-### Storage example
+### Storage before final archiving
 
 A [scripted rebase](../maintainers/qualification.md#audit-storage-benchmark)
 changed one line in a 540 kB text file at each of 50 stops. Both versions
@@ -127,11 +131,30 @@ measures the effect of sharing journals across stops in one run.
 | Allocated bytes including directories | 3,235,840 | 1,601,536 |
 | Separate ZIP export (bytes) | 500,118 | 101,514 |
 
-The 55 files comprise two JSON files, three JSONL logs and 50 conflict diffs.
+Before the archive is written, the 55 files comprise two JSON files, three JSONL logs and 50 conflict diffs.
 On the test filesystem, fewer small files reduced allocated space by 50.5%
 while logical size fell by 6.9%. These figures exclude Git objects and
 temporary review space. The sampled peak during the rebase fell from
 3.78 MB to 2.17 MB. Results depend on the filesystem and captured content.
+
+### Final storage
+
+Replaying finalization on saved shared-log fixtures produced the same ZIP
+bytes as an explicit export of each original run. The following comparison
+includes the run directory, the external report and all allocated blocks
+on the test filesystem. The archived runs contained two regular files and
+no subdirectories. These are separate samples from the 50-stop run above.
+
+| Stops | Loose files | Loose bytes allocated | Archived bytes allocated | Reduction |
+| ---: | ---: | ---: | ---: | ---: |
+| 1 | 6 | 61,440 | 20,480 | 66.7% |
+| 50 | 55 | 1,597,440 | 110,592 | 93.1% |
+| 500 | 505 | 15,667,200 | 921,600 | 94.1% |
+| 1,000 | 1,005 | 31,289,344 | 1,810,432 | 94.2% |
+
+The scripted provider repeats similar requests. Less repetitive payloads
+may compress less effectively. The final sizes exclude temporary review
+space and the separate export.
 
 ## Inspect or export a run
 
@@ -171,6 +194,8 @@ export selects the latest finalized report. Without an output path, it writes
 `<id>.audit` in the current directory. Existing files are protected from
 replacement. Use `--format=json` when reading an archive to get the compact
 report. In that JSON, `audit_path` is relative to the archive root.
+For a compacted run, export copies and verifies the existing ZIP. It does
+not recompress the evidence or include local cleanup leftovers.
 
 Exports and reads are limited to 10,000 files and 256 MiB of expanded data.
 Review an archive before sharing it because it may include repository content,
@@ -181,6 +206,33 @@ diffs, model inputs and outputs, and command captures.
 Records live in `ez/audits/<run-id>/` inside the worktree's administrative Git
 directory. Export records you need before removing the worktree. The older
 `ez/runs` location is outside normal discovery.
+
+After a typical assisted run the directory contains two files.
+
+```text
+ez/audits/<run-id>/
+├── report.json
+└── evidence.audit
+```
+
+The external report is the publication marker. Its local `archive_index`
+supplies branch, status, start time and conflict count for discovery. The
+CLI omits this internal field from JSON output. Local `audit_path` points
+to `evidence.audit` for a compacted run, to `run.json` for loose evidence,
+or is null for a native-only report. Use the current CLI to inspect new
+runs. Older binaries may only show the external report.
+
+At finalization git-ez writes a private temporary ZIP, checks the contents
+against the source digests, publishes it without replacing an existing
+archive, then publishes the external report. Only then can it remove verified
+working files. Temporary space must accommodate both layouts during this step.
+If archiving fails, for example when an export limit is reached, git-ez warns
+and retains loose evidence without changing the Git result. Interrupted runs
+may retain working files. An orphan ZIP does not make a run the latest one.
+
+The archive contains the following entries. Unarchived runs have the same
+logical layout on disk. The portable copy of the report uses a relative
+`audit_path` so the archive can travel on its own.
 
 | File | When present | Contents |
 | --- | --- | --- |
@@ -196,9 +248,16 @@ directory. Export records you need before removing the worktree. The older
 ### Reading the shared journals
 
 The schema-4 manifest marks the new physical layout with `"layout": "jsonl-v1"`.
-A typical automatic resolution of a single text conflict leaves six files
-including the report and one diff. Native-only runs still need just the report.
-Only explicit export creates an archive.
+The ZIP reader opens entries on demand without extracting the directory.
+There is one `events.jsonl` stream for the run. Its byte offsets refer to
+uncompressed data. Reading a late session decompresses the preceding bytes
+and discards them. The reader verifies the selected range's SHA-256 before
+interpreting it. A targeted read does not check the integrity of unrelated
+entries. The interactive conflict picker keeps the archive and manifest open.
+For full inspection of multiple reviews, git-ez caches the uncompressed
+sessions and proposals logs only when each respective log fits within
+4 MiB. Larger logs can require repeated decompression. The event stream
+stays outside this cache. Native-only runs still need just the external report.
 
 During review, the current stop uses private working directories. Once its
 writers close, git-ez appends records to the run logs, verifies the written
@@ -226,7 +285,14 @@ For each item in `run.sessions` or `run.reviews`, use the following rules.
    the session. Stream byte ranges in command events refer to the original
    session streams resolved through `blobs`.
 
-For a quick look inside a completed, consolidated run, from its directory:
+For a quick look inside an archive, run these commands from its directory.
+
+```sh
+unzip -p evidence.audit run.json | jq -c '.sessions[] | {stop_id, artifacts, record}'
+unzip -p evidence.audit events.jsonl | jq -c 'select(.event == "command_finished")'
+```
+
+For loose journals, read the files directly.
 
 ```sh
 jq -c '.sessions[] | {stop_id, artifacts, record}' run.json

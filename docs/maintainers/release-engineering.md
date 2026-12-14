@@ -101,10 +101,10 @@ takes artifacts only from its own build and qualification jobs.
 1. Use Conventional Commit PR titles and squash by default. Rebase is also
    supported. Preserve `BREAKING CHANGE:` and `Release-As:` in the landed
    commit message when applicable. Release Please uses SemVer and creates only
-   the release PR. The bootstrap is `v0.1.0-alpha.2`. Use a landed `Release-As:`
-   footer to select the first prerelease of a new series. For subsequent
-   [channel promotions](#promoting-a-release), use **Promote release**.
-   Pre-1.0 breaking changes use the minor bump policy.
+   the release PR. The bootstrap is `v0.1.0-alpha.2`. New series start at
+   `alpha.1` automatically. See the [versioning matrix](#versioning-matrix)
+   for automatic increments and [Promote release](#promoting-a-release)
+   for channel changes.
 2. Review the manifest and curated changelog in the bot's release PR.
    Release Please proposes the version. The same workflow moves the existing
    Keep a Changelog entries from `Unreleased` into that version's section and
@@ -133,6 +133,38 @@ takes artifacts only from its own build and qualification jobs.
    the `publish` job uses the `release` environment to reverify and publish
    that draft. Prereleases stay outside the stable Homebrew path.
    If publication moves to another date, correct the changelog date on `main`.
+
+### Versioning matrix
+
+Release Please considers the commits that landed on `main` since the last
+release. With squash merges, the final squash message determines the type.
+The bot groups changes into one proposal and uses the highest applicable
+increment. For example, two fixes and a feature after `0.2.0` produce a
+single proposal for `0.3.0-alpha.1`.
+
+| Current version | Patch (`fix`, `perf`, `revert`) | Feature (`feat`) | Breaking change (`!` or `BREAKING CHANGE:`) |
+|---|---|---|---|
+| `0.2.0` | `0.2.1-alpha.1` | `0.3.0-alpha.1` | `0.3.0-alpha.1` |
+| `0.2.0-alpha.1` | `0.2.0-alpha.2` | `0.2.0-alpha.2` | `0.2.0-alpha.2` |
+| `0.2.0-beta.1` | `0.2.0-beta.2` | `0.2.0-beta.2` | `0.2.0-beta.2` |
+| `0.2.0-rc.2` | `0.2.0-rc.3` | `0.2.0-rc.3` | `0.2.0-rc.3` |
+| `0.2.1-alpha.1` | `0.2.1-alpha.2` | `0.3.0-alpha.1` | `0.3.0-alpha.1` |
+| `1.2.0` | `1.2.1-alpha.1` | `1.3.0-alpha.1` | `2.0.0-alpha.1` |
+
+These examples use Release Please 17.6.0 with the repository's
+[configuration](../../release-please-config.json). The prerelease strategy
+uses the configured suffix verbatim after a stable version. The numeric
+suffix in `alpha.1` is required by native packaging and manual promotion.
+Before 1.0, breaking changes request a minor increment. During a prerelease
+with a nonzero patch number, a feature can move the proposal to a new minor
+series, as shown above. Check the proposed version before merging.
+
+Ordinary `docs`, `ci`, `refactor`, `build`, `test` and `chore` commits alone
+do not trigger a release. Scope alone does not change this rule. For example,
+`fix(deps)` triggers a patch and `chore(deps)` normally does not. A breaking
+change marker can make an otherwise ignored commit eligible. A landed
+`Release-As:` footer overrides automatic version selection. Use the manual
+workflow below for routine channel changes.
 
 ### Promoting a release
 

@@ -14,6 +14,7 @@ import release_candidate as candidate
 REPO = "nico97118/git-ez"
 SHA = "a" * 40
 ACTOR = candidate.BOT
+SMOKE = {"name": "Landed commit smoke", "conclusion": "success"}
 
 
 def pull_request(**overrides):
@@ -104,7 +105,7 @@ class ReleaseCandidateTests(unittest.TestCase):
         read.assert_not_called()
 
     def test_release_candidate_accepts_manifest_before_and_after_move(self):
-        run = {"head_sha": SHA, "conclusion": "success", "head_repository": {"full_name": REPO}}
+        run = {"id": 42, "head_sha": SHA, "conclusion": "success", "head_repository": {"full_name": REPO}}
         for pr_path, source_path in (
             (candidate.LEGACY_MANIFEST, candidate.LEGACY_MANIFEST),
             (candidate.LEGACY_MANIFEST, candidate.MANIFEST),
@@ -112,8 +113,9 @@ class ReleaseCandidateTests(unittest.TestCase):
         ):
             with self.subTest(pr_path=pr_path, source_path=source_path):
                 files = [[{"filename": name} for name in (pr_path, "CHANGELOG.md")]]
+                pages = [[[pull_request()]], files, [{"workflow_runs": [run]}], [{"jobs": [SMOKE]}]]
                 with patch.object(candidate.subprocess, "run") as git_run, patch.object(
-                    candidate, "gh_pages", side_effect=[[[pull_request()]], files, [{"workflow_runs": [run]}]],
+                    candidate, "gh_pages", side_effect=pages,
                 ), patch.object(
                     candidate, "git", side_effect=[source_path + "\n", '{".":"0.1.0-alpha.3"}', "changelog"],
                 ) as git, patch.object(candidate, "validate_changelog") as validate:
@@ -122,6 +124,25 @@ class ReleaseCandidateTests(unittest.TestCase):
                     git.assert_any_call("show", f"{SHA}:{source_path}")
                     validate.assert_called_once_with("changelog", "0.1.0-alpha.3", REPO)
 
+    def test_probe_ignores_ordinary_pushes(self):
+        for records in ([], [pull_request(user={"login": "contributor"})]):
+            with patch.object(candidate, "gh_pages", return_value=[records]) as api:
+                self.assertIsNone(candidate.merged_release_pr(SHA, REPO))
+                api.assert_called_once_with(f"repos/{REPO}/commits/{SHA}/pulls")
+
+    def test_release_depends_on_smoke_even_during_main_ci_and_recovery(self):
+        for conclusion in (None, "failure", "success"):
+            run = {"id": 42, "head_sha": SHA, "head_repository": {"full_name": REPO},
+                   "conclusion": conclusion}
+            for job in (SMOKE, SMOKE | {"name": "Other"}, SMOKE | {"conclusion": "failure"},
+                        SMOKE | {"conclusion": None}, SMOKE | {"conclusion": "skipped"}):
+                with self.subTest(run=conclusion, job=job), patch.object(
+                    candidate, "gh_pages", side_effect=[[{"workflow_runs": [run]}], [{"jobs": [job]}]],
+                ) as api:
+                    self.assertEqual(candidate.smoke_succeeded(SHA, REPO), job == SMOKE)
+                    self.assertIn(f"head_sha={SHA}&event=push&branch=main", api.call_args_list[0].args[0])
+                    self.assertEqual(api.call_args.args[0], f"repos/{REPO}/actions/runs/42/jobs")
+
     def test_requires_successful_main_ci_for_exact_sha(self):
         files = [[{"filename": name} for name in ("cmd/git-ez/release-version.json", "CHANGELOG.md")]]
         run = {"head_sha": "b" * 40, "conclusion": "success", "head_repository": {"full_name": REPO}}
@@ -129,7 +150,7 @@ class ReleaseCandidateTests(unittest.TestCase):
             candidate, "gh_pages", side_effect=[[[pull_request()]], files, [{"workflow_runs": [run]}]],
         ):
             git.return_value.returncode = 0
-            with self.assertRaisesRegex(ValueError, "Main CI has not succeeded"):
+            with self.assertRaisesRegex(ValueError, "Main CI smoke test has not succeeded"):
                 candidate.find_candidate(SHA, REPO)
 
     def test_rejects_release_pr_that_also_changes_workflow(self):

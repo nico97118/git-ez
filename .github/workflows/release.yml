@@ -1,9 +1,9 @@
 name: Release engineering
 on:
-  workflow_run:
-    workflows: [Main CI]
-    types: [completed]
-    branches: [main]
+  workflow_call:
+    secrets:
+      HOMEBREW_APP_PRIVATE_KEY:
+        required: false
   workflow_dispatch:
     inputs:
       revision:
@@ -20,12 +20,10 @@ env:
   GOTELEMETRY: 'off'
 jobs:
   plan:
+    name: Verify release source and eligibility
     if: >-
       (github.event_name == 'workflow_dispatch' && (!inputs.stage || github.ref == 'refs/heads/main')) ||
-      (github.event_name == 'workflow_run' && vars.RELEASE_STAGING_ENABLED == 'true' &&
-        github.event.workflow_run.event == 'push' &&
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_repository.full_name == github.repository)
+      (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RELEASE_STAGING_ENABLED == 'true')
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -44,22 +42,23 @@ jobs:
       - id: candidate
         env:
           GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ github.event.workflow_run.head_sha || inputs.revision || github.sha }}
-          STAGE: ${{ github.event_name == 'workflow_run' || inputs.stage }}
+          REVISION: ${{ inputs.revision || github.sha }}
+          STAGE: ${{ github.event_name == 'push' || inputs.stage }}
         run: |
           [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
           if [[ "$STAGE" == true ]]; then
             candidate=$(python3 scripts/release_candidate.py --sha "$REVISION")
             if [[ -z "$candidate" ]]; then
               echo 'No eligible Release Please PR for this commit.'
-              if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then exit 1; fi
-              exit 0
+              exit 1
             fi
             printf '%s\n' "$candidate" >> "$GITHUB_OUTPUT"
           fi
           echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
+          echo "Qualifying commit $REVISION" >> "$GITHUB_STEP_SUMMARY"
 
   build:
+    name: Build and verify release archives
     needs: plan
     if: needs.plan.outputs.revision != ''
     runs-on: ubuntu-24.04
@@ -284,6 +283,7 @@ jobs:
       include_macos_arm: true
       revision: ${{ needs.plan.outputs.revision }}
   stage:
+    name: Create the tag and verified draft
     if: needs.plan.outputs.tag != '' && vars.RELEASE_STAGING_ENABLED == 'true'
     needs: [plan, build, qualification, assets]
     runs-on: ubuntu-24.04
@@ -315,6 +315,7 @@ jobs:
         run: bash scripts/stage-release.sh draft
 
   publish:
+    name: Publish the verified draft
     if: vars.RELEASE_PUBLICATION_ENABLED == 'true'
     needs: [plan, build, stage]
     runs-on: ubuntu-24.04

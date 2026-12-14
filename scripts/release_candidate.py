@@ -151,11 +151,7 @@ def manifest_version_at_revision(revision):
     return manifest_version(git("show", f"{revision}:{paths[0]}"))
 
 
-def find_candidate(sha, repository):
-    if not SHA.fullmatch(sha):
-        raise ValueError("Use a full source SHA")
-    if subprocess.run(["git", "merge-base", "--is-ancestor", sha, "origin/main"], check=False).returncode:
-        raise ValueError("Release source must be on main")
+def merged_release_pr(sha, repository):
     repo = f"repos/{repository}"
     records = gh_pages(f"{repo}/commits/{sha}/pulls")
     matches = [pr for page in records for pr in page if release_pr(pr, repository, sha)]
@@ -163,15 +159,39 @@ def find_candidate(sha, repository):
         return None
     if len(matches) != 1:
         raise ValueError("Expected exactly one merged Release Please PR")
-    number = matches[0]["number"]
+    return matches[0]["number"]
+
+
+def smoke_succeeded(sha, repository):
+    # Main CI now includes release jobs. Recovery must still be possible if
+    # a later packaging or publication job failed after the smoke test.
+    actions = f"repos/{repository}/actions"
+    runs = gh_pages(f"{actions}/workflows/main-ci.yml/runs?head_sha={sha}&event=push&branch=main")
+    for page in runs:
+        for run in page["workflow_runs"]:
+            if run["head_sha"] != sha or run["head_repository"]["full_name"] != repository:
+                continue
+            jobs = gh_pages(f"{actions}/runs/{run['id']}/jobs")
+            if any(job["name"] == "Landed commit smoke" and job["conclusion"] == "success"
+                   for batch in jobs for job in batch["jobs"]):
+                return True
+    return False
+
+
+def find_candidate(sha, repository):
+    if not SHA.fullmatch(sha):
+        raise ValueError("Use a full source SHA")
+    if subprocess.run(["git", "merge-base", "--is-ancestor", sha, "origin/main"], check=False).returncode:
+        raise ValueError("Release source must be on main")
+    repo = f"repos/{repository}"
+    number = merged_release_pr(sha, repository)
+    if number is None:
+        return None
     files = {f["filename"] for page in gh_pages(f"{repo}/pulls/{number}/files") for f in page}
     if files not in ({MANIFEST, "CHANGELOG.md"}, {LEGACY_MANIFEST, "CHANGELOG.md"}):
         raise ValueError("The release PR must change only the manifest and curated changelog")
-    runs = gh_pages(f"{repo}/actions/workflows/main-ci.yml/runs?head_sha={sha}&event=push&branch=main&status=success")
-    if not any(run["head_sha"] == sha and run["conclusion"] == "success"
-               and run["head_repository"]["full_name"] == repository
-               for page in runs for run in page["workflow_runs"]):
-        raise ValueError("Main CI has not succeeded for this source SHA")
+    if not smoke_succeeded(sha, repository):
+        raise ValueError("Main CI smoke test has not succeeded for this source SHA")
     version = manifest_version_at_revision(sha)
     validate_changelog(git("show", f"{sha}:CHANGELOG.md"), version, repository)
     return number, f"v{version}"
@@ -180,12 +200,17 @@ def find_candidate(sha, repository):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha")
+    parser.add_argument("--probe", metavar="SHA", help="Identify a merged bot PR before qualification")
     parser.add_argument("--check-changelog", action="store_true")
     parser.add_argument("--prepare-changelog", metavar="YYYY-MM-DD")
     parser.add_argument("--update-release-pr", action="store_true")
     args = parser.parse_args()
     repository = os.environ.get("GITHUB_REPOSITORY", "nico97118/git-ez")
-    if args.update_release_pr:
+    if args.probe:
+        if not SHA.fullmatch(args.probe):
+            raise ValueError("Use a full source SHA")
+        print(merged_release_pr(args.probe, repository) or "")
+    elif args.update_release_pr:
         update_release_pr(repository)
     elif args.prepare_changelog:
         date = datetime.date.fromisoformat(args.prepare_changelog)

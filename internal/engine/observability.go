@@ -35,6 +35,7 @@ func (s *session) observeConflictSet(files int) {
 }
 
 func (s *session) confirmResolution() {
+	s.noteAdvancement()
 	if m := journal.ExecutionFrom(s.ctx); m != nil {
 		m.Summary.Conflicts.ResolvedByLLM++
 		m.Summary.Conflicts.Unresolved--

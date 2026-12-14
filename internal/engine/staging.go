@@ -4,10 +4,11 @@ package engine
 
 import (
 	"bytes"
+	"github.com/nico97118/git-ez-go/internal/git"
 	"strings"
 )
 
-func (s *session) stageProposal(paths []string, files []fileEvidence) (err error) {
+func (s *session) stageProposal(paths []string, files []fileEvidence, records map[string]map[string]any) (err error) {
 	if err = s.checkFiles(files); err != nil {
 		return err
 	}
@@ -73,10 +74,10 @@ func (s *session) stageProposal(paths []string, files []fileEvidence) (err error
 	if _, err = g.Checked(s.ctx, append([]string{"add", "-A", "--"}, paths...)...); err != nil {
 		return err
 	}
-	return s.verifyStagedProposal(paths, files)
+	return s.verifyStagedProposal(paths, files, records)
 }
 
-func (s *session) verifyStagedProposal(paths []string, files []fileEvidence) error {
+func (s *session) verifyStagedProposal(paths []string, files []fileEvidence, records map[string]map[string]any) error {
 	g := s.engine.Git
 	entries, e := g.Checked(s.ctx, append([]string{"ls-files", "--stage", "-z", "--"}, paths...)...)
 	if e != nil {
@@ -117,5 +118,15 @@ func (s *session) verifyStagedProposal(paths []string, files []fileEvidence) err
 			return stopped("Approved executable mode was not staged; inspect core.fileMode and resolve manually")
 		}
 	}
-	return s.checkFiles(files)
+	if e = s.checkFiles(files); e != nil {
+		return e
+	}
+	for path, record := range records {
+		record["index_entry"] = nil
+		if fields, ok := indexed[path]; ok {
+			record["index_entry"] = git.Stage{Mode: fields[0], OID: fields[1]}
+		}
+		record["index_verified"] = true
+	}
+	return nil
 }

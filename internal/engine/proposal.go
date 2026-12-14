@@ -352,6 +352,9 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		if e = s.initialConflict(record, c, stages[c.Path]); e != nil {
 			return failure.Wrap(failure.Audit, "Cannot save initial conflict", e)
 		}
+		if identity != nil {
+			record["replay_oid"] = identity.OID
+		}
 		records[c.Path] = record
 		s.journal.View["conflicts"] = appendRecord(s.journal.View["conflicts"], record)
 	}
@@ -476,7 +479,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.selectedConflicts(stop, evidence, records, review); e != nil {
 		return e
 	}
-	if e = s.stageProposal(selected, evidence); e != nil {
+	if e = s.stageProposal(selected, evidence, records); e != nil {
 		review["application"] = "staging_failed"
 		return failure.Wrap(failure.Execution, e.Error()+". Inspect the index before continuing", e)
 	}

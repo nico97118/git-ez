@@ -752,7 +752,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					return e
 				}
 				record["application"] = "staging_failed"
-				if e = s.stageProposal(selected, files); e != nil {
+				if e = s.stageProposal(selected, files, records); e != nil {
 					return e
 				}
 				staged, err := s.engine.Git.Checked(s.ctx, "ls-files", "--stage", "-z")

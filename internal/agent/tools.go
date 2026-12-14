@@ -3,7 +3,6 @@
 package agent
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -16,7 +15,6 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/ai/tool"
@@ -24,6 +22,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/process"
+	"github.com/nico97118/git-ez-go/internal/proposal"
 )
 
 func (s *session) controlState(ctx context.Context) (string, error) {
@@ -112,44 +111,18 @@ func (s *session) verifyProposal(ctx context.Context) error {
 	if e := s.guard(ctx); e != nil {
 		return e
 	}
-	paths, e := s.changed(ctx)
-	if e != nil {
-		return e
+	files, err := proposal.Candidates(ctx, s.g, s.stop.Conflicts, s.initialFiles, nil)
+	if err != nil {
+		return err
 	}
-	markerSizes := make(map[string]int, len(s.stop.Conflicts))
-	for _, c := range s.stop.Conflicts {
-		markerSizes[c.Path] = c.MarkerSize
-	}
-	for path := range s.initialFiles {
-		paths = append(paths, path)
-	}
-	slices.Sort(paths)
-	for _, name := range slices.Compact(paths) {
-		fingerprint, err := s.g.Fingerprint(name)
-		if err != nil {
+	for _, f := range files {
+		if _, err := f.Read(s.g, int64(s.config.MaxFileBytes)); err != nil {
 			return err
-		}
-		markerSize, isConflict := markerSizes[name]
-		if old, exists := s.initialFiles[name]; exists && !isConflict && git.SameFingerprint(old, fingerprint) {
-			continue
-		}
-		path, e := s.g.SafePath(name)
-		if e != nil {
-			return e
-		}
-		b, e := journal.Read(path, int64(s.config.MaxFileBytes))
-		if os.IsNotExist(e) {
-			continue
-		}
-		if e != nil {
-			return fail("Proposal requires bounded regular text: " + name)
-		}
-		if !utf8.Valid(b) || bytes.ContainsRune(b, 0) || git.HasConflictMarkers(b, markerSize) {
-			return fail("Conflict markers, binary or non-UTF-8 proposal remain: " + name)
 		}
 	}
 	return nil
 }
+
 func (s *session) fileState(ctx context.Context) (map[string]*git.Fingerprint, error) {
 	paths, err := s.changed(ctx)
 	if err != nil {

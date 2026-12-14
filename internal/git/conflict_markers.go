@@ -15,19 +15,36 @@ const defaultMarkerSize = 7
 // ConflictMarkerSize reads the attributes of a conflict before the resolver
 // can edit them. Paths and attribute values are delimited by NUL in Git's output.
 func (c Client) ConflictMarkerSize(ctx context.Context, path string) (int, error) {
-	r, err := c.Checked(ctx, "check-attr", "-z", "conflict-marker-size", "--", path)
+	sizes, err := c.ConflictMarkerSizes(ctx, []string{path})
+	return sizes[path], err
+}
+
+// ConflictMarkerSizes reads attributes for supporting files in one Git call.
+func (c Client) ConflictMarkerSizes(ctx context.Context, paths []string) (map[string]int, error) {
+	if len(paths) == 0 {
+		return nil, nil
+	}
+	r, err := c.Checked(ctx, append([]string{"check-attr", "-z", "conflict-marker-size", "--"}, paths...)...)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
 	fields := bytes.Split(r.Stdout, []byte{0})
-	if len(fields) != 4 || string(fields[0]) != path || string(fields[1]) != "conflict-marker-size" || len(fields[3]) != 0 {
-		return 0, failure.New(failure.Execution, "Unexpected Git conflict marker attribute output")
+	sizes := make(map[string]int, len(paths))
+	for _, path := range paths {
+		if len(fields) < 4 || string(fields[0]) != path || string(fields[1]) != "conflict-marker-size" {
+			return nil, failure.New(failure.Execution, "Unexpected Git conflict marker attribute output")
+		}
+		size, err := strconv.Atoi(string(fields[2]))
+		if err != nil || size < 1 {
+			size = defaultMarkerSize
+		}
+		sizes[path] = size
+		fields = fields[3:]
 	}
-	size, err := strconv.Atoi(string(fields[2]))
-	if err != nil || size < 1 {
-		return defaultMarkerSize, nil
+	if len(fields) != 1 || len(fields[0]) != 0 {
+		return nil, failure.New(failure.Execution, "Unexpected Git conflict marker attribute output")
 	}
-	return size, nil
+	return sizes, nil
 }
 
 // HasConflictMarkers also recognizes standard markers in rewritten content.

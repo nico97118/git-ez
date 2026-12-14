@@ -13,13 +13,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/charmbracelet/x/term"
 
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/process"
+	"github.com/nico97118/git-ez-go/internal/proposal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
 )
@@ -34,7 +34,7 @@ type editedProposal struct {
 
 // editProposalFile lends the terminal to the user's editor. Only validated
 // bytes from the private copy can replace the selected worktree file.
-func (s *session) editProposalFile(ctx context.Context, out io.Writer, file fileEvidence, markerSize int, verify func() error) (*git.Fingerprint, error) {
+func (s *session) editProposalFile(ctx context.Context, out io.Writer, file fileEvidence, verify func() error) (*git.Fingerprint, error) {
 	if file.Content == nil || file.Fingerprint == nil {
 		return nil, stopped("Only existing proposal files can be edited")
 	}
@@ -107,7 +107,7 @@ func (s *session) editProposalFile(ctx context.Context, out io.Writer, file file
 		_, err := fmt.Fprintln(out, "Editor exited unsuccessfully. The proposal is unchanged.")
 		return nil, err
 	}
-	if readErr != nil || !utf8.Valid(raw) || bytes.ContainsRune(raw, 0) || git.HasConflictMarkers(raw, markerSize) {
+	if readErr != nil || !proposal.ValidText(raw, file.MarkerSize) {
 		return nil, preserve("Edited contents must be bounded UTF-8 text without conflict markers.")
 	}
 	if !changed {

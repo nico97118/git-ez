@@ -813,3 +813,27 @@ func TestInteractiveValidationCannotRewriteApprovedProposal(t *testing.T) {
 		t.Fatalf("audit conflated command status with proposal validity: %v", validation)
 	}
 }
+
+func TestDecisionWriteFailurePreservesResolverError(t *testing.T) {
+	for _, mode := range []string{"automatic", "interactive"} {
+		t.Run(mode, func(t *testing.T) {
+			g, _ := fixture(t)
+			cause := errors.New("resolver stopped")
+			r := resolverFunc(func(_ context.Context, stop resolver.Stop) (resolver.Decision, error) {
+				path := filepath.Join(stop.ArtifactDirectory, "proposal-0001", "decision.json")
+				if err := os.Mkdir(path, 0700); err != nil {
+					t.Fatal(err)
+				}
+				return resolver.Decision{}, cause
+			})
+			result, err := newEngine(t, g, r).Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: mode == "interactive"})
+			if !errors.Is(err, cause) || !failure.IsKind(err, failure.Audit) || result.Integrated {
+				t.Fatalf("expected both errors before staging: %v", err)
+			}
+			attempt := view(t, result)["reviews"].([]any)[0].(map[string]any)
+			if attempt["status"] != "failed" || attempt["application"] != "not_staged" || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
+				t.Fatal(attempt)
+			}
+		})
+	}
+}

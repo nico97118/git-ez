@@ -98,7 +98,19 @@ func TestCredentialPrecedenceAndIndependentRedaction(t *testing.T) {
 				t.Fatal("token precedence changed")
 			}
 			c.RequestOptions = map[string]any{"nested": map[string]any{"v": "original"}}
+			c.RequestOptions["numbers"] = []any{json.Number("9007199254740993")}
 			copy := c.Redacted()
+			if c.ResolvedAPIKey(lookup) != want {
+				t.Fatal("redaction modified the live configuration")
+			}
+			numbers := copy.RequestOptions["numbers"].([]any)
+			if numbers[0] != json.Number("9007199254740993") {
+				t.Fatal("redaction changed numeric precision")
+			}
+			numbers[0] = nil
+			if c.RequestOptions["numbers"].([]any)[0] == nil {
+				t.Fatal("snapshot shares mutable slice")
+			}
 			copy.RequestOptions["nested"].(map[string]any)["v"] = "changed"
 			if c.RequestOptions["nested"].(map[string]any)["v"] != "original" {
 				t.Fatal("snapshot shares mutable state")

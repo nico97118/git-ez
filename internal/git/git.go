@@ -196,8 +196,26 @@ func (c Client) DiffColor(ctx context.Context, stdoutIsTTY bool) (bool, error) {
 func (c Client) Foreground(ctx context.Context, stdin io.Reader, stdout, stderr io.Writer, args ...string) (process.Result, error) {
 	return process.Run(ctx, process.Request{Args: append([]string{"git"}, args...), Dir: c.Dir, Env: c.environment(false), Stdin: stdin, Stdout: stdout, Stderr: stderr, Foreground: true})
 }
+
+// DecodePath removes only Git's output delimiter. Whitespace, including a
+// preceding newline, can be part of the actual filesystem name.
+func DecodePath(raw []byte) (string, error) {
+	if !utf8.Valid(raw) {
+		return "", failure.New(failure.Execution, "Git returned a non-UTF-8 path")
+	}
+	return strings.TrimSuffix(string(raw), "\n"), nil
+}
+
+func (c Client) RevParsePath(ctx context.Context, args ...string) (string, error) {
+	r, err := c.Checked(ctx, append([]string{"rev-parse"}, args...)...)
+	if err != nil {
+		return "", err
+	}
+	return DecodePath(r.Stdout)
+}
+
 func (c Client) Root(ctx context.Context) (Client, error) {
-	root, e := c.Text(ctx, "rev-parse", "--show-toplevel")
+	root, e := c.RevParsePath(ctx, "--show-toplevel")
 	if e != nil {
 		return Client{}, e
 	}
@@ -211,16 +229,16 @@ func (c Client) Root(ctx context.Context) (Client, error) {
 	return other, nil
 }
 func (c Client) GitDir(ctx context.Context) (string, error) {
-	return c.Text(ctx, "rev-parse", "--absolute-git-dir")
+	return c.RevParsePath(ctx, "--absolute-git-dir")
 }
 func (c Client) CommonDir(ctx context.Context) (string, error) {
-	return c.Text(ctx, "rev-parse", "--path-format=absolute", "--git-common-dir")
+	return c.RevParsePath(ctx, "--path-format=absolute", "--git-common-dir")
 }
 func (c Client) Path(ctx context.Context, name string) (string, error) {
 	// --path-format=absolute canonicalizes the leaf on recent Git versions,
 	// hiding a symlink from a later O_NOFOLLOW open. Resolve the lexical mapping
 	// ourselves so metadata readers can actually enforce their non-follow policy.
-	p, e := c.Text(ctx, "rev-parse", "--git-path", name)
+	p, e := c.RevParsePath(ctx, "--git-path", name)
 	if e != nil {
 		return "", e
 	}

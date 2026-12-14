@@ -56,7 +56,7 @@ func CaptureControl(ctx context.Context, g git.Client) (Control, error) {
 }
 
 func captureControl(ctx context.Context, g git.Client, backup string) (Control, error) {
-	directory, err := g.Text(ctx, "rev-parse", "--absolute-git-dir")
+	directory, err := g.GitDir(ctx)
 	if err != nil {
 		return Control{}, err
 	}
@@ -166,7 +166,7 @@ func New(ctx context.Context, g git.Client) (state *State, err error) {
 	if err = copyFileMode(s.index, filepath.Join(dir, "index")); err != nil {
 		return nil, err
 	}
-	shared, err := g.Text(ctx, "rev-parse", "--shared-index-path")
+	shared, err := g.RevParsePath(ctx, "--shared-index-path")
 	if err != nil {
 		return nil, err
 	}

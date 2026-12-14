@@ -309,7 +309,10 @@ func Load(ctx context.Context, g git.Client) (Config, error) {
 			return c, err
 		}
 		if p.ExitCode == 0 {
-			base = strings.TrimSpace(string(p.Stdout))
+			base, err = git.DecodePath(p.Stdout)
+			if err != nil {
+				return c, err
+			}
 		}
 		if !filepath.IsAbs(expanded) {
 			// Preserve symlink/.. for physical resolution before lexical cleaning.

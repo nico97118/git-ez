@@ -20,6 +20,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/options"
+	"github.com/nico97118/git-ez-go/internal/pager"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
@@ -64,7 +65,7 @@ func displayReport(ctx context.Context, g git.Client, streams cli.Streams, rende
 	if _, err = report.Seek(0, io.SeekStart); err != nil {
 		return 1, err
 	}
-	if err = audit.DisplayReader(ctx, g, report, streams.Out, streams.Err); err != nil {
+	if err = pager.DisplayReader(ctx, g, report, streams.Out, streams.Err); err != nil {
 		return failure.ExitCode(err), err
 	}
 	return 0, nil

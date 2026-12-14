@@ -15,6 +15,12 @@ import (
 	"testing"
 )
 
+func consult(ctx context.Context, g git.Client, action string, id, path *string, verbose bool, warnings io.Writer) (string, error) {
+	var out strings.Builder
+	e := ConsultTo(ctx, g, action, id, path, verbose, warnings, &out, &out)
+	return out.String(), e
+}
+
 func fixture(t *testing.T) (git.Client, *journal.Journal) {
 	t.Helper()
 	g := testutil.Repo(t)
@@ -35,7 +41,7 @@ func TestSchemaV4OfflineConsultation(t *testing.T) {
 		t.Fatal(e)
 	}
 	for _, verbose := range []bool{false, true} {
-		text, e := Consult(context.Background(), git.Client{}, "show", nil, &path, verbose, io.Discard)
+		text, e := consult(context.Background(), git.Client{}, "show", nil, &path, verbose, io.Discard)
 		if e != nil || !strings.Contains(text, "0.95") || !strings.Contains(text, "+combined") {
 			t.Fatal(text, e)
 		}
@@ -47,12 +53,12 @@ func TestSchemaV4OfflineConsultation(t *testing.T) {
 		}
 	}
 	g, j := fixture(t)
-	text, e := Consult(context.Background(), g, "list", nil, nil, false, io.Discard)
+	text, e := consult(context.Background(), g, "list", nil, nil, false, io.Discard)
 	if e != nil || !strings.Contains(text, filepath.Base(j.Directory)) {
 		t.Fatal(text, e)
 	}
 	prefix := filepath.Base(j.Directory)[:8]
-	text, e = Consult(context.Background(), g, "show", &prefix, nil, false, io.Discard)
+	text, e = consult(context.Background(), g, "show", &prefix, nil, false, io.Discard)
 	if e != nil || !strings.Contains(text, "Unfinished record") {
 		t.Fatal(text, e)
 	}
@@ -70,7 +76,7 @@ func TestSchemaV4OfflineConsultation(t *testing.T) {
 	if e = os.WriteFile(filepath.Join(copy, "run.json"), raw, 0400); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = Consult(context.Background(), git.Client{}, "show", nil, &copy, false, io.Discard); e != nil {
+	if _, e = consult(context.Background(), git.Client{}, "show", nil, &copy, false, io.Discard); e != nil {
 		t.Fatal(e)
 	}
 }
@@ -80,7 +86,7 @@ func TestUnreadableMissingAndUnsafeEvidenceIsExplicit(t *testing.T) {
 	if e := j.Save(); e != nil {
 		t.Fatal(e)
 	}
-	text, e := Consult(context.Background(), g, "show", nil, nil, false, io.Discard)
+	text, e := consult(context.Background(), g, "show", nil, nil, false, io.Discard)
 	if e != nil || !strings.Contains(text, "Capture unavailable") || !strings.Contains(text, "File capture unavailable") {
 		t.Fatal(text, e)
 	}
@@ -91,7 +97,7 @@ func TestUnreadableMissingAndUnsafeEvidenceIsExplicit(t *testing.T) {
 	if e = os.Symlink(outside, filepath.Join(j.Directory, "proposal-0001")); e != nil {
 		t.Fatal(e)
 	}
-	text, e = Consult(context.Background(), g, "show", nil, nil, true, io.Discard)
+	text, e = consult(context.Background(), g, "show", nil, nil, true, io.Discard)
 	if e != nil || strings.Contains(text, "must-not-be-read") || !strings.Contains(text, "Unsafe evidence link") {
 		t.Fatal(text, e)
 	}
@@ -103,10 +109,10 @@ func TestUnreadableMissingAndUnsafeEvidenceIsExplicit(t *testing.T) {
 		t.Fatal(e)
 	}
 	var warnings strings.Builder
-	if _, e = Consult(context.Background(), g, "list", nil, nil, false, &warnings); e != nil || !strings.Contains(warnings.String(), "unreadable journal") {
+	if _, e = consult(context.Background(), g, "list", nil, nil, false, &warnings); e != nil || !strings.Contains(warnings.String(), "unreadable journal") {
 		t.Fatal(warnings.String(), e)
 	}
-	if _, e = Consult(context.Background(), g, "show", nil, &bad, false, io.Discard); e == nil {
+	if _, e = consult(context.Background(), g, "show", nil, &bad, false, io.Discard); e == nil {
 		t.Fatal("corrupt manifest accepted")
 	}
 	root, e := openRoot(j.Directory)
@@ -141,25 +147,12 @@ func TestDiscoveryPrefixAmbiguityAndRecordedDate(t *testing.T) {
 	if e = os.WriteFile(filepath.Join(other, "run.json"), raw, 0600); e != nil {
 		t.Fatal(e)
 	}
-	if _, e = Consult(context.Background(), g, "show", &prefix, nil, false, io.Discard); e == nil || !strings.Contains(e.Error(), "Ambiguous") {
+	if _, e = consult(context.Background(), g, "show", &prefix, nil, false, io.Discard); e == nil || !strings.Contains(e.Error(), "Ambiguous") {
 		t.Fatal(e)
 	}
-	text, e := Consult(context.Background(), g, "show", nil, nil, false, io.Discard)
+	text, e := consult(context.Background(), g, "show", nil, nil, false, io.Discard)
 	if e != nil || !strings.Contains(text, "Run: "+filepath.Base(j.Directory)) {
 		t.Fatal(text, e)
-	}
-}
-
-func TestRedirectedOutputNeverLaunchesPager(t *testing.T) {
-	g := testutil.Repo(t)
-	marker := filepath.Join(t.TempDir(), "pager-ran")
-	g.Env = testutil.SetEnv(g.Env, "GIT_PAGER", "printf bad > '"+marker+"'")
-	var out strings.Builder
-	if e := Display(context.Background(), g, "saved report\n", &out, io.Discard); e != nil || out.String() != "saved report\n" {
-		t.Fatal(out.String(), e)
-	}
-	if _, e := os.Stat(marker); !os.IsNotExist(e) {
-		t.Fatal("pager ran for redirected output")
 	}
 }
 
@@ -180,7 +173,7 @@ func TestReferencedMissingOrEscapingFileIsDiagnosedWithoutReadingOutside(t *test
 	if e = j.Save(); e != nil {
 		t.Fatal(e)
 	}
-	text, e := Consult(context.Background(), g, "show", nil, nil, false, io.Discard)
+	text, e := consult(context.Background(), g, "show", nil, nil, false, io.Discard)
 	if e != nil || strings.Count(text, "File artifact unavailable or unsafe") != 2 {
 		t.Fatal(text, e)
 	}
@@ -226,7 +219,7 @@ func TestMalformedAttemptAndSessionCollectionsAreNotTreatedAsAbsent(t *testing.T
 				t.Fatal(err)
 			}
 			path := j.Directory
-			if _, err := Consult(context.Background(), g, "show", nil, &path, false, io.Discard); err == nil || !strings.Contains(err.Error(), key) {
+			if _, err := consult(context.Background(), g, "show", nil, &path, false, io.Discard); err == nil || !strings.Contains(err.Error(), key) {
 				t.Fatal("corrupt collection treated as absent", key, err)
 			}
 		}
@@ -247,7 +240,7 @@ func TestMalformedFileCollectionIsExplicit(t *testing.T) {
 		if err = j.Save(); err != nil {
 			t.Fatal(err)
 		}
-		text, err := Consult(context.Background(), g, "show", nil, nil, false, io.Discard)
+		text, err := consult(context.Background(), g, "show", nil, nil, false, io.Discard)
 		if err != nil || !strings.Contains(text, "Malformed file capture") {
 			t.Fatal(text, err)
 		}

@@ -10,12 +10,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/failure"
 )
 
-// RequireSupported rejects unsupported Git before an integration can mutate
-// state. Accepted upstream Git limitations retain their native semantics.
-func (c Client) RequireSupported(ctx context.Context) error {
-	_, err := c.SupportedVersion(ctx)
-	return err
-}
+// SupportedVersion checks the minimum Git version before mutation.
 func (c Client) SupportedVersion(ctx context.Context) (string, error) {
 	text, err := c.Text(ctx, "--version")
 	if err != nil {

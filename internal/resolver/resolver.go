@@ -25,7 +25,6 @@ type Conflict struct {
 	MarkerSize                 int
 	Path                       string
 	Base, Ours, Theirs, Marked *string
-	Context                    string
 }
 type ProposalEvidence struct {
 	Directory, Feedback, UserFeedback, ValidationDiagnostic string

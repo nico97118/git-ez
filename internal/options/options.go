@@ -19,7 +19,6 @@ const (
 )
 
 func (t Toggle) Present() bool { return t != Unspecified }
-func (t Toggle) Bool() bool    { return t == Enabled }
 func (t Toggle) Nullable() any {
 	if t == Unspecified {
 		return nil

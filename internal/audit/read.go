@@ -223,14 +223,6 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 	return runs, nil
 }
 
-// Consult is the small in-memory convenience used by component tests.
-// Production CLI consultation uses ConsultTo and streams complete reports.
-func Consult(ctx context.Context, g git.Client, action string, id, path *string, verbose bool, warnings io.Writer) (string, error) {
-	var out strings.Builder
-	e := ConsultTo(ctx, g, action, id, path, verbose, warnings, &out, &out)
-	return out.String(), e
-}
-
 // ConsultTo renders into out and selects formatting for the final destination,
 // which may differ from out when the CLI spools through a pager.
 func ConsultTo(ctx context.Context, g git.Client, action string, id, path *string, verbose bool, warnings, out, destination io.Writer) error {

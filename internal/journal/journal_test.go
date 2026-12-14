@@ -259,3 +259,47 @@ func TestPublishExecutionReportPreservesPublishedID(t *testing.T) {
 		t.Fatalf("published report changed: %v", err)
 	}
 }
+
+func TestProposalCleanupRefusesReplacedDirectoryAndChangedContents(t *testing.T) {
+	j, err := journal.New(t.TempDir(), map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	child, err := j.Child("proposal-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const name = "file-0001.txt"
+	if err = child.Write(name, []byte("original")); err != nil {
+		t.Fatal(err)
+	}
+	digest, _, err := child.Digest(name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err = child.Write(name, []byte("changed")); err != nil {
+		t.Fatal(err)
+	}
+	if child.DiscardEvidence(name, digest) == nil {
+		t.Fatal("removed changed evidence")
+	}
+	reopen := j.Reopener(child)
+	if err = child.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Rename(child.Directory, child.Directory+".old"); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(child.Directory, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := reopen(); err == nil {
+		c.Close()
+		t.Fatal("reopened replacement directory")
+	}
+	raw, err := os.ReadFile(filepath.Join(child.Directory+".old", name))
+	if err != nil || string(raw) != "changed" {
+		t.Fatal(string(raw), err)
+	}
+}

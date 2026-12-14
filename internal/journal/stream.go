@@ -236,3 +236,16 @@ func (j *Journal) FilterWriter(destination io.Writer) io.WriteCloser {
 type filteredWriter struct{ *redactingWriter }
 
 func (w *filteredWriter) Close() error { return w.Flush() }
+
+// DiscardEvidence only unlinks an unchanged, single-component artifact from
+// this held directory. Callers must publish its replacement first.
+func (j *Journal) DiscardEvidence(name string, expected [32]byte) error {
+	hash, _, err := j.Digest(name)
+	if err != nil {
+		return err
+	}
+	if hash != expected {
+		return fmt.Errorf("Evidence changed before cleanup")
+	}
+	return j.root.Remove(name)
+}

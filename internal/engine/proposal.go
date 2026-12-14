@@ -371,6 +371,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	defer child.Close()
+	var capture proposalCapture
 	review := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "stop_id": stopID, "status": "running", "started_at": time.Now().UTC(), "application": "not_staged", "diff_base_oid": head, "artifacts": filepath.Base(child.Directory)}
 	ids := []string{}
 	for _, c := range conflicts {
@@ -411,6 +412,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 			return errors.Join(e, resolveErr)
 		}
 	}
+	defer func() { s.compactProposal(child, stop, records, review, capture, err) }()
 	defer func() {
 		if review["application"] != "staged" {
 			if err != nil {
@@ -427,7 +429,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 				review["status"] = "low_confidence"
 			}
 			if !cleanupUncertain(resolveErr) && !cleanupUncertain(err) {
-				if captureErr := s.captureFailedAttempt(child, stages, baseline); captureErr != nil {
+				if captureErr := s.captureFailedAttempt(&capture, child, stages, baseline); captureErr != nil {
 					review["capture_error"] = "Failed proposal capture unavailable"
 					err = errors.Join(err, captureErr)
 				}
@@ -465,7 +467,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	review["diff_base_oid"] = head
-	_, hashes, e := s.captureReview(child, decision, selected, evidence)
+	_, hashes, e := s.captureReview(&capture, child, decision, selected, evidence)
 	if e != nil {
 		return e
 	}

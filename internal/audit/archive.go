@@ -20,8 +20,8 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-const archiveLimit = 256 << 20
-const archiveFiles = 10000
+const archiveLimit = journal.ArchiveBytes
+const archiveFiles = journal.ArchiveEntries
 
 // Export writes a portable snapshot of one finalized audit.
 func Export(ctx context.Context, g git.Client, id *string, output string) (string, error) {

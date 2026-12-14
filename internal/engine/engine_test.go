@@ -486,3 +486,34 @@ func TestConflictEvidence(t *testing.T) {
 		t.Fatal(string(b), err)
 	}
 }
+
+// A small edit in a large file should not add another full copy per stop.
+func TestConflictEvidenceStorage(t *testing.T) {
+	g := testutil.Repo(t)
+	padding := strings.Repeat("unchanged configuration entry\n", 9000)
+	content := func(line string) string { return padding + line + "\n" + padding }
+	testutil.Commit(t, g, "config", content("base"), "base")
+	testutil.Must(t, g, "checkout", "-b", "topic")
+	testutil.Commit(t, g, "config", content("topic"), "topic")
+	testutil.Must(t, g, "checkout", "main")
+	testutil.Commit(t, g, "config", content("main"), "main")
+	text := content("main and topic")
+	f := &testutil.FakeResolver{Edits: map[string]*string{"config": &text}, Decision: resolver.Decision{Rationale: "combine", Confidence: 1}}
+	e := newEngine(t, g, f)
+	e.Config.MaxFileBytes = 1000000
+	result := run(t, e, engine.Request{Operation: "merge", Target: "topic"})
+	info, err := os.Stat(filepath.Join(result.Directory, "conflict-0001.diff"))
+	if err != nil || info.Size() > 1024 {
+		t.Fatal(info, err)
+	}
+	dir := filepath.Join(result.Directory, "proposal-0001")
+	raw, err := os.ReadFile(filepath.Join(dir, "files.json"))
+	if err != nil || !strings.Contains(string(raw), "conflict-0001.diff") {
+		t.Fatal(string(raw), err)
+	}
+	for _, name := range []string{"worktree.diff", "file-0001.txt", "resolution-0001.diff"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Fatal(name, err)
+		}
+	}
+}

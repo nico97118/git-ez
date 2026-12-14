@@ -4,6 +4,45 @@ Use the audit to review the result of a Git operation after the command exits.
 For assisted conflicts, it also records what the model proposed, what was
 checked, and what was staged or integrated.
 
+Storage counts logical bytes once per regular file, before archive compression.
+An incomplete measurement has a null total. The archive cannot reconstruct
+every source file from its stage IDs. Export sensitive evidence only to trusted
+locations.
+
+### Proposal storage
+
+During review, git-ez retains the complete proposed files and worktree diff.
+The engine verifies them before staging. At the end of each stop, including
+each replay stop in a rebase, it can replace these copies with patch references.
+A selected proposal requires verified staging. Earlier revisions, rejected
+attempts and complete failed captures can have independent diffs.
+
+Each entry in `proposal-NNNN/files.json` keeps the path, file or deletion state
+and available fingerprint, mode and original size. For a compact entry, read
+`patch` in place of `artifact`. Verify `patch.sha256` against the stored bytes.
+
+| Scope | Base | Location and interpretation |
+| --- | --- | --- |
+| `run` | `conflict` | The run's `conflict-NNNN.diff` or `selected-NNNN.diff` compares the observed conflicted file with the selected change. |
+| `proposal` | `conflict` | The attempt's `resolution-NNNN.diff` compares that same initial file with this attempt. |
+| `proposal` | `head` | A supporting file's diff uses the stop's `diff_base_oid` tree, or an absent file for a new path. |
+
+An empty patch can mean identical bytes. Check state and mode for a deletion,
+empty file or permission change. The original size and `recorded_bytes`
+describe capture, not the current patch size.
+The manifest is replaced atomically before temporary copies are removed.
+Interrupted review, uncertain cleanup, failed staging, redacted proposal files,
+incomplete captures or failed verification can leave full copies in place.
+Existing audits are unchanged. Large rewrites, additions and model logs can
+still dominate storage.
+
+For example, a scripted rebase changed one line in a 540 kB text file at each
+of 50 consecutive stops. The local audit fell from 28,503,958 to 1,491,574
+bytes (94.8%). The compressed export fell from 591,377 to 499,544 bytes
+(15.5%). The unchanged lines were repetitive and compressed well. These
+figures measure the completed audit, excluding Git objects and temporary
+review space.
+
 ## Inspect or export a run
 
 ```sh
@@ -159,7 +198,8 @@ For a verified merge, cherry-pick or revert, compare it with the recorded
 commit entry. A difference may have an additional integration diff. A rebase
 can advance several commits at once, so an advanced stop does not identify
 the final tip as its resolution. Standalone resolve and stash conflict
-resolution do not publish resolution commits.
+resolution do not publish resolution commits. An audit warning at 80% of
+either export limit leaves Git's result unchanged.
 
 The optional `resolution.conflicts` array maps each conflict ID at a stop to
 a declared strategy, rationale, confidence and risks. An absent array means

@@ -447,7 +447,10 @@ if command:
      assert [record['application'] for record in records] == ['not_staged', 'not_staged', 'staged'], records
      for i, contents in enumerate(('shipping policy', 'blocked', 'revised policy')):
       record = records[i]
-      patch = (runs[0].parent / record['artifacts'] / 'worktree.diff').read_text()
+      directory = runs[0].parent / record['artifacts']
+      files = json.loads((directory / 'files.json').read_text())
+      assert not list(directory.glob('file-*.txt')), files
+      patch = ''.join(((directory if f['patch']['scope'] == 'proposal' else runs[0].parent) / f['patch']['file']).read_text() for f in files)
       assert '+' + contents + '\n' in patch, patch
       if i:
        assert record['parent_review_id'] == records[i-1]['id'] and 'resolution' not in record, records

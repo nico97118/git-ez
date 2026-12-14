@@ -8,7 +8,7 @@ All notable changes to this project will be documented in this file.
 
 - Link tool activity to individual reviews and reuse repeated messages in local session logs.
 - Review optional per-file model strategies, reasons, confidence and risks.
-- Compare verified index entries with committed blobs.
+- Compare verified index entries with committed blobs and warn near audit export limits.
 - Inspect the original conflict and selected changes together in assisted audits.
 - Resolve conflicts from `git ez revert COMMIT` and resume a manually resolved
   revert with `git ez revert --continue`.
@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Reduce audit storage after each conflict stop by keeping verified diffs in place of full proposal copies when safe.
 - Distinguish human edits from the model assessment of the preceding proposal.
 - Tailor model analysis and resolution instructions to the Git operation in
   progress, including the meaning of each conflict side.

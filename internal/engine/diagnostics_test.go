@@ -120,3 +120,16 @@ func TestOptionalAttemptDiagnosticCopyDoesNotBlockAcceptance(t *testing.T) {
 		})
 	}
 }
+
+func TestReviewStoppedBeforeFinalCheck(t *testing.T) {
+	g, f := fixture(t)
+	e := newEngine(t, g, f)
+	e.In = strings.NewReader("q\n")
+	r, err := e.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true, Validation: []string{"true"}})
+	if err == nil || r.Integrated || !strings.Contains(err.Error(), "stopped by user") {
+		t.Fatalf("expected user stop before integration: %+v %v", r, err)
+	}
+	if r.FinalValidation != "" && r.FinalValidation != "not_reached" {
+		t.Fatalf("unexpected final check status %q", r.FinalValidation)
+	}
+}

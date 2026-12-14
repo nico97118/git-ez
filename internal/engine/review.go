@@ -494,57 +494,11 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					return stopped("Worktree changed before the edited proposal could be reviewed")
 				}
 			}
-			failed := false
-			diagnostic := ""
-			if len(s.request.Validation) > 0 {
-				validationErr := s.validate(true)
-				record["validation"] = maps.Clone(s.journal.View["validation"].(map[string]any))
-				if cleanupUncertain(validationErr) {
-					return validationErr
-				}
-				if s.ctx.Err() != nil {
-					return s.ctx.Err()
-				}
-				if validationErr != nil {
-					// Publication errors cannot be treated as an ordinary check failure.
-					if failure.IsKind(validationErr, failure.Audit) {
-						return validationErr
-					}
-					failed = true
-					diagnostic = validationErr.Error()
-					for _, stream := range []string{"stdout", "stderr"} {
-						var raw []byte
-						var err error
-						if s.journal.View["validation"].(map[string]any)[stream+"_available"] == true {
-							raw, err = s.journal.Window("validation."+stream, 0, int64(s.engine.Config.ToolOutputBytes))
-						} else {
-							err = fmt.Errorf("Current validation diagnostic unavailable")
-						}
-						if err != nil {
-							preview, _ := s.journal.View["validation"].(map[string]any)[stream+"_preview"].(string)
-							diagnostic += "\nValidation output incomplete.\n" + preview
-						} else {
-							diagnostic += "\n" + string(raw)
-							if info, err := os.Stat(filepath.Join(s.journal.Directory, "validation."+stream)); err == nil && info.Size() > int64(len(raw)) {
-								diagnostic += "\n[Validation diagnostic truncated]"
-							}
-						}
-					}
-					diagnostic = string(s.journal.Redact([]byte(diagnostic)))
-				}
-				// Per-attempt streams remain distinct even when the next validation runs.
-				for _, stream := range []string{"stdout", "stderr"} {
-					if s.journal.View["validation"].(map[string]any)[stream+"_available"] != true {
-						continue
-					}
-					if e = s.journal.CopyTo(j, "validation."+stream); e != nil {
-						v := record["validation"].(map[string]any)
-						v[stream+"_available"] = false
-						s.diagnosticWarning(v, stream)
-					}
-				}
-				record["validation_diagnostic"] = diagnostic
+			check, err := s.checkProposal(j, record)
+			if err != nil {
+				return err
 			}
+			failed, diagnostic := check.failed, check.diagnostic
 			if e = s.guard(head, branch, index, identity); e != nil {
 				return e
 			}
@@ -656,7 +610,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			if failed {
 				validation := record["validation"].(map[string]any)
-				proposal.ValidationStatus = s.result.FinalValidation
+				proposal.ValidationStatus = check.status
 				if code, ok := validation["returncode"].(int); ok && code >= 0 {
 					proposal.ValidationExit = &code
 				}

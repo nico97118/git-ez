@@ -62,9 +62,10 @@ The separate Homebrew workflow can be retriggered for an already published stabl
 gh workflow run homebrew.yml --repo nico97118/git-ez --ref vX.Y.Z -f tag=vX.Y.Z
 ```
 
-Select that existing stable tag as the workflow ref too: the protected release
-environment permits deployment tags, and an input alone does not change the
-workflow ref. This command neither creates nor pushes a tag.
+When tap updates are enabled, the `release` environment must allow the selected
+stable tag for this manual dispatch. The automatic path inherits `main` from
+the release workflow. The tag input alone does not change the workflow ref.
+This command neither creates nor pushes a tag.
 
 Users can then use `brew install nico97118/tap/git-ez`, `brew update && brew upgrade
 git-ez`, and `brew uninstall git-ez`. Announce these commands as available only

@@ -13,7 +13,6 @@ import subprocess
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 MANIFEST = "cmd/git-ez/release-version.json"
-LEGACY_MANIFEST = ".release-please-manifest.json"
 BOT = "github-actions[bot]"
 RELEASE_BRANCH = "release-please--branches--main"
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -156,10 +155,11 @@ def baseline_status(repository, version, published_tag):
 
 
 def manifest_version_at_revision(revision):
-    paths = git("ls-tree", "-r", "--name-only", revision, "--", MANIFEST, LEGACY_MANIFEST).splitlines()
-    if len(paths) != 1:
-        raise ValueError("Expected exactly one release manifest at the selected revision")
-    return manifest_version(git("show", f"{revision}:{paths[0]}"))
+    # Reject ambiguous trees even when the stale file predates the release PR.
+    paths = git("ls-tree", "-r", "--name-only", revision, "--", MANIFEST, ".release-please-manifest.json").splitlines()
+    if paths != [MANIFEST]:
+        raise ValueError("Expected only the canonical release manifest at the selected revision")
+    return manifest_version(git("show", f"{revision}:{MANIFEST}"))
 
 
 def merged_release_pr(sha, repository):
@@ -199,7 +199,7 @@ def find_candidate(sha, repository):
     if number is None:
         return None
     files = {f["filename"] for page in gh_pages(f"{repo}/pulls/{number}/files") for f in page}
-    if files not in ({MANIFEST, "CHANGELOG.md"}, {LEGACY_MANIFEST, "CHANGELOG.md"}):
+    if files != {MANIFEST, "CHANGELOG.md"}:
         raise ValueError("The release PR must change only the manifest and curated changelog")
     if not smoke_succeeded(sha, repository):
         raise ValueError("Main CI smoke test has not succeeded for this source SHA")

@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Require `cmd/git-ez/release-version.json` for release staging and recovery.
 - Read individual conflicts directly from audit archives without extracting them.
 - Archive finalized assisted runs as `report.json` and `evidence.audit`. The local `audit_path` points to the verified archive when published.
 - Consolidate completed conflict stops into shared JSONL logs and store diffs in `conflicts/`.

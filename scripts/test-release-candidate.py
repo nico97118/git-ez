@@ -123,25 +123,36 @@ class ReleaseCandidateTests(unittest.TestCase):
             candidate.update_release_pr(REPO)
         read.assert_not_called()
 
-    def test_release_candidate_accepts_manifest_before_and_after_move(self):
-        run = {"id": 42, "head_sha": SHA, "conclusion": "success", "head_repository": {"full_name": REPO}}
-        for pr_path, source_path in (
-            (candidate.LEGACY_MANIFEST, candidate.LEGACY_MANIFEST),
-            (candidate.LEGACY_MANIFEST, candidate.MANIFEST),
-            (candidate.MANIFEST, candidate.MANIFEST),
+    def test_release_candidate_reads_the_canonical_manifest_at_the_merge_sha(self):
+        run = {"id": 42, "head_sha": SHA, "head_repository": {"full_name": REPO}}
+        files = [[{"filename": name} for name in (candidate.MANIFEST, "CHANGELOG.md")]]
+        pages = [[[pull_request()]], files, [{"workflow_runs": [run]}], [{"jobs": [SMOKE]}]]
+        with patch.object(candidate.subprocess, "run") as git_run, patch.object(
+            candidate, "gh_pages", side_effect=pages,
+        ), patch.object(
+            candidate, "git", side_effect=[candidate.MANIFEST + "\n", '{".":"0.1.0-alpha.3"}', "changelog"],
+        ) as git, patch.object(candidate, "validate_changelog") as validate:
+            git_run.return_value.returncode = 0
+            self.assertEqual(candidate.find_candidate(SHA, REPO), (123, "v0.1.0-alpha.3"))
+            git.assert_any_call("show", f"{SHA}:{candidate.MANIFEST}")
+            validate.assert_called_once_with("changelog", "0.1.0-alpha.3", REPO)
+
+    def test_rejects_missing_obsolete_or_ambiguous_source_manifest(self):
+        obsolete = ".release-please-manifest.json"
+        for paths in ("", obsolete, f"{obsolete}\n{candidate.MANIFEST}"):
+            with self.subTest(paths=paths), patch.object(candidate, "git", return_value=paths) as git:
+                with self.assertRaisesRegex(ValueError, "canonical release manifest"):
+                    candidate.manifest_version_at_revision(SHA)
+                git.assert_called_once_with("ls-tree", "-r", "--name-only", SHA, "--", candidate.MANIFEST, obsolete)
+
+    def test_rejects_obsolete_manifest_in_release_pr(self):
+        files = [[{"filename": name} for name in (".release-please-manifest.json", "CHANGELOG.md")]]
+        with patch.object(candidate.subprocess, "run") as git, patch.object(
+            candidate, "gh_pages", side_effect=[[[pull_request()]], files],
         ):
-            with self.subTest(pr_path=pr_path, source_path=source_path):
-                files = [[{"filename": name} for name in (pr_path, "CHANGELOG.md")]]
-                pages = [[[pull_request()]], files, [{"workflow_runs": [run]}], [{"jobs": [SMOKE]}]]
-                with patch.object(candidate.subprocess, "run") as git_run, patch.object(
-                    candidate, "gh_pages", side_effect=pages,
-                ), patch.object(
-                    candidate, "git", side_effect=[source_path + "\n", '{".":"0.1.0-alpha.3"}', "changelog"],
-                ) as git, patch.object(candidate, "validate_changelog") as validate:
-                    git_run.return_value.returncode = 0
-                    self.assertEqual(candidate.find_candidate(SHA, REPO), (123, "v0.1.0-alpha.3"))
-                    git.assert_any_call("show", f"{SHA}:{source_path}")
-                    validate.assert_called_once_with("changelog", "0.1.0-alpha.3", REPO)
+            git.return_value.returncode = 0
+            with self.assertRaisesRegex(ValueError, "must change only"):
+                candidate.find_candidate(SHA, REPO)
 
     def test_probe_ignores_ordinary_pushes(self):
         for records in ([], [pull_request(user={"login": "contributor"})]):

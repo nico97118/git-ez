@@ -127,6 +127,9 @@ func decodeRun(directory string) (savedRun, error) {
 	if decoder.Decode(&extra) != io.EOF {
 		return savedRun{}, fmt.Errorf("Trailing journal data")
 	}
+	if data["layout"] != nil && data["layout"] != "jsonl-v1" {
+		return savedRun{}, fmt.Errorf("Unsupported audit layout")
+	}
 	if data["schema_version"] != json.Number("4") {
 		return savedRun{}, fmt.Errorf("Unsupported journal schema")
 	}

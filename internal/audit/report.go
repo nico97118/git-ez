@@ -181,7 +181,7 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 					}
 					r.line("Agent session: %s; status %s; model requests %s; tool calls %s", sessionPath, text(session["status"]), text(session["model_calls"]), text(session["tool_calls"]))
 					if session["runtime"] == "genkit" {
-						if _, err := read(root, sessionPath+"/session.json", metadataLimit); err != nil {
+						if _, err := group(root, session, "sessions.jsonl").read("session.json", metadataLimit); err != nil {
 							r.line("Agent session summary unavailable or incomplete.")
 						}
 					}
@@ -206,7 +206,8 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 		}
 		if directory, ok := a["artifacts"].(string); ok {
 			r.line("Proposal evidence: %s", directory)
-			if raw, err := read(root, directory+"/diff-capture.json", metadataLimit); err == nil {
+			evidence := group(root, a, "proposals.jsonl")
+			if raw, err := evidence.read("diff-capture.json", metadataLimit); err == nil {
 				var capture map[string]any
 				if json.Unmarshal(raw, &capture) == nil && capture["truncated"] == true {
 					r.line("Incomplete proposal diff capture; this is not complete approval evidence.")
@@ -214,9 +215,22 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 			}
 			worktree := func() {
 				r.line("Proposed worktree diff:")
-				r.artifact(root, directory+"/worktree.diff", verbose)
+				if evidence.record == nil && evidence.err == nil {
+					r.artifact(root, directory+"/worktree.diff", verbose)
+					return
+				}
+				raw, err := evidence.read("worktree.diff", 64<<20)
+				if err != nil {
+					r.line("Capture unavailable.")
+					return
+				}
+				if !verbose && len(raw) > 8192 {
+					raw = raw[:8192]
+					r.line("[Preview truncated]")
+				}
+				r.line("%s", string(raw))
 			}
-			raw, e := read(root, directory+"/files.json", metadataLimit)
+			raw, e := evidence.read("files.json", metadataLimit)
 			if e != nil {
 				worktree()
 				r.line("File capture unavailable.")
@@ -246,7 +260,7 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 						}
 						if patch := object(file["patch"]); len(patch) > 0 {
 							r.line("Proposed change to %s (base %s):", text(file["path"]), text(patch["base"]))
-							if raw, ok := proposalPatch(root, directory, patch); ok {
+							if raw, ok := proposalPatch(evidence, patch); ok {
 								if verbose || len(raw) <= 4096 {
 									r.line("%s", raw)
 								} else {
@@ -256,7 +270,7 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 								r.line("Proposal patch unavailable or changed.")
 							}
 						} else if reference, ok := file["artifact"].(string); ok {
-							if _, err := read(root, directory+"/"+reference, 0); err != nil {
+							if _, err := evidence.read(reference, 0); err != nil {
 								r.line("File artifact unavailable or unsafe: %s", reference)
 							}
 						} else if file["state"] == "file" {
@@ -371,6 +385,7 @@ func (r *report) walk(root *os.Root, prefix string) {
 // Expand one session at a time. Oversized literal records stay streamable.
 func (r *report) events(source io.Reader) {
 	var messages journal.Messages
+	var sessionID string
 	in := bufio.NewReader(source)
 	remaining := int64(archiveLimit)
 	for r.err == nil {
@@ -404,6 +419,13 @@ func (r *report) events(source io.Reader) {
 			continue
 		}
 		raw := bytes.TrimSuffix(line.Bytes(), []byte{'\n'})
+		var header struct {
+			ID string `json:"session_id"`
+		}
+		if json.Unmarshal(raw, &header) == nil && header.ID != sessionID {
+			messages = journal.Messages{}
+			sessionID = header.ID
+		}
 		expanded, err := messages.Expand(raw)
 		if err != nil || !json.Valid(raw) {
 			r.line("Malformed or incomplete event evidence: events.jsonl")

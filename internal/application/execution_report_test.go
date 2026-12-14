@@ -4,9 +4,11 @@
 package application_test
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/json"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -274,4 +276,44 @@ func roundTripAuditArchive(t *testing.T, app application.Application, repo, id s
 		}
 	}
 	return report
+}
+
+func TestResolveSuccessMatchesJournal(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	text := "combined\n"
+	app := application.Application{Version: "test", Resolver: &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Combine both intentions", Confidence: .95}}}
+	var out, diagnostics bytes.Buffer
+	code := cli.RunCLI(context.Background(), []string{"resolve", "-y", "--repo", g.Dir}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+	if code != 0 {
+		t.Fatal(code, diagnostics.String())
+	}
+	report := readExecutionReport(t, app, g.Dir, "--latest")
+	if report.AuditPath == nil {
+		t.Fatal("missing journal")
+	}
+	archive, err := zip.OpenReader(*report.AuditPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer archive.Close()
+	raw, err := fs.ReadFile(&archive.Reader, "run.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var run struct {
+		Summary journal.Summary `json:"execution_summary"`
+	}
+	if err := json.Unmarshal(raw, &run); err != nil {
+		t.Fatal(err)
+	}
+	result := report.Summary.Outcome
+	if run.Summary.Outcome != result {
+		t.Fatalf("journal %+v, report %+v", run.Summary.Outcome, result)
+	}
+	if result.Status != "success" || result.IntegrationCompleted || result.Failure != nil {
+		t.Fatalf("outcome %+v, failure %+v", result, result.Failure)
+	}
 }

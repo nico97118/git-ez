@@ -115,11 +115,6 @@ func saveExecution(parent context.Context, q cli.Request, data reportData, metri
 		}
 	}
 	report.Summary = metrics.Finalize(id, result.Integrated, code, operationErr)
-	// The CLI can complete a native step successfully while Git still has
-	// work to do. In particular, resolve only stages the resolution.
-	if code == 0 && operationErr == nil {
-		report.Summary.Outcome.Status = "success"
-	}
 	if data.secret != "" {
 		redact := func(value string) string { return strings.ReplaceAll(value, data.secret, "<redacted>") }
 		report.Summary.Model.ConfiguredModel = redact(report.Summary.Model.ConfiguredModel)

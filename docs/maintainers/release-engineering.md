@@ -112,27 +112,37 @@ takes artifacts only from its own build and qualification jobs.
    `python3 scripts/release_candidate.py --prepare-changelog YYYY-MM-DD`
    on the release branch before merging. The release PR contains only the
    manifest and changelog.
-3. Merge the PR. After **Main CI** succeeds, **Release engineering** checks
-   the source SHA, merged PR identity, manifest and changelog. It builds the
-   candidate with its final version and runs all existing native release gates,
-   including the native macOS ARM suites and archive checks. Intel macOS remains
-   a build and static verification target. Ordinary merges do not stage releases.
-4. Approve the `release-staging` environment to create the tag and fill the
-   draft. The tag must resolve to the qualified commit. Existing draft assets
-   must match the qualified bytes before missing files are uploaded. The upload
-   is downloaded and verified against the complete checksum inventory.
-5. Approve the separate `release` environment to publish the same verified
-   draft. If publication moves to another date, correct the changelog date on
-   `main` to match the published release. Prereleases remain outside GitHub's
-   latest stable release and the stable Homebrew tap workflow.
+3. Merge the PR. With staging enabled, **Main CI** looks up the merged bot PR
+   after the Linux smoke test. A match calls **Release engineering** in the
+   same run. It rechecks the exact merge SHA, bot identity, labels, file list,
+   manifest and changelog. The successful `Landed commit smoke` job for a push
+   of this SHA to `main` is the prerequisite. Keep that job name in sync with
+   `scripts/release_candidate.py`. Waiting for the entire caller would deadlock.
+4. Packaging and native qualification run in parallel, including macOS ARM
+   tests and archive checks. Intel macOS uses compilation and static checks.
+   When both paths succeed, the `stage` job uses `release-staging` to create the tag and fill
+   the draft. It verifies the tag target, compares existing assets before
+   uploading missing files and verifies the downloaded checksum inventory.
+5. Review the draft, its target, release notes, assets and prerelease flag.
+   With `RELEASE_PUBLICATION_ENABLED` unset or false, publish the reviewed
+   draft manually in GitHub Releases. This path needs no `release` deployment
+   and does not trigger the automatic Homebrew update. With publication enabled,
+   the `publish` job uses the `release` environment to reverify and publish
+   that draft. Prereleases stay outside the stable Homebrew path.
+   If publication moves to another date, correct the changelog date on `main`.
 
 ### Activation and recovery
 
-Set up reviewers for `release-staging` and `release` before enabling release
-automation. Restrict both environments to the default branch and retain the
-existing branch protection rules. Establish **Conventional PR title** as a
-required check after verifying that it runs on Release Please PRs. Keep squash
-and rebase enabled and disable merge commits when configuring linear history.
+Environment names alone do not enforce approvals. Configure required reviewers
+and restrict `release-staging` to `main` before automating draft creation.
+For automated publication, configure reviewers on `release` and allow `main`
+there too. A tags-only rule blocks this job because creating a tag does not
+change the workflow ref. The optional Homebrew tap PR also uses `release`.
+See [Homebrew setup](homebrew-tap.md) for manual tag dispatch.
+
+Keep the existing required CI checks and add **Conventional PR title** after
+verifying it runs on Release Please PRs. Keep squash and rebase enabled and
+disable merge commits when configuring linear history.
 
 Allow GitHub Actions to create pull requests in the repository settings.
 Release Please uses the repository's `GITHUB_TOKEN` and creates the PR as
@@ -144,15 +154,15 @@ PR if GitHub puts them in an approval-required state. Enable
 review of the environment settings. With staging disabled, a manual dispatch
 with `stage=true` rehearses candidate selection and qualification without
 creating a tag or draft. `RELEASE_PUBLICATION_ENABLED` enables the
-separate protected publication job. A merge alone grants neither approval.
+separate publication job. Verify the environment rules before enabling it.
 Release Please pauses while the version in the manifest has yet to be published.
 After publishing, a manual Release Please dispatch can refresh the next PR.
 
 For runner failures, rerun failed jobs in the same qualification run. For an
 incomplete draft, rerun staging in that same run to reuse the original build
 and its provenance. Release assets are retained for 30 days. A new
-`workflow_dispatch` with `stage=true` on `main` rechecks the merged PR and Main
-CI and starts a fresh qualification. Use it when no draft assets need to be
+`workflow_dispatch` with `stage=true` on `main` rechecks the merged PR and the successful
+smoke job and starts a fresh qualification. Use it when no draft assets need to be
 reused. If previously uploaded files differ from a fresh build, the workflow
 fails before uploading missing files. It does not replace assets or move tags.
 

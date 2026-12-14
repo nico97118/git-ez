@@ -6,19 +6,26 @@ standard/extended profile to maintain.
 
 ## Workflow triggers
 
-- **CI** runs on PRs into `main` and on manual dispatch. New revisions cancel
-  only superseded runs of the same PR.
-- **Main CI** runs on pushes to `main`. It validates Actions workflows, compiles
-  Linux amd64 and runs a version smoke check against the landed SHA.
-- **Release engineering** qualifies the exact eligible release merge after
-  successful Main CI, or a full SHA selected for manual qualification.
-  Release qualification uses the reusable CI workflow and adds native Apple silicon qualification.
+| Event | Checks and follow-up |
+|---|---|
+| PR into `main` | **CI** checks the merge SHA. **Pull request title** checks Conventional Commits and validates curated notes on the repository's Release Please branch. |
+| PR edit | The title check runs again. Superseded title and CI runs are cancelled independently per PR. |
+| Push to `main` | **Main CI** validates workflows, builds Linux amd64 and runs the CLI version check. **Release Please** independently refreshes the version PR when enabled and the previous version is published. |
+| Release Please merge | With staging enabled, the smoke job identifies the bot PR for the exact push SHA. Only a match calls **Release engineering** inside **Main CI**. |
+| Manual CI | Full PR coverage at the selected SHA. |
+| Manual Release engineering | Qualify a full SHA, or request staging from `main` with the same eligibility checks as automatic staging. |
+| Stable publication | Optional Homebrew preparation after automated publication, or manual dispatch for an already published stable tag. |
+
+Ordinary pushes can show a skipped release job inside Main CI. They create
+no separate Release engineering run. Look in Main CI for automatic packaging
+logs, approvals and artifacts. Manual release runs remain under Release engineering.
 
 ## Documentation-only pull requests
 
-PR CI uses a lightweight check when every changed path is recognized prose or
-an existing static website file. It checks local documentation links, site
-resources under the Pages prefix and JavaScript syntax. The required quality
+The quality job always checks documentation links, Pages resources, JavaScript
+syntax and terminal playback, including mixed code and documentation changes.
+PRs limited to recognized prose or changes to listed website files (including
+the terminal player) skip the remaining expensive checks. The required quality
 check still reports the result, and the native, dependency and compilation jobs
 keep their existing names so GitHub can record them as skipped.
 
@@ -34,7 +41,7 @@ release qualification and Main CI keep their existing coverage.
 
 | Job | Checks |
 |---|---|
-| Code quality and workflow syntax | Formatting, module tidy, pinned actionlint, shell/Python syntax |
+| Code quality and workflow syntax | Documentation and website checks, formatting, module tidy, pinned actionlint, shell/Python syntax |
 | Dependency integrity and vulnerabilities | Module verification and pinned govulncheck |
 | Native Linux/macOS matrix | Git/toolchain verification, native vet, one complete verbose Go test invocation, one complete verbose race invocation, native CLI build, four focused CLI scenarios and native installer/manual qualification |
 | Compatibility Linux amd64 / Git 2.38.0 | Official source archive with pinned SHA-256, isolated installation and exact executable verification, native vet, complete normal/race Go suites and the same installed CLI/installer checks |
@@ -46,8 +53,9 @@ platform that runs native tests because production source selection differs by O
 PRs run natively on Linux amd64/arm64 and the FreeBSD amd64 VM. Both macOS
 architectures are compile-checked with all six production targets on PRs.
 Release engineering enables native Apple silicon checks via `include_macos_arm`.
-SHA pins, read-only permissions and failure diagnostics are retained. The Linux
-matrix uses `fail-fast: false`.
+SHA pins, read-only permissions and failure diagnostics are retained.
+The Linux and macOS jobs, including Git 2.38, share the same named steps
+through a YAML anchor. Only `git-minimum` installs and verifies the isolated Git.
 
 The minimum-Git job adds one Linux amd64 runner with a 40-minute budget, without
 expanding the native platform matrix. It is part of the reusable workflow required
@@ -107,7 +115,7 @@ See [CONTRIBUTING](../../CONTRIBUTING.md). No tracked development hooks are adde
 
 ## Release gates and hosted validation
 
-Manual CI dispatch runs the same native checks as PR CI. Release engineering
+Manual CI dispatch runs the same native checks as full PR CI. Release engineering
 calls this reusable workflow with the exact packaged commit and
 `include_macos_arm: true`, with the shared Go cache disabled. Native archive
 installation on Apple silicon remains a separate release-only check. The Intel

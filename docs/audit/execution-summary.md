@@ -139,3 +139,13 @@ when present. The working tree and index remain in their current state. See the
 An interactive answer is retained in the corresponding arbitration record as
 `response.terminal_user_instruction` with disposition `answered`. Abandoning
 the prompt records disposition `abandoned` and an interrupted execution.
+
+## Conflict evidence
+
+Each assisted stop assigns a separate conflict ID to each path. The manifest
+records the index stages (1 base, 2 ours, 3 theirs) and a filtered preimage
+digest. Before resolution, `conflict-NNNN.diff` contains the observed marker
+blocks or a comparison of the two stages for a markerless conflict. When
+the selected proposal covers all blocks, its unified diff against the observed
+file replaces the excerpt. Otherwise a separate `selected-NNNN.diff` preserves
+the comparison. Selection alone does not establish staging or integration.

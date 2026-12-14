@@ -1,0 +1,177 @@
+// SPDX-FileCopyrightText: 2026 git-ez contributors
+// SPDX-License-Identifier: GPL-3.0-only
+
+package engine
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/resolver"
+)
+
+// Keep whole marker blocks, including common lines that a diff may omit.
+// Spans index the original string and only live for the current stop.
+func markerBlocks(c resolver.Conflict) []string {
+	if c.Marked == nil || c.MarkerSize <= 0 {
+		return nil
+	}
+	start, end := strings.Repeat("<", c.MarkerSize), strings.Repeat(">", c.MarkerSize)
+	var blocks []string
+	offset, begin := 0, -1
+	for line := range strings.SplitAfterSeq(*c.Marked, "\n") {
+		if begin < 0 && strings.HasPrefix(line, start) {
+			begin = offset
+		}
+		offset += len(line)
+		if begin >= 0 && strings.HasPrefix(line, end) {
+			blocks = append(blocks, (*c.Marked)[begin:offset])
+			begin = -1
+		}
+	}
+	if begin >= 0 {
+		blocks = append(blocks, (*c.Marked)[begin:])
+	}
+	return blocks
+}
+
+// Only compare admitted bytes. No checkout, external diff driver or repository
+// attributes should be involved in reconstructing the observed conflict.
+func (s *session) evidenceDiff(before, after *string) (string, error) {
+	dir, err := os.MkdirTemp("", "git-ez-diff-")
+	if err != nil {
+		return "", err
+	}
+	defer os.RemoveAll(dir)
+	names := []string{"before", "after"}
+	for i, p := range []*string{before, after} {
+		if p == nil {
+			names[i] = "/dev/null"
+			continue
+		}
+		if err = os.WriteFile(filepath.Join(dir, names[i]), []byte(*p), 0600); err != nil {
+			return "", err
+		}
+	}
+	if before == nil && after == nil {
+		return "", nil
+	}
+	g := s.engine.Git
+	g.Dir = dir
+	result, err := g.Run(s.ctx, "diff", "--no-index", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "-U3", "--", names[0], names[1])
+	if err != nil {
+		return "", err
+	}
+	if result.ExitCode > 1 || result.ExitCode < 0 {
+		return "", stopped("Cannot compare conflict evidence")
+	}
+	return string(result.Stdout), nil
+}
+
+func (s *session) writeConflict(record map[string]any, kind, content string) error {
+	name := fmt.Sprintf("conflict-%04d.diff", record["number"])
+	j := s.journal
+	filtered := j.Redact([]byte(content))
+	if err := j.Write(name, []byte(content)); err != nil {
+		return err
+	}
+	record["evidence"] = map[string]any{"file": name, "kind": kind, "bytes": len(filtered), "redacted": string(filtered) != content, "sha256": fmt.Sprintf("%x", sha256.Sum256(filtered))}
+	return s.verifyConflict(record)
+}
+
+func (s *session) verifyConflict(record map[string]any) error {
+	m := record["evidence"].(map[string]any)
+	raw, err := s.journal.Window(m["file"].(string), 0, int64(m["bytes"].(int))+1)
+	if err != nil {
+		return err
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(raw)) != m["sha256"] {
+		return failure.New(failure.Audit, "Conflict evidence changed")
+	}
+	return nil
+}
+
+func (s *session) initialConflict(record map[string]any, c resolver.Conflict, stages map[int]git.Stage) error {
+	record["stages"] = stages
+	record["marker_size"] = c.MarkerSize
+	record["worktree_present"] = c.Marked != nil
+	if c.Marked != nil {
+		record["initial_sha256"] = fmt.Sprintf("%x", sha256.Sum256(s.journal.Redact([]byte(*c.Marked))))
+	}
+	blocks := markerBlocks(c)
+	if len(blocks) > 0 {
+		return s.writeConflict(record, "markers", strings.Join(blocks, "\n"))
+	}
+	delta, err := s.evidenceDiff(c.Ours, c.Theirs)
+	if err != nil {
+		return err
+	}
+	return s.writeConflict(record, "stages", delta)
+}
+
+// Only replace the initial excerpt if the selected patch still accounts for
+// each line of every block, including repeated markers and context lines.
+func coversBlocks(delta string, blocks []string) bool {
+	var old bytes.Buffer
+	hunk := false
+	for line := range strings.SplitAfterSeq(delta, "\n") {
+		if strings.HasPrefix(line, "@@ ") {
+			hunk = true
+			old.WriteByte(0)
+			continue
+		}
+		if hunk && (strings.HasPrefix(line, "-") || strings.HasPrefix(line, " ")) {
+			old.WriteString(line[1:])
+		}
+	}
+	remaining := old.String()
+	for _, block := range blocks {
+		_, tail, ok := strings.Cut(remaining, block)
+		if !ok {
+			return false
+		}
+		remaining = tail
+	}
+	return len(blocks) > 0
+}
+
+func (s *session) selectedConflicts(stop resolver.Stop, files []fileEvidence, records map[string]map[string]any, review map[string]any) error {
+	selected := map[string]*string{}
+	for _, f := range files {
+		selected[f.Path] = f.Content
+	}
+	for _, c := range stop.Conflicts {
+		record := records[c.Path]
+		if err := s.verifyConflict(record); err != nil {
+			return err
+		}
+		after, ok := selected[c.Path]
+		if !ok {
+			return stopped("Missing proposed conflict path")
+		}
+		patch, err := s.evidenceDiff(c.Marked, after)
+		if err != nil {
+			return err
+		}
+		if coversBlocks(patch, markerBlocks(c)) {
+			if err = s.writeConflict(record, "resolution", patch); err != nil {
+				return err
+			}
+		} else {
+			// Markerless and partially resolved paths need both comparisons.
+			if err = s.journal.Write(fmt.Sprintf("selected-%04d.diff", record["number"]), []byte(patch)); err != nil {
+				return err
+			}
+			record["selected_diff"] = fmt.Sprintf("selected-%04d.diff", record["number"])
+			record["selected_sha256"] = fmt.Sprintf("%x", sha256.Sum256(s.journal.Redact([]byte(patch))))
+		}
+		record["review_id"] = review["id"]
+	}
+	return s.journal.Save()
+}

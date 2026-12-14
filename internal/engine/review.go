@@ -732,6 +732,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return err
 			}
 			if action == review.ProposalAccept {
+				if e = s.selectedConflicts(stop, files, records, record); e != nil {
+					return e
+				}
 				record["application"] = "staging_failed"
 				if e = s.stageProposal(selected, files); e != nil {
 					return e

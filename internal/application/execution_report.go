@@ -6,11 +6,13 @@ package application
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
+	"github.com/nico97118/git-ez-go/internal/audit"
 	"github.com/nico97118/git-ez-go/internal/cli"
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
@@ -47,9 +49,7 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	code, err := a.execute(ctx, q, streams, &data)
 	exitCode := cli.ExecutionExitCode(q, code, err)
 
-	publishCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
-	defer cancel()
-	id, publishErr := saveExecution(publishCtx, q, data, metrics, exitCode, err)
+	id, publishErr := saveExecution(ctx, q, data, metrics, exitCode, err, streams.Err)
 	if publishErr != nil {
 		fmt.Fprintln(streams.Err, "git-ez: Warning: could not publish the execution report ("+review.SafeText(publishErr.Error())+").")
 		if data.result.Directory != "" {
@@ -78,7 +78,9 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	return code, err
 }
 
-func saveExecution(ctx context.Context, q cli.Request, data reportData, metrics *journal.Execution, code int, operationErr error) (string, error) {
+func saveExecution(parent context.Context, q cli.Request, data reportData, metrics *journal.Execution, code int, operationErr error, warnings io.Writer) (string, error) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 2*time.Second)
+	defer cancel()
 	g, err := git.New(q.Repo)
 	if err != nil {
 		return "", err
@@ -126,7 +128,14 @@ func saveExecution(ctx context.Context, q cli.Request, data reportData, metrics 
 			report.Summary.LLM.Models[i] = redact(model)
 		}
 	}
-	if err := journal.PublishExecutionReport(gitdir, report); err != nil {
+	if parent.Err() == nil && report.AuditPath != nil && !failure.IsKind(operationErr, failure.Cleanup) {
+		archiveCtx, stop := context.WithTimeout(parent, 30*time.Second)
+		defer stop()
+		err = audit.Publish(archiveCtx, gitdir, report, warnings)
+	} else {
+		err = journal.PublishExecutionReport(gitdir, report)
+	}
+	if err != nil {
 		return "", err
 	}
 	return id, nil

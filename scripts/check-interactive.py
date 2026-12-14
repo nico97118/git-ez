@@ -7,6 +7,18 @@ p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required
 binary=a.binary.resolve();results=[]
 sgr = re.compile(rb'\x1b\[([0-9;:]*)m')
 
+def manifests(directory, interrupted=False):
+    audits = directory / '.git/ez/audits'
+    if interrupted:
+        return list(audits.glob('*/run.json'))
+    archive, = audits.glob('*/evidence.audit')
+    assert {p.name for p in archive.parent.iterdir()} == {'report.json', 'evidence.audit'}
+    root = zipfile.Path(archive)
+    assert root.root.testzip() is None
+    assert not any(name.startswith('analysis-') or '/event-' in name or '/command-' in name
+                   for name in root.root.namelist())
+    return [root / 'run.json']
+
 def section(raw, span):
     start = span['offset']
     value = raw[start:start + span['length']]
@@ -452,7 +464,7 @@ if command:
      assert 'Review revision 2 · shipping.txt' in presentation and 'Review revision 3 · shipping.txt' in presentation, presentation
      warning = 'Before edits · Model: fixture · Reported confidence: 95% · below 99% auto threshold'
      assert presentation.count(warning) == (2 if provider == 'ollama' else 0), presentation
-     runs = list((directory / '.git/ez/audits').glob('*/run.json'))
+     runs = manifests(directory)
      assert len(runs) == 1, runs
      records = json.loads(runs[0].read_text())['reviews']
      assert [record['application'] for record in records] == ['not_staged', 'not_staged', 'staged'], records
@@ -538,7 +550,7 @@ if command:
       assert file.read_bytes()==b'combined\n' and git('status','--porcelain')=='',(provider,presentation)
      else:
       assert git('ls-files','--stage','-z')==index,(provider,presentation)
-     records=list((directory/'.git/ez/audits').glob('*/run.json'));assert len(records)==1,records
+     records=manifests(directory);assert len(records)==1,records
      run=json.loads(records[0].read_text())
      assert len(run['arbitrations'])==1 and run['arbitrations'][0]['origin']=='analysis',run
      assert run['arbitrations'][0]['disposition']==('answered' if success else 'abandoned'),run
@@ -617,11 +629,11 @@ if command:
     else:
      assert file.read_text()=='combined\n' and git('ls-files','--stage','-z')==index,(provider,action,file.read_bytes(),index,git('ls-files','--stage','-z'),result.stdout,result.stderr)
      assert 'left in their current state' in presentation,presentation
-    records=list((directory/'.git/ez/audits').glob('*/run.json'));assert len(records)==1;run=json.loads(records[0].read_text());reviews=run['reviews'];assert len(reviews)==(2 if action in ('revise','validation') else 1)
+    records=manifests(directory,action=='interrupt');assert len(records)==1;run=json.loads(records[0].read_text());reviews=run['reviews'];assert len(reviews)==(2 if action in ('revise','validation') else 1)
     if action!='interrupt':
      run_id=handoff.read_text().strip();assert run_id==run['id']
      report=json.loads(git('ez','audit',run_id,'show','--format=json'));summary=report['execution_summary']
-     assert pathlib.Path(report['audit_path']).resolve()==records[0].resolve(),report
+     assert pathlib.Path(report['audit_path']).resolve()==pathlib.Path(records[0].root.filename).resolve(),report
      assert summary['execution_id']==run_id and summary['outcome']['exit_code']==result.returncode,report
      assert summary['outcome']['integration_completed']==success and summary['conflicts']['resolved_by_llm']==int(success),report
      assert summary['llm']['model_calls']==len(requests),report
@@ -639,7 +651,7 @@ if command:
       raw=(audit_dir/session['artifacts']/'events.jsonl').read_bytes();assert raw.endswith(b'\n')
      events=[json.loads(line) for line in raw.split(b'\n')[:-1]]
      assert [event['sequence'] for event in events]==list(range(1,len(events)+1))
-     assert not list(audit_dir.rglob('event-*.json')) and not list(audit_dir.rglob('command-*.std*'))
+     if action=='interrupt':assert not list(audit_dir.rglob('event-*.json')) and not list(audit_dir.rglob('command-*.std*'))
     if action=='accept':
      archive=root/(provider+'.audit')
      git('ez','audit',run_id,'export','--output',str(archive))
@@ -647,7 +659,8 @@ if command:
      assert json.loads(offline.stdout)['execution_summary']['execution_id']==run_id
      detail=subprocess.run([str(binary),'audit','conflicts','1','--path',str(archive),'--format=json'],cwd=root,env=env,capture_output=True,text=True,check=True)
      assert json.loads(detail.stdout)['detail']['analyses'],detail.stdout
-     assert (audit_dir/'analysis.jsonl').is_file() and not list(audit_dir.glob('analysis-*.jsonl'))
+     assert (audit_dir/'analysis.jsonl').is_file()
+     assert archive.read_bytes()==pathlib.Path(report['audit_path']).read_bytes()
      with zipfile.ZipFile(archive) as exported:
       captured=[]
       for session in sessions:

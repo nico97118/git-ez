@@ -201,3 +201,24 @@ func TestMirroredLifecycleStreamsKeepCapturesAndNativeStatus(t *testing.T) {
 		t.Fatal(result, err, out.String(), diagnostics.String())
 	}
 }
+
+func TestIndexEntryDecoding(t *testing.T) {
+	raw := []byte("s 160000 abc 0\tpath\tname\x00100644 def 2\tother\x00")
+	var entries []git.IndexEntry
+	for entry, err := range git.IndexEntries(raw) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		entries = append(entries, entry)
+	}
+	if len(entries) != 2 || entries[0].Tag != 's' || entries[0].Path != "path\tname" || entries[0].Mode != "160000" || entries[1].Number != 2 || entries[1].OID != "def" {
+		t.Fatal(entries)
+	}
+	for _, bad := range []string{"100644 abc 4\tpath", "100644 abc x\tpath", "broken"} {
+		for _, err := range git.IndexEntries([]byte(bad)) {
+			if err == nil {
+				t.Fatal(bad)
+			}
+		}
+	}
+}

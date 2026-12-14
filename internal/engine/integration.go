@@ -17,25 +17,15 @@ import (
 )
 
 type Plan struct {
-	BaseOID          string `json:"base_oid"`
-	UpstreamOID      string `json:"upstream_oid"`
-	SelectionOID     string `json:"selection_oid"`
-	BaseSource       string `json:"base_source"`
-	Reapply          bool   `json:"reapply_cherry_picks"`
-	ForkEnabled      bool   `json:"fork_enabled"`
-	ForkOID          string `json:"fork_oid,omitempty"`
-	ForkRef          string `json:"fork_ref,omitempty"`
-	ForkDiagnostic   string `json:"-"`
-	ForkStatus       string `json:"fork_status"`
-	RequiresSequence bool   `json:"requires_sequence"`
+	BaseOID, UpstreamOID, SelectionOID, ForkOID string
+	Reapply, RequiresSequence                   bool
 }
 
 func (s *session) planRebase() (*Plan, error) {
 	q := s.request
-	p := &Plan{BaseOID: s.target.OID, UpstreamOID: s.target.OID, BaseSource: "upstream", ForkStatus: "disabled"}
+	p := &Plan{BaseOID: s.target.OID, UpstreamOID: s.target.OID}
 	if s.onto.OID != "" {
 		p.BaseOID = s.onto.OID
-		p.BaseSource = "onto"
 	}
 	if q.Rebase.KeepBase == options.Enabled {
 		r, e := s.engine.Git.Run(s.ctx, "merge-base", "--all", s.target.OID, s.before)
@@ -47,7 +37,6 @@ func (s *session) planRebase() (*Plan, error) {
 			return nil, bad("--keep-base requires exactly one merge base with the upstream")
 		}
 		p.BaseOID = bases[0]
-		p.BaseSource = "merge-base"
 	}
 	cfg, e := s.engine.Git.Run(s.ctx, "config", "--bool", "--get", "rebase.forkPoint")
 	if e != nil {
@@ -61,7 +50,6 @@ func (s *session) planRebase() (*Plan, error) {
 		p.UpstreamOID = p.BaseOID
 	}
 	if q.Rebase.ForkPoint == options.Enabled {
-		p.ForkEnabled = true
 		ref, e := s.pin(q.Target, true)
 		if e != nil {
 			return nil, e
@@ -69,22 +57,18 @@ func (s *session) planRebase() (*Plan, error) {
 		if ref.Reference == "" {
 			return nil, bad("--fork-point requires a named upstream reference")
 		}
-		p.ForkRef = ref.Reference
-		r, e := s.engine.Git.Run(s.ctx, "merge-base", "--fork-point", p.ForkRef, s.before)
+		r, e := s.engine.Git.Run(s.ctx, "merge-base", "--fork-point", ref.Reference, s.before)
 		if e != nil {
 			return nil, e
 		}
 		if r.ExitCode > 1 {
 			return nil, bad("Cannot determine fork point")
 		}
-		p.ForkStatus = "fallback"
-		p.ForkDiagnostic = strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�"))
 		if r.ExitCode == 0 {
 			p.ForkOID, e = s.engine.Git.CommitOID(s.ctx, strings.TrimSpace(string(r.Stdout)))
 			if e != nil {
 				return nil, e
 			}
-			p.ForkStatus = "found"
 		}
 	}
 	return p, nil
@@ -134,7 +118,6 @@ func (s *session) setupRerere() error {
 		}
 		s.rerere = strings.TrimSpace(string(r.Stdout)) == "true"
 	}
-	s.journal.View["rerere_autoupdate_effective"] = s.rerere
 	return s.journal.Save()
 }
 func (s *session) step(editor string, files []*os.File, args ...string) (process.Result, error) {
@@ -327,7 +310,6 @@ func (s *session) integrate(resumed bool) error {
 				if err != nil {
 					return err
 				}
-				s.journal.View["empty_commits"] = appendRecord(s.journal.View["empty_commits"], map[string]any{"commit": replay, "policy": q.Rebase.Empty})
 				if err = s.journal.Save(); err != nil {
 					return err
 				}
@@ -450,7 +432,6 @@ func (s *session) initialRebase() (process.Result, error) {
 	if _, e = channel.Seek(0, 0); e != nil {
 		return process.Result{}, e
 	}
-	s.journal.View["rebase_sequence"] = map[string]any{"status": "pending", "artifact": "rebase-todo.txt", "limit_bytes": capture.Limit}
 	if e = s.journal.Save(); e != nil {
 		return process.Result{}, e
 	}
@@ -463,7 +444,6 @@ func (s *session) initialRebase() (process.Result, error) {
 	}
 	capture.Secrets = nil
 	s.capture = &capture
-	s.journal.View["rebase_sequence"] = map[string]any{"status": capture.Phase, "artifact": "rebase-todo.txt", "digest_artifact": "rebase-todo.txt.sha256", "metadata_artifact": "rebase-todo.txt.capture.json", "source_bytes": capture.SourceBytes, "source_sha256": capture.SourceHash, "sha256": capture.Hash, "redacted": capture.Redacted}
 	if e = s.journal.JSON("rebase-todo.txt.capture.json", map[string]any{"source_bytes": capture.SourceBytes, "source_sha256": capture.SourceHash, "retained_sha256": capture.Hash, "redacted": capture.Redacted}); e != nil {
 		return r, e
 	}
@@ -497,17 +477,6 @@ func (s *session) rebaseAction() (string, error) {
 		break
 	}
 	return "", stopped("Cannot determine current autosquash action")
-}
-
-func (p *Plan) MarshalJSON() ([]byte, error) {
-	fork := map[string]any{"enabled": p.ForkEnabled, "oid": nullable(p.ForkOID), "source_ref": nullable(p.ForkRef), "status": p.ForkStatus}
-	if p.ForkDiagnostic != "" {
-		fork["diagnostic"] = p.ForkDiagnostic
-	}
-	if p.ForkStatus == "fallback" {
-		fork["reason"] = "No usable reflog fork point; retaining the pinned replay boundary."
-	}
-	return json.Marshal(map[string]any{"base_oid": p.BaseOID, "base_source": p.BaseSource, "upstream_oid": p.UpstreamOID, "selection_oid": p.SelectionOID, "requires_sequence": p.RequiresSequence, "reapply_cherry_picks": p.Reapply, "fork_point": fork})
 }
 
 // The first editor invocation belongs to the resolved replay. Git may also

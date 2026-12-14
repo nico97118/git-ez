@@ -39,7 +39,11 @@ preserves the revision snapshot for inspection. Exchange of proposals during
 interactive review can reset the tracked conflict state between attempts. Ending
 assistance leaves the current worktree and index as they are.
 `internal/journal` separates transient engine safety checkpoints from
-atomic schema-4 LLM evidence. Native engine command streams are not audit events;
+atomic schema-4 LLM evidence. A private checkpoint stores only its scope, ID
+and status. Each atomic write still checks directory ownership and storage
+availability. The engine keeps Git options and the replay plan in memory.
+Sequence captures remain separate and retain their verification checks.
+Native engine command streams are not audit events;
 Git commands initiated by the LLM are. Proposed, accepted, staged and integrated
 are distinct states. Failed and interrupted attempts remain inspectable. Mandatory
 proposal evidence precedes staging. After the stop, the engine verifies captured

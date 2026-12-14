@@ -19,26 +19,10 @@ const (
 )
 
 func (t Toggle) Present() bool { return t != Unspecified }
-func (t Toggle) Nullable() any {
-	if t == Unspecified {
-		return nil
-	}
-	return t == Enabled
-}
 
 type Signing struct {
 	Policy Toggle
 	Key    string
-}
-
-func (s Signing) Nullable() any {
-	if s.Policy == Unspecified {
-		return nil
-	}
-	if s.Policy == Disabled {
-		return false
-	}
-	return s.Key
 }
 
 type Rebase struct {

@@ -317,3 +317,33 @@ func TestResolveSuccessMatchesJournal(t *testing.T) {
 		t.Fatalf("outcome %+v, failure %+v", result, result.Failure)
 	}
 }
+
+func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	for _, check := range []string{"true", "false"} {
+		t.Run(check, func(t *testing.T) {
+			g := testutil.Conflicted(t)
+			testutil.Must(t, g, "merge", "--abort")
+			testutil.Must(t, g, "config", "ez.model", "fixture")
+			testutil.Must(t, g, "config", "ez.validationAttempts", "1")
+			text := "combined\n"
+			app := application.Application{Version: "test", Resolver: &testutil.FakeResolver{
+				Edits:    map[string]*string{"file.txt": &text},
+				Decision: resolver.Decision{Rationale: "Combine both intentions", Confidence: .95},
+			}}
+			var out, diagnostics bytes.Buffer
+			streams := cli.Streams{In: strings.NewReader("q\n"), Out: &out, Err: &diagnostics}
+			args := []string{"merge", "feature", "--repo", g.Dir, "--ui=plain", "--check", check}
+			if code := cli.RunCLI(context.Background(), args, "test", streams, app); code == 0 {
+				t.Fatal("expected interrupted review")
+			}
+			report := readExecutionReport(t, app, g.Dir, "--latest")
+			counts := report.Summary.Validation
+			if report.FinalValidation != "not_reached" || report.Summary.Outcome.Status != "interrupted" || counts.Executions != 1 ||
+				(check == "true" && counts.Passed != 1) || (check == "false" && counts.Failed != 1) {
+				t.Fatalf("report %+v, diagnostics %s", report, diagnostics.String())
+			}
+		})
+	}
+}

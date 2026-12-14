@@ -353,25 +353,20 @@ func (s *session) verifyPins() error {
 	return nil
 }
 func (s *session) startJournal() error {
-	common, e := s.engine.Git.CommonDir(s.ctx)
-	if e != nil {
-		return e
-	}
 	gitdir, e := s.engine.Git.GitDir(s.ctx)
 	if e != nil {
 		return e
 	}
-	view := map[string]any{"operation": s.request.Operation, "branch": s.branch, "before_oid": s.before, "target": s.request.Target, "target_oid": nullable(s.target.OID), "target_ref": nullable(s.target.Reference), "worktree": s.engine.Git.Dir, "git_directory": gitdir, "common_git_directory": common, "conflicts": []any{}, "reviews": []any{}, "commit_options": commitMetadata(s.request.Commit), "rebase_options": rebaseMetadata(s.request.Rebase), "rerere_autoupdate": s.request.Rerere.Nullable(), "validation": map[string]any{"command": s.request.Validation, "status": "not_requested"}, "min_confidence": s.engine.Config.MinConfidence, "interactive": s.request.Interactive}
-	view["merge_ff"] = nullable(s.request.MergeFF)
-	view["provider"] = s.engine.Config.Provider
-	view["model"] = s.engine.Config.Model
-	if s.request.Onto != nil {
-		view["onto"] = *s.request.Onto
-		view["onto_oid"] = s.onto.OID
-		view["onto_ref"] = nullable(s.onto.Reference)
+	view := map[string]any{
+		"operation": s.request.Operation, "branch": s.branch, "before_oid": s.before,
+		"target": s.request.Target, "target_oid": nullable(s.target.OID), "target_ref": nullable(s.target.Reference),
+		"worktree": s.engine.Git.Dir, "conflicts": []any{}, "reviews": []any{},
+		"validation":     map[string]any{"command": s.request.Validation, "status": "not_requested"},
+		"min_confidence": s.engine.Config.MinConfidence, "interactive": s.request.Interactive,
+		"provider": s.engine.Config.Provider, "model": s.engine.Config.Model,
 	}
-	if s.plan != nil {
-		view["rebase_plan"] = s.plan
+	if s.request.Onto != nil {
+		view["onto_oid"] = s.onto.OID
 	}
 	if len(s.request.Validation) > 0 {
 		view["validation"] = map[string]any{"command": s.request.Validation, "status": "not_run"}
@@ -656,10 +651,4 @@ func nullable(v string) any {
 		return nil
 	}
 	return v
-}
-func commitMetadata(c options.Commit) map[string]any {
-	return map[string]any{"message": c.Message, "gpg_sign": c.Signing.Nullable(), "signoff": c.Signoff.Nullable(), "verify_signatures": c.VerifySignatures.Nullable(), "log": c.Log, "cleanup": nullable(c.Cleanup)}
-}
-func rebaseMetadata(r options.Rebase) map[string]any {
-	return map[string]any{"empty": nullable(r.Empty), "keep_empty": r.KeepEmpty.Nullable(), "reapply_cherry_picks": r.ReapplyCherryPicks.Nullable(), "force_rebase": r.ForceRebase.Nullable(), "autosquash": r.Autosquash.Nullable(), "keep_base": r.KeepBase == options.Enabled, "fork_point": r.ForkPoint.Nullable()}
 }

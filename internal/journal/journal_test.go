@@ -106,8 +106,9 @@ func TestScratchPromotionSeparatesSafetyAndPersistentEvidence(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(workspace, "run.json")); !os.IsNotExist(err) {
 		t.Fatal("transient checkpoint masqueraded as audit", err)
 	}
-	if _, err := os.Stat(filepath.Join(workspace, "engine-state.json")); err != nil {
-		t.Fatal(err)
+	checkpoint, err := os.ReadFile(filepath.Join(workspace, "engine-state.json"))
+	if err != nil || !bytes.Contains(checkpoint, []byte("engine_safety")) || bytes.Contains(checkpoint, []byte("private")) {
+		t.Fatal("unexpected safety checkpoint", err)
 	}
 	if e = j.JSON("rebase-todo.txt.capture.json", map[string]any{"digest": "internal"}); e != nil {
 		t.Fatal(e)
@@ -355,5 +356,23 @@ func TestConflictMetadataCannotDuplicateReviewEvidence(t *testing.T) {
 		if err != nil || !bytes.Equal(before, after) {
 			t.Fatalf("replaced manifest: %v", err)
 		}
+	}
+}
+
+func TestScratchCheckpointStillRequiresWritableStorage(t *testing.T) {
+	j, err := journal.Scratch(t.TempDir(), map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	path := filepath.Join(j.Directory, "engine-state.json")
+	if err = os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err = os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if j.Save() == nil {
+		t.Fatal("ignored failed safety checkpoint")
 	}
 }

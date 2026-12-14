@@ -266,7 +266,11 @@ func (j *Journal) redactValue(v any) any {
 }
 func (j *Journal) Save() error {
 	if j.scratch {
-		return j.JSON("engine-state.json", map[string]any{"scope": "engine_safety", "state": j.View})
+		// Keep the atomic write and directory sync at each safety checkpoint.
+		// No recovery path consumes the full in-memory view or Git options.
+		return j.JSON("engine-state.json", map[string]any{
+			"scope": "engine_safety", "id": j.View["id"], "status": j.View["status"],
+		})
 	}
 	// Persist only the intervention view. Orchestration diagnostics stay transient.
 	keep := []string{"layout", "id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "conflicts", "reviews", "sessions", "arbitrations", "validation", "audit_errors", "execution_summary"}

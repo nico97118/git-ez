@@ -13,6 +13,7 @@ standard/extended profile to maintain.
 | Push to `main` | **Main CI** validates workflows, builds Linux amd64 and runs the CLI version check. **Release Please** independently refreshes the version PR when enabled and the previous version is published. |
 | Release Please merge | With staging enabled, the smoke job identifies the bot PR for the exact push SHA. Only a match calls **Release engineering** inside **Main CI**. |
 | Manual CI | Full PR coverage at the selected SHA. |
+| Manual Promote release | Select the next channel on `main` to create or update the reviewed [promotion PR](release-engineering.md#promoting-a-release). Qualification starts after merge. |
 | Manual Release engineering | Qualify a full SHA, or request staging from `main` with the same eligibility checks as automatic staging. |
 | Published release or prerelease | **Release Please** checks the current manifest on `main` and refreshes the next PR if there are releasable changes. Manual publication uses the published event. Automated publication calls the same workflow directly. |
 | Stable publication | Optional Homebrew preparation after automated publication, or manual dispatch for an already published stable tag. |

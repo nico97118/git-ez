@@ -101,9 +101,10 @@ takes artifacts only from its own build and qualification jobs.
 1. Use Conventional Commit PR titles and squash by default. Rebase is also
    supported. Preserve `BREAKING CHANGE:` and `Release-As:` in the landed
    commit message when applicable. Release Please uses SemVer and creates only
-   the release PR. The bootstrap is `v0.1.0-alpha.2`. Select the first new
-   prerelease and channel promotions explicitly with a landed `Release-As:`
-   footer. Pre-1.0 breaking changes use the minor bump policy.
+   the release PR. The bootstrap is `v0.1.0-alpha.2`. Use a landed `Release-As:`
+   footer to select the first prerelease of a new series. For subsequent
+   [channel promotions](#promoting-a-release), use **Promote release**.
+   Pre-1.0 breaking changes use the minor bump policy.
 2. Review the manifest and curated changelog in the bot's release PR.
    Release Please proposes the version. The same workflow moves the existing
    Keep a Changelog entries from `Unreleased` into that version's section and
@@ -132,6 +133,46 @@ takes artifacts only from its own build and qualification jobs.
    the `publish` job uses the `release` environment to reverify and publish
    that draft. Prereleases stay outside the stable Homebrew path.
    If publication moves to another date, correct the changelog date on `main`.
+
+### Promoting a release
+
+In **Actions → Promote release → Run workflow**, select `main` and choose the
+next channel. The workflow reads the published version from the manifest.
+It needs no empty commit, version input or `Release-As:` footer.
+
+| Published version | Select | Proposed version |
+|---|---|---|
+| `0.2.0-alpha.12` | `beta` | `0.2.0-beta.1` |
+| `0.2.0-beta.3` | `rc` | `0.2.0-rc.1` |
+| `0.2.0-rc.2` | `stable` | `0.2.0` |
+
+Only adjacent transitions in the same version series are allowed. The source
+tag must be on main and the target tag must be unused. Beta and RC include
+the current changes on main. Stable requires the published RC tree to match
+main except for `CHANGELOG.md` and `cmd/git-ez/release-version.json`. This
+includes CI and documentation files. If anything else changed, qualify another
+RC first. The PR check and release qualification repeat the comparison.
+
+Review the PR linked in the workflow summary. It contains one bot commit
+updating the manifest and dated changelog. When `Unreleased` is empty,
+the release notes link to the promoted version. Merging the PR starts the
+usual qualification and rebuilds artifacts with the selected version.
+The workflow itself never tags, merges or publishes.
+
+**Existing release PRs.** The workflow reuses the Release Please branch
+and replaces a generated increment such as `alpha.2` with the selected
+promotion. It checks the bot, pending label, generated file contents and
+expected branch SHA before replacing the branch head with a lease. An
+existing PR keeps its number and receives a new title and description.
+Review the new diff and checks again. Hand-edited release files, unrelated
+changes or a different pending series require maintainer review.
+
+**Recovery.** Release Please and promotions share a concurrency group.
+Automatic updates pause while the bot PR contains the promotion marker.
+If main advances, rerun the same selection to regenerate the proposal.
+To abandon it, close the PR and dispatch **Release Please** on main.
+If GitHub requests approval for checks on a bot PR, approve the runs
+after reviewing the changes.
 
 ### Activation and recovery
 

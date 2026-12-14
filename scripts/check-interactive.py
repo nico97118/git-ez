@@ -7,6 +7,17 @@ p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required
 binary=a.binary.resolve();results=[]
 sgr = re.compile(rb'\x1b\[([0-9;:]*)m')
 
+def section(raw, span):
+    start = span['offset']
+    value = raw[start:start + span['length']]
+    assert value.endswith(b'\n') and hashlib.sha256(value).hexdigest() == span['sha256']
+    return value
+
+def packed(directory, entry, stream):
+    record = json.loads(section((directory / stream).read_bytes(), entry['record']))
+    assert record['id'] == entry['artifacts'] and record['stop_id'] == entry['stop_id']
+    return record
+
 def rich_run(argv, directory, env, steps, background=None):
     """Drive the inline forms only after the current prompt has rendered."""
     master, slave = pty.openpty()
@@ -447,14 +458,20 @@ if command:
      assert [record['application'] for record in records] == ['not_staged', 'not_staged', 'staged'], records
      for i, contents in enumerate(('shipping policy', 'blocked', 'revised policy')):
       record = records[i]
-      directory = runs[0].parent / record['artifacts']
-      files = json.loads((directory / 'files.json').read_text())
-      assert not list(directory.glob('file-*.txt')), files
-      patch = ''.join(((directory if f['patch']['scope'] == 'proposal' else runs[0].parent) / f['patch']['file']).read_text() for f in files)
+      base = runs[0].parent
+      proposal = packed(base, record, 'proposals.jsonl')
+      files = proposal['files']['files.json']
+      assert not (base / record['artifacts']).exists()
+      def patch_text(ref):
+       path = base / ref['file'] if ref['scope']=='run' else base / 'artifacts' / proposal['blobs'][ref['file']]
+       raw = path.read_bytes()
+       assert hashlib.sha256(raw).hexdigest() == ref['sha256']
+       return raw.decode()
+      patch = ''.join(patch_text(f['patch']) for f in files)
       assert '+' + contents + '\n' in patch, patch
       if i:
        assert record['parent_review_id'] == records[i-1]['id'] and 'resolution' not in record, records
-       edit = json.loads((runs[0].parent / record['artifacts'] / 'decision.json').read_text())
+       edit = proposal['files']['decision.json']
        assert edit['parent_review_id'] == records[i-1]['id'] and 'confidence' not in edit, edit
        assert record['origin'] == 'user_edit' and record['parent_artifacts'] == records[i-1]['artifacts'], records
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':len(records),'result':'passed','current_conflict_state_preserved':False})
@@ -610,28 +627,41 @@ if command:
      assert summary['llm']['model_calls']==len(requests),report
      assert json.loads(git('ez','audit','show','--format=json'))['execution_summary']['execution_id']==run_id
     audit_dir=records[0].parent
-    sessions=list(audit_dir.glob('agent-*'));assert len(sessions)==len(reviews)+1
+    sessions=run['sessions'];assert len(sessions)==len(reviews)+1
     for session in sessions:
-     raw=(session/'events.jsonl').read_bytes();assert raw.endswith(b'\n')
+     if 'record' in session:
+      entry=packed(audit_dir,session,'sessions.jsonl')
+      raw=section((audit_dir/'events.jsonl').read_bytes(),entry['events'])
+      assert not (audit_dir/entry['id']).exists()
+      assert all(json.loads(line)['session_id']==entry['id'] for line in raw.splitlines())
+     else:
+      assert action=='interrupt', (action,session,result.stderr)
+      raw=(audit_dir/session['artifacts']/'events.jsonl').read_bytes();assert raw.endswith(b'\n')
      events=[json.loads(line) for line in raw.split(b'\n')[:-1]]
      assert [event['sequence'] for event in events]==list(range(1,len(events)+1))
-     assert not list(session.glob('event-*.json')) and not list(session.glob('command-*.std*'))
+     assert not list(audit_dir.rglob('event-*.json')) and not list(audit_dir.rglob('command-*.std*'))
     if action=='accept':
      archive=root/(provider+'.audit')
      git('ez','audit',run_id,'export','--output',str(archive))
      offline=subprocess.run([str(binary),'audit','show','--path',str(archive),'--format=json'],cwd=root,env=env,capture_output=True,text=True,check=True)
      assert json.loads(offline.stdout)['execution_summary']['execution_id']==run_id
+     detail=subprocess.run([str(binary),'audit','conflicts','1','--path',str(archive),'--format=json'],cwd=root,env=env,capture_output=True,text=True,check=True)
+     assert json.loads(detail.stdout)['detail']['analyses'],detail.stdout
+     assert (audit_dir/'analysis.jsonl').is_file() and not list(audit_dir.glob('analysis-*.jsonl'))
      with zipfile.ZipFile(archive) as exported:
       captured=[]
       for session in sessions:
-       events_name=f'{session.name}/events.jsonl'
-       event_bytes=exported.read(events_name);assert event_bytes==(session/'events.jsonl').read_bytes()
+       entry=packed(audit_dir,session,'sessions.jsonl')
+       assert exported.read('events.jsonl')==(audit_dir/'events.jsonl').read_bytes()
+       event_bytes=section(exported.read('events.jsonl'),entry['events'])
        commands=[event['data'] for event in map(json.loads,event_bytes.splitlines()) if event['event']=='command_finished']
        if commands:
         assert len(commands)==2 and 'stderr' not in commands[0]
         stderr=commands[1]['stderr'];assert stderr=={'file':'stderr','offset':0,'length':len(b'diagnostic stderr')}
-        assert exported.read(f'{session.name}/stderr')==(session/'stderr').read_bytes()==b'diagnostic stderr'
-        output=exported.read(f'{session.name}/stdout');assert output==(session/'stdout').read_bytes()
+        err_path='artifacts/'+entry['blobs']['stderr']
+        assert exported.read(err_path)==(audit_dir/err_path).read_bytes()==b'diagnostic stderr'
+        out_path='artifacts/'+entry['blobs']['stdout']
+        output=exported.read(out_path);assert output==(audit_dir/out_path).read_bytes()
         position=0
         for command in commands:
          span=command['stdout'];assert span['file']=='stdout' and span['offset']==position

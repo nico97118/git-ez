@@ -243,6 +243,15 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		return decision, err
 	}
 	mission := map[string]any{"operation": stop.Operation, "worktree": stop.Worktree, "conflicts": conflictNames(stop), "branch_sha": stop.BeforeOID, "target_sha": stop.Target.OID, "target_ref": stop.Target.Reference, "head_sha": stop.HeadOID, "validation_command": stop.Validation, "task": "Investigate the admitted index versions and resolve all conflicts together. Git lifecycle belongs to git-ez."}
+	ids := map[string]string{}
+	for _, c := range stop.Conflicts {
+		if c.ID != "" {
+			ids[c.Path] = c.ID
+		}
+	}
+	if len(ids) > 0 {
+		mission["conflict_ids"] = ids
+	}
 	if stop.Operation == "resolve" {
 		mission["task"] = "Investigate the index conflict versions and resolve all conflicts together. Git lifecycle belongs to the caller."
 	}
@@ -387,7 +396,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 }
 func (s *session) resolutionTools(g *genkit.Genkit, artifact ai.ToolRef) []ai.ToolRef {
 	finish := genkit.DefineTool(g, "finish", "Finish ALL conflicts alone after actual edits. Explain checks and uncertainties; the engine owns staging and Git continuation.", func(tc *ai.ToolContext, d resolver.Decision) (string, error) {
-		if e := d.Validate(); e != nil {
+		if e := d.ValidateFor(s.stop.Conflicts); e != nil {
 			return "", tool.Fail(tc, e)
 		}
 		if e := s.verifyProposal(tc); e != nil {

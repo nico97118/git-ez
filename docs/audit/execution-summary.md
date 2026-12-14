@@ -160,3 +160,8 @@ commit entry. A difference may have an additional integration diff. A rebase
 can advance several commits at once, so an advanced stop does not identify
 the final tip as its resolution. Standalone resolve and stash conflict
 resolution do not publish resolution commits.
+
+The optional `resolution.conflicts` array maps each conflict ID at a stop to
+a declared strategy, rationale, confidence and risks. An absent array means
+only a proposal score is available. The automatic threshold still applies to
+the proposal. A local score is neither a test result nor a calibrated probability.

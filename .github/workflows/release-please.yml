@@ -10,6 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   prepare:
+    name: Prepare the next release PR
     if: github.ref == 'refs/heads/main' && vars.RELEASE_PLEASE_ENABLED == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -30,12 +31,14 @@ jobs:
           published=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/releases" |
             jq -r --arg tag "v$version" 'flatten | any(.tag_name == $tag and (.draft | not))')
           if [[ "$published" != true ]]; then
-            echo "Release Please paused until v$version is published."
+            echo "Release Please paused until v$version is published." | tee -a "$GITHUB_STEP_SUMMARY"
             echo 'ready=false' >> "$GITHUB_OUTPUT"
           else
+            echo "Published v$version found. Checking for changes to release." >> "$GITHUB_STEP_SUMMARY"
             echo 'ready=true' >> "$GITHUB_OUTPUT"
           fi
-      - if: steps.policy.outputs.ready == 'true'
+      - name: Create or refresh the release PR
+        if: steps.policy.outputs.ready == 'true'
         uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           target-branch: main

@@ -312,7 +312,12 @@ jobs:
           RELEASE_TAG: ${{ needs.plan.outputs.tag }}
           SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
           RELEASE_PR: ${{ needs.plan.outputs.pr }}
-        run: bash scripts/stage-release.sh draft
+        run: |
+          bash scripts/stage-release.sh draft
+          echo "Verified draft for $RELEASE_TAG at $SOURCE_COMMIT." >> "$GITHUB_STEP_SUMMARY"
+      - name: Explain manual publication
+        if: vars.RELEASE_PUBLICATION_ENABLED != 'true'
+        run: echo "Automatic publication is disabled. Review the draft in GitHub Releases." >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Publish the verified draft

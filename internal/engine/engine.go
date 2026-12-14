@@ -54,14 +54,19 @@ type Result struct {
 	NativeStatus                            *int
 }
 type Engine struct {
-	Report   *terminal.Reporter
-	Git      git.Client
-	Config   config.Config
-	Resolver resolver.Resolver
-	In       io.Reader
-	Out, Err io.Writer
+	// ConsolidateAudit transfers closed attempt directories into run-wide
+	// logs. Standalone engine callers may retain the working layout.
+	ConsolidateAudit bool
+	Report           *terminal.Reporter
+	Git              git.Client
+	Config           config.Config
+	Resolver         resolver.Resolver
+	In               io.Reader
+	Out, Err         io.Writer
 }
 type session struct {
+	logs           *journal.RunLogs
+	patches        *journal.Journal
 	engine         *Engine
 	request        Request
 	ctx            context.Context
@@ -93,6 +98,11 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 	var s *session
 	var executionLock *locking.Lock
 	defer func() {
+		if s != nil && s.logs != nil {
+			if closeErr := errors.Join(s.logs.Close(), s.patches.Close()); closeErr != nil && e.Err != nil {
+				fmt.Fprintln(e.Err, "git-ez: warning: incomplete audit log close")
+			}
+		}
 		if x := recover(); x != nil {
 			if s != nil && s.journal != nil {
 				_ = s.journal.Close()

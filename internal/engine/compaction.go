@@ -56,7 +56,7 @@ func (s *session) compactProposal(j *journal.Journal, stop resolver.Stop, record
 				if !ok {
 					return
 				}
-				hash, _, err := s.journal.Digest(selected)
+				hash, _, err := s.patchJournal().Digest(strings.TrimPrefix(selected, "conflicts/"))
 				if err != nil || fmt.Sprintf("%x", hash) != r["selected_sha256"] {
 					return
 				}

@@ -373,6 +373,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 		// the stop ends, without holding one descriptor per revision.
 		record := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "status": "running", "started_at": time.Now().UTC(), "application": "not_staged", "artifacts": name, "feedback": feedback}
 		var capture proposalCapture
+		if s.logs != nil {
+			s.logs.Track(name)
+		}
 		reopen := s.journal.Reopener(j)
 		defer func() {
 			if cleanupUncertain(outcome) || s.ctx.Err() != nil {

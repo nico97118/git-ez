@@ -59,9 +59,8 @@ func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[stri
 		if e != nil {
 			return nil, nil, e
 		}
-		if !conflict && !forced[name] && !was && now == nil {
-			continue
-		}
+		// A clean tracked path is absent from the baseline. If Git now
+		// reports it as missing, its deletion is part of the proposal.
 		path, e := s.engine.Git.SafePath(name)
 		if e != nil {
 			return nil, nil, e

@@ -382,7 +382,11 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	if state != nil {
-		return s.reviewConflicts(stop, stages, round, baseline, records, state, head, symbolic, index.Stdout, identity)
+		r := interactiveReview{
+			session: s, stop: stop, state: state, stages: stages, baseline: baseline,
+			records: records, branch: symbolic, identity: identity, index: index.Stdout,
+		}
+		return r.reviewConflicts(stopID, round)
 	}
 	a, e := s.newAttempt(stop, stopID, round)
 	if e != nil {

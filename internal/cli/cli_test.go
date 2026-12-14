@@ -388,3 +388,24 @@ func TestUIMode(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditRunPrecedesCommand(t *testing.T) {
+	for _, args := range []string{"abcdef01", "abcdef01 show", "abcdef01 inspect", "abcdef01 export"} {
+		q, err := Parse(strings.Fields("audit " + args))
+		if err == nil {
+			q, err = q.Prepare()
+		}
+		if err != nil || q.RunID == nil || *q.RunID != "abcdef01" || q.AuditCommand == "" {
+			t.Fatal(args, q, err)
+		}
+	}
+	for _, args := range []string{"show abcdef01", "abcdef0 show", "abcdef01 list", "abcdef01 show --latest", "abcdef01 inspect --path copy"} {
+		q, err := Parse(strings.Fields("audit " + args))
+		if err == nil {
+			_, err = q.Prepare()
+		}
+		if err == nil {
+			t.Fatal(args)
+		}
+	}
+}

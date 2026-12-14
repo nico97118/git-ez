@@ -64,6 +64,21 @@ func displayAuditText(ctx context.Context, g git.Client, q cli.Request, streams 
 
 func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Streams, execution *reportData) (int, error) {
 	if q.Command == "audit" {
+		g, err := git.New(q.Repo)
+		if err != nil {
+			return 2, err
+		}
+		if q.RunID != nil && len(*q.RunID) < 32 {
+			dir, err := g.GitDir(ctx)
+			if err != nil {
+				return 2, err
+			}
+			id, err := audit.ResolvePrefix(dir, *q.RunID)
+			if err != nil {
+				return 2, err
+			}
+			q.RunID = &id
+		}
 		if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
 			if q.Format != "json" {
 				return displayAuditText(ctx, git.Client{Dir: q.Repo}, q, streams)
@@ -72,10 +87,6 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 				return 2, failure.Wrap(failure.Precondition, "Cannot read audit archive: "+err.Error(), err)
 			}
 			return 0, nil
-		}
-		g, err := git.New(q.Repo)
-		if err != nil {
-			return 2, err
 		}
 		if q.AuditCommand == "export" {
 			path, err := audit.Export(ctx, g, q.RunID, q.AuditOutput)

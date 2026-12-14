@@ -534,7 +534,7 @@ if command:
      assert 'Review proposed resolution' not in presentation,presentation
      assert file.read_bytes()==b'partial proposal\n' and git('ls-files','--stage','-z')==index,(provider,presentation)
      assert git('rev-parse','MERGE_HEAD')==git('rev-parse','feature')
-     report=json.loads(git('ez','audit','show',handoff.read_text().strip(),'--format=json'))
+     report=json.loads(git('ez','audit',handoff.read_text().strip(),'show','--format=json'))
      assert report['execution_summary']['outcome']['status']=='interrupted',report
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':0,'result':'passed','current_conflict_state_preserved':True})
      continue
@@ -549,7 +549,7 @@ if command:
      tool_responses = [json.loads(message['content']) for message in requests[-1]['messages'] if message['role'] == 'tool']
      assert {'terminal_user_instruction': expected} in tool_responses, tool_responses
      assert file.read_bytes()==b'partial proposal\n' and git('status','--porcelain')=='',(provider,presentation)
-     report=json.loads(git('ez','audit','show',handoff.read_text().strip(),'--format=json'))
+     report=json.loads(git('ez','audit',handoff.read_text().strip(),'show','--format=json'))
      assert report['execution_summary']['outcome']['status']=='success',report
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
@@ -603,7 +603,7 @@ if command:
     records=list((directory/'.git/ez/audits').glob('*/run.json'));assert len(records)==1;run=json.loads(records[0].read_text());reviews=run['reviews'];assert len(reviews)==(2 if action in ('revise','validation') else 1)
     if action!='interrupt':
      run_id=handoff.read_text().strip();assert run_id==run['id']
-     report=json.loads(git('ez','audit','show',run_id,'--format=json'));summary=report['execution_summary']
+     report=json.loads(git('ez','audit',run_id,'show','--format=json'));summary=report['execution_summary']
      assert pathlib.Path(report['audit_path']).resolve()==records[0].resolve(),report
      assert summary['execution_id']==run_id and summary['outcome']['exit_code']==result.returncode,report
      assert summary['outcome']['integration_completed']==success and summary['conflicts']['resolved_by_llm']==int(success),report
@@ -618,7 +618,7 @@ if command:
      assert not list(session.glob('event-*.json')) and not list(session.glob('command-*.std*'))
     if action=='accept':
      archive=root/(provider+'.audit')
-     git('ez','audit','export',run_id,'--output',str(archive))
+     git('ez','audit',run_id,'export','--output',str(archive))
      offline=subprocess.run([str(binary),'audit','show','--path',str(archive),'--format=json'],cwd=root,env=env,capture_output=True,text=True,check=True)
      assert json.loads(offline.stdout)['execution_summary']['execution_id']==run_id
      with zipfile.ZipFile(archive) as exported:

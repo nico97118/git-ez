@@ -143,30 +143,64 @@ func readExecutionAt(root *os.Root, directory, id string) (journal.ExecutionRepo
 	return report, nil
 }
 
-func latestExecution(gitdir string) (journal.ExecutionReport, error) {
-	var selected journal.ExecutionReport
+// RunIDs reads directory names only. Full selectors bypass discovery.
+func RunIDs(gitdir string) ([]string, error) {
 	root, err := openAuditPath(journal.AuditDir(gitdir, ""))
 	if err != nil {
-		return selected, err
+		return nil, err
 	}
 	defer root.Close()
 	dir, err := root.Open(".")
 	if err != nil {
-		return selected, err
+		return nil, err
 	}
 	defer dir.Close()
 	entries, err := dir.ReadDir(10001)
 	if err != nil && err != io.EOF {
-		return selected, err
+		return nil, err
 	}
 	if len(entries) > 10000 {
-		return selected, fmt.Errorf("Execution report discovery limit exceeded; use a full run ID")
+		return nil, fmt.Errorf("Execution report discovery limit exceeded; use a full run ID")
 	}
+	var ids []string
 	for _, entry := range entries {
 		id := entry.Name()
 		if !entry.IsDir() || !journal.IsExecutionID(id) {
 			continue
 		}
+		ids = append(ids, id)
+	}
+	return ids, nil
+}
+
+func ResolvePrefix(gitdir, prefix string) (string, error) {
+	ids, err := RunIDs(gitdir)
+	if err != nil {
+		return "", err
+	}
+	match := ""
+	for _, id := range ids {
+		if !strings.HasPrefix(id, prefix) {
+			continue
+		}
+		if match != "" {
+			return "", fmt.Errorf("Ambiguous audit ID %s, use a longer prefix", prefix)
+		}
+		match = id
+	}
+	if match == "" {
+		return "", fmt.Errorf("No audit matches %s", prefix)
+	}
+	return match, nil
+}
+
+func latestExecution(gitdir string) (journal.ExecutionReport, error) {
+	var selected journal.ExecutionReport
+	ids, err := RunIDs(gitdir)
+	if err != nil {
+		return selected, err
+	}
+	for _, id := range ids {
 		report, err := loadExecution(gitdir, id)
 		if os.IsNotExist(err) {
 			continue

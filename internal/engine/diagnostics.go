@@ -6,8 +6,12 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"maps"
+	"os"
+	"path/filepath"
 	"sync"
 
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/pager"
 	"github.com/nico97118/git-ez-go/internal/review"
@@ -101,4 +105,67 @@ func (s *session) showCheckLogs(ctx context.Context, out io.Writer, attempt *jou
 		}
 		return nil
 	})
+}
+
+type proposalCheck struct {
+	status     string
+	failed     bool
+	diagnostic string
+}
+
+// A failed check is reviewable. An audit failure or uncertain cleanup stops review.
+func (s *session) checkProposal(j *journal.Journal, record map[string]any) (proposalCheck, error) {
+	var check proposalCheck
+	if len(s.request.Validation) == 0 {
+		return check, nil
+	}
+	status, validationErr := s.validate(true)
+	check.status = status
+	validation := maps.Clone(s.journal.View["validation"].(map[string]any))
+	record["validation"] = validation
+	if cleanupUncertain(validationErr) {
+		return check, validationErr
+	}
+	if s.ctx.Err() != nil {
+		return check, s.ctx.Err()
+	}
+	if validationErr != nil {
+		// Publication errors cannot be treated as an ordinary check failure.
+		if failure.IsKind(validationErr, failure.Audit) {
+			return check, validationErr
+		}
+		check.failed = true
+		diagnostic := validationErr.Error()
+		for _, stream := range []string{"stdout", "stderr"} {
+			var raw []byte
+			var err error
+			if validation[stream+"_available"] == true {
+				raw, err = s.journal.Window("validation."+stream, 0, int64(s.engine.Config.ToolOutputBytes))
+			} else {
+				err = fmt.Errorf("Current validation diagnostic unavailable")
+			}
+			if err != nil {
+				preview, _ := validation[stream+"_preview"].(string)
+				diagnostic += "\nValidation output incomplete.\n" + preview
+			} else {
+				diagnostic += "\n" + string(raw)
+				if info, err := os.Stat(filepath.Join(s.journal.Directory, "validation."+stream)); err == nil && info.Size() > int64(len(raw)) {
+					diagnostic += "\n[Validation diagnostic truncated]"
+				}
+			}
+		}
+		check.diagnostic = string(s.journal.Redact([]byte(diagnostic)))
+	}
+	// Per-attempt streams remain distinct even when the next validation runs.
+	for _, stream := range []string{"stdout", "stderr"} {
+		if validation[stream+"_available"] != true {
+			continue
+		}
+		if e := s.journal.CopyTo(j, "validation."+stream); e != nil {
+			validation[stream+"_available"] = false
+			s.diagnosticWarning(validation, stream)
+		}
+	}
+	record["validation_diagnostic"] = check.diagnostic
+	return check, nil
 }

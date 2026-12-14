@@ -411,9 +411,10 @@ func (s *session) execute(resumed bool) (Result, error) {
 			}
 		}
 		if len(s.request.Validation) > 0 {
-			if err := s.validate(false); err != nil {
-				validation, _ := s.journal.View["validation"].(map[string]any)
-				s.result.FinalValidationFailed = validation["status"] != "passed"
+			status, err := s.validate(false)
+			s.result.FinalValidation = status
+			if err != nil {
+				s.result.FinalValidationFailed = status != "passed"
 				return err
 			}
 		}
@@ -547,13 +548,13 @@ func (s *session) validationCommand() string {
 	return terminal.Command(displayArgs)
 }
 
-func (s *session) validate(proposal bool) error {
-	s.result.FinalValidation = "not_started"
+func (s *session) validate(proposal bool) (string, error) {
+	status := "not_started"
 	v := map[string]any{"command": s.request.Validation, "status": "running"}
 	s.journal.View["validation"] = v
 	if e := s.journal.Save(); e != nil {
 		v["status"] = "not_run"
-		return e
+		return status, e
 	}
 	stdout := newDiagnostic(s.journal, "validation.stdout")
 	stderr := newDiagnostic(s.journal, "validation.stderr")
@@ -566,25 +567,25 @@ func (s *session) validate(proposal bool) error {
 	stopProgress()
 	switch {
 	case errors.Is(e, context.Canceled):
-		s.result.FinalValidation = "interrupted"
+		status = "interrupted"
 	case r.TimedOut:
-		s.result.FinalValidation = "timed_out"
+		status = "timed_out"
 	case !r.Started:
-		s.result.FinalValidation = "not_started"
+		status = "not_started"
 	case e != nil || r.ExitCode != 0:
-		s.result.FinalValidation = "failed"
+		status = "failed"
 	default:
-		s.result.FinalValidation = "passed"
+		status = "passed"
 	}
 	if metrics := journal.ExecutionFrom(s.ctx); metrics != nil && r.Started {
 		v := &metrics.Summary.Validation
 		v.Executions++
-		switch {
-		case errors.Is(e, context.Canceled):
+		switch status {
+		case "interrupted":
 			v.Interrupted++
-		case r.TimedOut:
+		case "timed_out":
 			v.TimedOut++
-		case e != nil || r.ExitCode != 0:
+		case "failed":
 			v.Failed++
 		default:
 			v.Passed++
@@ -638,19 +639,19 @@ func (s *session) validate(proposal bool) error {
 		}
 	}
 	if saveErr := s.journal.Save(); saveErr != nil {
-		return errors.Join(e, saveErr)
+		return status, errors.Join(e, saveErr)
 	}
 	if e != nil {
 		code := "check_execution_failed"
 		if r.TimedOut {
 			code = "check_timeout"
 		}
-		return journal.Attribute(e, "validation", code, "validation")
+		return status, journal.Attribute(e, "validation", code, "validation")
 	}
 	if r.ExitCode != 0 {
-		return journal.Attribute(stopped(fmt.Sprintf("Validation failed with code %d", r.ExitCode)), "validation", "check_failed", "validation")
+		return status, journal.Attribute(stopped(fmt.Sprintf("Validation failed with code %d", r.ExitCode)), "validation", "check_failed", "validation")
 	}
-	return nil
+	return status, nil
 }
 
 func nullable(v string) any {

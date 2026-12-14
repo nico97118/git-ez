@@ -62,6 +62,48 @@ func TestCompleteEngineLockLifetimeAndJournalFailure(t *testing.T) {
 		t.Fatal("lock released before finalization", e)
 	}
 }
+func TestEngineReleasesLockOnResolverFailure(t *testing.T) {
+	for _, mode := range []string{"error", "panic"} {
+		t.Run(mode, func(t *testing.T) {
+			g, _ := fixture(t)
+			ctx := context.Background()
+			sentinel := errors.New("resolver interrupted")
+			en := newEngine(t, g, resolverFunc(func(context.Context, resolver.Stop) (resolver.Decision, error) {
+				defer func() {
+					if l, err := locking.Acquire(ctx, g); err == nil {
+						l.Close()
+						t.Error("lock released while unwinding resolver")
+					}
+				}()
+				if mode == "panic" {
+					panic(sentinel)
+				}
+				return resolver.Decision{}, sentinel
+			}))
+			func() {
+				if mode == "panic" {
+					defer func() {
+						if got := recover(); got != sentinel {
+							t.Errorf("unexpected panic: %v", got)
+						}
+					}()
+				}
+				_, err := en.Run(ctx, engine.Request{Operation: "merge", Target: "main"})
+				if !errors.Is(err, sentinel) {
+					t.Fatalf("resolver failure lost: %v", err)
+				}
+			}()
+			lock, err := locking.Acquire(ctx, g)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = lock.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+	}
+}
+
 func TestRequiredJournalCapturePrecedesStaging(t *testing.T) {
 	for _, kind := range []string{"unsafe-parent", "resolver-replacement", "finalization"} {
 		t.Run(kind, func(t *testing.T) {

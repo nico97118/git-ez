@@ -5,7 +5,7 @@ package locking_test
 import (
 	"bufio"
 	"context"
-	"errors"
+
 	"fmt"
 	"os"
 	"os/exec"
@@ -161,35 +161,6 @@ func TestUnsafeLockFilesAndStaleFileReuse(t *testing.T) {
 	if string(b) != "stale" {
 		t.Fatal("persistent inode contents rewritten")
 	}
-}
-func TestLockCoversDeferredFinalizationAndReleasesOnFailure(t *testing.T) {
-	g := testutil.Repo(t)
-	sentinel := errors.New("validation failed")
-	e := locking.With(context.Background(), g, func() error {
-		defer func() {
-			if l, e := locking.Acquire(context.Background(), g); e == nil {
-				l.Close()
-				t.Error("finalization outside lock")
-			}
-		}()
-		return sentinel
-	})
-	if !errors.Is(e, sentinel) {
-		t.Fatal(e)
-	}
-	func() {
-		defer func() {
-			if recover() == nil {
-				t.Error("panic suppressed")
-			}
-		}()
-		_ = locking.With(context.Background(), g, func() error { panic("interruption") })
-	}()
-	l, e := locking.Acquire(context.Background(), g)
-	if e != nil {
-		t.Fatal(e)
-	}
-	_ = l.Close()
 }
 func TestChildDoesNotRetainLockDescriptor(t *testing.T) {
 	g := testutil.Repo(t)

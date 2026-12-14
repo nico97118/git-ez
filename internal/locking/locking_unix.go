@@ -3,7 +3,7 @@
 // SPDX-FileCopyrightText: 2026 git-ez contributors
 // SPDX-License-Identifier: GPL-3.0-only
 
-// Package locking coordinates Python and Go git-ez invocations in one checkout.
+// Package locking coordinates git-ez invocations in one checkout.
 package locking
 
 import (
@@ -61,18 +61,3 @@ func Acquire(ctx context.Context, g git.Client) (*Lock, error) {
 	return &Lock{file: f}, nil
 }
 func (l *Lock) Close() error { l.once.Do(func() { l.err = l.file.Close() }); return l.err }
-
-// With keeps the same inode locked through every callback phase, including a
-// caller's deferred validation/audit finalization. It never unlinks the lock.
-func With(ctx context.Context, g git.Client, fn func() error) (err error) {
-	l, e := Acquire(ctx, g)
-	if e != nil {
-		return e
-	}
-	defer func() {
-		if e := l.Close(); err == nil {
-			err = e
-		}
-	}()
-	return fn()
-}

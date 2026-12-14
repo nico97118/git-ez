@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Inspect the original conflict and selected changes together in assisted audits.
 - Resolve conflicts from `git ez revert COMMIT` and resume a manually resolved
   revert with `git ez revert --continue`.
 - Review and stage conflict resolutions from `git ez stash pop` while keeping

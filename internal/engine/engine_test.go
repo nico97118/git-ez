@@ -462,3 +462,24 @@ func TestNativeStageZeroGitlinkStaysOutsideProposal(t *testing.T) {
 		})
 	}
 }
+
+func TestConflictEvidence(t *testing.T) {
+	g, f := fixture(t)
+	e := newEngine(t, g, resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
+		b, err := os.ReadFile(filepath.Join(stop.ArtifactDirectory, "conflict-0001.diff"))
+		if err != nil || !strings.Contains(string(b), "<<<<<<<") {
+			t.Fatalf("missing preimage: %q %v", b, err)
+		}
+		return f.Resolve(ctx, stop)
+	}))
+	result := run(t, e, engine.Request{Operation: "merge", Target: "main"})
+	v := view(t, result)
+	c := v["conflicts"].([]any)[0].(map[string]any)
+	if c["review_id"] != v["reviews"].([]any)[0].(map[string]any)["id"] || len(c["stages"].(map[string]any)) != 3 {
+		t.Fatal(c)
+	}
+	b, err := os.ReadFile(filepath.Join(result.Directory, "conflict-0001.diff"))
+	if err != nil || !strings.Contains(string(b), "-<<<<<<<") || !strings.Contains(string(b), "+combined") {
+		t.Fatal(string(b), err)
+	}
+}

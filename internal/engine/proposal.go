@@ -349,6 +349,9 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	for _, c := range conflicts {
 		number := len(s.journal.View["conflicts"].([]any)) + 1
 		record := map[string]any{"id": journal.ID(), "number": number, "path": c.Path, "round": round, "stop_id": stopID, "status": "pending", "head": head, "artifacts": map[string]any{}}
+		if e = s.initialConflict(record, c, stages[c.Path]); e != nil {
+			return failure.Wrap(failure.Audit, "Cannot save initial conflict", e)
+		}
 		records[c.Path] = record
 		s.journal.View["conflicts"] = appendRecord(s.journal.View["conflicts"], record)
 	}
@@ -467,6 +470,9 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	if e = verifyReviewEvidence(child, hashes); e != nil {
+		return e
+	}
+	if e = s.selectedConflicts(stop, evidence, records, review); e != nil {
 		return e
 	}
 	if e = s.stageProposal(selected, evidence); e != nil {

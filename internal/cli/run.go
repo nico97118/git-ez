@@ -132,7 +132,7 @@ func helpText(r Request, color termstyle.Color) string {
 		if r.AuditCommand == "" {
 			b.WriteString(" [run-id] [show|inspect|conflicts|export] [arguments] [options]\n       git ez audit list [options]\n\nUse a full ID or a unique prefix of at least eight characters. Omit it for the latest finalized execution. Without arguments, browse audits on a terminal or show the latest summary.\n")
 		} else if r.AuditCommand == "conflicts" {
-			b.WriteString(" [NUMBER-OR-ID] [--view summary|diff|timeline] [--repo DIRECTORY] [--latest | --path directory-or-file.audit] [--format text|json]\n")
+			b.WriteString(" [NUMBER-OR-ID] [--ui=auto|plain|rich] [--view summary|diff|timeline] [--repo DIRECTORY] [--latest | --path directory-or-file.audit] [--format text|json]\n")
 		} else if r.AuditCommand == "show" {
 			b.WriteString(" [--repo DIRECTORY] [--latest | --path directory-or-file.audit] [--format text|json]\n")
 		} else if r.AuditCommand == "inspect" {

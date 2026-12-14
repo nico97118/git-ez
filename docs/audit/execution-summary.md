@@ -128,7 +128,16 @@ git ez audit inspect --path result.audit
 Consultation is offline and requires no provider credentials. On a compatible
 terminal, `git ez audit` opens a selector. Use the arrow keys to select a run,
 Enter to open its summary, or `i` to open its assistance journal when available.
-Closing Git's pager returns to the same run. Press `q` to leave the selector.
+Press `c` on a run with conflicts to browse its files. The picker shows the
+stop, file, reported file confidence for the staged model proposal (— when
+unavailable) and Git outcome. Enter opens the details, `d` shows the diff
+and `t` shows the timeline. Closing Git's pager restores the selection.
+Escape returns to the run list and `q` leaves both selectors.
+
+Open the conflict picker directly with `git ez audit conflicts --ui=rich`
+or `git ez audit <id> conflicts --ui=rich`. This requires a compatible
+terminal. The default `conflicts` command prints the list, and JSON output
+always bypasses interactive selection.
 Use `git ez audit list` for the text table, or `git ez audit --ui=plain` for the
 latest summary.
 

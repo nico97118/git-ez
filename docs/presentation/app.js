@@ -557,7 +557,7 @@ function switchPart(k, slideIndex = 0) {
       title: "Journal d’audit",
       layout: "demo",
       cast: 2,
-      body: "<p><code>git ez audit</code> · <kbd>Enter</kbd> <span data-en='Summary'>Résumé</span> · <kbd>i</kbd> <span data-en='Assistance journal'>Journal d’assistance</span></p>",
+      body: "<p><code>git ez audit</code> · <kbd>Enter</kbd> <span data-en='Summary'>Résumé</span> · <kbd>i</kbd> <span data-en='Assistance journal'>Journal d’assistance</span> · <kbd>c</kbd> <span data-en='Conflicts'>Conflits</span></p>",
       note: "Ouvrir le résumé du rebase automatique avec Entrée. Quitter le pager, puis ouvrir le journal d’assistance avec i sur la même sélection.",
     },
 

@@ -18,7 +18,7 @@ import (
 )
 
 // Browse returns to the selected audit after displaying its report.
-func Browse(ctx context.Context, g git.Client, in io.Reader, out io.Writer, show func(string, bool) error) error {
+func Browse(ctx context.Context, g git.Client, in io.Reader, out io.Writer, show func(string, string) (bool, error)) error {
 	runs, err := discover(ctx, g, out, true)
 	if err != nil {
 		return err
@@ -38,17 +38,21 @@ func Browse(ctx context.Context, g git.Client, in io.Reader, out io.Writer, show
 		}
 		label := fmt.Sprintf("%s · %s · %s · %.8s · %s", started, text(data["operation"]),
 			text(data["status"]), text(data["id"]), text(data["branch"]))
+		label += fmt.Sprintf(" · %v conflicts", data["conflict_count"])
 		labels = append(labels, review.SafeText(strings.ReplaceAll(label, "\n", `
 `)))
 	}
 	selected := 0
 	for {
-		index, inspect, err := review.Select(ctx, in, out, "Select an audit", labels, inspectable, selected)
-		selected = index
-		if err != nil || selected < 0 {
+		index, action, err := review.Select(ctx, in, out, "Select an audit", labels, selected,
+			review.Shortcut{Key: "i", Action: "inspect", Enabled: func(i int) bool { return i >= 0 && i < len(inspectable) && inspectable[i] }},
+			review.Shortcut{Key: "c", Action: "conflicts", Enabled: func(i int) bool { return i >= 0 && i < len(runs) && runs[i].data["conflict_count"] != 0 }})
+		if err != nil || index < 0 || action == "quit" {
 			return err
 		}
-		if err := show(text(runs[selected].data["id"]), inspect); err != nil {
+		selected = index
+		quit, err := show(text(runs[index].data["id"]), action)
+		if err != nil || quit {
 			return err
 		}
 	}

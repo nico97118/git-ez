@@ -291,7 +291,9 @@ Verify the [audit CLI](../audit/execution-summary.md#follow-one-conflict)
 using full and abbreviated execution IDs before the command. Reject ambiguous
 prefixes. Compare text and JSON by conflict number and full conflict ID.
 Check empty native-only lists, counts across repeated paths, and no pager
-or selector on JSON output.
+or selector on JSON output. On a terminal, open a conflict from the run
+selector and check that returning from the pager preserves the selected row.
+Escape returns to the selected run.
 
 Verify that native and assisted audits can be exported as a compressed
 `.audit` file and read from outside a Git repository. The archive report

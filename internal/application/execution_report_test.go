@@ -243,6 +243,12 @@ func roundTripAuditArchive(t *testing.T, app application.Application, repo, id s
 	if code := run("audit", "conflicts", "--path", path, "--format=json"); code != 0 || !json.Valid(out.Bytes()) || bytes.Contains(out.Bytes(), []byte{27}) {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
+	if code := run("audit", "conflicts", "--ui=rich", "--path", path); code == 0 {
+		t.Fatal("interactive browser without terminal")
+	}
+	if code := run("audit", "conflicts", "--ui=rich", "--format=json", "--path", path); code != 0 || !json.Valid(out.Bytes()) {
+		t.Fatal(code, out.String())
+	}
 	if detailed {
 		if code := run("audit", "conflicts", "1", "--path", path, "--format=json"); code != 0 {
 			t.Fatal(code, diagnostics.String())

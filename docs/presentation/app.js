@@ -1087,8 +1087,8 @@ const dictionary = {
   "Deux règles de stock dans le même conflit":
     "Two stock rules in one conflict",
   "On lance un rebase ?": "Shall we run a rebase?",
-  "On va rejouer le même conflit. La première fois, git-ez applique la proposition automatiquement. La seconde, on examine le diff et on demande une retouche.":
-    "We’ll replay the same conflict. The first time, git-ez applies the proposal automatically. The second time, we review the diff and ask for a revision.",
+  "On va rejouer le même conflit. La première fois, on examine le diff et on demande une retouche. La seconde, git-ez applique la proposition automatiquement.":
+    "We’ll replay the same conflict twice. First, we review the diff and request a revision. Then git-ez applies the proposal automatically.",
   "Choix du modèle": "Choosing a model",
   "Contrôles et validation": "Checks and validation",
   "Architecture de git-ez": "git-ez architecture",
@@ -1461,7 +1461,6 @@ const dictionary = {
   "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.":
     "Source: report.html, December 5, 2026 campaign, corpus a8f4248db4a1f0ee7ed2, binary 1dfc56e75fae96c9a622.",
 };
-dictionary["La première fois, on examine le diff et on demande une retouche. La seconde, git-ez applique la proposition automatiquement."] = "First, we review the diff and request a revision. Then git-ez applies the proposal automatically.";
 Object.assign(dictionary, {"Périmètre d’intervention": "Investigation and resolution scope", "Cycle d’une résolution": "Resolution lifecycle", "Contrôles et limites": "Checks and limitations"});
 Object.assign(dictionary, {"Peut-on faire confiance à nos tests ?": "Can we trust our tests?", "Même expérience, différents modèles": "Same experiment, different models"});
 Object.assign(dictionary, {"Qu’avons-nous appris ?": "What did we learn?"});

@@ -130,6 +130,22 @@ jobs:
         with:
           go-version-file: .go-version
           cache: ${{ inputs.revision == '' }}
+      - name: Build isolated official Git 2.38.0
+        if: github.job == 'git-minimum'
+        env:
+          GIT_SOURCE_SHA256: 923eade26b1814de78d06bda8e0a9f5da8b7c4b304b3f9050ffb464f0310320a
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --location --retry 3 https://www.kernel.org/pub/software/scm/git/git-2.38.0.tar.xz -o git-2.38.0.tar.xz
+          echo "$GIT_SOURCE_SHA256  git-2.38.0.tar.xz" | sha256sum --check --strict
+          tar -xf git-2.38.0.tar.xz
+          make -C git-2.38.0 -j2 prefix="$RUNNER_TEMP/git2380" NO_GETTEXT=YesPlease NO_TCLTK=YesPlease NO_PERL=YesPlease NO_PYTHON=YesPlease NO_CURL=YesPlease NO_OPENSSL=YesPlease install
+          echo "$RUNNER_TEMP/git2380/bin" >> "$GITHUB_PATH"
+      - name: Verify exact minimum executable
+        if: github.job == 'git-minimum'
+        run: |
+          test "$(command -v git)" = "$RUNNER_TEMP/git2380/bin/git"
+          test "$(git --version)" = 'git version 2.38.0'
       - name: Verify Apple silicon runner
         if: runner.os == 'macOS'
         run: test "$(uname -m)" = arm64
@@ -171,7 +187,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: cli-diagnostics-${{ runner.os }}-${{ runner.arch }}
+          name: cli-diagnostics-${{ github.job == 'git-minimum' && 'git2380' || format('{0}-{1}', runner.os, runner.arch) }}
           path: ${{ runner.temp }}/cli-evidence/
           if-no-files-found: ignore
           retention-days: 7
@@ -195,71 +211,7 @@ jobs:
     name: Compatibility (Linux amd64, Git 2.38.0)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-          ref: ${{ inputs.revision || github.sha }}
-      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        with:
-          go-version-file: .go-version
-          cache: ${{ inputs.revision == '' }}
-      - name: Build isolated official Git 2.38.0
-        env:
-          GIT_SOURCE_SHA256: 923eade26b1814de78d06bda8e0a9f5da8b7c4b304b3f9050ffb464f0310320a
-        run: |
-          cd "$RUNNER_TEMP"
-          curl --fail --location --retry 3 https://www.kernel.org/pub/software/scm/git/git-2.38.0.tar.xz -o git-2.38.0.tar.xz
-          echo "$GIT_SOURCE_SHA256  git-2.38.0.tar.xz" | sha256sum --check --strict
-          tar -xf git-2.38.0.tar.xz
-          make -C git-2.38.0 -j2 prefix="$RUNNER_TEMP/git2380" NO_GETTEXT=YesPlease NO_TCLTK=YesPlease NO_PERL=YesPlease NO_PYTHON=YesPlease NO_CURL=YesPlease NO_OPENSSL=YesPlease install
-          echo "$RUNNER_TEMP/git2380/bin" >> "$GITHUB_PATH"
-      - name: Verify exact minimum executable
-        run: |
-          test "$(command -v git)" = "$RUNNER_TEMP/git2380/bin/git"
-          test "$(git --version)" = 'git version 2.38.0'
-      - name: Verify native Git minimum and record toolchain
-        run: |
-          python3 -c 'import re, subprocess; v=subprocess.check_output(["git", "--version"], text=True); print(v); assert tuple(map(int, re.search(r"(\d+)\.(\d+)", v).groups())) >= (2, 38), "Git 2.38 or newer required"'
-          go version
-      - name: Vet native packages
-        run: go vet ./...
-      - name: Run complete native Go suite (including installer fixtures)
-        run: CGO_ENABLED=0 go test -v -timeout 15m ./...
-      - name: Run complete native race suite
-        if: ${{ !cancelled() }}
-        run: CGO_ENABLED=1 go test -race -v -timeout 20m ./...
-      - name: Build native installer qualification executable
-        if: ${{ !cancelled() }}
-        run: |
-          mkdir -p "$RUNNER_TEMP/cli-evidence"
-          CGO_ENABLED=0 go build -trimpath -ldflags "-X main.version=v0.0.0-installer-test" -o "$RUNNER_TEMP/git-ez" ./cmd/git-ez
-      - name: Qualify installed interactive CLI
-        if: ${{ !cancelled() }}
-        run: python3 scripts/check-interactive.py --binary "$RUNNER_TEMP/git-ez" --evidence "$RUNNER_TEMP/cli-evidence/interactive.json"
-      - name: Qualify installed CLI audit
-        if: ${{ !cancelled() }}
-        run: python3 scripts/check-audit.py --binary "$RUNNER_TEMP/git-ez" --evidence "$RUNNER_TEMP/cli-evidence/audit.json"
-      - name: Qualify signals and process cleanup
-        if: ${{ !cancelled() }}
-        run: python3 scripts/check-signal.py --binary "$RUNNER_TEMP/git-ez" --evidence "$RUNNER_TEMP/cli-evidence/signal.json"
-      - name: Qualify repository path selection
-        if: ${{ !cancelled() }}
-        run: python3 scripts/check-paths.py --binary "$RUNNER_TEMP/git-ez" --evidence "$RUNNER_TEMP/cli-evidence/paths.json"
-      - name: Qualify native binary installation and manual
-        if: ${{ !cancelled() }}
-        env:
-          GIT_EZ_INSTALL_TEST_BINARY: ${{ runner.temp }}/git-ez
-          CGO_ENABLED: '0'
-        run: go test -v -run '^TestInstallerNativeBinary$' ./scripts
-      - name: Retain failure diagnostics
-        if: failure()
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: cli-diagnostics-git2380
-          path: ${{ runner.temp }}/cli-evidence/
-          if-no-files-found: ignore
-          retention-days: 7
+    steps: *native_steps
   freebsd:
     needs: scope
     if: *run_full

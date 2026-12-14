@@ -249,13 +249,17 @@ repository when necessary. Use 1 and 50 for comparison and 500 and 1000 for
 long runs. Do not mix concurrent runs when comparing timings.
 
 Report logical bytes, filesystem blocks including directories, file count,
-archive bytes, rebase time, export time and local CLI latency. The sampler
+archive bytes, rebase time, export time and local and exported CLI latency. The sampler
 checks the audit tree every 50 ms during rebase. Its observed maxima are separate from
 the final snapshot and may miss short-lived files. Compare local
 and exported conflict details for every stop through 50, then sample the
 first, middle and last stops on larger runs. The 50-stop fixture should
-leave 55 files and a single directory below the run root when all captures
-can be consolidated. This count excludes the separate export. Also verify
+leave two files and zero subdirectories after successful archival. The
+shared-log baseline leaves 55 files and one subdirectory. These counts
+exclude the separate export. Check that the local archive and export match
+byte for byte and that one `events.jsonl` covers the entire run. Compare
+median and p95 over 30 CLI reads per position with the same filesystem
+and no competing workloads. Also verify
 interruption, corrupt ranges, blob deduplication, interactive revisions and
 old directory and archive readers. A native run retains only its report.
 

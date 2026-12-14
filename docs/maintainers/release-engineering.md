@@ -156,7 +156,17 @@ with `stage=true` rehearses candidate selection and qualification without
 creating a tag or draft. `RELEASE_PUBLICATION_ENABLED` enables the
 separate publication job. Verify the environment rules before enabling it.
 Release Please pauses while the version in the manifest has yet to be published.
-After publishing, a manual Release Please dispatch can refresh the next PR.
+Publishing the current version resumes preparation without waiting for another
+push. A manual publication triggers `release.published`, including for prereleases.
+Automated publication uses `GITHUB_TOKEN`, which suppresses downstream release
+events, so the successful `publish` job is followed by a direct call to the
+same Release Please workflow. Homebrew runs independently for stable tags only.
+
+Both paths read the manifest from `main`, ignore unrelated tags and confirm
+publication through the releases API. Pushes and manual dispatches share the
+same concurrency group and publication check. If the refresh fails, dispatch
+**Release Please** on `main` to retry without republishing the release.
+A new PR requires releasable changes since the published version.
 
 For runner failures, rerun failed jobs in the same qualification run. For an
 incomplete draft, rerun staging in that same run to reuse the original build

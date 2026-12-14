@@ -348,6 +348,19 @@ jobs:
           SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
         run: bash scripts/stage-release.sh publish
 
+  # Publications made with GITHUB_TOKEN do not trigger release events in other workflows.
+  refresh-release-pr:
+    name: Refresh Release Please after publication
+    needs: [plan, publish]
+    if: vars.RELEASE_PLEASE_ENABLED == 'true' && needs.plan.outputs.tag != ''
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/release-please.yml
+    with:
+      published_tag: ${{ needs.plan.outputs.tag }}
+
   homebrew:
     if: needs.plan.outputs.tag != '' && !contains(needs.plan.outputs.tag, '-') && vars.HOMEBREW_ENABLED == 'true'
     needs: [plan, publish]

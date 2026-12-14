@@ -324,3 +324,36 @@ func TestFailedPromotionKeepsScratchIdentity(t *testing.T) {
 		t.Fatal("cannot retry promotion", err)
 	}
 }
+
+func TestConflictMetadataCannotDuplicateReviewEvidence(t *testing.T) {
+	j, err := journal.Scratch(t.TempDir(), map[string]any{"conflicts": []any{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	if err = j.Promote(); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(j.Directory, "run.json")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, conflicts := range map[string]any{
+		"resolution":       []any{map[string]any{"resolution": "private"}},
+		"artifacts":        []any{map[string]any{"artifacts": "private"}},
+		"wrong slice type": []map[string]any{{"resolution": "private"}},
+		"null list":        []any(nil),
+		"null record":      []any{map[string]any(nil)},
+		"invalid record":   []any{"private"},
+	} {
+		j.View["conflicts"] = conflicts
+		if j.Save() == nil {
+			t.Fatalf("accepted %s", name)
+		}
+		after, err := os.ReadFile(path)
+		if err != nil || !bytes.Equal(before, after) {
+			t.Fatalf("replaced manifest: %v", err)
+		}
+	}
+}

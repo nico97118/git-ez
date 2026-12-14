@@ -339,7 +339,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 		record["status"] = "superseded"
 		return action, s.journal.Save()
 	case review.ProposalAccept:
-		return action, r.apply(a, p, edited)
+		return action, r.apply(a, p)
 	case review.ProposalRevise:
 		if m := journal.ExecutionFrom(s.ctx); m != nil {
 			m.Summary.Resolution.UserRequestedRevisions++
@@ -355,7 +355,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 	}
 }
 
-func (r *interactiveReview) apply(a *proposalAttempt, p revisionProposal, edited *editedProposal) error {
+func (r *interactiveReview) apply(a *proposalAttempt, p revisionProposal) error {
 	s := r.session
 	record, records := a.record, r.records
 	var e error
@@ -377,9 +377,6 @@ func (r *interactiveReview) apply(a *proposalAttempt, p revisionProposal, edited
 		return e
 	}
 	for _, item := range records {
-		if edited == nil {
-			item["resolution"] = p.decision
-		}
 		item["proposal"] = a.name
 	}
 	return s.markApplied(a, p.selected, records)

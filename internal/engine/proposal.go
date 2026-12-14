@@ -364,7 +364,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	}
 	for i, c := range conflicts {
 		number := len(s.journal.View["conflicts"].([]any)) + 1
-		record := map[string]any{"id": journal.ID(), "number": number, "path": c.Path, "round": round, "stop_id": stopID, "status": "pending", "head": head, "artifacts": map[string]any{}}
+		record := map[string]any{"id": journal.ID(), "number": number, "path": c.Path, "round": round, "stop_id": stopID, "status": "pending", "head": head}
 		conflicts[i].ID = record["id"].(string)
 		if e = s.initialConflict(record, c, stages[c.Path]); e != nil {
 			return failure.Wrap(failure.Audit, "Cannot save initial conflict", e)

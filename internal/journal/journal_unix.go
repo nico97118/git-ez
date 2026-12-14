@@ -276,19 +276,20 @@ func (j *Journal) Save() error {
 			view[key] = value
 		}
 	}
-	if items, ok := j.View["conflicts"].([]any); ok {
-		filtered := []any{}
-		for _, item := range items {
-			old := item.(map[string]any)
-			record := map[string]any{}
-			for k, v := range old {
-				if k != "artifacts" && k != "resolution" {
-					record[k] = v
-				}
-			}
-			filtered = append(filtered, record)
+	// Reviews own the full decision and artifact references. Reject an
+	// accidental duplicate before encoding, without cloning every conflict.
+	raw, present := view["conflicts"]
+	items, valid := raw.([]any)
+	if present && (!valid || items == nil) {
+		return failure.New(failure.Audit, "Invalid conflict list in audit")
+	}
+	for _, item := range items {
+		record, _ := item.(map[string]any)
+		_, artifacts := record["artifacts"]
+		_, resolution := record["resolution"]
+		if record == nil || artifacts || resolution {
+			return failure.New(failure.Audit, "Invalid conflict metadata in audit")
 		}
-		view["conflicts"] = filtered
 	}
 	return j.JSON("run.json", view)
 }

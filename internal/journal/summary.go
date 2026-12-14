@@ -188,7 +188,8 @@ func (e *Execution) Finalize(id string, integrated bool, code int, err error) Su
 	s.Timing.FinishedAt = time.Now().UTC()
 	s.Timing.DurationMS = time.Since(e.started).Milliseconds()
 	s.Outcome = OutcomeSummary{Status: "success", IntegrationCompleted: integrated, ExitCode: code}
-	if err != nil || code != 0 || !integrated {
+	// Standalone resolution can succeed while the native operation remains active.
+	if err != nil || code != 0 {
 		s.Outcome.Status = "failed"
 		s.Outcome.Failure = Classify(err)
 	}

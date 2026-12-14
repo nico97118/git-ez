@@ -48,6 +48,11 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 					if calls > 1 && (stop.Review.Feedback != "keep both" || len(stop.Review.Previous) != calls-1) {
 						t.Fatal("lost user feedback/history", stop.Review)
 					}
+					for _, prev := range stop.Review.Previous {
+						if _, err := os.Stat(filepath.Join(prev.Directory, "file-0001.txt")); err != nil {
+							t.Fatal("proposal removed during revision", err)
+						}
+					}
 					// The checkout remains locked throughout the resolver and every review.
 					lockCtx, cancel := context.WithTimeout(ctx, 10*time.Millisecond)
 					defer cancel()
@@ -178,6 +183,9 @@ func TestReviewRejectsAndPreservesConcurrentMutation(t *testing.T) {
 					if e != nil || len(paths) != 1 {
 						t.Fatal(paths, e)
 					}
+					if _, err := os.Stat(filepath.Join(filepath.Dir(paths[0]), "file-0001.txt")); err != nil {
+						t.Fatal(err)
+					}
 					if e = os.WriteFile(paths[0], []byte("[]"), 0600); e != nil {
 						t.Fatal(e)
 					}
@@ -194,6 +202,11 @@ func TestReviewRejectsAndPreservesConcurrentMutation(t *testing.T) {
 			r, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
 			if e == nil || r.Integrated {
 				t.Fatal(r, e)
+			}
+			if kind == "evidence" {
+				if _, err := os.Stat(filepath.Join(r.Directory, "proposal-0001", "file-0001.txt")); err != nil {
+					t.Fatal("removed unverified proposal", err)
+				}
 			}
 			if !bytes.Equal(read(".git/index"), index) || !bytes.Equal(read("file.txt"), worktree) {
 				t.Fatal("stop changed the current index or worktree")
@@ -628,8 +641,19 @@ func TestAuditAttemptDecisionsAndApplicationRemainDistinct(t *testing.T) {
 				if record["stop_id"] == nil || record["conflict_ids"] == nil {
 					t.Fatal("attempt identity missing", record)
 				}
-				if _, e = os.Stat(filepath.Join(r.Directory, record["artifacts"].(string), "files.json")); e != nil {
-					t.Fatal("attempt not independently inspectable", e)
+				dir := filepath.Join(r.Directory, record["artifacts"].(string))
+				raw, err := os.ReadFile(filepath.Join(dir, "files.json"))
+				if err != nil || !bytes.Contains(raw, []byte(`"patch"`)) {
+					t.Fatal("missing compact proposal", string(raw), err)
+				}
+				if files, err := filepath.Glob(filepath.Join(dir, "file-*.txt")); err != nil || len(files) != 0 {
+					t.Fatal(files, err)
+				}
+				if choice == "failure" {
+					delta, err := os.ReadFile(filepath.Join(dir, "resolution-0002.diff"))
+					if err != nil || !bytes.Contains(delta, []byte("+failed supporting change")) {
+						t.Fatal(string(delta), err)
+					}
 				}
 			}
 			first := records[0].(map[string]any)
@@ -687,8 +711,7 @@ func TestLargeProposalDiffIsCompleteAndApprovable(t *testing.T) {
 	if e != nil || !r.Integrated {
 		t.Fatal(r, e)
 	}
-	record := view(t, r)["reviews"].([]any)[0].(map[string]any)
-	info, e := os.Stat(filepath.Join(r.Directory, record["artifacts"].(string), "worktree.diff"))
+	info, e := os.Stat(filepath.Join(r.Directory, "conflict-0001.diff"))
 	if e != nil || info.Size() < 1_000_000 {
 		t.Fatal("large proposal evidence lost", info, e)
 	}

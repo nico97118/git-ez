@@ -42,7 +42,13 @@ assistance leaves the current worktree and index as they are.
 atomic schema-4 LLM evidence. Native engine command streams are not audit events;
 Git commands initiated by the LLM are. Proposed, accepted, staged and integrated
 are distinct states. Failed and interrupted attempts remain inspectable. Mandatory
-proposal evidence precedes staging. Validation output files are optional diagnostics:
+proposal evidence precedes staging. After the stop, the engine verifies captured
+hashes, publishes per-file patch references atomically in `files.json`, then
+removes redundant copies through the held proposal directory. Interactive
+revisions keep access to earlier complete proposals until review ends.
+[Proposal storage](audit/execution-summary.md#proposal-storage) describes the
+fallback and the scope of each patch.
+Validation output files are optional diagnostics:
 loss does not change the command result, but incomplete evidence is explicit and
 available redacted previews remain. Metadata/proposal integrity failures stay fatal.
 

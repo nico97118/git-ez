@@ -435,11 +435,12 @@ func TestAuditDistinguishesAnEmptyFileFromADeletion(t *testing.T) {
 				if record["state"] != "file" || record["size"] != float64(0) {
 					t.Fatal(record)
 				}
-				for _, path := range []string{filepath.Join(g.Dir, "file.txt"), filepath.Join(directory, record["artifact"].(string))} {
-					content, err := os.ReadFile(path)
-					if err != nil || len(content) != 0 {
-						t.Fatal(path, err)
-					}
+				if record["artifact"] != nil || record["patch"] == nil {
+					t.Fatal(record)
+				}
+				content, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
+				if err != nil || len(content) != 0 {
+					t.Fatal(string(content), err)
 				}
 			}
 		})

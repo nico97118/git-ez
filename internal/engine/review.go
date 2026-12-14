@@ -112,7 +112,7 @@ type capturedReview struct {
 	summary string
 }
 
-func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, selected []string, files []fileEvidence) (*capturedReview, map[string]reviewDigest, error) {
+func (s *session) captureReview(capture *proposalCapture, j *journal.Journal, decision resolver.Decision, selected []string, files []fileEvidence) (*capturedReview, map[string]reviewDigest, error) {
 	if e := s.proposalDiff(j, "worktree.diff", selected); e != nil {
 		return nil, nil, e
 	}
@@ -245,6 +245,7 @@ func (s *session) captureReview(j *journal.Journal, decision resolver.Decision, 
 		return nil
 	}
 
+	*capture = proposalCapture{manifests, hashes}
 	return captured, hashes, nil
 }
 
@@ -273,7 +274,7 @@ func baselineEqual(a, b map[string]*git.Fingerprint) bool {
 	return true
 }
 
-func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, round int, baseline map[string]*git.Fingerprint, records map[string]map[string]any, state *conflictstate.State, head, branch string, index []byte, identity *position) error {
+func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, round int, baseline map[string]*git.Fingerprint, records map[string]map[string]any, state *conflictstate.State, head, branch string, index []byte, identity *position) (outcome error) {
 	if s.engine.Resolver == nil {
 		return stopped("No resolver is configured")
 	}
@@ -368,10 +369,26 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 		if e != nil {
 			return e
 		}
-		// Close each proposal's handle before the next attempt; retained files remain.
+		// A revision may read any previous proposal. Keep full captures until
+		// the stop ends, without holding one descriptor per revision.
+		record := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "status": "running", "started_at": time.Now().UTC(), "application": "not_staged", "artifacts": name, "feedback": feedback}
+		var capture proposalCapture
+		reopen := s.journal.Reopener(j)
+		defer func() {
+			if cleanupUncertain(outcome) || s.ctx.Err() != nil {
+				return
+			}
+			child, err := reopen()
+			if err != nil {
+				return
+			}
+			defer child.Close()
+			s.compactProposal(child, stop, records, record, capture, outcome)
+		}()
+
 		err := func() (attemptErr error) {
 			defer j.Close()
-			record := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "status": "running", "started_at": time.Now().UTC(), "application": "not_staged", "artifacts": name, "feedback": feedback}
+
 			ids := []string{}
 			stopID := ""
 			for _, c := range stop.Conflicts {
@@ -383,6 +400,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			record["conflict_ids"] = ids
 			record["stop_id"] = stopID
 			s.journal.View["reviews"] = appendRecord(s.journal.View["reviews"], record)
+
 			defer func() {
 				if attemptErr != nil {
 					record["status"] = "failed"
@@ -390,7 +408,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 						record["status"] = "arbitration_required"
 					}
 					if !cleanupUncertain(attemptErr) {
-						if captureErr := s.captureFailedAttempt(j, stages, baseline); captureErr != nil {
+						if captureErr := s.captureFailedAttempt(&capture, j, stages, baseline); captureErr != nil {
 							record["capture_error"] = "Failed proposal capture unavailable"
 							attemptErr = errors.Join(attemptErr, captureErr)
 						}
@@ -473,7 +491,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				// Capture even failed attempts where safe.
 				selected, files, captureErr := collect()
 				if captureErr == nil {
-					_, _, captureErr = s.captureReview(j, decision, selected, files)
+					_, _, captureErr = s.captureReview(&capture, j, decision, selected, files)
 				}
 				if captureErr != nil {
 					record["capture_error"] = "Proposal capture unavailable"
@@ -582,7 +600,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					return stopped("Validation changed proposal files; review requires a check that preserves the proposal")
 				}
 			}
-			captured, hashes, e := s.captureReview(j, decision, selected, files)
+			captured, hashes, e := s.captureReview(&capture, j, decision, selected, files)
 			if e != nil {
 				return e
 			}
@@ -814,7 +832,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 
 // captureFailedAttempt preserves safe, bounded current evidence without treating
 // invalid content or an incomplete resolver decision as an approvable proposal.
-func (s *session) captureFailedAttempt(j *journal.Journal, stages git.Conflicts, baseline map[string]*git.Fingerprint) error {
+func (s *session) captureFailedAttempt(capture *proposalCapture, j *journal.Journal, stages git.Conflicts, baseline map[string]*git.Fingerprint) error {
 	copy := *s
 	diagnosticCtx, cancel := context.WithTimeout(context.WithoutCancel(s.ctx), min(s.engine.Config.TimeoutDuration(), 5*time.Second))
 	defer cancel()
@@ -868,6 +886,12 @@ func (s *session) captureFailedAttempt(j *journal.Journal, stages git.Conflicts,
 		record["state"] = "file"
 		record["artifact"] = artifact
 		record["size"] = len(raw)
+		record["redacted"] = !bytes.Equal(raw, j.Redact(raw))
+		if info, err := os.Lstat(path); err == nil && info.Mode().IsRegular() {
+			record["fingerprint"] = git.Fingerprint{Mode: info.Mode(), Hash: fmt.Sprintf("%x", sha256.Sum256(raw))}
+		} else {
+			record["capture_error"] = "File metadata unavailable"
+		}
 		record["truncated"] = false
 	}
 	if _, e := os.Lstat(filepath.Join(j.Directory, "worktree.diff")); os.IsNotExist(e) {
@@ -876,7 +900,25 @@ func (s *session) captureFailedAttempt(j *journal.Journal, stages git.Conflicts,
 			return diffErr
 		}
 	}
-	return j.JSON("files.json", records)
+	if err := j.JSON("files.json", records); err != nil {
+		return err
+	}
+	hashes := map[string]reviewDigest{}
+	artifacts := []string{"files.json", "worktree.diff"}
+	for _, f := range records {
+		if name, ok := f["artifact"].(string); ok {
+			artifacts = append(artifacts, name)
+		}
+	}
+	for _, name := range artifacts {
+		hash, n, err := j.Digest(name)
+		if err != nil {
+			return nil
+		}
+		hashes[name] = reviewDigest{Hash: hash, Bytes: n}
+	}
+	*capture = proposalCapture{records, hashes}
+	return nil
 }
 
 // proposalDiff streams complete mandatory proposal evidence, independently of

@@ -22,6 +22,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/git"
+
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/sequence"
 	"github.com/nico97118/git-ez-go/internal/terminal"
@@ -148,6 +149,12 @@ func setup(t *testing.T, provider string, steps ...step) (config.Config, git.Cli
 	g.Env = testutil.SetEnv(g.Env, "GIT_EDITOR", "true")
 	return c, g, fixture, server.Close
 }
+
+func singleSessionFile(t *testing.T, dir, name string) []byte {
+	t.Helper()
+	return testutil.AuditFile(t, dir, "sessions.jsonl", "", name)
+}
+
 func runEngine(t *testing.T, c config.Config, g git.Client) (engine.Result, error) {
 	t.Helper()
 	testutil.Must(t, g, "merge", "--abort")
@@ -155,15 +162,7 @@ func runEngine(t *testing.T, c config.Config, g git.Client) (engine.Result, erro
 	if e != nil {
 		t.Fatal(e)
 	}
-	result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "feature"})
-	if err != nil {
-		files, _ := filepath.Glob(filepath.Join(result.Directory, "agent-*", "session.json"))
-		for _, file := range files {
-			raw, _ := os.ReadFile(file)
-			t.Log(string(raw))
-		}
-	}
-	return result, err
+	return en.Run(context.Background(), engine.Request{Operation: "merge", Target: "feature"})
 }
 func TestProductionProvidersExecuteNativeToolsThroughEngine(t *testing.T) {
 	for _, provider := range []string{"openai", "ollama"} {
@@ -188,10 +187,7 @@ func TestProductionProvidersExecuteNativeToolsThroughEngine(t *testing.T) {
 					t.Fatal(p)
 				}
 			}
-			artifacts, e := filepath.Glob(filepath.Join(r.Directory, "agent-*", "session.json"))
-			if e != nil || len(artifacts) != 1 {
-				t.Fatal("session retention", artifacts, e)
-			}
+			singleSessionFile(t, r.Directory, "session.json")
 		})
 	}
 }
@@ -209,14 +205,7 @@ func TestTokenUsageIsAccumulatedIntoEvidenceAndResult(t *testing.T) {
 	if r.TokensInput != 75 || r.TokensOutput != 21 {
 		t.Fatal(r)
 	}
-	session, globErr := filepath.Glob(filepath.Join(r.Directory, "agent-*", "session.json"))
-	if globErr != nil || len(session) != 1 {
-		t.Fatal(session, globErr)
-	}
-	raw, readErr := os.ReadFile(session[0])
-	if readErr != nil {
-		t.Fatal(readErr)
-	}
+	raw := singleSessionFile(t, r.Directory, "session.json")
 	var summary map[string]any
 	if e := json.Unmarshal(raw, &summary); e != nil {
 		t.Fatal(e)
@@ -320,14 +309,10 @@ func TestHardBudgetsAndNoRetry(t *testing.T) {
 			if e == nil || r.Integrated {
 				t.Fatal(r, e)
 			}
-			sessions, globErr := filepath.Glob(filepath.Join(r.Directory, "agent-*", "session.json"))
-			if globErr != nil || len(sessions) != 1 {
-				t.Fatal(sessions, globErr)
-			}
-			sessionRaw, readErr := os.ReadFile(sessions[0])
+			sessionRaw := singleSessionFile(t, r.Directory, "session.json")
 			var session map[string]any
-			if readErr != nil || json.Unmarshal(sessionRaw, &session) != nil || session["status"] != "failed" {
-				t.Fatal(string(sessionRaw), readErr)
+			if json.Unmarshal(sessionRaw, &session) != nil || session["status"] != "failed" {
+				t.Fatal(string(sessionRaw))
 			}
 			expectedTools := float64(0)
 			if kind == "models" || kind == "tools" {
@@ -563,14 +548,7 @@ func TestContextWallExhaustionFailsWithAdvice(t *testing.T) {
 	if recoveries != maxContextWallAttempts || !classified {
 		t.Fatal("bounded recovery evidence missing", recoveries, classified)
 	}
-	session, globErr := filepath.Glob(filepath.Join(r.Directory, "agent-*", "session.json"))
-	if globErr != nil || len(session) != 1 {
-		t.Fatal(session, globErr)
-	}
-	raw, readErr := os.ReadFile(session[0])
-	if readErr != nil {
-		t.Fatal(readErr)
-	}
+	raw := singleSessionFile(t, r.Directory, "session.json")
 	var summary map[string]any
 	if e := json.Unmarshal(raw, &summary); e != nil {
 		t.Fatal(e)
@@ -724,15 +702,7 @@ func TestNativeAgentAndEngineAgreeOnHintedEditsAndOpaqueSymlinks(t *testing.T) {
 
 func runAuditEvents(t *testing.T, directory string) [][]byte {
 	t.Helper()
-	paths, err := filepath.Glob(filepath.Join(directory, "agent-*", "events.jsonl"))
-	if err != nil || len(paths) == 0 {
-		t.Fatal(paths, err)
-	}
-	var events [][]byte
-	for _, path := range paths {
-		events = append(events, readAuditEvents(t, path)...)
-	}
-	return events
+	return readAuditEvents(t, filepath.Join(directory, "events.jsonl"))
 }
 
 func readAuditEvents(t *testing.T, path string) [][]byte {
@@ -822,11 +792,7 @@ func TestArbitrationStopsAndPreservesCurrentState(t *testing.T) {
 					t.Fatalf("expected %d model requests, got %d", len(steps), calls)
 				}
 				if mode == "batch" {
-					files, err := filepath.Glob(filepath.Join(result.Directory, "agent-*", "events.jsonl"))
-					if err != nil || len(files) != 1 {
-						t.Fatalf("session events missing: %v, %v", files, err)
-					}
-					raw, err := os.ReadFile(files[0])
+					raw, err := os.ReadFile(filepath.Join(result.Directory, "events.jsonl"))
 					if err != nil || bytes.Contains(raw, []byte(`"event":"tool_started"`)) {
 						t.Fatalf("arbitration batch executed a tool: %s (%v)", raw, err)
 					}

@@ -62,9 +62,15 @@ func TestTransportOptionsAndCredentialSelection(t *testing.T) {
 					}
 				}
 			}
-			files, _ := filepath.Glob(filepath.Join(r.Directory, "agent-*", "*.json"))
+			files, _ := filepath.Glob(filepath.Join(r.Directory, "*.jsonl"))
+			if len(files) == 0 {
+				t.Fatal("missing audit logs")
+			}
 			for _, p := range files {
-				b, _ := os.ReadFile(p)
+				b, err := os.ReadFile(p)
+				if err != nil {
+					t.Fatal(err)
+				}
 				if strings.Contains(string(b), key) || strings.Contains(string(b), "wrong-ambient") {
 					t.Fatal("credential persisted", p)
 				}
@@ -146,11 +152,7 @@ func TestLargeOutputArtifactRetrieval(t *testing.T) {
 	if e != nil || !r.Integrated {
 		t.Fatal(r, e)
 	}
-	paths, _ := filepath.Glob(filepath.Join(r.Directory, "agent-*", "stdout"))
-	if len(paths) != 1 {
-		t.Fatal(paths)
-	}
-	raw, _ := os.ReadFile(paths[0])
+	raw := singleSessionFile(t, r.Directory, "stdout")
 	if len(raw) != 1410013 {
 		t.Fatal("retention length", len(raw))
 	}

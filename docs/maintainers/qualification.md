@@ -261,7 +261,8 @@ byte for byte and that one `events.jsonl` covers the entire run. Compare
 median and p95 over 30 CLI reads per position with the same filesystem
 and no competing workloads. Also verify
 interruption, corrupt ranges, blob deduplication, interactive revisions and
-old directory and archive readers. A native run retains only its report.
+rejection of missing or unknown layouts. Verify that interrupted runs with
+working evidence remain readable. A native run retains only its report.
 
 ## Distribution acceptance
 

@@ -54,15 +54,12 @@ type Result struct {
 	NativeStatus                            *int
 }
 type Engine struct {
-	// ConsolidateAudit transfers closed attempt directories into run-wide
-	// logs. Standalone engine callers may retain the working layout.
-	ConsolidateAudit bool
-	Report           *terminal.Reporter
-	Git              git.Client
-	Config           config.Config
-	Resolver         resolver.Resolver
-	In               io.Reader
-	Out, Err         io.Writer
+	Report   *terminal.Reporter
+	Git      git.Client
+	Config   config.Config
+	Resolver resolver.Resolver
+	In       io.Reader
+	Out, Err io.Writer
 }
 type session struct {
 	logs           *journal.RunLogs

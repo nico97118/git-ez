@@ -30,9 +30,7 @@ func (s *session) newAttempt(stop resolver.Stop, stopID string, round int) (*pro
 	if err != nil {
 		return nil, err
 	}
-	if s.logs != nil {
-		s.logs.Track(name)
-	}
+	s.logs.Track(name)
 	ids := make([]string, 0, len(stop.Conflicts))
 	for _, c := range stop.Conflicts {
 		ids = append(ids, c.ID)

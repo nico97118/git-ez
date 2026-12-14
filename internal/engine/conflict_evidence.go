@@ -15,7 +15,7 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
-	"github.com/nico97118/git-ez-go/internal/journal"
+
 	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
@@ -77,34 +77,20 @@ func (s *session) evidenceDiff(before, after *string) (string, error) {
 	return string(result.Stdout), nil
 }
 
-func (s *session) patchJournal() *journal.Journal {
-	if s.patches != nil {
-		return s.patches
-	}
-	return s.journal
-}
-
-func (s *session) patchName(name string) string {
-	if s.patches != nil {
-		return "conflicts/" + name
-	}
-	return name
-}
-
 func (s *session) writeConflict(record map[string]any, kind, content string) error {
 	name := fmt.Sprintf("conflict-%04d.diff", record["number"])
-	j := s.patchJournal()
+	j := s.patches
 	filtered := j.Redact([]byte(content))
 	if err := j.Write(name, []byte(content)); err != nil {
 		return err
 	}
-	record["evidence"] = map[string]any{"file": s.patchName(name), "kind": kind, "bytes": len(filtered), "redacted": string(filtered) != content, "sha256": fmt.Sprintf("%x", sha256.Sum256(filtered))}
+	record["evidence"] = map[string]any{"file": "conflicts/" + name, "kind": kind, "bytes": len(filtered), "redacted": string(filtered) != content, "sha256": fmt.Sprintf("%x", sha256.Sum256(filtered))}
 	return s.verifyConflict(record)
 }
 
 func (s *session) verifyConflict(record map[string]any) error {
 	m := record["evidence"].(map[string]any)
-	raw, err := s.patchJournal().Window(strings.TrimPrefix(m["file"].(string), "conflicts/"), 0, int64(m["bytes"].(int))+1)
+	raw, err := s.patches.Window(strings.TrimPrefix(m["file"].(string), "conflicts/"), 0, int64(m["bytes"].(int))+1)
 	if err != nil {
 		return err
 	}
@@ -182,10 +168,10 @@ func (s *session) selectedConflicts(stop resolver.Stop, files []fileEvidence, re
 			}
 		} else {
 			// Markerless and partially resolved paths need both comparisons.
-			if err = s.patchJournal().Write(fmt.Sprintf("selected-%04d.diff", record["number"]), []byte(patch)); err != nil {
+			if err = s.patches.Write(fmt.Sprintf("selected-%04d.diff", record["number"]), []byte(patch)); err != nil {
 				return err
 			}
-			record["selected_diff"] = s.patchName(fmt.Sprintf("selected-%04d.diff", record["number"]))
+			record["selected_diff"] = fmt.Sprintf("conflicts/selected-%04d.diff", record["number"])
 			record["selected_sha256"] = fmt.Sprintf("%x", sha256.Sum256(s.journal.Redact([]byte(patch))))
 		}
 		record["review_id"] = review["id"]
@@ -278,9 +264,9 @@ func (s *session) compareEntry(c map[string]any) error {
 		return err
 	}
 	name := fmt.Sprintf("integration-%04d.diff", c["number"])
-	if err = s.patchJournal().Write(name, []byte(delta)); err != nil {
+	if err = s.patches.Write(name, []byte(delta)); err != nil {
 		return err
 	}
-	c["integration_diff"] = s.patchName(name)
+	c["integration_diff"] = "conflicts/" + name
 	return nil
 }

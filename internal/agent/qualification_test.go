@@ -128,11 +128,7 @@ func TestCommandEvidenceKeepsExitStreamsAndTiming(t *testing.T) {
 			if err != nil || !r.Integrated {
 				t.Fatal(r, err)
 			}
-			logs, err := filepath.Glob(filepath.Join(r.Directory, "agent-*", "events.jsonl"))
-			if err != nil || len(logs) != 1 {
-				t.Fatal(logs, err)
-			}
-			path := logs[0]
+			path := filepath.Join(r.Directory, "events.jsonl")
 			starts, finishes, modelDurations := 0, 0, 0
 			var id any
 			for _, raw := range readAuditEvents(t, path) {
@@ -155,19 +151,16 @@ func TestCommandEvidenceKeepsExitStreamsAndTiming(t *testing.T) {
 					if result["exit_code"] != float64(expected) || result["timed_out"] != (kind == "timeout") {
 						t.Fatal(result)
 					}
-					stdout, err := os.ReadFile(filepath.Join(filepath.Dir(path), "stdout"))
-					if err != nil {
-						t.Fatal("stdout artifact missing", err)
-					}
+					stdout := singleSessionFile(t, r.Directory, "stdout")
 					// Under load the deadline can expire before the shell
 					// runs printf. Either outcome must retain an artifact.
 					if string(stdout) != expectedStdout && !(kind == "timeout" && len(stdout) == 0) {
 						t.Fatalf("unexpected stdout evidence: %q", stdout)
 					}
 					if kind == "nonzero" {
-						stderr, err := os.ReadFile(filepath.Join(filepath.Dir(path), "stderr"))
-						if err != nil || string(stderr) != "diagnostic" {
-							t.Fatal(string(stderr), err)
+						stderr := singleSessionFile(t, r.Directory, "stderr")
+						if string(stderr) != "diagnostic" {
+							t.Fatal(string(stderr))
 						}
 					}
 				}

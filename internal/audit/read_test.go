@@ -43,7 +43,7 @@ func TestSchemaV4OfflineConsultation(t *testing.T) {
 			t.Fatal("reference credential escaped writer")
 		}
 		if verbose && (!strings.Contains(text, "fixture-message") || !strings.Contains(text, "git diff")) {
-			t.Fatal("legacy traces missing")
+			t.Fatal("session events missing")
 		}
 	}
 	g, j := fixture(t)
@@ -251,5 +251,46 @@ func TestMalformedFileCollectionIsExplicit(t *testing.T) {
 		if err != nil || !strings.Contains(text, "Malformed file capture") {
 			t.Fatal(text, err)
 		}
+	}
+}
+
+func TestRequireCurrentLayout(t *testing.T) {
+	_, j := fixture(t)
+	for _, layout := range []any{nil, "other"} {
+		if layout == nil {
+			delete(j.View, "layout")
+		} else {
+			j.View["layout"] = layout
+		}
+		if err := j.Save(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := decodeRun(j.Directory); err == nil || !strings.Contains(err.Error(), "Unsupported audit layout") {
+			t.Fatalf("layout %v: %v", layout, err)
+		}
+	}
+}
+
+func TestUnidentifiedToolEventsStayIncomplete(t *testing.T) {
+	_, j := fixture(t)
+	child, err := j.Child("agent-example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer child.Close()
+	raw := `{"event":"tool_started","sequence":1,"data":{"name":"read"}}
+{"event":"tool_result","sequence":2,"data":{"name":"read","failed":false}}
+`
+	if err := child.Write("events.jsonl", []byte(raw)); err != nil {
+		t.Fatal(err)
+	}
+	root, err := openRoot(j.Directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	actions, err := timeline(root, fields{"artifacts": "agent-example"}, "file.txt")
+	if err == nil || len(actions) != 0 {
+		t.Fatal(actions, err)
 	}
 }

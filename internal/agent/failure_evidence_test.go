@@ -61,16 +61,10 @@ func TestFailedInvestigationFiltersCredentialsAcrossEvidence(t *testing.T) {
 					t.Fatal("credential not exercised at transport boundary", f.auth)
 				}
 				if channel == "command-and-response" {
-					stdout, _ := filepath.Glob(filepath.Join(r.Directory, "agent-*", "stdout"))
-					stderr, _ := filepath.Glob(filepath.Join(r.Directory, "agent-*", "stderr"))
-					outputs := append(stdout, stderr...)
-					if len(outputs) != 2 {
-						t.Fatal("command diagnostics not retained", outputs)
-					}
-					for _, path := range outputs {
-						data, e := os.ReadFile(path)
-						if e != nil || !strings.Contains(string(data), "<redacted>") {
-							t.Fatal(path, string(data), e)
+					for _, name := range []string{"stdout", "stderr"} {
+						data := singleSessionFile(t, r.Directory, name)
+						if !strings.Contains(string(data), "<redacted>") {
+							t.Fatal(name, string(data))
 						}
 					}
 				}

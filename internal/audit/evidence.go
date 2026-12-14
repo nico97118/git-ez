@@ -16,7 +16,7 @@ import (
 )
 
 // evidenceGroup resolves logical filenames in both a working directory
-// (including legacy runs) and an immutable, manifest-selected JSONL record.
+// and an immutable, manifest-selected JSONL record.
 type evidenceGroup struct {
 	root   source
 	id     string

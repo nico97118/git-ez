@@ -26,7 +26,7 @@ All notable changes to this project will be documented in this file.
 - Read individual conflicts directly from audit archives without extracting them.
 - Archive finalized assisted runs as `report.json` and `evidence.audit`. The local `audit_path` points to the verified archive when published.
 - Consolidate completed conflict stops into shared JSONL logs and store diffs in `conflicts/`.
-- Read both traditional and consolidated audit directories and exports with the existing audit commands.
+- Require the `jsonl-v1` layout for detailed audits in directories and archives. Earlier manifests without this layout are unsupported.
 - Place the run ID before the audit command, e.g. `git ez audit <id> show`. All local audit commands accept unique ID prefixes of at least eight characters.
 - Reduce audit storage after each conflict stop by keeping verified diffs in place of full proposal copies when safe.
 - Distinguish human edits from the model assessment of the preceding proposal.

@@ -16,10 +16,14 @@
       "status": "applied",
       "application": "staged",
       "stop_id": "reference-stop",
-      "artifacts": {
-        "conflict_diff": "conflicts/0001/conflict.diff"
-      },
-      "id": "1c97688ec2424137831b5868ec1497f0"
+      "id": "1c97688ec2424137831b5868ec1497f0",
+      "evidence": {
+        "file": "conflicts/conflict-0001.diff",
+        "kind": "resolution",
+        "sha256": "dc9e760c153f62c12d816b274f23daab6f32713ff2202ba35032bf33769794c6",
+        "bytes": 16,
+        "redacted": false
+      }
     }
   ],
   "reviews": [
@@ -33,7 +37,7 @@
       "conflict_ids": [
         "1c97688ec2424137831b5868ec1497f0"
       ],
-      "artifacts": "proposals/0001",
+      "artifacts": "proposal-0001",
       "resolution": {
         "rationale": "Preserve both intentions <redacted>",
         "confidence": 0.95
@@ -46,15 +50,29 @@
         "returncode": 0
       },
       "feedback": "Keep both intents",
-      "id": "67f9b125cf8e400bb2d4e53e76ac3188"
+      "id": "67f9b125cf8e400bb2d4e53e76ac3188",
+      "session": "agent-reference",
+      "record": {
+        "offset": 0,
+        "length": 266,
+        "sha256": "34b4c1f8b097298dd4f1afaebe9df10d7ca1089e9063f3cf7c59365ce3129389"
+      }
     }
   ],
   "sessions": [
     {
       "round": 1,
-      "artifacts": "sessions/0001",
+      "artifacts": "agent-reference",
       "status": "resolved",
-      "id": "79df42dd4d3e4d829864542b0163d108"
+      "id": "79df42dd4d3e4d829864542b0163d108",
+      "stop_id": "reference-stop",
+      "review_id": "67f9b125cf8e400bb2d4e53e76ac3188",
+      "phase": "resolution",
+      "record": {
+        "offset": 0,
+        "length": 210,
+        "sha256": "458c3476b52771c157d64420c8f8986c913ac868e59ad1cc3739c3b7dbaa5b01"
+      }
     }
   ],
   "validation": {
@@ -71,5 +89,6 @@
   "updated_at": "2026-11-26T08:10:00.494829+00:00",
   "result_oid": "3333333333333333333333333333333333333333",
   "finished_at": "2026-11-26T08:10:00.494823+00:00",
-  "audit_errors": []
+  "audit_errors": [],
+  "layout": "jsonl-v1"
 }

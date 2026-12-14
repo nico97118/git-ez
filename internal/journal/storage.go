@@ -45,7 +45,7 @@ func MeasureFS(tree fs.FS) Storage {
 		switch {
 		case name == "evidence.audit":
 			category = "archive"
-		case strings.HasPrefix(name, "conflicts/"), strings.HasPrefix(name, "conflict-"), strings.HasPrefix(name, "selected-"), strings.HasPrefix(name, "integration-"):
+		case strings.HasPrefix(name, "conflicts/"):
 			category = "conflicts"
 		case name == "proposals.jsonl", strings.HasPrefix(name, "proposal-"):
 			category = "proposals"

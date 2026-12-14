@@ -466,7 +466,7 @@ func TestNativeStageZeroGitlinkStaysOutsideProposal(t *testing.T) {
 func TestConflictEvidence(t *testing.T) {
 	g, f := fixture(t)
 	e := newEngine(t, g, resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
-		b, err := os.ReadFile(filepath.Join(stop.ArtifactDirectory, "conflict-0001.diff"))
+		b, err := os.ReadFile(filepath.Join(stop.ArtifactDirectory, "conflicts", "conflict-0001.diff"))
 		if err != nil || !strings.Contains(string(b), "<<<<<<<") {
 			t.Fatalf("missing preimage: %q %v", b, err)
 		}
@@ -481,7 +481,7 @@ func TestConflictEvidence(t *testing.T) {
 	if c["review_id"] != v["reviews"].([]any)[0].(map[string]any)["id"] || len(c["stages"].(map[string]any)) != 3 {
 		t.Fatal(c)
 	}
-	b, err := os.ReadFile(filepath.Join(result.Directory, "conflict-0001.diff"))
+	b, err := os.ReadFile(filepath.Join(result.Directory, "conflicts", "conflict-0001.diff"))
 	if err != nil || !strings.Contains(string(b), "-<<<<<<<") || !strings.Contains(string(b), "+combined") {
 		t.Fatal(string(b), err)
 	}
@@ -502,17 +502,17 @@ func TestConflictEvidenceStorage(t *testing.T) {
 	e := newEngine(t, g, f)
 	e.Config.MaxFileBytes = 1000000
 	result := run(t, e, engine.Request{Operation: "merge", Target: "topic"})
-	info, err := os.Stat(filepath.Join(result.Directory, "conflict-0001.diff"))
+	info, err := os.Stat(filepath.Join(result.Directory, "conflicts", "conflict-0001.diff"))
 	if err != nil || info.Size() > 1024 {
 		t.Fatal(info, err)
 	}
 	dir := filepath.Join(result.Directory, "proposal-0001")
-	raw, err := os.ReadFile(filepath.Join(dir, "files.json"))
+	raw, err := os.ReadFile(filepath.Join(result.Directory, "proposals.jsonl"))
 	if err != nil || !strings.Contains(string(raw), "conflict-0001.diff") {
 		t.Fatal(string(raw), err)
 	}
 	for _, name := range []string{"worktree.diff", "file-0001.txt", "resolution-0001.diff"} {
-		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) || strings.Contains(string(raw), name) {
 			t.Fatal(name, err)
 		}
 	}

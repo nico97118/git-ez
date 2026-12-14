@@ -113,7 +113,7 @@ describe capture, not the current patch size. Use `storage` for current totals.
 The manifest is replaced atomically before temporary copies are removed.
 Interrupted review, uncertain cleanup, failed staging, redacted proposal files,
 incomplete captures or failed verification can leave full copies in place.
-Existing audits are unchanged. Large rewrites, additions and model logs can
+Large rewrites, additions and model logs can
 still dominate storage.
 
 ### Storage before final archiving
@@ -204,8 +204,7 @@ diffs, model inputs and outputs, and command captures.
 ## What is saved
 
 Records live in `ez/audits/<run-id>/` inside the worktree's administrative Git
-directory. Export records you need before removing the worktree. The older
-`ez/runs` location is outside normal discovery.
+directory. Export records you need before removing the worktree.
 
 After a typical assisted run the directory contains two files.
 
@@ -219,8 +218,7 @@ The external report is the publication marker. Its local `archive_index`
 supplies branch, status, start time and conflict count for discovery. The
 CLI omits this internal field from JSON output. Local `audit_path` points
 to `evidence.audit` for a compacted run, to `run.json` for loose evidence,
-or is null for a native-only report. Use the current CLI to inspect new
-runs. Older binaries may only show the external report.
+or is null for a native-only report.
 
 At finalization git-ez writes a private temporary ZIP, checks the contents
 against the source digests, publishes it without replacing an existing
@@ -247,7 +245,10 @@ logical layout on disk. The portable copy of the report uses a relative
 
 ### Reading the shared journals
 
-The schema-4 manifest marks the new physical layout with `"layout": "jsonl-v1"`.
+Detailed audit commands require a schema-4 manifest with `"layout": "jsonl-v1"`.
+This applies to directories and ZIP archives, including copies opened with
+`--path`. A missing or unknown layout fails explicitly. git-ez leaves existing
+files untouched. The standalone execution summary has its own schema.
 The ZIP reader opens entries on demand without extracting the directory.
 There is one `events.jsonl` stream for the run. Its byte offsets refer to
 uncompressed data. Reading a late session decompresses the preceding bytes
@@ -268,8 +269,7 @@ layouts in one run. A warning about consolidation does not change the Git result
 For each item in `run.sessions` or `run.reviews`, use the following rules.
 
 1. With no `record`, look up the original directory named by `artifacts`.
-   Earlier runs use these directories throughout, per-stop `analysis-<stop-id>.jsonl`
-   and root-level conflict diffs.
+   This applies during review and when consolidation was interrupted or failed.
 2. With a `record`, treat `artifacts` as a logical ID. Read the indicated range
    in `sessions.jsonl` or `proposals.jsonl` respectively. Verify the SHA-256,
    `id` and `stop_id`. Offsets start at byte zero. Length includes the final
@@ -301,9 +301,7 @@ jq -c '{id, stop_id, decision: .files["decision.json"]}' proposals.jsonl
 ```
 
 These raw queries do not validate references. Use the current CLI for copied
-runs and exports. It reads both layouts. Older binaries that expect physical
-session directories can report missing evidence for new runs. No migration
-or rewriting of existing audits takes place.
+runs and exports.
 
 Detailed evidence distinguishes a proposal from user acceptance, staging and
 verified integration. It captures agent shell commands separately from native

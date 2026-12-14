@@ -414,12 +414,9 @@ func TestAuditDistinguishesAnEmptyFileFromADeletion(t *testing.T) {
 			if attempt["status"] != "applied" || attempt["application"] != "staged" {
 				t.Fatal(attempt)
 			}
-			directory := filepath.Join(result.Directory, attempt["artifacts"].(string))
-			raw, err := os.ReadFile(filepath.Join(directory, "files.json"))
-			if err != nil {
-				t.Fatal(err)
-			}
+			raw := testutil.AuditFile(t, result.Directory, "proposals.jsonl", attempt["artifacts"].(string), "files.json")
 			var files []map[string]any
+			var err error
 			if err = json.Unmarshal(raw, &files); err != nil || len(files) != 1 {
 				t.Fatal(string(raw), err)
 			}

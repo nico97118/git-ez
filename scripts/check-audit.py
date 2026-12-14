@@ -25,10 +25,10 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
  cases.append(dict(case='copied path outside repository without provider configuration',exit_code=0))
  no_git=dict(env,PATH='/nonexistent');result=subprocess.run([str(binary),'audit','show','--path',str(destination)],cwd=outside,env=no_git,capture_output=True,text=True,timeout=15);assert result.returncode==0 and '0.95' in result.stdout;cases.append(dict(case='explicit path without Git executable or provider configuration',exit_code=0))
  result=subprocess.run([str(binary),'audit','conflicts','1','--path',str(destination),'--format=json'],cwd=outside,env=no_git,capture_output=True,text=True,timeout=15,check=True)
- legacy=json.loads(result.stdout)
- assert legacy['detail']['patch_text'] is None and legacy['detail']['reviews'][0]['assessment_status']=='proposal_only'
- assert 'conflict_evidence_unavailable' in legacy['diagnostics'] and '\x1b' not in result.stdout
- cases.append(dict(case='legacy conflict without Git, provider, or inferred file score',exit_code=0))
+ copied=json.loads(result.stdout)
+ assert '+combined' in copied['detail']['patch_text'] and copied['detail']['reviews'][0]['assessment_status']=='proposal_only'
+ assert not copied['diagnostics'] and '\x1b' not in result.stdout
+ cases.append(dict(case='copied conflict without Git, provider, or inferred file score',exit_code=0))
  marker=root/'pager-count';pager=root/'pager.py';pager.write_text('import pathlib,sys,os\np=pathlib.Path(sys.argv[1])\np.write_text(p.read_text()+"x" if p.exists() else "x")\nsys.stdout.write(sys.stdin.read())\n')
  import shlex
  command=shlex.join([sys.executable,str(pager),str(marker)]);git('config','core.pager',command)

@@ -88,7 +88,12 @@ attempts and complete failed captures can have independent diffs. Read these
 in `detail.reviews[].patch_text` when available. The selected change appears
 once in `detail.patch_text` or `detail.selected_diff`. Timeline mode omits diffs.
 
-Each entry in the proposal’s `files.json` keeps the path, file or deletion state
+During review, each proposal has a working `files.json`. After consolidation,
+read it from the proposal record’s `files["files.json"]`. Resolve attempt-local
+patch names through its `blobs` map as described in
+[Reading the shared journals](#reading-the-shared-journals).
+
+Each entry keeps the path, file or deletion state
 and available fingerprint, mode and original size. For a compact entry, read
 `patch` in place of `artifact`. Verify `patch.sha256` against the stored bytes.
 
@@ -107,12 +112,26 @@ incomplete captures or failed verification can leave full copies in place.
 Existing audits are unchanged. Large rewrites, additions and model logs can
 still dominate storage.
 
-For example, a scripted rebase changed one line in a 540 kB text file at each
-of 50 consecutive stops. The local audit fell from 28,503,958 to 1,491,574
-bytes (94.8%). The compressed export fell from 591,377 to 499,544 bytes
-(15.5%). The unchanged lines were repetitive and compressed well. These
-figures measure the completed audit, excluding Git objects and temporary
-review space.
+### Storage example
+
+A [scripted rebase](../maintainers/qualification.md#audit-storage-benchmark)
+changed one line in a 540 kB text file at each of 50 stops. Both versions
+already replaced eligible proposal copies with verified diffs. The comparison
+measures the effect of sharing journals across stops in one run.
+
+| Completed audit | Per-attempt directories | Shared journals |
+| --- | ---: | ---: |
+| Files | 402 | 55 |
+| Subdirectories | 100 | 1 |
+| Logical bytes | 1,493,801 | 1,391,415 |
+| Allocated bytes including directories | 3,235,840 | 1,601,536 |
+| Separate ZIP export (bytes) | 500,118 | 101,514 |
+
+The 55 files comprise two JSON files, three JSONL logs and 50 conflict diffs.
+On the test filesystem, fewer small files reduced allocated space by 50.5%
+while logical size fell by 6.9%. These figures exclude Git objects and
+temporary review space. The sampled peak during the rebase fell from
+3.78 MB to 2.17 MB. Results depend on the filesystem and captured content.
 
 ## Inspect or export a run
 

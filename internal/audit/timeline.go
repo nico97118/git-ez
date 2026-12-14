@@ -36,6 +36,10 @@ func scanRecords(root *os.Root, name string, visit func(map[string]any)) error {
 		return err
 	}
 	defer source.Close()
+	return parseRecords(source, visit)
+}
+
+func parseRecords(source io.Reader, visit func(fields)) error {
 	in := bufio.NewReader(source)
 	for {
 		var line bytes.Buffer
@@ -70,7 +74,7 @@ func timeline(root *os.Root, session map[string]any, path string) ([]action, err
 	pending := map[string]int{}
 	commands := map[string]fields{}
 	var incomplete bool
-	err := scanRecords(root, name+"/events.jsonl", func(event map[string]any) {
+	err := group(root, session, "sessions.jsonl").events(func(event map[string]any) {
 		kind := event["event"]
 		d := object(event["data"])
 		id := text(d["action_id"])

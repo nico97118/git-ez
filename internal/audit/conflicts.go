@@ -191,8 +191,12 @@ func (v *conflictView) collect(root *os.Root, run fields, selector, view string)
 			}
 		}
 		if view != "timeline" && a["application"] != "staged" {
-			if directory, ok := a["artifacts"].(string); ok {
-				raw, err := read(root, directory+"/files.json", metadataLimit)
+			if _, ok := a["artifacts"].(string); ok {
+				evidence := group(root, a, "proposals.jsonl")
+				raw, err := evidence.read("files.json", metadataLimit)
+				if err != nil {
+					v.Diagnostics = append(v.Diagnostics, "proposal_evidence_unavailable")
+				}
 				var files []fields
 				if err == nil && json.Unmarshal(raw, &files) == nil {
 					for _, file := range files {
@@ -200,7 +204,7 @@ func (v *conflictView) collect(root *os.Root, run fields, selector, view string)
 						if text(file["path"]) != text(c["path"]) || patch["base"] != "conflict" {
 							continue
 						}
-						if delta, ok := proposalPatch(root, directory, patch); ok {
+						if delta, ok := proposalPatch(evidence, patch); ok {
 							record["patch_text"] = delta
 						} else {
 							v.Diagnostics = append(v.Diagnostics, "proposal_evidence_unavailable")
@@ -221,6 +225,9 @@ func (v *conflictView) collect(root *os.Root, run fields, selector, view string)
 			}
 		}
 		name := "analysis-" + stop + ".jsonl"
+		if run["layout"] == "jsonl-v1" {
+			name = "analysis.jsonl"
+		}
 		if filepath.Base(name) == name {
 			if _, err := root.Lstat(name); !os.IsNotExist(err) {
 				err = scanRecords(root, name, func(a fields) {
@@ -253,19 +260,27 @@ func (v *conflictView) collect(root *os.Root, run fields, selector, view string)
 	return nil
 }
 
-func proposalPatch(root *os.Root, directory string, patch fields) (string, bool) {
+func proposalPatch(evidence evidenceGroup, patch fields) (string, bool) {
 	name, _ := patch["file"].(string)
-	if name == "" || filepath.Base(name) != name || filepath.Ext(name) != ".diff" {
+	if name == "" || filepath.Ext(name) != ".diff" {
 		return "", false
 	}
+	var raw []byte
+	var err error
 	switch patch["scope"] {
 	case "proposal":
-		name = directory + "/" + name
+		if filepath.Base(name) != name {
+			return "", false
+		}
+		raw, err = evidence.read(name, 64<<20)
 	case "run":
+		if filepath.Base(name) != strings.TrimPrefix(name, "conflicts/") {
+			return "", false
+		}
+		raw, err = read(evidence.root, name, 64<<20)
 	default:
 		return "", false
 	}
-	raw, err := read(root, name, 64<<20)
 	if err != nil || patch["sha256"] != fmt.Sprintf("%x", sha256.Sum256(raw)) {
 		return "", false
 	}
@@ -281,6 +296,9 @@ func (v *conflictView) readPatches(root *os.Root, run, c fields) {
 	evidence := object(c["evidence"])
 	readPatch := func(prefix string, reference any, hash any) *string {
 		name := fmt.Sprintf("%s-%04d.diff", prefix, number)
+		if reference == "conflicts/"+name {
+			name = "conflicts/" + name
+		}
 		if reference == name {
 			raw, e := read(root, name, 64<<20)
 			if e == nil && ((prefix != "conflict" && hash == nil) || hash == fmt.Sprintf("%x", sha256.Sum256(raw))) {

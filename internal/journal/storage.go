@@ -39,13 +39,15 @@ func Measure(root *os.Root) Storage {
 		}
 		category := "metadata"
 		switch {
-		case strings.HasPrefix(name, "conflict-"), strings.HasPrefix(name, "selected-"), strings.HasPrefix(name, "integration-"):
+		case strings.HasPrefix(name, "conflicts/"), strings.HasPrefix(name, "conflict-"), strings.HasPrefix(name, "selected-"), strings.HasPrefix(name, "integration-"):
 			category = "conflicts"
-		case strings.HasPrefix(name, "proposal-"):
+		case name == "proposals.jsonl", strings.HasPrefix(name, "proposal-"):
 			category = "proposals"
 		case path.Base(name) == "events.jsonl":
 			category = "events"
-		case strings.HasPrefix(name, "agent-"):
+		case strings.HasPrefix(name, "artifacts/"):
+			category = "artifacts"
+		case name == "sessions.jsonl", strings.HasPrefix(name, "agent-"):
 			category = "agent_other"
 		case strings.HasPrefix(name, "validation."):
 			category = "validation"

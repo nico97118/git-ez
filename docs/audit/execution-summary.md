@@ -88,13 +88,13 @@ attempts and complete failed captures can have independent diffs. Read these
 in `detail.reviews[].patch_text` when available. The selected change appears
 once in `detail.patch_text` or `detail.selected_diff`. Timeline mode omits diffs.
 
-Each entry in `proposal-NNNN/files.json` keeps the path, file or deletion state
+Each entry in the proposal’s `files.json` keeps the path, file or deletion state
 and available fingerprint, mode and original size. For a compact entry, read
 `patch` in place of `artifact`. Verify `patch.sha256` against the stored bytes.
 
 | Scope | Base | Location and interpretation |
 | --- | --- | --- |
-| `run` | `conflict` | The run's `conflict-NNNN.diff` or `selected-NNNN.diff` compares the observed conflicted file with the selected change. |
+| `run` | `conflict` | The run's `conflicts/conflict-NNNN.diff` or `conflicts/selected-NNNN.diff` compares the observed conflicted file with the selected change. |
 | `proposal` | `conflict` | The attempt's `resolution-NNNN.diff` compares that same initial file with this attempt. |
 | `proposal` | `head` | A supporting file's diff uses the stop's `diff_base_oid` tree, or an absent file for a new path. |
 
@@ -167,9 +167,58 @@ directory. Export records you need before removing the worktree. The older
 | --- | --- | --- |
 | `report.json` | On controlled exit from a dispatched integration or standalone `resolve`, if the repository and storage are usable | Operation, exit status, integration completion, validation, resulting commit when available, and execution metrics. Native-only runs save this report too. |
 | `run.json` | When detailed evidence is retained for an LLM intervention | Schema-4 manifest for conflict stops, proposals, review decisions, sessions, validation and application status. |
-| `analysis-<stop-id>.jsonl` | When guided analysis records attempts | One analysis record per recorded attempt, with its stop and attempt identifiers. |
-| `agent-*/session.json`, `events.jsonl` | Within a retained agent session | Session summary and ordered model/tool events. Event records contain a sequence number, UTC timestamp, event name and payload. |
-| Agent session `stdout`, `stderr`, `tool-results.jsonl` | When those captures are written | Shared command streams and oversized tool results. The event log identifies the relevant byte ranges. |
+| `conflicts/*.diff` | Per conflict when captured | Observed conflict, resolution and additional comparisons when needed. |
+| `analysis.jsonl` | Guided analysis | Analysis and user guidance keyed by stop and attempt. |
+| `sessions.jsonl` | Closed agent sessions | Session summary, mission, shared configuration and instructions, event ranges and blob references. |
+| `events.jsonl` | Captured model and tool activity | Filtered events in session order. Each line identifies its session. |
+| `proposals.jsonl` | Closed proposal captures | One record per attempt, with decision evidence, file list and references to its own artifacts. |
+| `artifacts/<sha256>` | When needed | Shared binary streams, large evidence and auxiliary patches, addressed by the hash of the stored bytes. |
+
+### Reading the shared journals
+
+The schema-4 manifest marks the new physical layout with `"layout": "jsonl-v1"`.
+A typical automatic resolution of a single text conflict leaves six files
+including the report and one diff. Native-only runs still need just the report.
+Only explicit export creates an archive.
+
+During review, the current stop uses private working directories. Once its
+writers close, git-ez appends records to the run logs, verifies the written
+ranges, and publishes the updated `run.json` atomically before removing redundant
+working files. A cancelled operation or an uncertain cleanup can leave both
+layouts in one run. A warning about consolidation does not change the Git result.
+
+For each item in `run.sessions` or `run.reviews`, use the following rules.
+
+1. With no `record`, look up the original directory named by `artifacts`.
+   Earlier runs use these directories throughout, per-stop `analysis-<stop-id>.jsonl`
+   and root-level conflict diffs.
+2. With a `record`, treat `artifacts` as a logical ID. Read the indicated range
+   in `sessions.jsonl` or `proposals.jsonl` respectively. Verify the SHA-256,
+   `id` and `stop_id`. Offsets start at byte zero. Length includes the final
+   newline. Ignore unpublished tails, including complete lines that the manifest
+   never adopted.
+3. The record's `files` object maps logical filenames to inline JSON values,
+   for example `files["files.json"]`. The `shared` map references earlier
+   configuration and instruction records in `sessions.jsonl`. Read their
+   `value` field. The `blobs` map resolves logical names such as `stdout`
+   and `resolution-0001.diff` to files under `artifacts/`.
+4. The session's `events` range addresses `events.jsonl`. Match `session_id`
+   with the session ID. Sequence numbers and message references are local to
+   the session. Stream byte ranges in command events refer to the original
+   session streams resolved through `blobs`.
+
+For a quick look inside a completed, consolidated run, from its directory:
+
+```sh
+jq -c '.sessions[] | {stop_id, artifacts, record}' run.json
+jq -c 'select(.event == "command_finished") | {session_id, data}' events.jsonl
+jq -c '{id, stop_id, decision: .files["decision.json"]}' proposals.jsonl
+```
+
+These raw queries do not validate references. Use the current CLI for copied
+runs and exports. It reads both layouts. Older binaries that expect physical
+session directories can report missing evidence for new runs. No migration
+or rewriting of existing audits takes place.
 
 Detailed evidence distinguishes a proposal from user acceptance, staging and
 verified integration. It captures agent shell commands separately from native
@@ -263,10 +312,10 @@ the prompt records disposition `abandoned` and an interrupted execution.
 
 Each assisted stop assigns a separate conflict ID to each path. The manifest
 records the index stages (1 base, 2 ours, 3 theirs) and a filtered preimage
-digest. Before resolution, `conflict-NNNN.diff` contains the observed marker
+digest. Before resolution, `conflicts/conflict-NNNN.diff` contains the observed marker
 blocks or a comparison of the two stages for a markerless conflict. When
 the selected proposal covers all blocks, its unified diff against the observed
-file replaces the excerpt. Otherwise a separate `selected-NNNN.diff` preserves
+file replaces the excerpt. Otherwise a separate `conflicts/selected-NNNN.diff` preserves
 the comparison. Selection alone does not establish staging or integration.
 
 Human edits link to the previous review through `parent_review_id`. An edited

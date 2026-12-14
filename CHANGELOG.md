@@ -58,6 +58,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Start new prerelease series at `alpha.1` so the first build can be packaged and promoted.
 - Retain the original resolution error when saving failed proposal evidence also fails.
 - Report successful standalone resolution consistently without an unknown failure in the audit.
 - Keep the final check marked as not reached when review stops after a proposal check.

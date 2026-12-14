@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: GPL-3.0-only
 
 import datetime
+import json
 import subprocess
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ from unittest.mock import patch
 
 import promote_release as promote
 import release_candidate as candidate
+from packaging.packages import versions
 
 REPO = "nico97118/git-ez"
 DATE = datetime.date(2026, 12, 14)
@@ -25,6 +27,17 @@ HISTORY = """## [Unreleased]
 
 
 class PromotionPolicyTests(unittest.TestCase):
+    def test_first_prerelease_is_packageable_and_promotable(self):
+        config = json.loads((candidate.ROOT / "release-please-config.json").read_text())
+        package = config["packages"]["."]
+        self.assertEqual(package["versioning"], "prerelease")
+        self.assertIs(package["prerelease"], True)
+        # Release Please uses the configured suffix verbatim after a stable tag.
+        first = "0.2.1-" + package["prerelease-type"]
+        self.assertEqual(first, "0.2.1-alpha.1")
+        self.assertEqual(versions(first)["deb"], "0.2.1~alpha.1")
+        self.assertEqual(candidate.promotion_version(first, "beta"), "0.2.1-beta.1")
+
     def test_adjacent_channels_only(self):
         for current, channel, expected in (
             ("0.2.0-alpha.12", "beta", "0.2.0-beta.1"),

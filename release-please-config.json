@@ -8,7 +8,7 @@
       "release-type": "go",
       "prerelease": true,
       "versioning": "prerelease",
-      "prerelease-type": "alpha",
+      "prerelease-type": "alpha.1",
       "bump-minor-pre-major": true,
       "skip-changelog": true
     }

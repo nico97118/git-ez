@@ -23,7 +23,7 @@ formula = a.formula.read_bytes()
 if f'  version "{a.tag[1:]}"'.encode() not in formula:
     raise SystemExit('Formula version mismatch')
 def api(path, data=None, optional=False):
-    command = ['gh', 'api', 'repos/' + repo + '/' + path]
+    command = ['gh', 'api', 'repos/' + repo + ('/' + path if path else '')]
     if data is not None:
         command += ['--method', 'POST', '--input', '-']
     result = subprocess.run(command, input=json.dumps(data) if data is not None else None,

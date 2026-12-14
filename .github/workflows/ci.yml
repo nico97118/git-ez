@@ -46,6 +46,7 @@ jobs:
               documentation_only=$result
             fi
           fi
+          echo "Documentation only: $documentation_only" >> "$GITHUB_STEP_SUMMARY"
           echo "documentation_only=$documentation_only" >> "$GITHUB_OUTPUT"
   quality:
     needs: scope
@@ -57,12 +58,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ inputs.revision || github.ref }}
+          ref: ${{ inputs.revision || github.sha }}
       - name: Validate documentation and website
-        if: ${{ (github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') }}
         run: python3 scripts/check-docs.py
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        if: &full_quality ${{ !(github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') }}
+        if: &full_quality ${{ needs.scope.outputs.documentation_only != 'true' }}
         with:
           go-version-file: .go-version
           cache: ${{ inputs.revision == '' }}
@@ -96,7 +96,7 @@ jobs:
           python3 -m compileall -q scripts
   dependencies:
     needs: scope
-    if: &run_full ${{ !cancelled() && !(github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') }}
+    if: &run_full ${{ !cancelled() && needs.scope.outputs.documentation_only != 'true' }}
     name: Dependency integrity and vulnerabilities
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -104,7 +104,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ inputs.revision || github.ref }}
+          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: .go-version
@@ -125,7 +125,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ inputs.revision || github.ref }}
+          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: .go-version
@@ -185,7 +185,7 @@ jobs:
   native-macos:
     name: Native (macos-latest)
     needs: scope
-    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') && inputs.include_macos_arm }}
+    if: ${{ !cancelled() && needs.scope.outputs.documentation_only != 'true' && inputs.include_macos_arm }}
     runs-on: macos-latest
     timeout-minutes: 35
     steps: *native_steps
@@ -199,7 +199,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ inputs.revision || github.ref }}
+          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: .go-version
@@ -270,7 +270,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ inputs.revision || github.ref }}
+          ref: ${{ inputs.revision || github.sha }}
       - name: Qualify native suites as unprivileged user (grouped VM logs)
         uses: vmactions/freebsd-vm@811efaaac0668df8bfb8308c3ec997b5ab50037b # v1.5.9
         with:
@@ -286,7 +286,7 @@ jobs:
             su -m qualifier -c 'env HOME=/home/qualifier GOPATH=/home/qualifier/go GOCACHE=/home/qualifier/cache GOTOOLCHAIN=local GOTELEMETRY=off sh scripts/ci.sh --native'
   builds:
     needs: scope
-    if: ${{ !cancelled() && !(github.event_name == 'pull_request' && inputs.revision == '' && needs.scope.result == 'success' && needs.scope.outputs.documentation_only == 'true') && inputs.revision == '' }}
+    if: ${{ !cancelled() && needs.scope.outputs.documentation_only != 'true' && inputs.revision == '' }}
     name: Six production compilation targets (CGO disabled)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -294,7 +294,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ inputs.revision || github.ref }}
+          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: .go-version

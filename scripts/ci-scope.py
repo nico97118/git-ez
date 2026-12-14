@@ -15,6 +15,7 @@ SITE_FILES = {
     "docs/app.js",
     "docs/assets/casts.js",
     "docs/assets/favicon.svg",
+    "docs/assets/terminal-player.js",
     "docs/index.html",
     "docs/presentation/app.js",
     "docs/presentation/index.html",

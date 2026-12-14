@@ -21,6 +21,7 @@ class ScopeTests(unittest.TestCase):
         self.git("init", "-q")
         self.write("README.md", "old")
         self.write("docs/index.html", "old")
+        self.write("docs/assets/terminal-player.js", "old")
         self.write("docs/usage.md", "old")
         self.base = self.commit()
 
@@ -51,7 +52,7 @@ class ScopeTests(unittest.TestCase):
         return result
 
     def test_only_prose_and_site_changes_use_light_checks(self):
-        for name in ("README.md", "docs/index.html", "docs/maintainers/new guide.md"):
+        for name in ("README.md", "docs/index.html", "docs/assets/terminal-player.js", "docs/maintainers/new guide.md"):
             self.write(name)
         self.assertEqual(self.scope(self.commit()), "true")
 

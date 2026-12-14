@@ -287,6 +287,9 @@ proposed resolution.
 
 Run `git ez audit conflicts` to identify a stop, then
 `git ez audit conflict --conflict 1` to compare the original conflict with
-the selected change. Add `--view timeline` for tool activity or
+the selected change. Earlier attempts can include their own diffs against
+the same initial conflict. To measure local audit size before compression, run
+`git ez audit conflicts --format=json | jq .storage`. Add `--view timeline` to
+the single conflict command for tool activity or
 `--format=json` to pipe the result into another program. See the
 [offline conflict views](audit/execution-summary.md#follow-one-conflict).

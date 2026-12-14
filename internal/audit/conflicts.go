@@ -185,6 +185,25 @@ func (v *conflictView) collect(root *os.Root, run fields, selector, view string)
 				}
 			}
 		}
+		if view != "timeline" && a["application"] != "staged" {
+			if directory, ok := a["artifacts"].(string); ok {
+				raw, err := read(root, directory+"/files.json", metadataLimit)
+				var files []fields
+				if err == nil && json.Unmarshal(raw, &files) == nil {
+					for _, file := range files {
+						patch := object(file["patch"])
+						if text(file["path"]) != text(c["path"]) || patch["base"] != "conflict" {
+							continue
+						}
+						if delta, ok := proposalPatch(root, directory, patch); ok {
+							record["patch_text"] = delta
+						} else {
+							v.Diagnostics = append(v.Diagnostics, "proposal_evidence_unavailable")
+						}
+					}
+				}
+			}
+		}
 		d.Reviews = append(d.Reviews, record)
 	}
 	if view != "timeline" {
@@ -229,6 +248,25 @@ func (v *conflictView) collect(root *os.Root, run fields, selector, view string)
 	return nil
 }
 
+func proposalPatch(root *os.Root, directory string, patch fields) (string, bool) {
+	name, _ := patch["file"].(string)
+	if name == "" || filepath.Base(name) != name || filepath.Ext(name) != ".diff" {
+		return "", false
+	}
+	switch patch["scope"] {
+	case "proposal":
+		name = directory + "/" + name
+	case "run":
+	default:
+		return "", false
+	}
+	raw, err := read(root, name, 64<<20)
+	if err != nil || patch["sha256"] != fmt.Sprintf("%x", sha256.Sum256(raw)) {
+		return "", false
+	}
+	return string(raw), true
+}
+
 func (v *conflictView) readPatches(root *os.Root, run, c fields) {
 	number, err := strconv.Atoi(text(c["number"]))
 	if err != nil || number < 1 {
@@ -240,7 +278,7 @@ func (v *conflictView) readPatches(root *os.Root, run, c fields) {
 		name := fmt.Sprintf("%s-%04d.diff", prefix, number)
 		if reference == name {
 			raw, e := read(root, name, 64<<20)
-			if e == nil && (prefix != "conflict" || hash == fmt.Sprintf("%x", sha256.Sum256(raw))) {
+			if e == nil && ((prefix != "conflict" && hash == nil) || hash == fmt.Sprintf("%x", sha256.Sum256(raw))) {
 				s := string(raw)
 				return &s
 			}
@@ -258,7 +296,7 @@ func (v *conflictView) readPatches(root *os.Root, run, c fields) {
 			continue
 		}
 		if name := raw["selected_diff"]; name != nil {
-			v.Detail.Selected = readPatch("selected", name, nil)
+			v.Detail.Selected = readPatch("selected", name, raw["selected_sha256"])
 		}
 		if name := raw["integration_diff"]; name != nil {
 			v.Detail.Integration = readPatch("integration", name, nil)
@@ -292,6 +330,9 @@ func (v conflictView) render(out io.Writer) error {
 		}
 		for _, a := range d.Reviews {
 			r.line("\nAttempt %s · %s · %s · %s", text(a["attempt"]), text(a["decision"]), text(a["application"]), text(a["assessment_status"]))
+			if patch, ok := a["patch_text"].(string); ok {
+				r.line("Observed conflict → attempt %s\n%s", text(a["attempt"]), patch)
+			}
 			if p := object(a["proposal"]); len(p) > 0 {
 				r.line("%s · proposal confidence %s · auto threshold %s\n%s", text(v.Model), text(p["confidence"]), text(v.Threshold), text(p["rationale"]))
 			}

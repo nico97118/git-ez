@@ -186,6 +186,9 @@ Start with `audit conflicts` to find the number of a path at a specific stop.
 Use `audit conflict --conflict 1` to see the observed conflict, selected patch,
 model assessment, tool activity and Git outcome. The same path can recur in
 a rebase. Add `--view diff` or `--view timeline` to focus the output.
+After each stop, git-ez replaces eligible proposal copies with verified diffs.
+Check the [storage breakdown and retention rules](docs/audit/execution-summary.md#proposal-storage)
+before sharing an audit.
 
 Consultation is offline and needs no provider credentials. Native Git pager
 conventions apply. Journals explain model requests, tools, proposals, checks,

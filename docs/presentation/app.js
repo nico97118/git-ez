@@ -577,7 +577,7 @@ timeout=60
             <pre style="color:var(--green)">timeout=60 retries=3</pre>
             <p data-en="Keep three retries and extend the timeout. The scripted model scored the proposal at 94%.">Conserver trois tentatives et allonger le délai. Le modèle simulé évalue la proposition à 94 %.</p></div>
         </div>
-        <p class="annotation"><code>--format=json</code> · <span data-en="Same patch, actions, checks and Git outcome">Même diff, mêmes actions, contrôles et résultat Git</span></p>`,
+        <p class="annotation"><code>--format=json</code> · <span data-en="Verified diffs can replace full copies after review">Après revue, les diffs vérifiés peuvent remplacer les copies</span></p>`,
       note: "Exemple indépendant du scénario de stock. Distinguer la confiance déclarée par le modèle du résultat du contrôle.",
     },
     {

@@ -212,14 +212,18 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 					r.line("Incomplete proposal diff capture; this is not complete approval evidence.")
 				}
 			}
-			r.line("Proposed worktree diff:")
-			r.artifact(root, directory+"/worktree.diff", verbose)
+			worktree := func() {
+				r.line("Proposed worktree diff:")
+				r.artifact(root, directory+"/worktree.diff", verbose)
+			}
 			raw, e := read(root, directory+"/files.json", metadataLimit)
 			if e != nil {
+				worktree()
 				r.line("File capture unavailable.")
 			} else {
 				var files any
 				if json.Unmarshal(raw, &files) != nil {
+					worktree()
 					r.line("Malformed file capture.")
 				} else {
 					fileItems, validCollection := files.([]any)
@@ -232,12 +236,26 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 					if !validCollection {
 						r.line("Malformed file capture.")
 					}
+					if len(fileItems) == 0 || object(fileItems[0])["patch"] == nil {
+						worktree()
+					}
 					for _, item := range fileItems {
 						file := object(item)
 						if file["truncated"] == true || file["capture_error"] != nil {
 							r.line("Incomplete file capture: %s", text(file["path"]))
 						}
-						if reference, ok := file["artifact"].(string); ok {
+						if patch := object(file["patch"]); len(patch) > 0 {
+							r.line("Proposed change to %s (base %s):", text(file["path"]), text(patch["base"]))
+							if raw, ok := proposalPatch(root, directory, patch); ok {
+								if verbose || len(raw) <= 4096 {
+									r.line("%s", raw)
+								} else {
+									r.line("%s (%d bytes, use verbose output)", text(patch["file"]), len(raw))
+								}
+							} else {
+								r.line("Proposal patch unavailable or changed.")
+							}
+						} else if reference, ok := file["artifact"].(string); ok {
 							if _, err := read(root, directory+"/"+reference, 0); err != nil {
 								r.line("File artifact unavailable or unsafe: %s", reference)
 							}

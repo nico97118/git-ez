@@ -171,6 +171,7 @@ func (s *session) selectedConflicts(stop resolver.Stop, files []fileEvidence, re
 				return err
 			}
 			record["selected_diff"] = fmt.Sprintf("selected-%04d.diff", record["number"])
+			record["selected_sha256"] = fmt.Sprintf("%x", sha256.Sum256(s.journal.Redact([]byte(patch))))
 		}
 		record["review_id"] = review["id"]
 	}

@@ -6,7 +6,9 @@ package audit
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -46,6 +48,43 @@ func TestConflictViewIsolatesStopsAndWithholdsDamagedData(t *testing.T) {
 			}
 		} else if !strings.Contains(out.String(), "unavailable") {
 			t.Fatal(out.String())
+		}
+	}
+}
+
+func TestUnstagedPatchInOfflineViews(t *testing.T) {
+	_, j := fixture(t)
+	child, err := j.Child("proposal-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer child.Close()
+	patch := []byte("+first attempt\n")
+	name := "resolution-0001.diff"
+	ref := fields{"scope": "proposal", "file": name, "sha256": fmt.Sprintf("%x", sha256.Sum256(patch)), "base": "conflict"}
+	if err = child.JSON("files.json", []fields{{"path": "same", "patch": ref, "state": "file"}}); err != nil {
+		t.Fatal(err)
+	}
+	j.View["conflicts"] = []any{fields{"id": "abc", "number": 1, "stop_id": "stop", "path": "same"}}
+	j.View["reviews"] = []any{fields{"artifacts": "proposal-0001", "stop_id": "stop", "conflict_ids": []string{"abc"}, "application": "not_staged", "attempt": 1}}
+	if err = j.Save(); err != nil {
+		t.Fatal(err)
+	}
+	for _, damaged := range []bool{false, true} {
+		if damaged {
+			patch = []byte("+tampered")
+		}
+		if err = child.Write(name, patch); err != nil {
+			t.Fatal(err)
+		}
+		for _, machine := range []bool{false, true} {
+			var out bytes.Buffer
+			if err = Conflicts(context.Background(), git.Client{}, nil, &j.Directory, "abc", "", machine, &out); err != nil {
+				t.Fatal(err)
+			}
+			if strings.Contains(out.String(), "tampered") || strings.Contains(out.String(), "+first attempt") == damaged || damaged && !strings.Contains(out.String(), "proposal_evidence_unavailable") {
+				t.Fatal(out.String())
+			}
 		}
 	}
 }

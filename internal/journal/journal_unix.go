@@ -453,6 +453,35 @@ func (j *Journal) Child(name string) (*Journal, error) {
 	if e := j.root.Mkdir(name, 0700); e != nil {
 		return nil, e
 	}
+	return j.openChild(name)
+}
+
+// Reopener lets a caller release a child handle between attempts. The
+// identity comes from the held handle, never from a saved manifest.
+func (j *Journal) Reopener(child *Journal) func() (*Journal, error) {
+	name := filepath.Base(child.Directory)
+	original, err := child.root.Stat(".")
+	return func() (*Journal, error) {
+		if err != nil {
+			return nil, err
+		}
+		if err := j.Check(); err != nil {
+			return nil, err
+		}
+		current, e := j.openChild(name)
+		if e != nil {
+			return nil, e
+		}
+		held, e := current.root.Stat(".")
+		if e != nil || !os.SameFile(original, held) || current.Check() != nil {
+			current.Close()
+			return nil, failure.New(failure.Audit, "Proposal directory changed")
+		}
+		return current, nil
+	}
+}
+
+func (j *Journal) openChild(name string) (*Journal, error) {
 	root, e := j.root.OpenRoot(name)
 	if e != nil {
 		return nil, e

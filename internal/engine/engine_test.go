@@ -506,4 +506,14 @@ func TestConflictEvidenceStorage(t *testing.T) {
 	if err != nil || info.Size() > 1024 {
 		t.Fatal(info, err)
 	}
+	dir := filepath.Join(result.Directory, "proposal-0001")
+	raw, err := os.ReadFile(filepath.Join(dir, "files.json"))
+	if err != nil || !strings.Contains(string(raw), "conflict-0001.diff") {
+		t.Fatal(string(raw), err)
+	}
+	for _, name := range []string{"worktree.diff", "file-0001.txt", "resolution-0001.diff"} {
+		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) {
+			t.Fatal(name, err)
+		}
+	}
 }

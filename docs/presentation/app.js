@@ -504,7 +504,7 @@ function switchPart(k, slideIndex = 0) {
         </g>
       </svg>
       <p class="annotation" data-en="Git records the history of changes. git-ez records the decisions that resolved the conflicts.">Git conserve l’histoire des modifications. git-ez conserve l’histoire des décisions qui ont permis de les résoudre.</p>`,
-      note: "Le rapport local report.json existe aussi sans assistance. Pour chaque conflit assisté, suivre le fichier à cet arrêt dans run.json. Ici, advanced indique la progression du rebase. Pour un merge, integrated indique un commit observé. Si le diff initial ne couvre pas tous les blocs, selected-0001.diff complète la trace. Les copies complètes restent disponibles pendant la revue. À la fin de l’arrêt, files.json peut référencer un diff vérifié, dont resolution-0001.diff pour une tentative. En cas de doute, la copie reste. Le journal peut contenir des données sensibles.",
+      note: "Le rapport local report.json existe aussi sans assistance. Pour chaque conflit assisté, suivre le fichier à cet arrêt dans run.json. Ici, advanced indique la progression du rebase. Pour un merge, integrated indique un commit observé. Si le diff initial ne couvre pas tous les blocs, selected-0001.diff complète la trace. Les copies complètes restent disponibles pendant la revue. À la fin de l’arrêt, run.json relie les sessions, les actions et les propositions aux journaux JSONL. Les diffs de conflit se trouvent dans conflicts/. En cas de doute, la copie reste. Le journal peut contenir des données sensibles.",
     },
     {
       title: "Choix du modèle",

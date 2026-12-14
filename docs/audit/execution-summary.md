@@ -149,3 +149,7 @@ blocks or a comparison of the two stages for a markerless conflict. When
 the selected proposal covers all blocks, its unified diff against the observed
 file replaces the excerpt. Otherwise a separate `selected-NNNN.diff` preserves
 the comparison. Selection alone does not establish staging or integration.
+
+Human edits link to the previous review through `parent_review_id`. An edited
+revision has no model assessment, even if only a supporting file changed.
+The interactive warning about low confidence refers to the original proposal.

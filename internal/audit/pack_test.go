@@ -24,7 +24,7 @@ import (
 func prepareRun(t *testing.T) (string, string, journal.ExecutionReport) {
 	t.Helper()
 	gitdir := t.TempDir()
-	j, err := journal.New(gitdir, fields{"branch": "topic", "operation": "rebase", "layout": "jsonl-v1", "conflicts": []any{fields{"id": "a", "number": 1, "stop_id": "s", "path": "file"}}})
+	j, err := promotedJournal(gitdir, fields{"branch": "topic", "operation": "rebase", "layout": "jsonl-v1", "conflicts": []any{fields{"id": "a", "number": 1, "stop_id": "s", "path": "file"}}})
 	if err != nil {
 		t.Fatal(err)
 	}

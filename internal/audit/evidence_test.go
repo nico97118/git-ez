@@ -16,7 +16,7 @@ import (
 )
 
 func TestRunLogsSelectCommittedSessionRanges(t *testing.T) {
-	j, err := journal.New(t.TempDir(), fields{"operation": "rebase", "branch": "topic", "conflicts": []any{}, "layout": "jsonl-v1"}, "sensitive-token")
+	j, err := promotedJournal(t.TempDir(), fields{"operation": "rebase", "branch": "topic", "conflicts": []any{}, "layout": "jsonl-v1"}, "sensitive-token")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,7 +116,7 @@ func TestRunLogsSelectCommittedSessionRanges(t *testing.T) {
 func TestConsolidationFailureKeepsWorkingEvidence(t *testing.T) {
 	for _, fault := range []string{"truncated", "symlink", "manifest", "replaced", "unknown"} {
 		t.Run(fault, func(t *testing.T) {
-			j, err := journal.New(t.TempDir(), fields{})
+			j, err := promotedJournal(t.TempDir(), fields{})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -145,7 +145,7 @@ func TestConsolidationFailureKeepsWorkingEvidence(t *testing.T) {
 			case "symlink":
 				err = os.Symlink(filepath.Join(j.Directory, "run.json"), filepath.Join(child.Directory, "stdout"))
 			case "manifest":
-				j.View["unsupported"] = func() {}
+				j.View["validation"] = func() {} // Exercise failure on a published field.
 			case "replaced":
 				err = os.WriteFile(filepath.Join(j.Directory, "sessions.jsonl"), []byte("old"), 0600)
 			case "unknown":
@@ -195,7 +195,7 @@ func TestEvidenceRejectsInvalidRanges(t *testing.T) {
 }
 
 func TestMixedProposalsAfterDirectoryReplacement(t *testing.T) {
-	j, err := journal.New(t.TempDir(), fields{"layout": "jsonl-v1"})
+	j, err := promotedJournal(t.TempDir(), fields{"layout": "jsonl-v1"})
 	if err != nil {
 		t.Fatal(err)
 	}

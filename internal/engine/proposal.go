@@ -384,49 +384,18 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if state != nil {
 		return s.reviewConflicts(stop, stages, round, baseline, records, state, head, symbolic, index.Stdout, identity)
 	}
-	number := len(s.journal.View["reviews"].([]any)) + 1
-	child, e := s.journal.Child(fmt.Sprintf("proposal-%04d", number))
+	a, e := s.newAttempt(stop, stopID, round)
 	if e != nil {
 		return e
 	}
+	child, review := a.journal, a.record
 	defer child.Close()
-	if s.logs != nil {
-		s.logs.Track(filepath.Base(child.Directory))
-	}
-	var capture proposalCapture
-	review := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "stop_id": stopID, "status": "running", "started_at": time.Now().UTC(), "application": "not_staged", "diff_base_oid": head, "artifacts": filepath.Base(child.Directory)}
-	ids := []string{}
-	for _, c := range conflicts {
-		ids = append(ids, records[c.Path]["id"].(string))
-	}
-	review["conflict_ids"] = ids
-	s.journal.View["reviews"] = appendRecord(s.journal.View["reviews"], review)
+	defer func() { s.compactProposal(child, stop, records, review, a.capture, err) }()
+	defer s.finishAttempt(a, stages, baseline, &err)
 	if e = s.journal.Save(); e != nil {
 		return e
 	}
-	originalRetain := stop.Retain
-	stop.Retain = func(ev resolver.Evidence) error {
-		if err := originalRetain(ev); err != nil {
-			return err
-		}
-		sessions := s.journal.View["sessions"].([]any)
-		last := sessionEvidence(sessions, s.journal.Directory, ev.Directory)
-		if last == nil {
-			return stopped("Missing saved session")
-		}
-		last["phase"] = "resolution"
-		last["review_id"] = review["id"]
-		last["attempt"] = number
-		last["stop_id"] = stopID
-		review["session"] = last["artifacts"]
-		return s.journal.Save()
-	}
-	s.result.ResolverCalls++
-	if m := journal.ExecutionFrom(s.ctx); m != nil {
-		m.Summary.Resolution.Attempts++
-		m.Summary.Resolution.InitialAttempts++
-	}
-	decision, resolveErr := s.resolveAttempt(stop, 1)
+	decision, resolveErr := s.propose(a, stop, 1)
 	if !failure.IsKind(resolveErr, failure.Arbitration) && !failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
 		review["resolution"] = decision
 		review["status"] = "proposed"
@@ -434,31 +403,6 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 			return errors.Join(e, resolveErr)
 		}
 	}
-	defer func() { s.compactProposal(child, stop, records, review, capture, err) }()
-	defer func() {
-		if review["application"] != "staged" {
-			if err != nil {
-				review["error"] = string(s.journal.Redact([]byte(err.Error())))
-			}
-			review["status"] = "failed"
-			if failure.IsKind(err, failure.Arbitration) {
-				review["status"] = "arbitration_required"
-			}
-			if s.ctx.Err() != nil {
-				review["status"] = "interrupted"
-			}
-			if s.ctx.Err() == nil && resolveErr == nil && decision.Validate() == nil && decision.Confidence < s.engine.Config.MinConfidence {
-				review["status"] = "low_confidence"
-			}
-			if !cleanupUncertain(resolveErr) && !cleanupUncertain(err) {
-				if captureErr := s.captureFailedAttempt(&capture, child, stages, baseline); captureErr != nil {
-					review["capture_error"] = "Failed proposal capture unavailable"
-					err = errors.Join(err, captureErr)
-				}
-			}
-			_ = s.journal.Save()
-		}
-	}()
 	if e = s.journal.Save(); e != nil {
 		return errors.Join(e, resolveErr)
 	}
@@ -466,7 +410,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return errors.Join(resolveErr, s.ctx.Err())
 	}
 	if s.ctx.Err() != nil {
-		return s.ctx.Err()
+		return errors.Join(s.ctx.Err(), resolveErr)
 	}
 	if resolveErr != nil {
 		return failure.Wrap(failure.Execution, "Resolver failed; worktree preserved", resolveErr)
@@ -479,6 +423,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	if decision.Confidence < s.engine.Config.MinConfidence {
+		review["status"] = "low_confidence"
 		return stopped("Resolver confidence below threshold; worktree preserved")
 	}
 	if e = s.guard(head, symbolic, index.Stdout, identity); e != nil {
@@ -488,8 +433,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e != nil {
 		return e
 	}
-	review["diff_base_oid"] = head
-	_, hashes, e := s.captureReview(&capture, child, decision, selected, evidence)
+	_, hashes, e := s.captureReview(&a.capture, child, decision, selected, evidence)
 	if e != nil {
 		return e
 	}
@@ -520,20 +464,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 			return failure.Wrap(failure.Execution, e.Error()+". Inspect the index before continuing", e)
 		}
 	}
-	if m := journal.ExecutionFrom(s.ctx); m != nil {
-		m.Summary.Resolution.AcceptedProposals++
-	}
-	review["status"] = "applied"
-	review["staged_at"] = time.Now().UTC()
-	review["application"] = "staged"
-	review["paths"] = selected
-	for _, f := range evidence {
-		if record := records[f.Path]; record != nil {
-			record["status"] = "applied"
-			record["application"] = "staged"
-		}
-	}
-	return s.journal.Save()
+	return s.markApplied(a, selected, records)
 }
 
 type validationCapture struct {

@@ -323,19 +323,12 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 		if edited == nil {
 			automatic++
 		}
-		number := len(s.journal.View["reviews"].([]any)) + 1
-		name := fmt.Sprintf("proposal-%04d", number)
-		j, e := s.journal.Child(name)
+		a, e := s.newAttempt(stop, stopID, round)
 		if e != nil {
 			return e
 		}
-		// A revision may read any previous proposal. Keep full captures until
-		// the stop ends, without holding one descriptor per revision.
-		record := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "status": "running", "started_at": time.Now().UTC(), "application": "not_staged", "artifacts": name, "feedback": feedback}
-		var capture proposalCapture
-		if s.logs != nil {
-			s.logs.Track(name)
-		}
+		j, record, name := a.journal, a.record, a.name
+		record["feedback"] = feedback
 		reopen := s.journal.Reopener(j)
 		defer func() {
 			if cleanupUncertain(outcome) || s.ctx.Err() != nil {
@@ -346,43 +339,13 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return
 			}
 			defer child.Close()
-			s.compactProposal(child, stop, records, record, capture, outcome)
+			s.compactProposal(child, stop, records, record, a.capture, outcome)
 		}()
 
 		err := func() (attemptErr error) {
 			defer j.Close()
 
-			ids := []string{}
-			stopID := ""
-			for _, c := range stop.Conflicts {
-				item := records[c.Path]
-				ids = append(ids, item["id"].(string))
-				stopID, _ = item["stop_id"].(string)
-			}
-			record["diff_base_oid"] = head
-			record["conflict_ids"] = ids
-			record["stop_id"] = stopID
-			s.journal.View["reviews"] = appendRecord(s.journal.View["reviews"], record)
-
-			defer func() {
-				if attemptErr != nil {
-					record["status"] = "failed"
-					if failure.IsKind(attemptErr, failure.Arbitration) {
-						record["status"] = "arbitration_required"
-					}
-					if !cleanupUncertain(attemptErr) {
-						if captureErr := s.captureFailedAttempt(&capture, j, stages, baseline); captureErr != nil {
-							record["capture_error"] = "Failed proposal capture unavailable"
-							attemptErr = errors.Join(attemptErr, captureErr)
-						}
-					}
-					if s.ctx.Err() != nil {
-						record["status"] = "interrupted"
-					}
-					record["error"] = string(s.journal.Redact([]byte(attemptErr.Error())))
-					attemptErr = errors.Join(attemptErr, s.journal.Save())
-				}
-			}()
+			defer s.finishAttempt(a, stages, baseline, &attemptErr)
 			if e = s.journal.Save(); e != nil {
 				return e
 			}
@@ -396,32 +359,8 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			} else {
 				current := stop
 				current.ArbitrationDecisions = append([]resolver.ArbitrationDecision(nil), decisions...)
-				current.Review = &resolver.Review{Round: number, Feedback: feedback, Previous: append([]resolver.ProposalEvidence{}, previous...)}
-				retain := stop.Retain
-				current.Retain = func(ev resolver.Evidence) error {
-					if err := retain(ev); err != nil {
-						return err
-					}
-					sessions := s.journal.View["sessions"].([]any)
-					last := sessionEvidence(sessions, s.journal.Directory, ev.Directory)
-					if last == nil {
-						return stopped("Missing saved session")
-					}
-					last["phase"] = "resolution"
-					last["review_id"] = record["id"]
-					last["attempt"] = number
-					last["stop_id"] = stopID
-					record["session"] = last["artifacts"]
-					return s.journal.Save()
-				}
-				s.result.ResolverCalls++
-				if m := journal.ExecutionFrom(s.ctx); m != nil {
-					m.Summary.Resolution.Attempts++
-					if len(previous) == 0 {
-						m.Summary.Resolution.InitialAttempts++
-					}
-				}
-				decision, resolveErr = s.resolveAttempt(current, len(previous)+1)
+				current.Review = &resolver.Review{Round: a.number, Feedback: feedback, Previous: append([]resolver.ProposalEvidence{}, previous...)}
+				decision, resolveErr = s.propose(a, current, len(previous)+1)
 				if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
 					return errors.Join(resolveErr, s.ctx.Err())
 				}
@@ -438,10 +377,10 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return errors.Join(resolveErr, captureErr)
 			}
 			if e = j.JSON("decision.json", decisionEvidence); e != nil {
-				return e
+				return errors.Join(e, resolveErr)
 			}
 			if e = s.journal.Save(); e != nil {
-				return e
+				return errors.Join(e, resolveErr)
 			}
 			collect := func() ([]string, []fileEvidence, error) {
 				extra, err := state.Changed()
@@ -454,7 +393,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				// Capture even failed attempts where safe.
 				selected, files, captureErr := collect()
 				if captureErr == nil {
-					_, _, captureErr = s.captureReview(&capture, j, decision, selected, files)
+					_, _, captureErr = s.captureReview(&a.capture, j, decision, selected, files)
 				}
 				if captureErr != nil {
 					record["capture_error"] = "Proposal capture unavailable"
@@ -517,7 +456,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					return stopped("Validation changed proposal files; review requires a check that preserves the proposal")
 				}
 			}
-			captured, hashes, e := s.captureReview(&capture, j, decision, selected, files)
+			captured, hashes, e := s.captureReview(&a.capture, j, decision, selected, files)
 			if e != nil {
 				return e
 			}
@@ -707,25 +646,13 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				if e = state.VerifyControl(s.ctx); e != nil {
 					return e
 				}
-				if m := journal.ExecutionFrom(s.ctx); m != nil {
-					m.Summary.Resolution.AcceptedProposals++
-				}
-				record["status"] = "applied"
-				record["staged_at"] = time.Now().UTC()
-				record["application"] = "staged"
 				for _, item := range records {
-					item["status"] = "applied"
-					item["application"] = "staged"
 					if edited == nil {
 						item["resolution"] = decision
 					}
 					item["proposal"] = name
 				}
-				if e = s.journal.Save(); e != nil {
-					return e
-				}
-				feedback = ""
-				return nil
+				return s.markApplied(a, selected, records)
 			}
 			if m := journal.ExecutionFrom(s.ctx); m != nil {
 				m.Summary.Resolution.UserRequestedRevisions++

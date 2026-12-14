@@ -447,8 +447,64 @@ function switchPart(k, slideIndex = 0) {
     {
       title: "Que journalise git-ez ?",
       layout: "diagram",
-      body: `<svg class="technical-diagram" viewBox="0 0 760 362" role="img" aria-labelledby="audit26-title" font-family="system-ui,sans-serif"><title id="audit26-title" data-en="Audit architecture">Architecture de l’audit</title><defs><marker id="audit26-arrow" viewBox="0 0 8 8" markerWidth="6" markerHeight="6" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="var(--muted)"/></marker></defs><text x="380" y="16" font-size="13" fill="var(--muted)" text-anchor="middle" font-family="monospace">ez/audits/&lt;run-id&gt;/</text><rect x="160" y="28" width="440" height="70" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="380" y="50" font-size="17" fill="var(--blue)" text-anchor="middle" font-weight="600" font-family="monospace">report.json</text><text x="380" y="70" font-size="12" fill="var(--text)" text-anchor="middle" data-en="Operation · Outcome · Git state · Validation">Opération · Résultat · État Git · Validation</text><text x="380" y="86" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Duration · Model calls · Token usage">Durée · Appels modèle · Tokens</text><path d="M380 98V136" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#audit26-arrow)"/><text x="394" y="113" font-size="11" fill="var(--muted)" text-anchor="start" font-family="monospace">audit_path</text><text x="394" y="128" font-size="10" fill="var(--muted)" text-anchor="start" data-en="When detailed evidence exists">Si un journal détaillé existe</text><rect x="160" y="139" width="440" height="78" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="380" y="161" font-size="17" fill="var(--blue)" text-anchor="middle" font-weight="600" font-family="monospace">run.json</text><text x="380" y="178" font-size="12" fill="var(--text)" text-anchor="middle" data-en="Conflict stops · Review rounds · Agent sessions">Conflits · Propositions · Sessions agent</text><text x="380" y="194" font-size="11" fill="var(--text)" text-anchor="middle" data-en="Decisions · Rationale · Confidence · Validation">Décisions · Justification · Confiance · Validation</text><text x="380" y="208" font-size="10" fill="var(--muted)" text-anchor="middle" data-en="Identifiers and artifact references">Identifiants et références aux artefacts</text><path d="M380 217V235H122V249" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#audit26-arrow)"/><path d="M380 217V249" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#audit26-arrow)"/><path d="M380 235H638V249" fill="none" stroke="var(--muted)" stroke-width="1.5" marker-end="url(#audit26-arrow)"/><rect x="10" y="252" width="224" height="105" rx="5" fill="var(--surface)" stroke="var(--red)" stroke-width="1.5"/><text x="122" y="274" font-size="14" fill="var(--red)" text-anchor="middle" font-weight="600" data-en="Conflict evidence">Traces du conflit</text><text x="122" y="293" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">conflict.diff</text><path d="M24 330H220" stroke="var(--line)"/><text x="122" y="347" font-size="11" fill="var(--muted)" text-anchor="middle" data-en="Conflicting changes">Modifications en conflit</text><rect x="268" y="252" width="224" height="105" rx="5" fill="var(--surface)" stroke="var(--amber)" stroke-width="1.5"/><text x="380" y="274" font-size="14" fill="var(--amber)" text-anchor="middle" font-weight="600" data-en="Resolution proposals">Propositions</text><text x="380" y="293" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">worktree.diff</text><text x="380" y="308" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">files.json → files/*.bin</text><path d="M282 330H478" stroke="var(--line)"/><text x="380" y="347" font-size="11" fill="var(--muted)" text-anchor="middle" data-en="Diff and file snapshots">Diff et captures des fichiers</text><rect x="526" y="252" width="224" height="105" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="638" y="274" font-size="14" fill="var(--green)" text-anchor="middle" font-weight="600" data-en="Agent activity">Activité de l’agent</text><text x="638" y="293" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">session.json · events.jsonl</text><text x="638" y="308" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">stdout · stderr</text><text x="638" y="323" font-size="12" fill="var(--text)" text-anchor="middle" font-family="monospace">tool-results.jsonl</text><path d="M540 330H736" stroke="var(--line)"/><text x="638" y="347" font-size="11" fill="var(--muted)" text-anchor="middle" data-en="Model events · Tool execution">Événements modèle et outils</text></svg>`,
-      note: "Le rapport compact existe aussi sans intervention du LLM. Le manifest détaillé associe les conflits, les décisions et les artefacts ; les captures dépendent du déroulement. Le journal est local et peut contenir des informations sensibles.",
+      body: `<svg class="audit-map" viewBox="0 0 1000 366" role="img" aria-labelledby="audit-title">
+        <title id="audit-title" data-en="Conflict 1 in inventory.c. Both rules survive the resolution. Git verifies the index, then the rebase advances.">Conflit 1 dans inventory.c. La résolution conserve les deux règles. L’index est vérifié puis le rebase avance.</title>
+        <g fill="var(--muted)" font-size="15" font-weight="600" letter-spacing="1.5">
+          <text x="12" y="23" data-en="01  /  CONFLICT">01  /  CONFLIT</text>
+          <text x="358" y="23" data-en="02  /  SELECTED RESOLUTION">02  /  SOLUTION RETENUE</text>
+          <text x="777" y="23" data-en="03  /  GIT OUTCOME">03  /  RÉSULTAT GIT</text>
+        </g>
+        <g fill="none" stroke-width="3">
+          <path stroke="var(--blue)" d="M25 92H259C304 92 281 146 328 146"/>
+          <path stroke="var(--amber)" d="M25 200H259C304 200 281 146 328 146"/>
+          <path stroke="var(--green)" d="M328 146H360M690 146H746Q768 146 768 124V92H785M785 92V200"/>
+        </g>
+        <g fill="var(--bg)" stroke-width="4">
+          <circle cx="23" cy="92" r="8" stroke="var(--blue)"/>
+          <circle cx="23" cy="200" r="8" stroke="var(--amber)"/>
+          <circle cx="328" cy="146" r="8" stroke="var(--green)"/>
+          <circle cx="785" cy="92" r="8" stroke="var(--green)"/>
+          <circle cx="785" cy="200" r="8" stroke="var(--green)"/>
+        </g>
+        <g font-family="var(--mono)" font-size="18">
+          <text x="12" y="72" fill="var(--blue)">HEAD</text>
+          <text x="12" y="180" fill="var(--amber)">538c3e5</text>
+          <text x="807" y="98" fill="var(--green)">staged</text>
+          <text x="807" y="206" fill="var(--green)">advanced</text>
+        </g>
+        <g fill="var(--text)" font-size="18">
+          <text x="12" y="125" data-en="Subtract held stock">Déduire le stock réservé</text>
+          <text x="12" y="233" data-en="Enforce the minimum">Respecter le minimum</text>
+          <text x="807" y="125" data-en="Index verified">Index vérifié</text>
+          <text x="807" y="233" data-en="Rebase advanced">Rebase poursuivi</text>
+        </g>
+        <rect x="358" y="48" width="334" height="196" rx="10" fill="var(--surface)" stroke="var(--green)" stroke-width="2"/>
+        <path d="M359 100H691M359 191H691" stroke="var(--line)"/>
+        <text x="381" y="81" font-family="var(--mono)" font-size="21" fill="var(--text)">#1  inventory.c</text>
+        <g font-size="18" font-family="var(--mono)">
+          <text x="381" y="136" fill="var(--blue)">stock - held</text>
+          <text x="381" y="170" fill="var(--amber)">requested &gt;= minimum</text>
+        </g>
+        <text x="381" y="224" fill="var(--muted)" font-size="17" data-en="Model confidence">Confiance du modèle</text>
+        <text x="668" y="225" text-anchor="end" fill="var(--green)" font-size="22" font-weight="600">94 %</text>
+        <g stroke="var(--neutral)" fill="none" stroke-dasharray="4 5" stroke-width="1.5">
+          <path d="M136 250V279M525 244V279M878 250V279"/>
+        </g>
+        <rect x="1" y="279" width="998" height="84" rx="8" fill="var(--surface)" stroke="var(--line)"/>
+        <path d="M313 295V347M720 295V347" stroke="var(--line)"/>
+        <g text-anchor="middle" fill="var(--text)" font-size="17">
+          <g font-family="var(--mono)" fill="var(--blue)">
+            <text x="157" y="312">conflict-0001.diff</text>
+            <text x="517" y="312">events.jsonl + run.json</text>
+            <text x="860" y="312">report.json</text>
+          </g>
+          <text x="157" y="340" data-en="Conflict → resolution">Conflit → résolution</text>
+          <text x="517" y="340" data-en="Tool calls, rationale and decision">Outils, justification et décision</text>
+          <text x="860" y="340" data-en="Run summary">Bilan de l’exécution</text>
+        </g>
+      </svg>
+      <p class="annotation" data-en="Git records the history of changes. git-ez records the decisions that resolved the conflicts.">Git conserve l’histoire des modifications. git-ez conserve l’histoire des décisions qui ont permis de les résoudre.</p>`,
+      note: "Le rapport local report.json existe aussi sans assistance. Pour chaque conflit assisté, suivre le fichier à cet arrêt dans run.json. Ici, advanced indique la progression du rebase. Pour un merge, integrated indique un commit observé. Si le diff initial ne couvre pas tous les blocs, selected-0001.diff complète la trace. Les copies complètes restent disponibles pendant la revue. À la fin de l’arrêt, files.json peut référencer un diff vérifié, dont resolution-0001.diff pour une tentative. En cas de doute, la copie reste. Le journal peut contenir des données sensibles.",
     },
     {
       title: "Choix du modèle",
@@ -557,29 +613,32 @@ function switchPart(k, slideIndex = 0) {
       title: "Journal d’audit",
       layout: "demo",
       cast: 2,
-      body: "<p><code>git ez audit</code> · <kbd>Enter</kbd> <span data-en='Summary'>Résumé</span> · <kbd>i</kbd> <span data-en='Assistance journal'>Journal d’assistance</span> · <kbd>c</kbd> <span data-en='Conflicts'>Conflits</span></p>",
-      note: "Ouvrir le résumé du rebase automatique avec Entrée. Quitter le pager, puis ouvrir le journal d’assistance avec i sur la même sélection.",
+      body: "<p><code>git ez audit</code> · <kbd>Enter</kbd> <span data-en='Summary'>Résumé</span> · <kbd>i</kbd> <span data-en='Assistance journal'>Journal d’assistance</span> · <kbd>c</kbd> <span data-en='Conflicts'>Conflits</span> · <kbd>d</kbd> Diff · <kbd>t</kbd> <span data-en='Timeline'>Chronologie</span></p>",
+      note: "Ouvrir le résumé du rebase automatique avec Entrée. Quitter le pager, puis ouvrir le journal d’assistance avec i sur la même sélection. La touche c ouvre les conflits, d le diff et t la chronologie.",
     },
 
     {
       title: "Du conflit à la décision",
       layout: "code",
       body: `<pre>git ez audit conflicts
-git ez audit conflicts 1
-git ez audit a8f39c21 conflicts 1 --view diff</pre>
-        <div class="grid">
-          <div><h2 data-en="Observed conflict">Conflit observé</h2>
+git ez audit conflicts 1 --view diff
+git ez audit &lt;run-id&gt; conflicts 1 --view timeline --format=json</pre>
+        <div class="grid audit-example">
+          <div><h2 data-en="inventory.c · excerpts">inventory.c · extraits</h2>
             <pre>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
-timeout=30 retries=3
+requested &lt;= available(stock, held)
 &#61;======
-timeout=60
-&gt;&gt;&gt;&gt;&gt;&gt;&gt; topic</pre></div>
-          <div><h2 data-en="Selected proposal">Solution retenue</h2>
-            <pre style="color:var(--green)">timeout=60 retries=3</pre>
-            <p data-en="Keep three retries and extend the timeout. The scripted model scored the proposal at 94%.">Conserver trois tentatives et allonger le délai. Le modèle simulé évalue la proposition à 94 %.</p></div>
+requested &gt;= minimum
+&amp;&amp; requested &lt;= available(stock)
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; 538c3e5</pre></div>
+          <div><h2 data-en="Selected resolution">Solution retenue</h2>
+            <pre style="color:var(--green)">return requested &gt; 0
+    &amp;&amp; requested &gt;= minimum
+    &amp;&amp; requested &lt;= available(stock, held);</pre>
+            <p data-en="Subtract held stock and enforce the minimum order. Model confidence · file 94% · proposal 95%.">Déduire le stock réservé et respecter le minimum de commande. Confiance du modèle · fichier 94 % · proposition 95 %.</p></div>
         </div>
-        <p class="annotation"><code>--format=json</code> · <span data-en="Verified diffs can replace full copies after review">Après revue, les diffs vérifiés peuvent remplacer les copies</span></p>`,
-      note: "Exemple indépendant du scénario de stock. Distinguer la confiance déclarée par le modèle du résultat du contrôle.",
+        <p class="annotation"><span data-en="Without a run ID, git-ez selects the latest completed run. The number identifies a conflict within that run.">Sans identifiant, git-ez sélectionne la dernière exécution terminée. Le numéro désigne un conflit de cette exécution.</span></p>`,
+      note: "Extraits simplifiés du premier conflit de la démo. Le seuil automatique porte sur la proposition. Les scores du modèle ne remplacent pas les tests.",
     },
     {
       title: 'Qui garde réellement le contrôle ?',
@@ -1424,8 +1483,8 @@ const dictionary = {
     "Show the native conflict, three files, proposal and Git continuation. The final three checks return 0, 0, 1.",
   "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le check utilisateur n’est pas demandé ; les trois contrôles sont exécutés après intégration.":
     "Show analysis, the first proposal ignoring reserved stock, revision feedback, corrected diff and acceptance. No user check was requested; three checks run after integration.",
-  "Ouvrir le résumé du rebase automatique avec Entrée. Quitter le pager, puis ouvrir le journal d’assistance avec i sur la même sélection.":
-    "Open the automatic rebase summary with Enter. Close the pager, then use i to open the assistance journal for the same selection.",
+  "Ouvrir le résumé du rebase automatique avec Entrée. Quitter le pager, puis ouvrir le journal d’assistance avec i sur la même sélection. La touche c ouvre les conflits, d le diff et t la chronologie.":
+    "Open the automatic rebase summary with Enter. Close the pager, then use i to open the assistance journal for the same selection. Use c for conflicts, d for the diff and t for the timeline.",
   "Présenter les trois attentes avant les démonstrations. La fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Ces trois contrôles ne couvrent pas les huit tests du scénario.":
     "Present the three expectations before the demonstrations. The fixture demonstrates the user experience, not real model performance. These three checks do not cover all eight scenario tests.",
   "Rappeler les démonstrations de la partie II et la fuite mémoire de la partie I.":

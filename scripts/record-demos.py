@@ -45,6 +45,10 @@ CHAPTERS = {
     "Résumé de l’exécution": "Execution summary",
     "Retour au même audit": "Return to the same audit",
     "Journal d’assistance détaillé": "Detailed assistance journal",
+    "Conflits de l’exécution": "Conflicts in this run",
+    "Décision pour inventory.c": "Decision for inventory.c",
+    "Diff de résolution": "Resolution diff",
+    "Chronologie du conflit": "Conflict timeline",
     "Retour au sélecteur d’audits": "Return to the audit selector",
 }
 CASES = (
@@ -146,6 +150,19 @@ class Fixture(BaseHTTPRequestHandler):
                     ),
                     "confidence": 0.81 if wrong else 0.95,
                 }
+                if not self.server.analyzed:
+                    mission = next(line for line in system.splitlines() if line.startswith("{") and '"conflict_ids"' in line)
+                    ids = json.loads(mission)["conflict_ids"]
+                    assessments = {
+                        "inventory.c": ("Subtract held stock and enforce the minimum order.", 0.94),
+                        "inventory.h": ("Expose both held stock and minimum order in the API.", 0.98),
+                        "main.c": ("Pass both quantities from the CLI to the inventory check.", 0.96),
+                    }
+                    args["conflicts"] = [
+                        {"conflict_id": ids[path], "strategy": "combine", "rationale": reason,
+                         "confidence": score, "risks": []}
+                        for path, (reason, score) in assessments.items()
+                    ]
                 self.server.proposal_step = 0
                 self.server.proposals += 1
         self.server.requests += 1
@@ -319,6 +336,14 @@ def record_audit(rec):
         (b"Press q to return", "Résumé de l’exécution", b"q\r"),
         (b"Select an audit", "Retour au même audit", b"i"),
         (b"Press q to return", "Journal d’assistance détaillé", b"q\r"),
+        (b"Select an audit", None, b"c"),
+        (b"Select a conflict", "Conflits de l’exécution", b"\r"),
+        (b"Press q to return", "Décision pour inventory.c", b"q\r"),
+        (b"Select a conflict", None, b"d"),
+        (b"Press q to return", "Diff de résolution", b"q\r"),
+        (b"Select a conflict", None, b"t"),
+        (b"Press q to return", "Chronologie du conflit", b"q\r"),
+        (b"Select a conflict", None, b"\x1b"),
         (b"Select an audit", "Retour au sélecteur d’audits", b"q"),
     ))
 

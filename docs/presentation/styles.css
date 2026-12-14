@@ -638,3 +638,14 @@ hr {
 .slide-body svg.technical-diagram { width: min(100%, 53rem); max-height: 48vh; }
 :is(:fullscreen, .projection) .slide-body svg.technical-diagram { width: min(100%, calc(var(--canvas) * 0.62)); max-height: 48dvh; }
 @media (max-width: 640px) { .slide-body svg.technical-diagram { max-height: none; } }
+
+.audit-example {
+  font-size: 0.9em;
+}
+.slide-body svg.audit-map {
+  width: min(100%, 70rem);
+  max-height: 53dvh;
+}
+:is(:fullscreen, .projection) .slide-body svg.audit-map {
+  width: 100%;
+}

@@ -81,7 +81,7 @@ func TestAssumeYesAlias(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(short, long) {
 			t.Fatalf("%s -yq: %+v, %v", op, short, err)
 		}
-		if !strings.Contains(HelpText(Request{Command: op}), "--assume-yes, -y") {
+		if !strings.Contains(helpText(Request{Command: op}, false), "--assume-yes, -y") {
 			t.Errorf("%s help omits interactive alias", op)
 		}
 	}

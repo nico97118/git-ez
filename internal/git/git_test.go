@@ -186,7 +186,7 @@ func TestNativeVersionRequirement(t *testing.T) {
 				t.Fatal(err)
 			}
 			g := git.Client{Dir: dir, Env: testutil.SetEnv(testutil.Environment(), "PATH", dir)}
-			if err := g.RequireSupported(context.Background()); (err == nil) != tc.valid {
+			if _, err := g.SupportedVersion(context.Background()); (err == nil) != tc.valid {
 				t.Fatal(tc.version, err)
 			}
 		})

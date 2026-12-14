@@ -108,10 +108,6 @@ func safeText(s string) string {
 	}
 	return b.String()
 }
-func HelpText(r Request) string {
-	return helpText(r, false)
-}
-
 func helpText(r Request, color termstyle.Color) string {
 	var b strings.Builder
 	path := "git ez"

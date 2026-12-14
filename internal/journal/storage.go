@@ -21,9 +21,13 @@ type Storage struct {
 
 // Measure logical bytes inside the held audit root. Never follow links.
 func Measure(root *os.Root) Storage {
+	return MeasureFS(root.FS())
+}
+
+func MeasureFS(tree fs.FS) Storage {
 	var total int64
 	s := Storage{Categories: map[string]int64{}}
-	err := fs.WalkDir(root.FS(), ".", func(name string, e fs.DirEntry, err error) error {
+	err := fs.WalkDir(tree, ".", func(name string, e fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -39,6 +43,8 @@ func Measure(root *os.Root) Storage {
 		}
 		category := "metadata"
 		switch {
+		case name == "evidence.audit":
+			category = "archive"
 		case strings.HasPrefix(name, "conflicts/"), strings.HasPrefix(name, "conflict-"), strings.HasPrefix(name, "selected-"), strings.HasPrefix(name, "integration-"):
 			category = "conflicts"
 		case name == "proposals.jsonl", strings.HasPrefix(name, "proposal-"):

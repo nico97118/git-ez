@@ -38,7 +38,7 @@ func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine,
 		if err != nil {
 			return true, err
 		}
-		return true, renderExecutionView(report, machine, inspect, out, destination)
+		return true, renderExecutionView(ctx, report, machine, inspect, out, destination)
 	}
 	gitdir, err := g.GitDir(ctx)
 	if err != nil {
@@ -84,13 +84,16 @@ func ShowExecution(ctx context.Context, g git.Client, id, path *string, machine,
 	if err != nil {
 		return true, err
 	}
-	return true, renderExecutionView(report, machine, inspect, out, destination)
+	return true, renderExecutionView(ctx, report, machine, inspect, out, destination)
 }
 
-func renderExecutionView(report journal.ExecutionReport, machine, inspect bool, out, destination io.Writer) error {
+func renderExecutionView(ctx context.Context, report journal.ExecutionReport, machine, inspect bool, out, destination io.Writer) error {
 	if inspect {
 		if report.AuditPath == nil {
 			return fmt.Errorf("No assistance journal was recorded for %s", report.Summary.ExecutionID)
+		}
+		if archived(report) {
+			return showArchive(ctx, *report.AuditPath, report.Summary.ExecutionID, machine, true, out, destination)
 		}
 		detailed, err := decodeRun(filepath.Dir(*report.AuditPath))
 		if err != nil {
@@ -138,6 +141,9 @@ func readExecutionAt(root *os.Root, directory, id string) (journal.ExecutionRepo
 	}
 	if report.AuditPath != nil {
 		path := filepath.Join(directory, "run.json")
+		if archived(report) {
+			path = filepath.Join(directory, evidenceName)
+		}
 		report.AuditPath = &path
 	}
 	return report, nil
@@ -221,6 +227,7 @@ func latestExecution(gitdir string) (journal.ExecutionReport, error) {
 
 func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool, color termstyle.Color) error {
 	if machine {
+		report.Index = nil
 		return json.NewEncoder(out).Encode(report)
 	}
 	s := report.Summary

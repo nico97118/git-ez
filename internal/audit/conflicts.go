@@ -47,44 +47,77 @@ type detail struct {
 // Conflicts uses the same offline reader for archives, worktrees and copied
 // journals. Empty selector requests the per-run list.
 func Conflicts(ctx context.Context, g git.Client, id, path *string, selector, view string, machine bool, out io.Writer) error {
-	return withConflictSource(ctx, g, id, path, func(dir string, report journal.ExecutionReport) error {
+	return withConflictSource(ctx, g, id, path, func(s conflictSource) error {
+		return s.display(selector, view, machine, out)
+	})
+}
+
+type conflictSource struct {
+	root    source
+	run     savedRun
+	report  journal.ExecutionReport
+	storage journal.Storage
+}
+
+func (s conflictSource) display(selector, view string, machine bool, out io.Writer) error {
+	report := s.report
+	v := conflictView{Version: 1, RunID: report.Summary.ExecutionID, Storage: s.storage, Conflicts: []fields{}, Diagnostics: []string{}}
+	if v.Storage.Total == nil {
+		v.Diagnostics = append(v.Diagnostics, "storage_incomplete")
+	}
+	if v.RunID != "" && report.AuditPath == nil {
+		if selector != "" {
+			return fmt.Errorf("No assisted conflicts in this report")
+		}
+		v.Diagnostics = append(v.Diagnostics, "no_assistance_journal")
+	} else {
+		if err := v.collect(s.root, s.run.data, selector, view); err != nil {
+			return err
+		}
+	}
+	if machine {
+		return json.NewEncoder(out).Encode(v)
+	}
+	return v.render(out)
+}
+
+func archived(r journal.ExecutionReport) bool {
+	return r.AuditPath != nil && filepath.Base(*r.AuditPath) == evidenceName
+}
+
+func withConflictSource(ctx context.Context, g git.Client, id, path *string, show func(conflictSource) error) error {
+	fromDir := func(dir string, report journal.ExecutionReport) error {
 		root, err := openRoot(dir)
 		if err != nil {
 			return err
 		}
 		defer root.Close()
-		v := conflictView{Version: 1, RunID: report.Summary.ExecutionID, Storage: journal.Measure(root), Conflicts: []fields{}, Diagnostics: []string{}}
-		if v.Storage.Total == nil {
-			v.Diagnostics = append(v.Diagnostics, "storage_incomplete")
+		s := conflictSource{root: root, report: report, storage: journal.Measure(root)}
+		if archived(report) {
+			return withArchive(ctx, *report.AuditPath, func(a *archiveSource, run savedRun, inner journal.ExecutionReport) error {
+				if inner.Summary.ExecutionID != report.Summary.ExecutionID || inner.AuditPath == nil {
+					return fmt.Errorf("Detailed audit identifier mismatch")
+				}
+				s.root, s.run = a, run
+				return show(s)
+			})
 		}
-		if v.RunID != "" && report.AuditPath == nil {
-			if selector != "" {
-				return fmt.Errorf("No assisted conflicts in this report")
-			}
-			v.Diagnostics = append(v.Diagnostics, "no_assistance_journal")
-		} else {
-			run, err := decodeRun(dir)
+		if report.Summary.ExecutionID == "" || report.AuditPath != nil {
+			s.run, err = readManifest(root, dir)
 			if err != nil {
 				return err
 			}
-			if v.RunID != "" && run.data["id"] != v.RunID {
+			if expected := report.Summary.ExecutionID; expected != "" && s.run.data["id"] != expected {
 				return fmt.Errorf("Detailed audit identifier mismatch")
 			}
-			if err = v.collect(root, run.data, selector, view); err != nil {
-				return err
-			}
 		}
-		if machine {
-			return json.NewEncoder(out).Encode(v)
-		}
-		return v.render(out)
-	})
-}
-
-func withConflictSource(ctx context.Context, g git.Client, id, path *string, show func(string, journal.ExecutionReport) error) error {
+		return show(s)
+	}
 	if path != nil {
 		if filepath.Ext(*path) == ".audit" {
-			return withArchive(ctx, *path, show)
+			return withArchive(ctx, *path, func(a *archiveSource, run savedRun, r journal.ExecutionReport) error {
+				return show(conflictSource{a, run, r, journal.MeasureFS(a.FS())})
+			})
 		}
 		dir, err := filepath.EvalSymlinks(*path)
 		if err != nil {
@@ -99,7 +132,7 @@ func withConflictSource(ctx context.Context, g git.Client, id, path *string, sho
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		return show(dir, report)
+		return fromDir(dir, report)
 	}
 	gitdir, err := g.GitDir(ctx)
 	if err != nil {
@@ -116,7 +149,7 @@ func withConflictSource(ctx context.Context, g git.Client, id, path *string, sho
 	if err != nil {
 		return err
 	}
-	return show(journal.AuditDir(gitdir, report.Summary.ExecutionID), report)
+	return fromDir(journal.AuditDir(gitdir, report.Summary.ExecutionID), report)
 }
 
 func pick(m fields, names ...string) fields {
@@ -129,7 +162,7 @@ func pick(m fields, names ...string) fields {
 	return out
 }
 
-func (v *conflictView) collect(root *os.Root, run fields, selector, view string) error {
+func (v *conflictView) collect(root source, run fields, selector, view string) error {
 	v.RunID = text(run["id"])
 	v.Operation = text(run["operation"])
 	v.Model = run["model"]
@@ -229,7 +262,7 @@ func (v *conflictView) collect(root *os.Root, run fields, selector, view string)
 			name = "analysis.jsonl"
 		}
 		if filepath.Base(name) == name {
-			if _, err := root.Lstat(name); !os.IsNotExist(err) {
+			if _, err := read(root, name, 0); !os.IsNotExist(err) {
 				err = scanRecords(root, name, func(a fields) {
 					if a["stop_id"] == stop {
 						d.Analyses = append(d.Analyses, a)
@@ -287,7 +320,7 @@ func proposalPatch(evidence evidenceGroup, patch fields) (string, bool) {
 	return string(raw), true
 }
 
-func (v *conflictView) readPatches(root *os.Root, run, c fields) {
+func (v *conflictView) readPatches(root source, run, c fields) {
 	number, err := strconv.Atoi(text(c["number"]))
 	if err != nil || number < 1 {
 		v.Diagnostics = append(v.Diagnostics, "invalid_conflict_number")
@@ -404,27 +437,26 @@ func (v conflictView) render(out io.Writer) error {
 	}
 	if v.Storage.Total != nil {
 		r.line("Audit size %d bytes · %d files", *v.Storage.Total, v.Storage.Files)
-		r.line("Conflict files %d B · proposals %d B · agent events %d B", v.Storage.Categories["conflicts"], v.Storage.Categories["proposals"], v.Storage.Categories["events"])
+		if size := v.Storage.Categories["archive"]; size > 0 {
+			r.line("Compressed evidence %d B", size)
+		} else {
+			r.line("Conflict files %d B · proposals %d B · agent events %d B", v.Storage.Categories["conflicts"], v.Storage.Categories["proposals"], v.Storage.Categories["events"])
+		}
 	}
 	return r.err
 }
 
 // BrowseConflicts pins the source for the lifetime of the picker, including
-// the temporary directory of an offline archive. Quit exits both pickers.
-func BrowseConflicts(ctx context.Context, g git.Client, id, path *string, in io.Reader, out io.Writer, show func(dir, number, view string) error) (bool, error) {
+// the ZIP handle and decoded manifest. Quit exits both pickers.
+func BrowseConflicts(ctx context.Context, g git.Client, id, path *string, in io.Reader, out io.Writer, show func(func(io.Writer) error) error) (bool, error) {
 	quit := false
-	err := withConflictSource(ctx, g, id, path, func(dir string, report journal.ExecutionReport) error {
+	err := withConflictSource(ctx, g, id, path, func(s conflictSource) error {
+		report := s.report
 		if report.Summary.ExecutionID != "" && report.AuditPath == nil {
 			_, err := fmt.Fprintln(out, "No assisted conflicts.")
 			return err
 		}
-		run, err := decodeRun(dir)
-		if err != nil {
-			return err
-		}
-		if expected := report.Summary.ExecutionID; expected != "" && run.data["id"] != expected {
-			return fmt.Errorf("Detailed audit identifier mismatch")
-		}
+		run := s.run
 		conflicts := array(run.data["conflicts"])
 		if len(conflicts) == 0 {
 			_, err := fmt.Fprintln(out, "No assisted conflicts.")
@@ -473,7 +505,7 @@ func BrowseConflicts(ctx context.Context, g git.Client, id, path *string, in io.
 				return nil
 			}
 			selected = i
-			if err := show(dir, text(object(conflicts[i])["number"]), action); err != nil {
+			if err := show(func(w io.Writer) error { return s.display(text(object(conflicts[i])["number"]), action, false, w) }); err != nil {
 				return err
 			}
 		}

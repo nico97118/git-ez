@@ -41,7 +41,7 @@ func object(v any) map[string]any {
 	return m
 }
 func array(v any) []any { a, _ := v.([]any); return a }
-func (r *report) artifact(root *os.Root, name string, verbose bool) {
+func (r *report) artifact(root source, name string, verbose bool) {
 	if name == "" || name == "unavailable" {
 		r.line("Capture unavailable.")
 		return
@@ -102,6 +102,9 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 		return e
 	}
 	defer root.Close()
+	return renderSource(root, run, verbose, out, color)
+}
+func renderSource(root source, run savedRun, verbose bool, out io.Writer, color termstyle.Color) error {
 	r := &report{out: out, color: color}
 	d := run.data
 	r.styledLine(termstyle.Heading, "# git-ez — resolution journal\n")
@@ -317,11 +320,24 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 	r.line("Files: %s", run.directory)
 	return r.err
 }
-func (r *report) walk(root *os.Root, prefix string) {
+func (r *report) walk(root source, prefix string) {
 	if r.err != nil {
 		return
 	}
-	directory := root
+	if a, ok := root.(*archiveSource); ok {
+		for _, name := range a.names {
+			if r.err != nil {
+				return
+			}
+			if name == "run.json" {
+				continue
+			}
+			r.styledLine(termstyle.Heading, "\n### %s", name)
+			r.artifact(root, name, true)
+		}
+		return
+	}
+	directory := root.(*os.Root)
 	var child *os.Root
 	if prefix != "" {
 		parts := strings.Split(prefix, "/")

@@ -16,7 +16,7 @@ import (
 func TestPrivateAtomicPublicationAndRedaction(t *testing.T) {
 	root := t.TempDir()
 	secret := "token\"with\\escapes"
-	j, e := journal.New(root, map[string]any{"secret": secret}, secret)
+	j, e := journal.Scratch(root, map[string]any{"secret": secret}, secret)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -72,7 +72,7 @@ func TestBoundedReadsRefuseUnsafeFiles(t *testing.T) {
 
 func TestStructuredRedactionPreservesNumbersAndBooleans(t *testing.T) {
 	for _, secret := range []string{"true", "1"} {
-		j, e := journal.New(t.TempDir(), map[string]any{"enabled": true, "count": 1}, secret)
+		j, e := journal.Scratch(t.TempDir(), map[string]any{"enabled": true, "count": 1}, secret)
 		if e != nil {
 			t.Fatal(e)
 		}
@@ -117,6 +117,10 @@ func TestScratchPromotionSeparatesSafetyAndPersistentEvidence(t *testing.T) {
 	}
 	if e = j.Promote(); e != nil {
 		t.Fatal(e)
+	}
+	first := j.Directory
+	if err := j.Promote(); err != nil || j.Directory != first {
+		t.Fatal("second promotion changed journal", err)
 	}
 	if !j.Persistent() || j.Directory == workspace {
 		t.Fatal("not promoted")
@@ -261,7 +265,7 @@ func TestPublishExecutionReportPreservesPublishedID(t *testing.T) {
 }
 
 func TestProposalCleanupRefusesReplacedDirectoryAndChangedContents(t *testing.T) {
-	j, err := journal.New(t.TempDir(), map[string]any{})
+	j, err := journal.Scratch(t.TempDir(), map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,5 +305,22 @@ func TestProposalCleanupRefusesReplacedDirectoryAndChangedContents(t *testing.T)
 	raw, err := os.ReadFile(filepath.Join(child.Directory+".old", name))
 	if err != nil || string(raw) != "changed" {
 		t.Fatal(string(raw), err)
+	}
+}
+
+func TestFailedPromotionKeepsScratchIdentity(t *testing.T) {
+	j, err := journal.Scratch(t.TempDir(), map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	workspace, id := j.Directory, j.View["id"]
+	j.View["reviews"] = make(chan int)
+	if err = j.Promote(); err == nil || j.Persistent() || j.Directory != workspace || j.View["id"] != id {
+		t.Fatal("failed publication changed active journal", err)
+	}
+	delete(j.View, "reviews")
+	if err = j.Promote(); err != nil || !j.Persistent() {
+		t.Fatal("cannot retry promotion", err)
 	}
 }

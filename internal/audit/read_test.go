@@ -5,6 +5,7 @@ package audit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/testutil"
@@ -21,6 +22,17 @@ func consult(ctx context.Context, g git.Client, action string, id, path *string,
 	return out.String(), e
 }
 
+func promotedJournal(gitdir string, view fields, secrets ...string) (*journal.Journal, error) {
+	j, err := journal.Scratch(gitdir, view, secrets...)
+	if err != nil {
+		return nil, err
+	}
+	if err = j.Promote(); err != nil {
+		return nil, errors.Join(err, j.Close())
+	}
+	return j, nil
+}
+
 func fixture(t *testing.T) (git.Client, *journal.Journal) {
 	t.Helper()
 	g := testutil.Repo(t)
@@ -28,7 +40,7 @@ func fixture(t *testing.T) (git.Client, *journal.Journal) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	j, e := journal.New(common, map[string]any{"created_at": "2000-01-01T00:00:00Z", "operation": "merge", "branch": "main", "conflicts": []any{}, "reviews": []any{}}, "synthetic-secret")
+	j, e := promotedJournal(common, map[string]any{"created_at": "2000-01-01T00:00:00Z", "operation": "merge", "branch": "main", "conflicts": []any{}, "reviews": []any{}}, "synthetic-secret")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -62,7 +74,7 @@ func TestSchemaV4OfflineConsultation(t *testing.T) {
 	if e != nil || !strings.Contains(text, "Unfinished record") {
 		t.Fatal(text, e)
 	}
-	other, e := journal.New(filepath.Dir(filepath.Dir(j.Directory)), map[string]any{"operation": "merge", "branch": "main", "conflicts": []any{}})
+	other, e := promotedJournal(filepath.Dir(filepath.Dir(j.Directory)), map[string]any{"operation": "merge", "branch": "main", "conflicts": []any{}})
 	if e != nil {
 		t.Fatal(e)
 	}

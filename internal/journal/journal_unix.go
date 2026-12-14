@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -32,7 +33,6 @@ type Journal struct {
 	secrets           []string
 	common, workspace string
 	safety            *os.Root
-	llm               bool
 	scratch           bool
 	directories       []directoryIdentity
 }
@@ -60,9 +60,6 @@ func ID() string {
 func private(info os.FileInfo) bool {
 	s, ok := info.Sys().(*syscall.Stat_t)
 	return ok && int(s.Uid) == os.Geteuid() && info.IsDir() && info.Mode().Perm()&0077 == 0
-}
-func New(common string, view map[string]any, secrets ...string) (*Journal, error) {
-	return newRun(common, view, false, secrets...)
 }
 
 const auditCollection = "audits"
@@ -121,24 +118,13 @@ func openAuditDirectory(common, id string, create bool) (*Journal, error) {
 
 const AuditLayout = "jsonl-v1"
 
-func newRun(common string, view map[string]any, llm bool, secrets ...string) (*Journal, error) {
-	j, e := openAuditDirectory(common, ID(), true)
-	if e != nil {
-		return nil, e
-	}
-	j.View, j.secrets, j.llm = view, append([]string{}, secrets...), llm
-
-	view["id"] = filepath.Base(j.Directory)
+func initRun(view map[string]any, id string) {
+	view["id"] = id
 	view["schema_version"] = 4
 	view["layout"] = AuditLayout
 	view["created_at"] = time.Now().UTC().Format(time.RFC3339Nano)
 	view["status"] = "running"
 	view["integrated"] = false
-	if e = j.Save(); e != nil {
-		_ = j.root.Close()
-		return nil, e
-	}
-	return j, nil
 }
 func (j *Journal) Close() error {
 	owned := true
@@ -281,9 +267,6 @@ func (j *Journal) redactValue(v any) any {
 func (j *Journal) Save() error {
 	if j.scratch {
 		return j.JSON("engine-state.json", map[string]any{"scope": "engine_safety", "state": j.View})
-	}
-	if !j.llm {
-		return j.JSON("run.json", j.View)
 	}
 	// Persist only the intervention view. Orchestration diagnostics stay transient.
 	keep := []string{"layout", "id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "conflicts", "reviews", "sessions", "arbitrations", "validation", "audit_errors", "execution_summary"}
@@ -534,12 +517,7 @@ func Scratch(common string, view map[string]any, secrets ...string) (*Journal, e
 		return nil, e
 	}
 	j := &Journal{Directory: directory, View: view, root: root, secrets: append([]string{}, secrets...), common: common, workspace: directory, scratch: true, directories: identities}
-	view["id"] = ID()
-	view["schema_version"] = 4
-	view["layout"] = AuditLayout
-	view["created_at"] = time.Now().UTC().Format(time.RFC3339Nano)
-	view["status"] = "running"
-	view["integrated"] = false
+	initRun(view, ID())
 	if e = j.Save(); e != nil {
 		j.Close()
 		return nil, e
@@ -556,16 +534,23 @@ func (j *Journal) Promote() error {
 	if e := j.Check(); e != nil {
 		return e
 	}
-	next, e := newRun(j.common, j.View, true, j.secrets...)
+	next, e := openAuditDirectory(j.common, ID(), true)
 	if e != nil {
 		return e
 	}
+	// Do not change the working manifest if publication fails.
+	next.View, next.secrets = maps.Clone(j.View), j.secrets
+	initRun(next.View, filepath.Base(next.Directory))
+	if e = next.Save(); e != nil {
+		return errors.Join(e, next.Close())
+	}
+	j.View = next.View
 	j.directories = next.directories
 	j.safety = j.root
 	j.root = next.root
 	j.Directory = next.Directory
-	j.llm = true
+
 	j.scratch = false
 	return nil
 }
-func (j *Journal) Persistent() bool { return j.llm }
+func (j *Journal) Persistent() bool { return j.safety != nil }

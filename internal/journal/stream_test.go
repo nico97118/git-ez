@@ -33,7 +33,7 @@ func TestStreamingRedactionAcrossEveryBoundary(t *testing.T) {
 }
 
 func TestStreamingCapturePublishesCompletePrivateEvidence(t *testing.T) {
-	j, err := New(t.TempDir(), map[string]any{}, "secret-value")
+	j, err := Scratch(t.TempDir(), map[string]any{}, "secret-value")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestStreamingRedactionPropagatesStorageFailure(t *testing.T) {
 	if !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatal(err)
 	}
-	j, err := New(t.TempDir(), map[string]any{})
+	j, err := Scratch(t.TempDir(), map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}

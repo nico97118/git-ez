@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
@@ -59,60 +60,40 @@ func openRoot(path string) (*os.Root, error) {
 	}
 	return root, nil
 }
-func read(root *os.Root, name string, limit int64) ([]byte, error) {
-	if name == "" || filepath.IsAbs(name) {
-		return nil, fmt.Errorf("Unsafe artifact path")
+
+// source is either a held directory root or a validated ZIP directory.
+type source interface{ FS() fs.FS }
+
+func read(root source, name string, limit int64) ([]byte, error) {
+	f, err := openArtifact(root, name)
+	if err != nil {
+		return nil, err
 	}
-	parts := strings.Split(filepath.ToSlash(name), "/")
-	current := root
-	var opened []*os.Root
-	defer func() {
-		for _, r := range opened {
-			r.Close()
-		}
-	}()
-	for i, part := range parts {
-		if part == "" || part == "." || part == ".." {
-			return nil, fmt.Errorf("Unsafe artifact path")
-		}
-		if i == len(parts)-1 {
-			file, e := current.OpenFile(part, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
-			if e != nil {
-				return nil, e
-			}
-			defer file.Close()
-			info, e := file.Stat()
-			if e != nil || !info.Mode().IsRegular() || limit < 0 || (limit > 0 && info.Size() > limit) {
-				return nil, fmt.Errorf("Evidence is not bounded regular data")
-			}
-			if limit == 0 {
-				return nil, nil
-			}
-			raw, e := io.ReadAll(io.LimitReader(file, limit+1))
-			if int64(len(raw)) > limit {
-				return nil, fmt.Errorf("Evidence exceeds read limit")
-			}
-			return raw, e
-		}
-		info, e := current.Lstat(part)
-		if e != nil || !info.IsDir() || info.Mode()&os.ModeSymlink != 0 {
-			return nil, fmt.Errorf("Unsafe artifact parent")
-		}
-		next, e := current.OpenRoot(part)
-		if e != nil {
-			return nil, e
-		}
-		opened = append(opened, next)
-		current = next
+	defer f.Close()
+	info, err := f.Stat()
+	if err != nil || limit < 0 || (limit > 0 && info.Size() > limit) {
+		return nil, fmt.Errorf("Evidence is not bounded regular data")
 	}
-	return nil, fmt.Errorf("Invalid artifact")
+	if limit == 0 {
+		return nil, nil
+	}
+	raw, err := io.ReadAll(io.LimitReader(f, limit+1))
+	if int64(len(raw)) > limit {
+		return nil, fmt.Errorf("Evidence exceeds read limit")
+	}
+	return raw, err
 }
+
 func decodeRun(directory string) (savedRun, error) {
 	root, e := openRoot(directory)
 	if e != nil {
 		return savedRun{}, e
 	}
 	defer root.Close()
+	return readManifest(root, directory)
+}
+
+func readManifest(root source, directory string) (savedRun, error) {
 	raw, e := read(root, "run.json", metadataLimit)
 	if e != nil {
 		return savedRun{}, e
@@ -190,10 +171,22 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 			continue
 		}
 		directory := filepath.Join(path, entry.Name())
-		run, e := decodeRun(directory)
-		if os.IsNotExist(e) && includeNative && journal.IsExecutionID(entry.Name()) {
+		if journal.IsExecutionID(entry.Name()) {
 			report, err := loadExecution(gitdir, entry.Name())
-			if err == nil {
+			if err == nil && archived(report) {
+				idx := report.Index
+				if idx == nil || idx.Count < 0 || len(idx.Created) > 8192 || len(idx.Branch) > 8192 || len(idx.Status) > 8192 {
+					if warnings != nil {
+						fmt.Fprintln(warnings, "Warning: invalid archive index:", entry.Name())
+					}
+					continue
+				}
+				runs = append(runs, savedRun{directory: directory, data: fields{
+					"id": entry.Name(), "created_at": idx.Created, "operation": report.Summary.Operation.Type, "branch": idx.Branch, "status": idx.Status, "worktree": report.Worktree, "conflict_count": idx.Count,
+				}})
+				continue
+			}
+			if err == nil && includeNative && report.AuditPath == nil {
 				runs = append(runs, savedRun{nativeOnly: true, directory: directory, data: map[string]any{
 					"id": report.Summary.ExecutionID, "created_at": report.Summary.Timing.StartedAt.Format(time.RFC3339Nano),
 					"operation": report.Summary.Operation.Type, "branch": "-", "status": report.Summary.Outcome.Status,
@@ -201,8 +194,8 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 				}})
 				continue
 			}
-			e = err
 		}
+		run, e := decodeRun(directory)
 		if os.IsNotExist(e) {
 			continue
 		}
@@ -318,7 +311,11 @@ func text(value any) string {
 
 // openArtifact resolves only real directories and a regular leaf under the held
 // root. Content is streamed; its size is not an admission policy.
-func openArtifact(root *os.Root, name string) (*os.File, error) {
+func openArtifact(src source, name string) (fs.File, error) {
+	if a, ok := src.(*archiveSource); ok {
+		return a.open(name)
+	}
+	root := src.(*os.Root)
 	if name == "" || filepath.IsAbs(name) {
 		return nil, fmt.Errorf("Unsafe artifact path")
 	}

@@ -11,8 +11,8 @@ import (
 	"testing"
 )
 
-func TestUnpackArchiveRejectsTraversalAndDuplicateEntries(t *testing.T) {
-	for _, names := range [][]string{{"../outside"}, {"/absolute"}, {"folder\\outside"}, {"report.json", "report.json"}} {
+func TestValidateArchiveRejectsTraversalAndDuplicateEntries(t *testing.T) {
+	for _, names := range [][]string{{"../outside"}, {"/absolute"}, {"folder\\outside"}, {"report.json", "report.json"}, {"a", "a/b"}, {"a/b", "a"}, {"../run.json"}, {"folder/./file"}} {
 		var data bytes.Buffer
 		writer := zip.NewWriter(&data)
 		for _, name := range names {
@@ -34,7 +34,7 @@ func TestUnpackArchiveRejectsTraversalAndDuplicateEntries(t *testing.T) {
 			}
 			t.Fatal(err)
 		}
-		if err := unpackArchive(context.Background(), reader, t.TempDir()); err == nil {
+		if _, err := validateArchive(context.Background(), reader); err == nil {
 			t.Fatalf("accepted unsafe entries %q", names)
 		}
 	}

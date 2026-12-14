@@ -32,27 +32,33 @@ type Application struct {
 }
 
 func displayAuditText(ctx context.Context, g git.Client, q cli.Request, streams cli.Streams) (int, error) {
+	return displayReport(ctx, g, streams, func(report io.Writer) error {
+		var err error
+		inspect := q.AuditCommand == "inspect"
+		if q.AuditCommand == "conflicts" {
+			err = audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, false, report)
+		} else if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
+			err = audit.ShowArchive(ctx, *q.AuditPath, false, inspect, report, streams.Out)
+		} else {
+			handled := false
+			if q.AuditCommand == "show" || inspect {
+				handled, err = audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, false, inspect, report, streams.Out)
+			}
+			if err == nil && !handled {
+				err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, inspect, streams.Err, report, streams.Out)
+			}
+		}
+		return err
+	})
+}
+func displayReport(ctx context.Context, g git.Client, streams cli.Streams, render func(io.Writer) error) (int, error) {
 	report, err := os.CreateTemp("", "git-ez-audit-report-")
 	if err != nil {
 		return 1, err
 	}
 	defer os.Remove(report.Name())
 	defer report.Close()
-	inspect := q.AuditCommand == "inspect"
-	if q.AuditCommand == "conflicts" {
-		err = audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, false, report)
-	} else if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
-		err = audit.ShowArchive(ctx, *q.AuditPath, false, inspect, report, streams.Out)
-	} else {
-		handled := false
-		if q.AuditCommand == "show" || inspect {
-			handled, err = audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, false, inspect, report, streams.Out)
-		}
-		if err == nil && !handled {
-			err = audit.ConsultTo(ctx, g, q.AuditCommand, q.RunID, q.AuditPath, inspect, streams.Err, report, streams.Out)
-		}
-	}
-	if err != nil {
+	if err = render(report); err != nil {
 		return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
 	}
 	if _, err = report.Seek(0, io.SeekStart); err != nil {
@@ -65,11 +71,8 @@ func displayAuditText(ctx context.Context, g git.Client, q cli.Request, streams 
 }
 
 func browseConflicts(ctx context.Context, g git.Client, q cli.Request, streams cli.Streams) (bool, error) {
-	return audit.BrowseConflicts(ctx, g, q.RunID, q.AuditPath, streams.In, streams.Err, func(dir, number, view string) error {
-		selected := q
-		selected.AuditCommand, selected.RunID, selected.AuditPath = "conflicts", nil, &dir
-		selected.Conflict, selected.View = number, view
-		_, err := displayAuditText(ctx, g, selected, streams)
+	return audit.BrowseConflicts(ctx, g, q.RunID, q.AuditPath, streams.In, streams.Err, func(render func(io.Writer) error) error {
+		_, err := displayReport(ctx, g, streams, render)
 		return err
 	})
 }

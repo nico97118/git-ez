@@ -18,7 +18,7 @@ import (
 // evidenceGroup resolves logical filenames in both a working directory
 // (including legacy runs) and an immutable, manifest-selected JSONL record.
 type evidenceGroup struct {
-	root   *os.Root
+	root   source
 	id     string
 	record *journal.EvidenceRecord
 	err    error
@@ -26,10 +26,57 @@ type evidenceGroup struct {
 
 // Read only the committed range. A partial append after it is not part
 // of this snapshot. Verify the digest before interpreting any events.
-func section(root *os.Root, name string, ref journal.RecordRange, limit int64, visit func(io.Reader) error) error {
+func section(root source, name string, ref journal.RecordRange, limit int64, visit func(io.Reader) error) error {
 	if ref.Offset < 0 || ref.Length <= 0 || ref.Length > limit {
 		return fmt.Errorf("invalid evidence range")
 	}
+	if a, ok := root.(*archiveSource); ok {
+		if data, cached := a.inspectLogs[name]; cached {
+			if err := a.ctx.Err(); err != nil {
+				return err
+			}
+			if ref.Offset > int64(len(data))-ref.Length {
+				return fmt.Errorf("truncated evidence range")
+			}
+			return visitVerified(data[ref.Offset:ref.Offset+ref.Length], ref, visit)
+		}
+	}
+	// Avoid replaying a Deflate prefix twice for normal ranges. For large
+	// ranges verify first, then stream a second pass with bounded memory.
+	if ref.Length <= 4<<20 {
+		var data []byte
+		err := visitRange(root, name, ref, func(r io.Reader) error {
+			var err error
+			data, err = io.ReadAll(r)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		return visitVerified(data, ref, visit)
+	}
+	h := sha256.New()
+	err := visitRange(root, name, ref, func(r io.Reader) error {
+		n, err := io.Copy(h, r)
+		if err != nil || n != ref.Length || fmt.Sprintf("%x", h.Sum(nil)) != ref.SHA256 {
+			return fmt.Errorf("invalid evidence digest")
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	return visitRange(root, name, ref, visit)
+}
+
+func visitVerified(data []byte, ref journal.RecordRange, visit func(io.Reader) error) error {
+	if int64(len(data)) != ref.Length || fmt.Sprintf("%x", sha256.Sum256(data)) != ref.SHA256 {
+		return fmt.Errorf("invalid evidence digest")
+	}
+	return visit(bytes.NewReader(data))
+}
+
+func visitRange(root source, name string, ref journal.RecordRange, visit func(io.Reader) error) error {
 	f, err := openArtifact(root, name)
 	if err != nil {
 		return err
@@ -39,15 +86,19 @@ func section(root *os.Root, name string, ref journal.RecordRange, limit int64, v
 	if err != nil || ref.Offset > info.Size()-ref.Length {
 		return fmt.Errorf("truncated evidence range")
 	}
-	h := sha256.New()
-	chunk := io.NewSectionReader(f, ref.Offset, ref.Length)
-	if _, err = io.Copy(h, chunk); err != nil || fmt.Sprintf("%x", h.Sum(nil)) != ref.SHA256 {
-		return fmt.Errorf("invalid evidence digest")
+	if local, ok := f.(*os.File); ok {
+		return visit(io.NewSectionReader(local, ref.Offset, ref.Length))
 	}
-	return visit(io.NewSectionReader(f, ref.Offset, ref.Length))
+	if _, err := io.CopyN(io.Discard, f, ref.Offset); err != nil {
+		return err
+	}
+	if info.Size()-ref.Offset == ref.Length {
+		return visit(f)
+	}
+	return visit(io.LimitReader(f, ref.Length))
 }
 
-func decodeLine(root *os.Root, name string, ref journal.RecordRange, target any) error {
+func decodeLine(root source, name string, ref journal.RecordRange, target any) error {
 	return section(root, name, ref, metadataLimit, func(r io.Reader) error {
 		raw, err := io.ReadAll(r)
 		if err != nil || int64(len(raw)) != ref.Length || raw[len(raw)-1] != '\n' || bytes.Count(raw, []byte{'\n'}) != 1 {
@@ -57,7 +108,7 @@ func decodeLine(root *os.Root, name string, ref journal.RecordRange, target any)
 	})
 }
 
-func group(root *os.Root, item fields, log string) evidenceGroup {
+func group(root source, item fields, log string) evidenceGroup {
 	g := evidenceGroup{root: root, id: text(item["artifacts"])}
 	raw, present := item["record"]
 	if !present {

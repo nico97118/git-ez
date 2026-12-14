@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 )
 
@@ -30,7 +29,7 @@ type action struct {
 	Status        string `json:"status"`
 }
 
-func scanRecords(root *os.Root, name string, visit func(map[string]any)) error {
+func scanRecords(root source, name string, visit func(map[string]any)) error {
 	source, err := openArtifact(root, name)
 	if err != nil {
 		return err
@@ -68,7 +67,7 @@ func parseRecords(source io.Reader, visit func(fields)) error {
 	}
 }
 
-func timeline(root *os.Root, session map[string]any, path string) ([]action, error) {
+func timeline(root source, session map[string]any, path string) ([]action, error) {
 	name := text(session["artifacts"])
 	actions := []action{}
 	pending := map[string]int{}

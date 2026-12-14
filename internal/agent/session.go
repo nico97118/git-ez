@@ -162,12 +162,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 			return decision, e
 		}
 	}
-	protected := a.Config
-	if protected.APIKey != nil {
-		redacted := "<redacted>"
-		protected.APIKey = &redacted
-	}
-	count, saveErr := j.JSONEvidence("config.json", protected)
+	count, saveErr := j.JSONEvidence("config.json", a.Config.Redacted())
 	if saveErr != nil {
 		return decision, saveErr
 	}

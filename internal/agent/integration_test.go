@@ -292,7 +292,15 @@ func TestAuditRetainsEffectiveConfigurationWithoutDuplicateHistory(t *testing.T)
 	for _, name := range []string{"config.json", "instructions.txt", "mission.json", "session.json"} {
 		raw := singleSessionFile(t, r.Directory, name)
 		if len(raw) == 0 || strings.Contains(string(raw), secret) {
-			t.Fatal(name, string(raw))
+			t.Fatalf("missing or unfiltered evidence in %s", name)
+		}
+		if name == "config.json" {
+			var saved struct {
+				APIKey string `json:"api_key"`
+			}
+			if json.Unmarshal(raw, &saved) != nil || saved.APIKey != "<redacted>" {
+				t.Fatal("configuration must mask the direct API key")
+			}
 		}
 	}
 	wireRequests, wireResponses := 0, 0

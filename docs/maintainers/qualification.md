@@ -239,6 +239,26 @@ all examples are validated using the existing test dependency graph. No real or
 paid model is required. Unsupported paths must remain explicit in the
 [audit guide](../audit/execution-summary.md#read-the-report-in-ci).
 
+### Audit storage benchmark
+
+Run `python3 scripts/benchmark-audit.py --binary /absolute/path/to/git-ez --stops 50`
+with both the baseline and candidate binaries on the same filesystem. The
+fixture uses a loopback provider, GNU sed, a 540 kB text file, two model calls
+per stop and a real Git rebase. It raises `ez.maxRounds` only in the temporary
+repository when necessary. Use 1 and 50 for comparison and 500 and 1000 for
+long runs. Do not mix concurrent runs when comparing timings.
+
+Report logical bytes, filesystem blocks including directories, file count,
+archive bytes, rebase time, export time and local CLI latency. The sampler
+checks the audit tree every 50 ms during rebase. Its observed maxima are separate from
+the final snapshot and may miss short-lived files. Compare local
+and exported conflict details for every stop through 50, then sample the
+first, middle and last stops on larger runs. The 50-stop fixture should
+leave 55 files and a single directory below the run root when all captures
+can be consolidated. This count excludes the separate export. Also verify
+interruption, corrupt ranges, blob deduplication, interactive revisions and
+old directory and archive readers. A native run retains only its report.
+
 ## Distribution acceptance
 
 Before publishing the new packaging format, require all six standalone archives,

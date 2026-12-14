@@ -269,30 +269,20 @@ type Conflicts map[string]map[int]Stage
 
 func ParseUnmerged(raw []byte) (Conflicts, error) {
 	out := Conflicts{}
-	for _, entry := range bytes.Split(raw, []byte{0}) {
-		if len(entry) == 0 {
-			continue
+	for entry, err := range IndexEntries(raw) {
+		if err != nil {
+			return nil, err
 		}
-		header, path, ok := bytes.Cut(entry, []byte{'\t'})
-		if !ok {
-			return nil, failure.New(failure.Execution, "Malformed Git index entry")
-		}
-		if !utf8.Valid(path) {
+		if !utf8.ValidString(entry.Path) {
 			return nil, failure.New(failure.Precondition, "Non-UTF-8 filenames require manual resolution")
 		}
-		parts := strings.Fields(string(header))
-		if len(parts) != 3 {
-			return nil, failure.New(failure.Execution, "Malformed Git index entry")
-		}
-		stage, e := strconv.Atoi(parts[2])
-		if e != nil || stage < 1 || stage > 3 {
+		if entry.Number == 0 {
 			return nil, failure.New(failure.Execution, "Invalid Git conflict stage")
 		}
-		name := string(path)
-		if out[name] == nil {
-			out[name] = map[int]Stage{}
+		if out[entry.Path] == nil {
+			out[entry.Path] = map[int]Stage{}
 		}
-		out[name][stage] = Stage{parts[0], parts[1]}
+		out[entry.Path][entry.Number] = entry.Stage
 	}
 	return out, nil
 }

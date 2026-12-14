@@ -4,8 +4,8 @@ package engine
 
 import (
 	"bytes"
+
 	"github.com/nico97118/git-ez-go/internal/git"
-	"strings"
 )
 
 func (s *session) stageProposal(paths []string, files []fileEvidence, records map[string]map[string]any) (err error) {
@@ -83,17 +83,15 @@ func (s *session) verifyStagedProposal(paths []string, files []fileEvidence, rec
 	if e != nil {
 		return e
 	}
-	indexed := map[string][]string{}
-	for _, entry := range bytes.Split(entries.Stdout, []byte{0}) {
-		if len(entry) == 0 {
-			continue
+	indexed := map[string]git.Stage{}
+	for entry, err := range git.IndexEntries(entries.Stdout) {
+		if err != nil {
+			return err
 		}
-		header, name, ok := bytes.Cut(entry, []byte{'\t'})
-		fields := strings.Fields(string(header))
-		if !ok || len(fields) != 3 || fields[2] != "0" {
+		if entry.Number != 0 {
 			return stopped("Approved resolution still has unmerged index entries")
 		}
-		indexed[string(name)] = fields
+		indexed[entry.Path] = entry.Stage
 	}
 	for _, f := range files {
 		entry, exists := indexed[f.Path]
@@ -107,14 +105,14 @@ func (s *session) verifyStagedProposal(paths []string, files []fileEvidence, rec
 		if e != nil {
 			return e
 		}
-		if !exists || entry[1] != oid {
+		if !exists || entry.OID != oid {
 			return stopped("Approved content was not staged")
 		}
 		mode := "100644"
 		if f.Fingerprint.Mode&0100 != 0 {
 			mode = "100755"
 		}
-		if entry[0] != mode {
+		if entry.Mode != mode {
 			return stopped("Approved executable mode was not staged; inspect core.fileMode and resolve manually")
 		}
 	}
@@ -124,7 +122,7 @@ func (s *session) verifyStagedProposal(paths []string, files []fileEvidence, rec
 	for path, record := range records {
 		record["index_entry"] = nil
 		if fields, ok := indexed[path]; ok {
-			record["index_entry"] = git.Stage{Mode: fields[0], OID: fields[1]}
+			record["index_entry"] = fields
 		}
 		record["index_verified"] = true
 	}

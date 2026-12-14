@@ -31,21 +31,19 @@ func (c Client) proposalIndex(ctx context.Context, paths ...string) (map[string]
 	}
 	hints := make(map[string]IndexHint)
 	var gitlinks []string
-	for entry := range bytes.SplitSeq(result.Stdout, []byte{0}) {
-		if len(entry) == 0 {
-			continue
+	for entry, err := range IndexEntries(result.Stdout) {
+		if err != nil {
+			return nil, nil, err
 		}
-		header, name, ok := bytes.Cut(entry, []byte{'\t'})
-		if !ok || len(header) < 3 || header[1] != ' ' {
-			return nil, nil, failure.New(failure.Execution, "Malformed Git index entry")
+		if entry.Tag == 0 {
+			return nil, nil, failure.New(failure.Execution, "Missing Git index tag")
 		}
-		path := string(name)
-		tag := header[0]
+		path, tag := entry.Path, entry.Tag
 		hint := IndexHint{AssumeUnchanged: tag >= 'a' && tag <= 'z', SkipWorktree: tag == 'S' || tag == 's'}
 		if hint.AssumeUnchanged || hint.SkipWorktree {
 			hints[path] = hint
 		}
-		if bytes.HasPrefix(header[2:], []byte("160000 ")) && bytes.HasSuffix(header, []byte(" 0")) {
+		if entry.Mode == "160000" && entry.Number == 0 {
 			gitlinks = append(gitlinks, path)
 		}
 	}

@@ -112,32 +112,28 @@ func New(ctx context.Context, g git.Client) (state *State, err error) {
 	}
 	s.entries = append([]byte{}, entries.Stdout...)
 	indexed := map[string]string{}
-	for _, entry := range bytes.Split(s.entries, []byte{0}) {
-		if len(entry) == 0 {
-			continue
+	for entry, err := range git.IndexEntries(s.entries) {
+		if err != nil {
+			return nil, err
 		}
-		header, name, ok := bytes.Cut(entry, []byte{'\t'})
-		fields := strings.Fields(string(header))
-		if !ok || len(fields) != 3 {
-			return nil, fmt.Errorf("Invalid index entry")
-		}
-		if fields[0] == "160000" {
-			if fields[2] != "0" {
+		name := entry.Path
+		if entry.Mode == "160000" {
+			if entry.Number != 0 {
 				return nil, fmt.Errorf("Submodule conflict requires manual resolution: %s", name)
 			}
 			// A resolved gitlink is preserved by the index snapshot. The
 			// nested checkout is outside the parent worktree restoration.
-			s.submodules = append(s.submodules, string(name))
+			s.submodules = append(s.submodules, name)
 			continue
 		}
-		if fields[0] != "100644" && fields[0] != "100755" && fields[0] != "120000" {
+		if entry.Mode != "100644" && entry.Mode != "100755" && entry.Mode != "120000" {
 			return nil, fmt.Errorf("Unsupported tracked file in interactive snapshot: %s", name)
 		}
 		oid := ""
-		if fields[2] == "0" {
-			oid = fields[1]
+		if entry.Number == 0 {
+			oid = entry.OID
 		}
-		indexed[string(name)] = oid
+		indexed[name] = oid
 	}
 	if err = s.g.VerifyCleanGitlinks(ctx, s.submodules); err != nil {
 		return nil, err

@@ -1,7 +1,8 @@
 # Homebrew tap and GitHub App setup
 
-Preparation only: no repository or formula has been published by this work.
-Maintainer approval is required before creating `nico97118/homebrew-tap`.
+The public [tap repository](https://github.com/nico97118/homebrew-tap)
+accepts a reviewed formula PR for each published stable version. Until the first
+formula lands, use release archives or native packages.
 Homebrew is currently deferred. Leave repository variable `HOMEBREW_ENABLED` unset
 or false: release qualification skips its four Homebrew checks and automatic
 post-publication formula preparation. Set it to `true` only when resuming this
@@ -9,8 +10,7 @@ integration; `HOMEBREW_TAP_UPDATES_ENABLED` separately controls App-based tap PR
 
 ## Tap
 
-1. Create the public `nico97118/homebrew-tap` repository only after approval. Add
-   the project LICENSE for the GPL-3.0-only generated formula and a short README.
+1. Keep the GPL-3.0-only license and the installation instructions in the tap.
 2. Keep the package name `git-ez` and the formula at `Formula/git-ez.rb`. The
    generator installs the official binary/manual and preserves LICENSE, NOTICE,
    third-party terms, inventories and Complete Corresponding Source directions.

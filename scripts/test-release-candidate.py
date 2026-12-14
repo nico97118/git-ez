@@ -31,6 +31,25 @@ def pull_request(**overrides):
 
 
 class ReleaseCandidateTests(unittest.TestCase):
+    def test_push_and_publication_accept_published_stable_and_prerelease_tags(self):
+        for version in ("1.2.3", "1.2.3-alpha.1"):
+            tag = "v" + version
+            release = {"tag_name": tag, "draft": False, "published_at": "2026-12-14T12:00:00Z"}
+            for trigger in ("", tag):
+                with self.subTest(version=version, trigger=trigger), patch.object(
+                    candidate, "gh_pages", return_value=[[], [release]],
+                ):
+                    self.assertTrue(candidate.baseline_status(REPO, version, trigger)[0])
+
+    def test_release_please_waits_for_the_current_publication(self):
+        for releases in ([], [{"tag_name": "v1.2.2"}], [{"tag_name": "v1.2.3", "draft": True}],
+                         [{"tag_name": "v1.2.3", "draft": False, "published_at": None}]):
+            with self.subTest(releases=releases), patch.object(candidate, "gh_pages", return_value=[releases]):
+                self.assertFalse(candidate.baseline_status(REPO, "1.2.3", "")[0])
+        with patch.object(candidate, "gh_pages") as api:
+            self.assertFalse(candidate.baseline_status(REPO, "1.2.3", "v1.2.2")[0])
+            api.assert_not_called()
+
     def test_selects_landed_bot_pr(self):
         self.assertTrue(candidate.release_pr(pull_request(), REPO, SHA))
 

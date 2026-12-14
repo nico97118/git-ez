@@ -144,6 +144,17 @@ def manifest_version(text):
     return manifest["."]
 
 
+def baseline_status(repository, version, published_tag):
+    tag = f"v{version}"
+    if published_tag and published_tag != tag:
+        return False, f"Ignoring a publication unrelated to the current manifest ({tag})."
+    pages = gh_pages(f"repos/{repository}/releases")
+    if any(release["tag_name"] == tag and not release["draft"] and release["published_at"]
+           for page in pages for release in page):
+        return True, f"Published {tag} found. Checking for changes to release."
+    return False, f"Release Please paused until {tag} is published."
+
+
 def manifest_version_at_revision(revision):
     paths = git("ls-tree", "-r", "--name-only", revision, "--", MANIFEST, LEGACY_MANIFEST).splitlines()
     if len(paths) != 1:
@@ -201,12 +212,19 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--sha")
     parser.add_argument("--probe", metavar="SHA", help="Identify a merged bot PR before qualification")
+    parser.add_argument("--check-baseline", metavar="PUBLISHED_TAG", help="Pass an empty tag for push or dispatch")
     parser.add_argument("--check-changelog", action="store_true")
     parser.add_argument("--prepare-changelog", metavar="YYYY-MM-DD")
     parser.add_argument("--update-release-pr", action="store_true")
     args = parser.parse_args()
     repository = os.environ.get("GITHUB_REPOSITORY", "nico97118/git-ez")
-    if args.probe:
+    if args.check_baseline is not None:
+        version = manifest_version(pathlib.Path(MANIFEST).read_text())
+        ready, message = baseline_status(repository, version, args.check_baseline)
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
+            print(message, file=summary)
+        print(f"ready={str(ready).lower()}")
+    elif args.probe:
         if not SHA.fullmatch(args.probe):
             raise ValueError("Use a full source SHA")
         print(merged_release_pr(args.probe, repository) or "")

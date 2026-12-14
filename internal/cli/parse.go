@@ -86,7 +86,7 @@ func specs(command, subcommand string) []flagSpec {
 		if subcommand == "export" {
 			return append(s, flagSpec{"output", "o", 1}, flagSpec{"latest", "", 0})
 		}
-		if subcommand == "" || subcommand == "list" {
+		if subcommand == "" || subcommand == "list" || subcommand == "conflicts" {
 			s = append(s, flagSpec{"ui", "", 1})
 		}
 		if subcommand == "conflicts" {

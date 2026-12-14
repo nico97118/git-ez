@@ -7,6 +7,7 @@ All notable changes to this project will be documented in this file.
 ### Added
 
 - List worktree audits as versioned JSON with full execution IDs, conflict counts and journal availability using `git ez audit list --format=json`.
+- Explore conflicts from the audit selector with `c` or open `audit conflicts --ui=rich` directly.
 - Read assisted conflicts, selected diffs and tool timelines with `audit conflicts [number-or-id]` in text or JSON.
 - Link tool activity to individual reviews and reuse repeated messages in local session logs.
 - Review optional per-file model strategies, reasons, confidence and risks.

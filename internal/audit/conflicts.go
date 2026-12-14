@@ -13,9 +13,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
+	"github.com/nico97118/git-ez-go/internal/review"
 )
 
 type fields = map[string]any
@@ -387,4 +389,76 @@ func (v conflictView) render(out io.Writer) error {
 		r.line("Conflict files %d B · proposals %d B · agent events %d B", v.Storage.Categories["conflicts"], v.Storage.Categories["proposals"], v.Storage.Categories["events"])
 	}
 	return r.err
+}
+
+// BrowseConflicts pins the source for the lifetime of the picker, including
+// the temporary directory of an offline archive. Quit exits both pickers.
+func BrowseConflicts(ctx context.Context, g git.Client, id, path *string, in io.Reader, out io.Writer, show func(dir, number, view string) error) (bool, error) {
+	quit := false
+	err := withConflictSource(ctx, g, id, path, func(dir string, report journal.ExecutionReport) error {
+		if report.Summary.ExecutionID != "" && report.AuditPath == nil {
+			_, err := fmt.Fprintln(out, "No assisted conflicts.")
+			return err
+		}
+		run, err := decodeRun(dir)
+		if err != nil {
+			return err
+		}
+		if expected := report.Summary.ExecutionID; expected != "" && run.data["id"] != expected {
+			return fmt.Errorf("Detailed audit identifier mismatch")
+		}
+		conflicts := array(run.data["conflicts"])
+		if len(conflicts) == 0 {
+			_, err := fmt.Fprintln(out, "No assisted conflicts.")
+			return err
+		}
+		labels := make([]string, 0, len(conflicts))
+		scores := map[string]string{}
+		for _, item := range array(run.data["reviews"]) {
+			a := object(item)
+			if a["origin"] == "user_edit" || a["application"] != "staged" {
+				continue
+			}
+			for _, entry := range array(object(a["resolution"])["conflicts"]) {
+				f := object(entry)
+				if score, ok := f["confidence"].(json.Number); ok {
+					scores[text(f["conflict_id"])] = score.String()
+				}
+			}
+		}
+		for _, entry := range conflicts {
+			c := object(entry)
+			score := scores[text(c["id"])]
+			if score == "" {
+				score = "—"
+			}
+			outcome := c["integration"]
+			if outcome == nil {
+				outcome = c["application"]
+			}
+			if outcome == nil {
+				outcome = c["status"]
+			}
+			label := fmt.Sprintf("#%s · stop %s · %s · confidence %s · %s", text(c["number"]), text(c["round"]), text(c["path"]), score, text(outcome))
+			labels = append(labels, review.SafeText(strings.ReplaceAll(label, "\n", `\n`)))
+		}
+		selected := 0
+		title := fmt.Sprintf("Select a conflict · %.8s · %s", text(run.data["id"]), text(run.data["operation"]))
+		for {
+			i, action, err := review.Select(ctx, in, out, review.SafeText(title), labels, selected,
+				review.Shortcut{Key: "d", Action: "diff"}, review.Shortcut{Key: "t", Action: "timeline"}, review.Shortcut{Key: "esc", Action: "back"})
+			if err != nil {
+				return err
+			}
+			if action == "back" || action == "quit" {
+				quit = action == "quit"
+				return nil
+			}
+			selected = i
+			if err := show(dir, text(object(conflicts[i])["number"]), action); err != nil {
+				return err
+			}
+		}
+	})
+	return quit, err
 }

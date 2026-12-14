@@ -199,7 +199,9 @@ conventions apply. Journals explain model requests, tools, proposals, checks,
 review and application status; they do not duplicate native Git command streams.
 Each integration saves a compact execution report. On a compatible terminal,
 `git ez audit` opens the selector. Press Enter for the execution summary or
-`i` for the detailed assistance journal when available. `git ez audit list`
+`i` for the detailed assistance journal when available. Press `c` to pick a
+conflict, then `d` for the diff or `t` for the timeline. Escape returns to
+the runs. Open the picker directly with `git ez audit conflicts --ui=rich`. `git ez audit list`
 prints the execution table. Use `git ez audit show` for the latest summary
 and `git ez audit inspect` for its assistance journal.
 Use `--run-id-file` and `git ez audit <id> show --format=json` to identify the

@@ -64,6 +64,16 @@ func displayAuditText(ctx context.Context, g git.Client, q cli.Request, streams 
 	return 0, nil
 }
 
+func browseConflicts(ctx context.Context, g git.Client, q cli.Request, streams cli.Streams) (bool, error) {
+	return audit.BrowseConflicts(ctx, g, q.RunID, q.AuditPath, streams.In, streams.Err, func(dir, number, view string) error {
+		selected := q
+		selected.AuditCommand, selected.RunID, selected.AuditPath = "conflicts", nil, &dir
+		selected.Conflict, selected.View = number, view
+		_, err := displayAuditText(ctx, g, selected, streams)
+		return err
+	})
+}
+
 func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Streams, execution *reportData) (int, error) {
 	if q.Command == "audit" {
 		g, err := git.New(q.Repo)
@@ -88,6 +98,16 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 			q.RunID = &id
 		}
 		if q.AuditCommand == "conflicts" {
+			if q.UI == options.UIRich && q.Format != "json" && q.Conflict == "" {
+				if !termstyle.IsTTY(streams.Out) || !review.RichAvailable(q.UI, streams.In, streams.Err) {
+					return 2, failure.New(failure.Precondition, "Interactive conflict browsing requires a compatible terminal")
+				}
+				_, err := browseConflicts(ctx, g, q, streams)
+				if err != nil {
+					return failure.ExitCode(err), err
+				}
+				return 0, nil
+			}
 			if q.Format != "json" {
 				return displayAuditText(ctx, g, q, streams)
 			}
@@ -117,14 +137,17 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 		}
 		if q.AuditCommand == "" && q.UI != options.UIPlain &&
 			termstyle.IsTTY(streams.Out) && review.RichAvailable(options.UIRich, streams.In, streams.Err) {
-			err := audit.Browse(ctx, g, streams.In, streams.Err, func(id string, inspect bool) error {
+			err := audit.Browse(ctx, g, streams.In, streams.Err, func(id, action string) (bool, error) {
 				selected := q
 				selected.AuditCommand, selected.RunID = "show", &id
-				if inspect {
+				if action == "conflicts" {
+					return browseConflicts(ctx, g, selected, streams)
+				}
+				if action == "inspect" {
 					selected.AuditCommand = "inspect"
 				}
 				_, err := displayAuditText(ctx, g, selected, streams)
-				return err
+				return false, err
 			})
 			if err != nil {
 				return failure.ExitCode(err), err

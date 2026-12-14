@@ -161,7 +161,10 @@ for keys, defaults, credentials and TLS configuration.
 .B git ez audit
 opens an interactive list of saved operations on a compatible terminal.
 Press Enter for the execution summary or i for the detailed assistance journal
-when available. Closing Git's pager returns to the same audit. Press q to exit.
+when available. Press c to select a conflict, then Enter for details, d for
+the diff or t for the timeline. Escape returns to the audit list. Press q to exit.
+.B git ez audit conflicts --ui=rich
+opens this conflict picker directly on a compatible terminal.
 .B git ez audit list
 prints saved executions with conflict counts. Use --format=json for the
 versioned runs array with full IDs and journal availability. The list is

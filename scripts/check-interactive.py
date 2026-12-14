@@ -676,6 +676,22 @@ with open(os.ttyname(sys.stderr.fileno())) as terminal:
  assert result.returncode == 0 and result.stderr.count(assisted_marker.decode()) == 1 and result.stderr.count(details_marker.decode()) == 1, result.stderr
  assert result.stderr.count(native_marker.decode()) == 1, result.stderr
  results.append({'action': 'audit-browse', 'exit_code': 0, 'result': 'passed'})
+ result = rich_run([str(binary), 'audit'], directory, with_pager, [
+     (assisted_id[:8].encode(), b'\x1b[Bc'),
+     (b'Select a conflict', b'd'),
+     (details_marker, b'q\r'),
+     (b'Select a conflict', b't'),
+     (details_marker, b'q\r'),
+     (b'Select a conflict', b'\x1b'),
+     (b'Select an audit', b'q'),
+ ])
+ assert result.returncode == 0 and result.stderr.count(details_marker.decode()) == 2, result.stderr
+ results.append({'action':'audit-conflicts-back','exit_code':0,'result':'passed'})
+ result = rich_run([str(binary), 'audit', assisted_id[:8], 'conflicts', '--ui=rich'], directory, with_pager, [
+     (b'Select a conflict', b'\r'), (details_marker, b'q\r'), (b'Select a conflict', b'q'),
+ ])
+ assert result.returncode == 0 and result.stderr.count(details_marker.decode()) == 1, result.stderr
+ results.append({'action':'audit-conflicts-direct','exit_code':0,'result':'passed'})
  result = rich_run([str(binary), 'audit', 'list'], directory, dict(with_pager, GIT_PAGER='cat'), [])
  assert result.returncode == 0 and assisted_id in result.stderr and 'Select an audit' not in result.stderr, result.stderr
  results.append({'action': 'audit-list', 'exit_code': 0, 'result': 'passed'})

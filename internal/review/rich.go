@@ -20,15 +20,20 @@ type richInput struct {
 	in io.Reader
 }
 
-// Select opens a bounded terminal list with an optional inspect action per item.
-// An index of -1 indicates dismissal.
-func Select(ctx context.Context, in io.Reader, out io.Writer, title string, labels []string, inspectable []bool, selected int) (index int, inspect bool, err error) {
+// Shortcut adds an action to a list. A nil Enabled allows it on every row.
+type Shortcut struct {
+	Key, Action string
+	Enabled     func(int) bool
+}
+
+// Select returns the selected row and action. Escape returns to the parent.
+func Select(ctx context.Context, in io.Reader, out io.Writer, title string, labels []string, selected int, shortcuts ...Shortcut) (int, string, error) {
 	options := make([]huh.Option[int], 0, len(labels))
 	for index, label := range labels {
 		options = append(options, huh.NewOption(label, index))
 	}
 	if len(options) == 0 {
-		return -1, false, nil
+		return -1, "back", nil
 	}
 	field := huh.NewSelect[int]().Title(title).Options(options...).Value(&selected)
 	if len(options) > 8 {
@@ -39,53 +44,59 @@ func Select(ctx context.Context, in io.Reader, out io.Writer, title string, labe
 	if len(labels) <= 4 {
 		keys.Select.Filter.SetEnabled(false)
 	}
-	picker := &listPicker{Select: field, inspectable: inspectable}
-	err = (richInput{in: in}).run(ctx, out, picker, keys)
-	if errors.Is(err, errPromptAborted) || (err == nil && picker.closed) {
-		return -1, false, nil
+	picker := &listPicker{Select: field, shortcuts: shortcuts, action: "summary"}
+	err := (richInput{in: in}).run(ctx, out, picker, keys)
+	if errors.Is(err, errPromptAborted) {
+		return -1, "quit", nil
 	}
-	return selected, picker.inspect, err
+	return selected, picker.action, err
 }
 
 type listPicker struct {
 	*huh.Select[int]
-	inspectable     []bool
-	closed, inspect bool
+	shortcuts []Shortcut
+	action    string
 }
 
-var inspectList = key.NewBinding(key.WithKeys("i"), key.WithHelp("i", "inspect"))
-var closeList = key.NewBinding(key.WithKeys("q"), key.WithHelp("q", "quit"))
+func (p *listPicker) available() []Shortcut {
+	index := p.GetValue().(int)
+	var keys []Shortcut
+	for _, s := range p.shortcuts {
+		if s.Enabled == nil || s.Enabled(index) {
+			keys = append(keys, s)
+		}
+	}
+	return append(keys, Shortcut{Key: "q", Action: "quit"})
+}
 
 func (p *listPicker) Update(msg tea.Msg) (huh.Model, tea.Cmd) {
 	if press, ok := msg.(tea.KeyPressMsg); ok && !p.GetFiltering() {
-		switch {
-		case key.Matches(press, closeList):
-			p.closed = true
-			return p, huh.NextField
-		case key.Matches(press, inspectList) && p.canInspect():
+		for _, s := range p.available() {
+			if press.String() != s.Key {
+				continue
+			}
+			if s.Action == "quit" || s.Action == "back" {
+				p.action = s.Action
+				return p, huh.NextField
+			}
 			_, cmd := p.Select.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
-			p.inspect = cmd != nil
+			if cmd != nil {
+				p.action = s.Action
+			}
 			return p, cmd
 		}
 	}
 	_, cmd := p.Select.Update(msg)
 	return p, cmd
 }
-
 func (p *listPicker) KeyBinds() []key.Binding {
 	bindings := p.Select.KeyBinds()
 	if !p.GetFiltering() {
-		if p.canInspect() {
-			bindings = append(bindings, inspectList)
+		for _, s := range p.available() {
+			bindings = append(bindings, key.NewBinding(key.WithKeys(s.Key), key.WithHelp(s.Key, s.Action)))
 		}
-		bindings = append(bindings, closeList)
 	}
 	return bindings
-}
-
-func (p *listPicker) canInspect() bool {
-	index := p.GetValue().(int)
-	return index >= 0 && index < len(p.inspectable) && p.inspectable[index]
 }
 
 func (r richInput) choose(ctx context.Context, out io.Writer, label, _ string, choices []choice, selected string) (string, error) {

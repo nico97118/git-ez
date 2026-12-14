@@ -650,7 +650,11 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 				}
 			}
 
-			if e := s.record("tool_started", p.Request); e != nil {
+			actionID := s.executed
+			if e := s.record("tool_started", struct {
+				*ai.ToolRequest
+				ActionID int `json:"action_id"`
+			}{p.Request, actionID}); e != nil {
 				return nil, e
 			}
 			recorded := false
@@ -660,7 +664,7 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 					if err != nil {
 						diagnostic = err.Error()
 					}
-					if save := s.record("tool_result", map[string]any{"name": p.Request.Name, "response": result, "failed": err != nil, "diagnostic": diagnostic}); save != nil {
+					if save := s.record("tool_result", map[string]any{"action_id": actionID, "name": p.Request.Name, "response": result, "failed": err != nil, "diagnostic": diagnostic}); save != nil {
 						err = errors.Join(err, save)
 					}
 				}
@@ -713,7 +717,7 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 						params := *p
 						params.Request = &request
 						effective = &params
-						if save := s.record("tool_input_adaptation", map[string]any{"name": p.Request.Name, "reason": "Native filesystem reread freshness", "requested": input, "effective": adjusted}); save != nil {
+						if save := s.record("tool_input_adaptation", map[string]any{"action_id": actionID, "name": p.Request.Name, "reason": "Native filesystem reread freshness", "requested": input, "effective": adjusted}); save != nil {
 							return nil, save
 						}
 					}
@@ -734,7 +738,7 @@ func (s *session) New(context.Context) (*ai.Hooks, error) {
 			} else if name != "execute" {
 				s.report.Detail("  %s", s.completedTool(name, activity.completed, effective.Request.Input))
 			}
-			recordedResult := map[string]any{"name": p.Request.Name, "failed": e != nil}
+			recordedResult := map[string]any{"action_id": actionID, "name": p.Request.Name, "failed": e != nil}
 			if p.Request.Name == "execute" {
 				recordedResult["command_id"] = s.executed
 			} else {

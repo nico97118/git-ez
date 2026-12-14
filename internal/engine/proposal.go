@@ -333,7 +333,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 				return s.journal.Save()
 			}
 		}
-		s.journal.View["sessions"] = appendRecord(s.journal.View["sessions"], map[string]any{"round": round, "runtime": ev.Runtime, "artifacts": filepath.ToSlash(relative), "status": ev.Status, "model_calls": ev.ModelCalls, "tool_calls": ev.ToolCalls, "input_tokens": ev.InputTokens, "output_tokens": ev.OutputTokens})
+		s.journal.View["sessions"] = appendRecord(s.journal.View["sessions"], map[string]any{"stop_id": stopID, "phase": "analysis", "round": round, "runtime": ev.Runtime, "artifacts": filepath.ToSlash(relative), "status": ev.Status, "model_calls": ev.ModelCalls, "tool_calls": ev.ToolCalls, "input_tokens": ev.InputTokens, "output_tokens": ev.OutputTokens})
 		return s.journal.Save()
 	}
 	if s.onto.OID != "" {
@@ -371,7 +371,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	defer child.Close()
-	review := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "stop_id": stopID, "status": "running", "application": "not_staged", "diff_base_oid": head, "artifacts": filepath.Base(child.Directory)}
+	review := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "stop_id": stopID, "status": "running", "started_at": time.Now().UTC(), "application": "not_staged", "diff_base_oid": head, "artifacts": filepath.Base(child.Directory)}
 	ids := []string{}
 	for _, c := range conflicts {
 		ids = append(ids, records[c.Path]["id"].(string))
@@ -387,7 +387,12 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 			return err
 		}
 		sessions := s.journal.View["sessions"].([]any)
-		last := sessions[len(sessions)-1].(map[string]any)
+		last := sessionEvidence(sessions, s.journal.Directory, ev.Directory)
+		if last == nil {
+			return stopped("Missing saved session")
+		}
+		last["phase"] = "resolution"
+		last["review_id"] = review["id"]
 		last["attempt"] = number
 		last["stop_id"] = stopID
 		review["session"] = last["artifacts"]
@@ -464,6 +469,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e != nil {
 		return e
 	}
+	review["decided_at"] = time.Now().UTC()
 	review["decision"] = "automatic_accept"
 	review["origin"] = "model"
 	if e = s.journal.Save(); e != nil {
@@ -494,6 +500,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		m.Summary.Resolution.AcceptedProposals++
 	}
 	review["status"] = "applied"
+	review["staged_at"] = time.Now().UTC()
 	review["application"] = "staged"
 	review["paths"] = selected
 	for _, f := range evidence {
@@ -526,4 +533,18 @@ func runValidation(ctx context.Context, g git.Client, args []string, timeout tim
 		env = os.Environ()
 	}
 	return process.Run(ctx, process.Request{Args: args, Dir: g.Dir, Env: git.Environment(env, true), Timeout: timeout, Stdout: stdout, Stderr: stderr})
+}
+
+func sessionEvidence(sessions []any, base, dir string) map[string]any {
+	rel, err := filepath.Rel(base, dir)
+	if err != nil {
+		return nil
+	}
+	for _, item := range sessions {
+		entry := item.(map[string]any)
+		if entry["artifacts"] == filepath.ToSlash(rel) {
+			return entry
+		}
+	}
+	return nil
 }

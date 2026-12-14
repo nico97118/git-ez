@@ -155,7 +155,9 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 		r.styledLine(termstyle.Heading, "\n## Attempt %s — stop %s", text(a["attempt"]), text(a["stop_id"]))
 		r.line("Status: %s; decision: %s; application: %s", text(a["status"]), text(a["decision"]), text(a["application"]))
 		decision := object(a["resolution"])
-		if rationale, ok := decision["rationale"].(string); ok && strings.TrimSpace(rationale) != "" {
+		if a["origin"] == "user_edit" {
+			r.line("Human edit of %s (%s). Model confidence unavailable for this revision.", text(a["parent_artifacts"]), text(a["edited_path"]))
+		} else if rationale, ok := decision["rationale"].(string); ok && strings.TrimSpace(rationale) != "" {
 			r.line("Confidence: %s", text(decision["confidence"]))
 			r.line("Rationale: %s", rationale)
 		} else {

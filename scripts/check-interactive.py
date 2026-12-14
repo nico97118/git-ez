@@ -450,6 +450,9 @@ if command:
       patch = (runs[0].parent / record['artifacts'] / 'worktree.diff').read_text()
       assert '+' + contents + '\n' in patch, patch
       if i:
+       assert record['parent_review_id'] == records[i-1]['id'] and 'resolution' not in record, records
+       edit = json.loads((runs[0].parent / record['artifacts'] / 'decision.json').read_text())
+       assert edit['parent_review_id'] == records[i-1]['id'] and 'confidence' not in edit, edit
        assert record['origin'] == 'user_edit' and record['parent_artifacts'] == records[i-1]['artifacts'], records
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':len(records),'result':'passed','current_conflict_state_preserved':False})
      continue

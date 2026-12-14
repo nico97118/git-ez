@@ -17,6 +17,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Distinguish human edits from the model assessment of the preceding proposal.
 - Tailor model analysis and resolution instructions to the Git operation in
   progress, including the meaning of each conflict side.
 - Warn when model confidence is below the automatic acceptance threshold.

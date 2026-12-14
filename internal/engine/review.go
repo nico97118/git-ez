@@ -408,7 +408,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			var decision resolver.Decision
 			var resolveErr error
 			if edited != nil {
-				decision = edited.decision
+				record["parent_review_id"] = edited.parentID
 				record["origin"] = "user_edit"
 				record["parent_artifacts"] = edited.parent
 				record["edited_path"] = string(s.journal.Redact([]byte(edited.path)))
@@ -440,12 +440,18 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					return errors.Join(resolveErr, s.ctx.Err())
 				}
 			}
-			record["resolution"] = decision
+			var decisionEvidence any = decision
+			if edited == nil {
+				record["origin"] = "model"
+				record["resolution"] = decision
+			} else {
+				decisionEvidence = map[string]any{"origin": "user_edit", "parent_review_id": edited.parentID, "edited_path": record["edited_path"]}
+			}
 			if cleanupUncertain(resolveErr) {
-				captureErr := j.JSON("decision.json", decision)
+				captureErr := j.JSON("decision.json", decisionEvidence)
 				return errors.Join(resolveErr, captureErr)
 			}
-			if e = j.JSON("decision.json", decision); e != nil {
+			if e = j.JSON("decision.json", decisionEvidence); e != nil {
 				return e
 			}
 			if e = s.journal.Save(); e != nil {
@@ -473,8 +479,10 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return failure.Wrap(failure.Execution, "Resolver failed; worktree left in its current state", resolveErr)
 			}
 			s.engine.Report.Detail("git-ez: Validating proposal...")
-			if e = s.validateDecision(decision); e != nil {
-				return e
+			if edited == nil {
+				if e = s.validateDecision(decision); e != nil {
+					return e
+				}
 			}
 			if e = s.guard(head, branch, index, identity); e != nil {
 				return e
@@ -579,6 +587,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				return e
 			}
 			history := resolver.ProposalEvidence{Directory: j.Directory, Feedback: feedback, ValidationDiagnostic: diagnostic, Decision: &decision}
+			if edited != nil {
+				history.Decision = nil
+			}
 			if edited == nil && failed && automatic < s.engine.Config.ValidationAttempts {
 				s.engine.Report.DiagnosticStyle(termstyle.Warning, "git-ez: Check failed · Revising proposal")
 				record["status"] = "check_failed"
@@ -687,6 +698,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			if edited != nil {
 				proposal.UserEdited = true
+				proposal.Confidence = edited.decision.Confidence
 				proposal.Revision = revision
 				proposal.EditedFile = slices.Index(selected, edited.path)
 			}
@@ -699,7 +711,11 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				}
 				expected := maps.Clone(before)
 				delete(expected, file.Path)
-				pending = &editedProposal{decision: decision, path: file.Path, parent: name, expected: expected, fingerprint: fingerprint}
+				parentDecision := decision
+				if edited != nil {
+					parentDecision = edited.decision
+				}
+				pending = &editedProposal{parentID: record["id"].(string), decision: parentDecision, path: file.Path, parent: name, expected: expected, fingerprint: fingerprint}
 				return true, nil
 			}
 
@@ -757,7 +773,9 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 				for _, item := range records {
 					item["status"] = "applied"
 					item["application"] = "staged"
-					item["resolution"] = decision
+					if edited == nil {
+						item["resolution"] = decision
+					}
 					item["proposal"] = name
 				}
 				if e = s.journal.Save(); e != nil {

@@ -25,7 +25,8 @@ import (
 )
 
 type editedProposal struct {
-	decision     resolver.Decision
+	parentID     string
+	decision     resolver.Decision // Historical warning in the editor only.
 	path, parent string
 	expected     map[string]*git.Fingerprint
 	fingerprint  *git.Fingerprint

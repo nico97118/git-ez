@@ -1,0 +1,1 @@
+{"id":"proposal-0001","stop_id":"reference-stop","files":{"files.json":[{"path":"file.txt","state":"file","patch":{"scope":"run","file":"conflicts/conflict-0001.diff","base":"conflict","sha256":"dc9e760c153f62c12d816b274f23daab6f32713ff2202ba35032bf33769794c6"}}]}}

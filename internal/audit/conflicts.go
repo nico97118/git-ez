@@ -257,26 +257,21 @@ func (v *conflictView) collect(root source, run fields, selector, view string) e
 				d.Arbitrations = append(d.Arbitrations, a)
 			}
 		}
-		name := "analysis-" + stop + ".jsonl"
-		if run["layout"] == "jsonl-v1" {
-			name = "analysis.jsonl"
-		}
-		if filepath.Base(name) == name {
-			if _, err := read(root, name, 0); !os.IsNotExist(err) {
-				err = scanRecords(root, name, func(a fields) {
-					if a["stop_id"] == stop {
-						d.Analyses = append(d.Analyses, a)
-					}
-				})
-				if err != nil {
-					v.Diagnostics = append(v.Diagnostics, "analysis_incomplete")
+		const name = "analysis.jsonl"
+		if _, err := read(root, name, 0); !os.IsNotExist(err) {
+			err = scanRecords(root, name, func(a fields) {
+				if a["stop_id"] == stop {
+					d.Analyses = append(d.Analyses, a)
 				}
+			})
+			if err != nil {
+				v.Diagnostics = append(v.Diagnostics, "analysis_incomplete")
 			}
 		}
 		for _, item := range array(run["sessions"]) {
 			session := object(item)
 			name := text(session["artifacts"])
-			if session["stop_id"] != stop && !(session["stop_id"] == nil && linked[name]) {
+			if session["stop_id"] != stop {
 				continue
 			}
 			delete(linked, name)
@@ -307,7 +302,7 @@ func proposalPatch(evidence evidenceGroup, patch fields) (string, bool) {
 		}
 		raw, err = evidence.read(name, 64<<20)
 	case "run":
-		if filepath.Base(name) != strings.TrimPrefix(name, "conflicts/") {
+		if name != "conflicts/"+filepath.Base(name) {
 			return "", false
 		}
 		raw, err = read(evidence.root, name, 64<<20)
@@ -328,10 +323,7 @@ func (v *conflictView) readPatches(root source, run, c fields) {
 	}
 	evidence := object(c["evidence"])
 	readPatch := func(prefix string, reference any, hash any) *string {
-		name := fmt.Sprintf("%s-%04d.diff", prefix, number)
-		if reference == "conflicts/"+name {
-			name = "conflicts/" + name
-		}
+		name := fmt.Sprintf("conflicts/%s-%04d.diff", prefix, number)
 		if reference == name {
 			raw, e := read(root, name, 64<<20)
 			if e == nil && ((prefix != "conflict" && hash == nil) || hash == fmt.Sprintf("%x", sha256.Sum256(raw))) {

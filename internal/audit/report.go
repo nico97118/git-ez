@@ -238,21 +238,11 @@ func renderSource(root source, run savedRun, verbose bool, out io.Writer, color 
 				worktree()
 				r.line("File capture unavailable.")
 			} else {
-				var files any
-				if json.Unmarshal(raw, &files) != nil {
+				var fileItems []any
+				if json.Unmarshal(raw, &fileItems) != nil || fileItems == nil {
 					worktree()
 					r.line("Malformed file capture.")
 				} else {
-					fileItems, validCollection := files.([]any)
-					if container, ok := files.(map[string]any); ok {
-						fileItems, validCollection = container["files"].([]any)
-						if len(array(container["capture_errors"])) > 0 {
-							r.line("Capture errors: %s", text(container["capture_errors"]))
-						}
-					}
-					if !validCollection {
-						r.line("Malformed file capture.")
-					}
 					if len(fileItems) == 0 || object(fileItems[0])["patch"] == nil {
 						worktree()
 					}
@@ -283,25 +273,10 @@ func renderSource(root source, run savedRun, verbose bool, out io.Writer, color 
 					}
 				}
 			}
-		} else {
-			for _, item := range array(a["conflicts"]) {
-				file := object(item)
-				r.line("Proposal for %s:", text(file["path"]))
-				art := object(file["artifacts"])
-				r.artifact(root, text(art["diff"]), verbose)
-			}
 		}
 	}
 	if len(reviews) == 0 {
 		r.line("No resolution attempt was recorded.")
-		for _, item := range conflicts {
-			c := object(item)
-			decision := object(c["resolution"])
-			if len(decision) > 0 {
-				r.line("%s — confidence %s: %s", text(c["path"]), text(decision["confidence"]), text(decision["rationale"]))
-				r.artifact(root, text(object(c["artifacts"])["diff"]), verbose)
-			}
-		}
 	}
 	if d["validation"] != nil {
 		r.line("\nFinal/run validation (not automatically attributable to every attempt): %s", text(d["validation"]))

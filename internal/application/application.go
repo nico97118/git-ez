@@ -215,7 +215,6 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 	if e != nil {
 		return 2, e
 	}
-	en.ConsolidateAudit = true
 	en.Report = report
 	en.In = streams.In
 	en.Out = streams.Out

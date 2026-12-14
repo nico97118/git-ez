@@ -105,9 +105,7 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 				}
 				for _, item := range reviews {
 					record := item.(map[string]any)
-					if _, e := os.Stat(filepath.Join(r.Directory, record["artifacts"].(string), "decision.json")); e != nil {
-						t.Fatal(e)
-					}
+					testutil.AuditFile(t, r.Directory, "proposals.jsonl", record["artifacts"].(string), "decision.json")
 				}
 				if choice == "low-confidence" {
 					record := reviews[0].(map[string]any)
@@ -204,8 +202,8 @@ func TestReviewRejectsAndPreservesConcurrentMutation(t *testing.T) {
 				t.Fatal(r, e)
 			}
 			if kind == "evidence" {
-				if _, err := os.Stat(filepath.Join(r.Directory, "proposal-0001", "file-0001.txt")); err != nil {
-					t.Fatal("removed unverified proposal", err)
+				if raw := testutil.AuditFile(t, r.Directory, "proposals.jsonl", "proposal-0001", "file-0001.txt"); string(raw) != "combined\n" {
+					t.Fatal("unverified proposal changed", string(raw))
 				}
 			}
 			if !bytes.Equal(read(".git/index"), index) || !bytes.Equal(read("file.txt"), worktree) {
@@ -299,9 +297,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 					t.Fatal("accepted a failed check without explicit approval in the fixture")
 				}
 				for _, stream := range []string{"stdout", "stderr"} {
-					if _, e := os.Stat(filepath.Join(r.Directory, record["artifacts"].(string), "validation."+stream)); e != nil {
-						t.Fatal(e)
-					}
+					testutil.AuditFile(t, r.Directory, "proposals.jsonl", record["artifacts"].(string), "validation."+stream)
 				}
 			}
 		})
@@ -641,18 +637,15 @@ func TestAuditAttemptDecisionsAndApplicationRemainDistinct(t *testing.T) {
 				if record["stop_id"] == nil || record["conflict_ids"] == nil {
 					t.Fatal("attempt identity missing", record)
 				}
-				dir := filepath.Join(r.Directory, record["artifacts"].(string))
-				raw, err := os.ReadFile(filepath.Join(dir, "files.json"))
-				if err != nil || !bytes.Contains(raw, []byte(`"patch"`)) {
-					t.Fatal("missing compact proposal", string(raw), err)
-				}
-				if files, err := filepath.Glob(filepath.Join(dir, "file-*.txt")); err != nil || len(files) != 0 {
-					t.Fatal(files, err)
+				id := record["artifacts"].(string)
+				raw := testutil.AuditFile(t, r.Directory, "proposals.jsonl", id, "files.json")
+				if !bytes.Contains(raw, []byte(`"patch"`)) || bytes.Contains(raw, []byte(`"artifact"`)) {
+					t.Fatal("missing compact proposal", string(raw))
 				}
 				if choice == "failure" {
-					delta, err := os.ReadFile(filepath.Join(dir, "resolution-0002.diff"))
-					if err != nil || !bytes.Contains(delta, []byte("+failed supporting change")) {
-						t.Fatal(string(delta), err)
+					delta := testutil.AuditFile(t, r.Directory, "proposals.jsonl", id, "resolution-0002.diff")
+					if !bytes.Contains(delta, []byte("+failed supporting change")) {
+						t.Fatal(string(delta))
 					}
 				}
 			}
@@ -683,11 +676,12 @@ func TestLargeValidationCaptureIsCompleteAndAttributed(t *testing.T) {
 	if attempt["validation"].(map[string]any)["stdout_truncated"] != false {
 		t.Fatal("attempt validation not attributable")
 	}
-	for _, path := range []string{filepath.Join(r.Directory, "validation.stdout"), filepath.Join(r.Directory, attempt["artifacts"].(string), "validation.stdout")} {
-		info, e := os.Stat(path)
-		if e != nil || info.Size() != 1500000 {
-			t.Fatal("incomplete validation evidence", info, e)
-		}
+	info, e := os.Stat(filepath.Join(r.Directory, "validation.stdout"))
+	if e != nil || info.Size() != 1500000 {
+		t.Fatal("incomplete validation evidence", info, e)
+	}
+	if len(testutil.AuditFile(t, r.Directory, "proposals.jsonl", attempt["artifacts"].(string), "validation.stdout")) != 1500000 {
+		t.Fatal("incomplete proposal validation output")
 	}
 }
 
@@ -711,7 +705,7 @@ func TestLargeProposalDiffIsCompleteAndApprovable(t *testing.T) {
 	if e != nil || !r.Integrated {
 		t.Fatal(r, e)
 	}
-	info, e := os.Stat(filepath.Join(r.Directory, "conflict-0001.diff"))
+	info, e := os.Stat(filepath.Join(r.Directory, "conflicts", "conflict-0001.diff"))
 	if e != nil || info.Size() < 1_000_000 {
 		t.Fatal("large proposal evidence lost", info, e)
 	}

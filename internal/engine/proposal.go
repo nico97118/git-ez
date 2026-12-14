@@ -305,13 +305,12 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	s.result.Directory = s.journal.Directory
-	if s.engine.ConsolidateAudit && s.logs == nil {
+	if s.logs == nil {
 		s.patches, e = s.journal.Child("conflicts")
 		if e != nil {
 			return e
 		}
 		s.logs = s.journal.NewRunLogs()
-		s.journal.View["layout"] = "jsonl-v1"
 	}
 	stopID := journal.ID()
 	stop := resolver.Stop{Operation: s.request.Operation, Worktree: g.Dir, Branch: s.branch, BeforeOID: s.before, HeadOID: head, Target: s.target, Conflicts: conflicts, Validation: append([]string{}, s.request.Validation...), ArtifactDirectory: s.journal.Directory}
@@ -349,9 +348,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 				return s.journal.Save()
 			}
 		}
-		if s.logs != nil {
-			s.logs.Track(filepath.ToSlash(relative))
-		}
+		s.logs.Track(filepath.ToSlash(relative))
 		s.journal.View["sessions"] = appendRecord(s.journal.View["sessions"], map[string]any{"stop_id": stopID, "phase": "analysis", "round": round, "runtime": ev.Runtime, "artifacts": filepath.ToSlash(relative), "status": ev.Status, "model_calls": ev.ModelCalls, "tool_calls": ev.ToolCalls, "input_tokens": ev.InputTokens, "output_tokens": ev.OutputTokens})
 		return s.journal.Save()
 	}

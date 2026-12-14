@@ -1,0 +1,3 @@
+{"session_id":"agent-reference","sequence":1,"event":"tool_started","data":{"name":"execute","action_id":1,"input":{"command":"git diff"}}}
+{"session_id":"agent-reference","sequence":2,"event":"command_finished","data":{"command_id":1,"exit_code":0}}
+{"session_id":"agent-reference","sequence":3,"event":"tool_result","data":{"name":"execute","action_id":1,"response":"fixture-message","command_id":1,"failed":false}}

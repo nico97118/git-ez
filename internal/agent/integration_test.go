@@ -255,11 +255,7 @@ func TestProductionResolverAnalysisQuitAndRecovery(t *testing.T) {
 			if !scenario.resolve && (result.ResolverCalls != 0 || testutil.Must(t, g, "ls-files", "--unmerged") != before) {
 				t.Fatal("Quitting analysis changed the original conflict")
 			}
-			logs, err := filepath.Glob(filepath.Join(result.Directory, "analysis-*.jsonl"))
-			if err != nil || len(logs) != 1 {
-				t.Fatal(logs, err)
-			}
-			raw, err := os.ReadFile(logs[0])
+			raw, err := os.ReadFile(filepath.Join(result.Directory, "analysis.jsonl"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -293,18 +289,14 @@ func TestAuditRetainsEffectiveConfigurationWithoutDuplicateHistory(t *testing.T)
 	if e != nil || !r.Integrated {
 		t.Fatal(r, e)
 	}
-	sessions, e := filepath.Glob(filepath.Join(r.Directory, "agent-*"))
-	if e != nil || len(sessions) != 1 {
-		t.Fatal(sessions, e)
-	}
 	for _, name := range []string{"config.json", "instructions.txt", "mission.json", "session.json"} {
-		raw, e := os.ReadFile(filepath.Join(sessions[0], name))
-		if e != nil || strings.Contains(string(raw), secret) {
-			t.Fatal(name, string(raw), e)
+		raw := singleSessionFile(t, r.Directory, name)
+		if len(raw) == 0 || strings.Contains(string(raw), secret) {
+			t.Fatal(name, string(raw))
 		}
 	}
 	wireRequests, wireResponses := 0, 0
-	for _, raw := range readAuditEvents(t, filepath.Join(sessions[0], "events.jsonl")) {
+	for _, raw := range readAuditEvents(t, filepath.Join(r.Directory, "events.jsonl")) {
 		var event map[string]any
 		if e := json.Unmarshal(raw, &event); e != nil {
 			t.Fatal(e)

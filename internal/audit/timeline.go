@@ -79,9 +79,9 @@ func timeline(root source, session map[string]any, path string) ([]action, error
 		id := text(d["action_id"])
 		seq, _ := event["sequence"].(float64)
 		tool, _ := d["name"].(string)
-		// Legacy sequential sessions can only be paired unambiguously by name.
-		if d["action_id"] == nil {
-			id = "legacy:" + tool
+		if (kind == "tool_started" || kind == "tool_result") && d["action_id"] == nil {
+			incomplete = true
+			return
 		}
 		switch kind {
 		case "command_finished":

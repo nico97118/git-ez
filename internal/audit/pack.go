@@ -56,7 +56,7 @@ func Publish(ctx context.Context, gitdir string, r journal.ExecutionReport, warn
 	if err == nil && (run.data["status"] == "interrupted" || run.data["status"] == "running") {
 		return publish()
 	}
-	if err == nil && (run.data["id"] != id || run.data["layout"] != "jsonl-v1" || run.data["finished_at"] == nil) {
+	if err == nil && (run.data["id"] != id || run.data["finished_at"] == nil) {
 		err = fmt.Errorf("Incomplete audit")
 	}
 	pack := &packing{temp: ".packing-" + journal.ID(), files: map[string]snapshot{}, dirs: map[string]os.FileInfo{}}

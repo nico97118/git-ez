@@ -119,6 +119,8 @@ func openAuditDirectory(common, id string, create bool) (*Journal, error) {
 	return &Journal{Directory: directory, root: held, directories: identities}, nil
 }
 
+const AuditLayout = "jsonl-v1"
+
 func newRun(common string, view map[string]any, llm bool, secrets ...string) (*Journal, error) {
 	j, e := openAuditDirectory(common, ID(), true)
 	if e != nil {
@@ -128,6 +130,7 @@ func newRun(common string, view map[string]any, llm bool, secrets ...string) (*J
 
 	view["id"] = filepath.Base(j.Directory)
 	view["schema_version"] = 4
+	view["layout"] = AuditLayout
 	view["created_at"] = time.Now().UTC().Format(time.RFC3339Nano)
 	view["status"] = "running"
 	view["integrated"] = false
@@ -533,6 +536,7 @@ func Scratch(common string, view map[string]any, secrets ...string) (*Journal, e
 	j := &Journal{Directory: directory, View: view, root: root, secrets: append([]string{}, secrets...), common: common, workspace: directory, scratch: true, directories: identities}
 	view["id"] = ID()
 	view["schema_version"] = 4
+	view["layout"] = AuditLayout
 	view["created_at"] = time.Now().UTC().Format(time.RFC3339Nano)
 	view["status"] = "running"
 	view["integrated"] = false

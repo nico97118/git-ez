@@ -149,7 +149,7 @@ func TestMergePreparedMessageAndSupportingText(t *testing.T) {
 	if testutil.Must(t, g, "show", "HEAD:support.txt") != message {
 		t.Fatal("supporting text not staged")
 	}
-	if _, e := os.Stat(filepath.Join(r.Directory, "proposal-0001", "files.json")); e != nil {
+	if _, e := os.Stat(filepath.Join(r.Directory, "proposals.jsonl")); e != nil {
 		t.Fatal("proposal not retained", e)
 	}
 }

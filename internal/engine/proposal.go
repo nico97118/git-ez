@@ -211,15 +211,22 @@ func (s *session) resolve(stages git.Conflicts, round int) (err error) {
 	} else {
 		s.engine.Report.Detail("  Model: %s (%s)", s.engine.Config.Model, s.engine.Config.Provider)
 	}
-	defer func() {
-		s.describeArbitration(err)
-		elapsed := time.Since(started)
-		s.result.ResolutionTime += elapsed
-		if err == nil {
-			s.engine.Report.Highlight(termstyle.Success, "git-ez: Conflict set resolved (%.1fs)", elapsed.Seconds())
+	err = s.resolveStop(stages, round)
+	s.describeArbitration(err)
+	if s.logs != nil && !cleanupUncertain(err) && s.ctx.Err() == nil {
+		if packErr := s.logs.CommitStop(); packErr != nil && s.engine.Err != nil {
+			fmt.Fprintln(s.engine.Err, "git-ez: warning: incomplete audit consolidation; retaining working evidence")
 		}
-	}()
+	}
+	elapsed := time.Since(started)
+	s.result.ResolutionTime += elapsed
+	if err == nil {
+		s.engine.Report.Highlight(termstyle.Success, "git-ez: Conflict set resolved (%.1fs)", elapsed.Seconds())
+	}
+	return err
+}
 
+func (s *session) resolveStop(stages git.Conflicts, round int) (err error) {
 	if !s.request.Interactive {
 		return s.resolveOnce(stages, round, nil)
 	}
@@ -297,6 +304,14 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	s.result.Directory = s.journal.Directory
+	if s.engine.ConsolidateAudit && s.logs == nil {
+		s.patches, e = s.journal.Child("conflicts")
+		if e != nil {
+			return e
+		}
+		s.logs = s.journal.NewRunLogs()
+		s.journal.View["layout"] = "jsonl-v1"
+	}
 	stopID := journal.ID()
 	stop := resolver.Stop{Operation: s.request.Operation, Worktree: g.Dir, Branch: s.branch, BeforeOID: s.before, HeadOID: head, Target: s.target, Conflicts: conflicts, Validation: append([]string{}, s.request.Validation...), ArtifactDirectory: s.journal.Directory}
 	stop.Arbitrate = func(_ context.Context, request resolver.ArbitrationRequest, _ bool) (resolver.ArbitrationResponse, error) {
@@ -332,6 +347,9 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 				record["output_tokens"] = ev.OutputTokens
 				return s.journal.Save()
 			}
+		}
+		if s.logs != nil {
+			s.logs.Track(filepath.ToSlash(relative))
 		}
 		s.journal.View["sessions"] = appendRecord(s.journal.View["sessions"], map[string]any{"stop_id": stopID, "phase": "analysis", "round": round, "runtime": ev.Runtime, "artifacts": filepath.ToSlash(relative), "status": ev.Status, "model_calls": ev.ModelCalls, "tool_calls": ev.ToolCalls, "input_tokens": ev.InputTokens, "output_tokens": ev.OutputTokens})
 		return s.journal.Save()
@@ -371,6 +389,9 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	defer child.Close()
+	if s.logs != nil {
+		s.logs.Track(filepath.Base(child.Directory))
+	}
 	var capture proposalCapture
 	review := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "stop_id": stopID, "status": "running", "started_at": time.Now().UTC(), "application": "not_staged", "diff_base_oid": head, "artifacts": filepath.Base(child.Directory)}
 	ids := []string{}

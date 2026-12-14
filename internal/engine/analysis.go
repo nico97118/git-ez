@@ -23,12 +23,17 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 	}
 	color := termstyle.For(out)
 	display := func(value string) string { return review.SafeText(string(s.journal.Redact([]byte(value)))) }
-	evidence := s.journal.AppendLog("analysis-" + stopID + ".jsonl")
-	defer func() {
-		if closeErr := evidence.Close(); closeErr != nil {
-			err = errors.Join(err, failure.Wrap(failure.Audit, "Cannot close analysis audit records", closeErr))
-		}
-	}()
+	var evidence *journal.AppendLog
+	if s.logs != nil {
+		evidence = s.logs.Analysis()
+	} else {
+		evidence = s.journal.AppendLog("analysis-" + stopID + ".jsonl")
+		defer func() {
+			if closeErr := evidence.Close(); closeErr != nil {
+				err = errors.Join(err, failure.Wrap(failure.Audit, "Cannot close analysis audit records", closeErr))
+			}
+		}()
+	}
 	if position != nil {
 
 		if _, err = fmt.Fprintf(out, "Rebasing commit %s — %.7s\n\n", s.rebaseProgress(position), position.OID); err != nil {

@@ -46,6 +46,7 @@ type Request struct {
 	RunID, AuditPath      *string
 	RunIDFile             string
 	AuditOutput           string
+	Conflict, View        string
 	Latest                bool
 	Verbose               bool
 	Quiet                 bool
@@ -63,7 +64,7 @@ type flagSpec struct {
 const optionalValue = 2
 
 var commands = []string{"rebase", "merge", "cherry-pick", "revert", "stash", "resolve", "probe", "audit", "completion", "man"}
-var auditCommands = []string{"list", "show", "inspect", "export"}
+var auditCommands = []string{"list", "show", "inspect", "export", "conflicts"}
 var runPrefix = regexp.MustCompile(`^[0-9a-f]{8,32}$`)
 
 func continuationOption(name string) bool {
@@ -88,10 +89,13 @@ func specs(command, subcommand string) []flagSpec {
 		if subcommand == "" || subcommand == "list" {
 			s = append(s, flagSpec{"ui", "", 1})
 		}
-		if subcommand == "" || subcommand == "show" {
+		if subcommand == "conflicts" {
+			s = append(s, flagSpec{"view", "", 1})
+		}
+		if subcommand == "" || subcommand == "list" || subcommand == "conflicts" || subcommand == "show" {
 			s = append(s, flagSpec{"format", "", 1})
 		}
-		if subcommand == "" || subcommand == "show" || subcommand == "inspect" {
+		if subcommand == "" || subcommand == "conflicts" || subcommand == "show" || subcommand == "inspect" {
 			return append(s, flagSpec{"path", "", 1}, flagSpec{"latest", "", 0})
 		}
 		return s
@@ -246,6 +250,11 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			r.Commit.Cleanup = value
 		case "verify-signatures", "no-verify-signatures":
 			r.Commit.VerifySignatures = enable
+		case "view":
+			if value != "summary" && value != "timeline" && value != "diff" {
+				return usage("--view must be summary, timeline or diff")
+			}
+			r.View = value
 		case "latest":
 			r.Latest = true
 		case "run-id-file":
@@ -401,6 +410,8 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 					return r, usage("audit list cannot select one run")
 				}
 				r.AuditCommand = arg
+			case r.AuditCommand == "conflicts" && r.Conflict == "" && arg != "":
+				r.Conflict = arg
 			case runPrefix.MatchString(arg):
 				return r, usage("Place the run ID before the command: git ez audit <run-id> " + r.AuditCommand)
 			default:
@@ -471,8 +482,11 @@ func (r Request) Prepare() (Request, error) {
 		if r.AuditCommand == "" && (r.RunID != nil || r.Latest || r.AuditPath != nil || r.Format != "") {
 			r.AuditCommand = "show"
 		}
-		if r.AuditCommand == "list" && (r.Latest || r.AuditPath != nil || r.Format != "") {
-			return r, usage("audit list does not accept a source or format")
+		if r.View != "" && r.Conflict == "" {
+			return r, usage("--view requires a conflict number or ID")
+		}
+		if r.AuditCommand == "list" && (r.Latest || r.AuditPath != nil) {
+			return r, usage("audit list does not accept an execution selector")
 		}
 		if r.AuditCommand == "export" && (r.AuditPath != nil || r.Format != "") {
 			return r, usage("audit export requires a local execution")

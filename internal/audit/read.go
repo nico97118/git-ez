@@ -194,7 +194,7 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 				runs = append(runs, savedRun{nativeOnly: true, directory: directory, data: map[string]any{
 					"id": report.Summary.ExecutionID, "created_at": report.Summary.Timing.StartedAt.Format(time.RFC3339Nano),
 					"operation": report.Summary.Operation.Type, "branch": "-", "status": report.Summary.Outcome.Status,
-					"worktree": report.Worktree,
+					"worktree": report.Worktree, "conflict_count": 0,
 				}})
 				continue
 			}
@@ -209,7 +209,7 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 			}
 			continue
 		}
-		summary := map[string]any{}
+		summary := map[string]any{"conflict_count": len(array(run.data["conflicts"]))}
 		for _, key := range []string{"id", "created_at", "operation", "branch", "status", "worktree", "target"} {
 			summary[key] = run.data[key]
 		}

@@ -240,7 +240,28 @@ func roundTripAuditArchive(t *testing.T, app application.Application, repo, id s
 	if err := json.Unmarshal(out.Bytes(), &report); err != nil || report.Summary.ExecutionID != id {
 		t.Fatal(err, out.String())
 	}
+	if code := run("audit", "conflicts", "--path", path, "--format=json"); code != 0 || !json.Valid(out.Bytes()) || bytes.Contains(out.Bytes(), []byte{27}) {
+		t.Fatal(code, out.String(), diagnostics.String())
+	}
 	if detailed {
+		if code := run("audit", "conflicts", "1", "--path", path, "--format=json"); code != 0 {
+			t.Fatal(code, diagnostics.String())
+		}
+		var view struct {
+			Detail struct {
+				Patch   string           `json:"patch_text"`
+				Reviews []map[string]any `json:"reviews"`
+			} `json:"detail"`
+		}
+		if err := json.Unmarshal(out.Bytes(), &view); err != nil || !strings.Contains(view.Detail.Patch, "-<<<<<<<") || !strings.Contains(view.Detail.Patch, "+combined") || len(view.Detail.Reviews) != 1 {
+			t.Fatal(err, out.String())
+		}
+		if code := run("audit", "conflicts", "1", "--path", path); code != 0 || !strings.Contains(out.String(), view.Detail.Patch) {
+			t.Fatal(code, out.String())
+		}
+		if code := run("audit", "conflicts", "99", "--path", path); code == 0 {
+			t.Fatal("unknown conflict")
+		}
 		if code := run("audit", "inspect", "--path", path); code != 0 ||
 			!strings.Contains(out.String(), "Preserve both intentions") {
 			t.Fatal(code, out.String(), diagnostics.String())

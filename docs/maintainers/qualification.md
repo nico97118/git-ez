@@ -287,6 +287,12 @@ integration records both results. Each worktree can read its own reports by ID a
 view. Verify that a linked worktree cannot query a sibling’s report, and that
 moving the linked worktree preserves its latest report. A used handoff path is rejected before integration.
 
+Verify the [audit CLI](../audit/execution-summary.md#follow-one-conflict)
+using full and abbreviated execution IDs before the command. Reject ambiguous
+prefixes. Compare text and JSON by conflict number and full conflict ID.
+Check empty native-only lists, counts across repeated paths, and no pager
+or selector on JSON output.
+
 Verify that native and assisted audits can be exported as a compressed
 `.audit` file and read from outside a Git repository. The archive report
 must retain its exact execution ID, with a relative evidence path when

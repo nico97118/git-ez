@@ -172,6 +172,10 @@ See [shell completion setup](docs/installation.md#shell-completion) for Bash, Fi
 ```sh
 git ez audit
 git ez audit list
+git ez audit list --format=json
+git ez audit conflicts
+git ez audit conflicts 1
+git ez audit conflicts 1 --format=json
 git ez audit show --repo /path/to/worktree
 git ez audit export --output result.audit
 git ez audit show --path result.audit
@@ -181,7 +185,14 @@ git ez audit inspect --path /path/to/copied/run
 
 Use `git ez audit [run-id] <command> [arguments] [options]`. An ID before
 the command selects a run by full ID or unique prefix (at least eight hex
-characters).
+characters). For example, `git ez audit a8f39c21 conflicts 2` opens conflict 2.
+Start with `audit conflicts` to find the number of a path at a specific stop.
+Use `audit conflicts 1` to see the observed conflict, selected patch,
+model assessment, tool activity and Git outcome. The same path can recur in
+a rebase. Add `--view diff` or `--view timeline` to focus the output.
+After each stop, git-ez replaces eligible proposal copies with verified diffs.
+Check the [storage breakdown and retention rules](docs/audit/execution-summary.md#proposal-storage)
+before sharing an audit.
 
 Consultation is offline and needs no provider credentials. Native Git pager
 conventions apply. Journals explain model requests, tools, proposals, checks,

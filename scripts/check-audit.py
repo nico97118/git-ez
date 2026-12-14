@@ -24,6 +24,11 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
  outside=root/'outside';outside.mkdir();result=subprocess.run([str(binary),'audit','show','--path',str(destination)],cwd=outside,env=env,capture_output=True,text=True,timeout=15);assert result.returncode==0 and '0.95' in result.stdout
  cases.append(dict(case='copied path outside repository without provider configuration',exit_code=0))
  no_git=dict(env,PATH='/nonexistent');result=subprocess.run([str(binary),'audit','show','--path',str(destination)],cwd=outside,env=no_git,capture_output=True,text=True,timeout=15);assert result.returncode==0 and '0.95' in result.stdout;cases.append(dict(case='explicit path without Git executable or provider configuration',exit_code=0))
+ result=subprocess.run([str(binary),'audit','conflicts','1','--path',str(destination),'--format=json'],cwd=outside,env=no_git,capture_output=True,text=True,timeout=15,check=True)
+ legacy=json.loads(result.stdout)
+ assert legacy['detail']['patch_text'] is None and legacy['detail']['reviews'][0]['assessment_status']=='proposal_only'
+ assert 'conflict_evidence_unavailable' in legacy['diagnostics'] and '\x1b' not in result.stdout
+ cases.append(dict(case='legacy conflict without Git, provider, or inferred file score',exit_code=0))
  marker=root/'pager-count';pager=root/'pager.py';pager.write_text('import pathlib,sys,os\np=pathlib.Path(sys.argv[1])\np.write_text(p.read_text()+"x" if p.exists() else "x")\nsys.stdout.write(sys.stdin.read())\n')
  import shlex
  command=shlex.join([sys.executable,str(pager),str(marker)]);git('config','core.pager',command)
@@ -115,6 +120,12 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     assert linked_id in run(linked, 'ez', 'audit')
     assert report(linked, linked_id[:8]) == report(linked, linked_id)
     assert json.loads(run(linked, 'ez', 'audit', linked_id[:8], '--format=json')) == report(linked)
+    runs = json.loads(run(linked, 'ez', 'audit', 'list', '--format=json'))
+    assert runs['schema_version'] == 1 and len(runs['runs']) == 1
+    row = runs['runs'][0]
+    assert row['id'] == linked_id and row['conflict_count'] == 0 and not row['has_journal']
+    assert json.loads(run(linked, 'ez', 'audit', linked_id[:8], 'conflicts', '--format=json'))['conflicts'] == []
+    cases.append(dict(case='JSON list, abbreviated ID and native empty conflicts'))
     listing = run(linked, 'ez', 'audit', 'list')
     assert linked_id in listing and main_id not in listing, listing
     run(linked, 'ez', 'audit', main_id, 'show', '--format=json', code=2)
@@ -149,6 +160,8 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     marker = root / 'pager-count'
     pager_env = dict(color_env, GIT_PAGER=f'printf x >> {shlex.quote(str(marker))}; cat')
     terminal(list_args, status, 1, pager_env, moved, ansi=True)
+    raw = terminal(list_args + ['--format=json'], linked_id, 0, pager_env, moved, ansi=False)
+    assert json.loads(raw)['runs'][0]['id'] == linked_id
     redirected = subprocess.run(list_args, cwd=moved, env=color_env, capture_output=True, text=True, check=True)
     assert linked_id in redirected.stdout and '\x1b' not in redirected.stdout
     tty_archive = root / 'tty.audit'

@@ -80,7 +80,9 @@ jobs:
         run: actionlint
       - name: Test release candidate policy
         if: *full_quality
-        run: python3 scripts/test-release-candidate.py
+        run: |
+          python3 scripts/test-release-candidate.py
+          python3 scripts/test-promote-release.py
       - name: Verify shell and Python syntax
         if: *full_quality
         run: |

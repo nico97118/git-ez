@@ -62,13 +62,13 @@ def validate_changelog(text, version, repository):
         raise ValueError("Update the changelog release and comparison links")
 
 
-def render_changelog(text, version, repository, date):
+def render_changelog(text, version, repository, date, *, fallback=""):
     match = re.search(r"^## \[Unreleased\]\n(.*?)(?=^## \[)", text, re.M | re.S)
     if not match:
         raise ValueError("Expected an Unreleased section before the released history")
     if re.search(rf"^## \[{re.escape(version)}\]", text, re.M):
         raise ValueError("Release section already exists")
-    notes = match[1].strip()
+    notes = match[1].strip() or fallback
     section = f"## [Unreleased]\n\n## [{version}] - {date}\n\n"
     if notes:
         section += notes + "\n\n"
@@ -154,6 +154,27 @@ def baseline_status(repository, version, published_tag):
     return False, f"Release Please paused until {tag} is published."
 
 
+def promotion_version(current, channel):
+    match = re.fullmatch(r"([0-9]+\.[0-9]+\.[0-9]+)-(alpha|beta|rc)\.[1-9][0-9]*", current)
+    if not match or not VERSION.fullmatch(current):
+        raise ValueError("Expected a published alpha.N, beta.N or rc.N version")
+    base, source = match.groups()
+    expected = {"alpha": "beta", "beta": "rc", "rc": "stable"}[source]
+    if channel != expected:
+        raise ValueError(f"Only {expected} can follow {current}")
+    return base if channel == "stable" else f"{base}-{channel}.1"
+
+
+def check_stable_tree(current, revision):
+    # Recheck at qualification time in case main changed after the PR was opened.
+    tag = f"refs/tags/v{current}"
+    if git("merge-base", tag, revision).strip() != git("rev-parse", f"{tag}^{{commit}}").strip():
+        raise ValueError("The published RC must be an ancestor of the release")
+    if git("diff", "--name-only", "--no-renames", tag, revision, "--",
+           f":(exclude){MANIFEST}", ":(exclude)CHANGELOG.md"):
+        raise ValueError("Changes since the published RC require another RC before stable")
+
+
 def manifest_version_at_revision(revision):
     # Reject ambiguous trees even when the stale file predates the release PR.
     paths = git("ls-tree", "-r", "--name-only", revision, "--", MANIFEST, ".release-please-manifest.json").splitlines()
@@ -204,6 +225,12 @@ def find_candidate(sha, repository):
     if not smoke_succeeded(sha, repository):
         raise ValueError("Main CI smoke test has not succeeded for this source SHA")
     version = manifest_version_at_revision(sha)
+    if "-" not in version:
+        previous = manifest_version_at_revision(f"{sha}^")
+        if "-rc." in previous:
+            if promotion_version(previous, "stable") != version:
+                raise ValueError("Stable version must match the published RC")
+            check_stable_tree(previous, sha)
     validate_changelog(git("show", f"{sha}:CHANGELOG.md"), version, repository)
     return number, f"v{version}"
 

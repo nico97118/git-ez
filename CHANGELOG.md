@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Require the stable release to match its release candidate except for the version manifest and changelog.
 - Require `cmd/git-ez/release-version.json` for release staging and recovery.
 - Read individual conflicts directly from audit archives without extracting them.
 - Archive finalized assisted runs as `report.json` and `evidence.audit`. The local `audit_path` points to the verified archive when published.

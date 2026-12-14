@@ -165,3 +165,6 @@ The optional `resolution.conflicts` array maps each conflict ID at a stop to
 a declared strategy, rationale, confidence and risks. An absent array means
 only a proposal score is available. The automatic threshold still applies to
 the proposal. A local score is neither a test result nor a calibrated probability.
+
+Session records carry stop, phase and review or analysis identifiers. Pair
+tool events by session and `action_id`, then shell streams by `command_id`.

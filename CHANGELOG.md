@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
+- Link tool activity to individual reviews.
 - Review optional per-file model strategies, reasons, confidence and risks.
 - Compare verified index entries with committed blobs.
 - Inspect the original conflict and selected changes together in assisted audits.

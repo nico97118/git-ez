@@ -49,7 +49,19 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		}
 		start := time.Now()
 		done := s.engine.Report.Begin(s.ctx, "Preparing conflict analysis")
-		analysis, analysisErr := analyzer.Analyze(s.ctx, stop)
+		current := stop
+		current.Retain = func(ev resolver.Evidence) error {
+			if err := stop.Retain(ev); err != nil {
+				return err
+			}
+			entry := sessionEvidence(s.journal.View["sessions"].([]any), s.journal.Directory, ev.Directory)
+			if entry == nil {
+				return stopped("Missing analysis session")
+			}
+			entry["analysis_attempt"] = attempt
+			return s.journal.Save()
+		}
+		analysis, analysisErr := analyzer.Analyze(s.ctx, current)
 		done()
 		elapsed := time.Since(start)
 		if s.ctx.Err() != nil || cleanupUncertain(analysisErr) || failure.IsKind(analysisErr, failure.Audit) {

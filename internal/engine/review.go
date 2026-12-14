@@ -371,7 +371,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 		// Close each proposal's handle before the next attempt; retained files remain.
 		err := func() (attemptErr error) {
 			defer j.Close()
-			record := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "status": "running", "application": "not_staged", "artifacts": name, "feedback": feedback}
+			record := map[string]any{"id": journal.ID(), "round": round, "attempt": number, "status": "running", "started_at": time.Now().UTC(), "application": "not_staged", "artifacts": name, "feedback": feedback}
 			ids := []string{}
 			stopID := ""
 			for _, c := range stop.Conflicts {
@@ -422,7 +422,12 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 						return err
 					}
 					sessions := s.journal.View["sessions"].([]any)
-					last := sessions[len(sessions)-1].(map[string]any)
+					last := sessionEvidence(sessions, s.journal.Directory, ev.Directory)
+					if last == nil {
+						return stopped("Missing saved session")
+					}
+					last["phase"] = "resolution"
+					last["review_id"] = record["id"]
 					last["attempt"] = number
 					last["stop_id"] = stopID
 					record["session"] = last["artifacts"]
@@ -593,6 +598,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			if edited == nil && failed && automatic < s.engine.Config.ValidationAttempts {
 				s.engine.Report.DiagnosticStyle(termstyle.Warning, "git-ez: Check failed · Revising proposal")
 				record["status"] = "check_failed"
+				record["decided_at"] = time.Now().UTC()
 				record["decision"] = "automatic_retry"
 				if m := journal.ExecutionFrom(s.ctx); m != nil {
 					m.Summary.Resolution.AutomaticRetries++
@@ -720,6 +726,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 
 			action, user, e := s.interaction.ReviewProposal(s.ctx, reviewOut, proposal)
+			record["decided_at"] = time.Now().UTC()
 			record["decision"] = string(action)
 			record["user_feedback"] = string(s.journal.Redact([]byte(user)))
 			if saveErr := s.journal.Save(); saveErr != nil {
@@ -769,6 +776,7 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 					m.Summary.Resolution.AcceptedProposals++
 				}
 				record["status"] = "applied"
+				record["staged_at"] = time.Now().UTC()
 				record["application"] = "staged"
 				for _, item := range records {
 					item["status"] = "applied"

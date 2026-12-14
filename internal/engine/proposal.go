@@ -28,6 +28,7 @@ import (
 )
 
 type fileEvidence struct {
+	MarkerSize  int              `json:"-"`
 	Path        string           `json:"path"`
 	Content     *string          `json:"content"`
 	Fingerprint *git.Fingerprint `json:"fingerprint"`

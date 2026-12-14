@@ -55,6 +55,7 @@ All notable changes to this project will be documented in this file.
 
 ### Fixed
 
+- Reject unresolved short conflict markers in supporting files using their Git attributes.
 - Include deletions of previously clean tracked files in automatically accepted resolutions.
 - Preserve trailing whitespace when locating worktrees and relative CA bundles.
 - Preserve the cursor column during line feeds in website terminal recordings.

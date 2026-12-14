@@ -16,7 +16,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/nico97118/git-ez-go/internal/conflictstate"
 	"github.com/nico97118/git-ez-go/internal/failure"
@@ -24,69 +23,31 @@ import (
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/pager"
 	"github.com/nico97118/git-ez-go/internal/process"
+	"github.com/nico97118/git-ez-go/internal/proposal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[string]*git.Fingerprint, extra []string) ([]string, []fileEvidence, error) {
-	changed, e := s.engine.Git.ProposalPaths(s.ctx)
-	if e != nil {
-		return nil, nil, e
+	g := s.engine.Git
+	candidates, err := proposal.Candidates(s.ctx, g, conflicts, baseline, extra)
+	if err != nil {
+		return nil, nil, err
 	}
-	all := append(changed, extra...)
-	markerSizes := make(map[string]int, len(conflicts))
-	for _, conflict := range conflicts {
-		all = append(all, conflict.Path)
-		markerSizes[conflict.Path] = conflict.MarkerSize
-	}
-	for name := range baseline {
-		all = append(all, name)
-	}
-	selected := []string{}
-	files := []fileEvidence{}
-	forced := map[string]bool{}
-	for _, name := range extra {
-		forced[name] = true
-	}
-	for _, name := range unique(all) {
-		old, was := baseline[name]
-		now, e := s.engine.Git.Fingerprint(name)
-		markerSize, conflict := markerSizes[name]
-		if !conflict && !forced[name] && was && e == nil && git.SameFingerprint(old, now) {
-			continue
+	paths := make([]string, 0, len(candidates))
+	files := make([]fileEvidence, 0, len(candidates))
+	for _, f := range candidates {
+		content, err := f.Read(g, int64(s.engine.Config.MaxFileBytes))
+		if err != nil {
+			return nil, nil, err
 		}
-		if e != nil {
-			return nil, nil, e
-		}
-		// A clean tracked path is absent from the baseline. If Git now
-		// reports it as missing, its deletion is part of the proposal.
-		path, e := s.engine.Git.SafePath(name)
-		if e != nil {
-			return nil, nil, e
-		}
-		raw, e := journal.Read(path, int64(s.engine.Config.MaxFileBytes))
-		var content *string
-		if !os.IsNotExist(e) {
-			if e != nil {
-				return nil, nil, e
-			}
-			if now == nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != now.Hash {
-				return nil, nil, stopped("Proposed contents changed during evidence capture: " + name)
-			}
-			if !utf8.Valid(raw) || bytes.ContainsRune(raw, 0) || git.HasConflictMarkers(raw, markerSize) {
-				return nil, nil, stopped("Non-text content, conflict markers or oversized proposal: " + name)
-			}
-			text := string(raw)
-			content = &text
-		} else if now != nil {
-			return nil, nil, stopped("Proposed file disappeared during evidence capture: " + name)
-		}
-		selected = append(selected, name)
-		files = append(files, fileEvidence{name, content, now})
+		paths = append(paths, f.Path)
+		files = append(files, fileEvidence{Path: f.Path, Content: content, Fingerprint: f.Fingerprint, MarkerSize: f.MarkerSize})
 	}
-	return selected, files, nil
+	return paths, files, nil
 }
+
 func (s *session) checkFiles(files []fileEvidence) error {
 	for _, f := range files {
 		now, e := s.engine.Git.Fingerprint(f.Path)
@@ -730,8 +691,8 @@ func (s *session) reviewConflicts(stop resolver.Stop, stages git.Conflicts, roun
 			}
 			proposal.Edit = func(ctx context.Context, out io.Writer, fileIndex int) (bool, error) {
 				file := files[fileIndex]
-				markerSize := conflicts[file.Path].MarkerSize
-				fingerprint, err := s.editProposalFile(ctx, out, file, markerSize, verifyProposal)
+
+				fingerprint, err := s.editProposalFile(ctx, out, file, verifyProposal)
 				if err != nil || fingerprint == nil {
 					return false, err
 				}

@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import threading
 import time
+import zipfile
 
 
 class Model(BaseHTTPRequestHandler):
@@ -148,6 +149,19 @@ def measure(binary, count, root, samples):
     run(binary, "audit", "export", "--output", archive)
     export_time = time.monotonic() - start
 
+    compact = directory / "evidence.audit"
+    if compact.exists():
+        assert {f.name for f in files} == {"report.json", "evidence.audit"}
+        assert compact.read_bytes() == archive.read_bytes()
+    with zipfile.ZipFile(archive) as snapshot:
+        assert snapshot.testzip() is None
+        names = snapshot.namelist()
+        expanded = sum(entry.file_size for entry in snapshot.infolist())
+        event_logs = [name for name in names if name.endswith("events.jsonl")]
+        if compact.exists():
+            assert event_logs == ["events.jsonl"]
+        event_bytes = sum(snapshot.getinfo(name).file_size for name in event_logs)
+
     def detail(number, *source):
         data = json.loads(run(binary, "audit", "conflicts", str(number), "--format=json", *source))
         assert not data["diagnostics"]
@@ -161,22 +175,28 @@ def measure(binary, count, root, samples):
         return detail
 
     positions = sorted({1, (count + 1) // 2, count})
-    latency = {}
+    latency, exported = {}, {}
     for number in range(1, count + 1) if count <= 50 else positions:
         current = detail(number)
         assert current == detail(number, "--path", archive)
         if number in positions:
-            times = []
-            for _ in range(samples):
-                start = time.monotonic()
-                assert detail(number) == current
-                times.append(1000 * (time.monotonic() - start))
-            latency[number] = dict(median_ms=statistics.median(times),
-                                   p95_ms=sorted(times)[(95 * samples - 1) // 100])
+            timings = [[], []]
+            for sample in range(samples):
+                for index in (sample % 2, 1 - sample % 2):
+                    source = ("--path", archive) if index else ()
+                    start = time.monotonic()
+                    result = detail(number, *source)
+                    timings[index].append(1000 * (time.monotonic() - start))
+                    assert result == current
+            for target, times in zip((latency, exported), timings):
+                target[number] = dict(median_ms=statistics.median(times),
+                                      p95_ms=sorted(times)[(95 * samples - 1) // 100])
     return dict(stops=count, sampled_peak=peak, storage=view["storage"], directories=sum(f.is_dir() for f in files),
                 allocated_bytes=sum(f.stat().st_blocks * 512 for f in [directory] + files),
                 archive_bytes=archive.stat().st_size, rebase_seconds=elapsed, export_seconds=export_time,
-                reads=latency, samples_per_position=samples)
+                reads=latency, archive_reads=exported, samples_per_position=samples,
+                compact=compact.exists(), archive_entries=len(names),
+                expanded_archive_bytes=expanded, expanded_event_bytes=event_bytes)
 
 
 if __name__ == "__main__":

@@ -73,7 +73,7 @@ git-ez: Validating proposal...
 git-ez: Conflict set resolved (24.3s)
 Successfully rebased and updated refs/heads/topic.
 git-ez: Rebase completed successfully.
-git-ez: View audit: git ez audit show <id>
+git-ez: View audit: git ez audit <id> show
 ```
 
 In verbose mode, statistics cover assistance in the current invocation, including new stops adopted
@@ -186,7 +186,7 @@ from each nonempty output stream and links to the audit.
   stderr:
   make: *** [test] Error 1
 git-ez: Rebase completed · Final check failed
-git-ez: View audit: git ez audit show <id>
+git-ez: View audit: git ez audit <id> show
 ```
 
 Git completion and validation success are separate facts. An unsuccessful final

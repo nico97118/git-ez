@@ -78,7 +78,7 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	}
 	var out, diagnostics bytes.Buffer
 	streams := cli.Streams{Out: &out, Err: &diagnostics}
-	if code := cli.RunCLI(context.Background(), []string{"audit", "show", a.id, "--repo", linked, "--format=json"}, "test", streams, app); code == 0 {
+	if code := cli.RunCLI(context.Background(), []string{"audit", a.id, "show", "--repo", linked, "--format=json"}, "test", streams, app); code == 0 {
 		t.Fatal("foreign report was accessible", out.String())
 	}
 	out.Reset()
@@ -106,7 +106,7 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	}
 	out.Reset()
 	diagnostics.Reset()
-	if code := cli.RunCLI(context.Background(), []string{"audit", "inspect", a.id, "--repo", g.Dir}, "test", streams, app); code == 0 ||
+	if code := cli.RunCLI(context.Background(), []string{"audit", a.id, "inspect", "--repo", g.Dir}, "test", streams, app); code == 0 ||
 		!strings.Contains(diagnostics.String(), "No assistance journal was recorded") {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
@@ -139,7 +139,7 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	report := readExecutionReport(t, app, linked, id)
 	if report.AuditPath == nil || *report.AuditPath != filepath.Join(gitdir, "ez", "audits", id, "run.json") ||
 		report.Summary.Conflicts.Encountered != 1 || report.Summary.Conflicts.ResolvedByLLM != 1 ||
-		!strings.Contains(diagnostics.String(), "View audit: git ez audit show "+id+" --repo '"+linked+"'") {
+		!strings.Contains(diagnostics.String(), "View audit: git ez audit "+id+" show --repo '"+linked+"'") {
 		t.Fatalf("%+v\n%s", report, diagnostics.String())
 	}
 	if _, err := os.Stat(*report.AuditPath); err != nil {
@@ -149,11 +149,11 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 		args     []string
 		detailed bool
 	}{
-		{[]string{"show", id}, false},
-		{[]string{"show", id[:8]}, false},
+		{[]string{id, "show"}, false},
+		{[]string{id[:8], "show"}, false},
 		{[]string{"show", "--path", filepath.Dir(*report.AuditPath)}, false},
 		{[]string{"inspect"}, true},
-		{[]string{"inspect", id[:8]}, true},
+		{[]string{id[:8], "inspect"}, true},
 	} {
 		out.Reset()
 		diagnostics.Reset()
@@ -177,7 +177,7 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	}
 	out.Reset()
 	diagnostics.Reset()
-	code = cli.RunCLI(context.Background(), []string{"audit", "show", id, "--repo", linked, "--format=json"}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+	code = cli.RunCLI(context.Background(), []string{"audit", id, "show", "--repo", linked, "--format=json"}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
 	if code == 0 || out.Len() != 0 || !strings.Contains(diagnostics.String(), "No finalized execution report") {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
@@ -188,7 +188,11 @@ func readExecutionReport(t *testing.T, app application.Application, repo, select
 	var out, diagnostics bytes.Buffer
 	args := []string{"audit", "show", "--repo", repo, "--format=json"}
 	if selector != "" {
-		args = append(args, selector)
+		if selector == "--latest" {
+			args = append(args, selector)
+		} else {
+			args = append([]string{"audit", selector}, args[1:]...)
+		}
 	}
 	if code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, app); code != 0 {
 		t.Fatal(code, diagnostics.String())
@@ -210,7 +214,7 @@ func roundTripAuditArchive(t *testing.T, app application.Application, repo, id s
 		diagnostics.Reset()
 		return cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
 	}
-	args := []string{"audit", "export", id, "--repo", repo, "--output", path}
+	args := []string{"audit", id, "export", "--repo", repo, "--output", path}
 	if code := run(args...); code != 0 || strings.TrimSpace(out.String()) != path {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}

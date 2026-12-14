@@ -70,7 +70,9 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
         return result.stdout.strip()
 
     def report(cwd, *args):
-        return json.loads(run(cwd, 'ez', 'audit', 'show', *args, '--format=json'))
+        selector = list(args)
+        selector.insert(1 if args and not args[0].startswith('-') else 0, 'show')
+        return json.loads(run(cwd, 'ez', 'audit', *selector, '--format=json'))
 
     def invocation(cwd, operation, label, *extra, code=0):
         handoff = root / label
@@ -111,9 +113,11 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     assert report(repo, '--repo', str(linked))['execution_summary']['execution_id'] == linked_id
     assert linked_id in run(linked, 'ez', 'audit', 'show', '--format=text')
     assert linked_id in run(linked, 'ez', 'audit')
+    assert report(linked, linked_id[:8]) == report(linked, linked_id)
+    assert json.loads(run(linked, 'ez', 'audit', linked_id[:8], '--format=json')) == report(linked)
     listing = run(linked, 'ez', 'audit', 'list')
     assert linked_id in listing and main_id not in listing, listing
-    run(linked, 'ez', 'audit', 'show', main_id, '--format=json', code=2)
+    run(linked, 'ez', 'audit', main_id, 'show', '--format=json', code=2)
     cases.append(dict(case='linked worktrees isolate latest and exact lookups'))
     moved = root / 'moved'
     run(repo, 'worktree', 'move', str(linked), str(moved))
@@ -127,7 +131,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     assert run(moved, 'ez', 'audit', 'export', '--output', str(archive)) == str(archive)
     exported = report(root, '--path', str(archive))
     assert exported['execution_summary']['execution_id'] == linked_id and exported['audit_path'] is None
-    run(moved, 'ez', 'audit', 'export', linked_id, '--output', str(archive), code=2)
+    run(moved, 'ez', 'audit', linked_id, 'export', '--output', str(archive), code=2)
     cases.append(dict(case='compressed native audit opens offline and export protects existing files'))
     color_env = {**env, 'TERM': 'xterm-256color', 'NO_COLOR': '', 'GIT_PAGER': 'cat'}
     list_args = [str(binary), 'audit', 'list']

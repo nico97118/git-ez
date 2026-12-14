@@ -179,6 +179,10 @@ git ez audit inspect
 git ez audit inspect --path /path/to/copied/run
 ```
 
+Use `git ez audit [run-id] <command> [arguments] [options]`. An ID before
+the command selects a run by full ID or unique prefix (at least eight hex
+characters).
+
 Consultation is offline and needs no provider credentials. Native Git pager
 conventions apply. Journals explain model requests, tools, proposals, checks,
 review and application status; they do not duplicate native Git command streams.
@@ -187,7 +191,7 @@ Each integration saves a compact execution report. On a compatible terminal,
 `i` for the detailed assistance journal when available. `git ez audit list`
 prints the execution table. Use `git ez audit show` for the latest summary
 and `git ez audit inspect` for its assistance journal.
-Use `--run-id-file` and `git ez audit show <id> --format=json` to identify the
+Use `--run-id-file` and `git ez audit <id> show --format=json` to identify the
 exact invocation in CI. See the [execution report contract](docs/audit/execution-summary.md).
 
 **LLM shell commands run with your privileges and are not OS-sandboxed.** Use trusted

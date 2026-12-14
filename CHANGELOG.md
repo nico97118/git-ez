@@ -20,6 +20,7 @@ All notable changes to this project will be documented in this file.
 
 ### Changed
 
+- Place the run ID before the audit command, e.g. `git ez audit <id> show`. All local audit commands accept unique ID prefixes of at least eight characters.
 - Reduce audit storage after each conflict stop by keeping verified diffs in place of full proposal copies when safe.
 - Distinguish human edits from the model assessment of the preceding proposal.
 - Tailor model analysis and resolution instructions to the Git operation in

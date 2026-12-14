@@ -43,13 +43,19 @@ bytes (94.8%). The compressed export fell from 591,377 to 499,544 bytes
 figures measure the completed audit, excluding Git objects and temporary
 review space.
 
+### Migration from command-first syntax
+
+Move the execution ID before `show`, `inspect` and `export`. For example,
+`git ez audit show <id>` becomes `git ez audit <id> show`. An ID on its own
+also opens the summary. Use full IDs in scripts to avoid future collisions.
+
 ## Inspect or export a run
 
 ```sh
 git ez audit list
 git ez audit show
-git ez audit inspect <full-id>
-git ez audit export <full-id> --output result.audit
+git ez audit <full-id> inspect
+git ez audit <full-id> export --output result.audit
 git ez audit show --path result.audit
 git ez audit inspect --path result.audit
 ```
@@ -64,7 +70,7 @@ latest summary.
 `git ez audit show` and `git ez audit inspect` default to the most recently
 finalized execution for the current worktree. Pass an ID to select a run and
 `--repo` to select another worktree. Native-only executions have a summary but
-no assistance journal. Use `git ez audit show <full-id> --format=json` for
+no assistance journal. Use `git ez audit <full-id> show --format=json` for
 structured output in scripts.
 
 An `.audit` file is a compressed snapshot of a finalized run. Without an ID,
@@ -118,7 +124,7 @@ report_dir=$(mktemp -d)
 status=0
 git ez merge topic --run-id-file "$report_dir/id" --check 'make test' || status=$?
 if test -s "$report_dir/id"; then
-    git ez audit show "$(cat "$report_dir/id")" --format=json > "$report_dir/report.json"
+    git ez audit "$(cat "$report_dir/id")" show --format=json > "$report_dir/report.json"
 fi
 exit "$status"
 ```

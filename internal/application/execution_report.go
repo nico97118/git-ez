@@ -65,7 +65,7 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	}
 	if exitCode != 0 || (!q.Quiet && data.result.ResolverCalls > 0) {
 		report := terminal.New(streams.Err, terminal.Default, data.secret)
-		args := []string{"git", "ez", "audit", "show", id}
+		args := []string{"git", "ez", "audit", id, "show"}
 		if q.Repo != "." {
 			repo := q.Repo
 			if data.secret != "" {

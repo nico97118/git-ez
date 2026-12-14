@@ -119,6 +119,9 @@ func helpText(r Request, color termstyle.Color) string {
 		path = r.String()
 	}
 	if r.AuditCommand != "" {
+		if r.AuditCommand != "list" {
+			path += " [run-id]"
+		}
 		path += " " + r.AuditCommand
 	}
 	fmt.Fprintf(&b, "%s %s", color.Text(termstyle.Heading, "usage:"), path)
@@ -127,13 +130,13 @@ func helpText(r Request, color termstyle.Color) string {
 		fmt.Fprintf(&b, " {%s} ...\n\nLocal Git integration with traceable AI conflict resolution.\n", strings.Join(commands, ","))
 	case "audit":
 		if r.AuditCommand == "" {
-			fmt.Fprintf(&b, " [--repo DIRECTORY] [--ui=auto|plain|rich] [{%s} ...]\n\nOn a terminal, select an audit to read. Otherwise show the latest execution report.\n", strings.Join(auditCommands, ","))
+			b.WriteString(" [run-id] [show|inspect|export] [arguments] [options]\n       git ez audit list [options]\n\nUse a full ID or a unique prefix of at least eight characters. Omit it for the latest finalized execution. Without arguments, browse audits on a terminal or show the latest summary.\n")
 		} else if r.AuditCommand == "show" {
-			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit] [--format text|json]\n")
+			b.WriteString(" [--repo DIRECTORY] [--latest | --path directory-or-file.audit] [--format text|json]\n")
 		} else if r.AuditCommand == "inspect" {
-			b.WriteString(" [--repo DIRECTORY] [run-id | --latest | --path directory-or-file.audit]\n")
+			b.WriteString(" [--repo DIRECTORY] [--latest | --path directory-or-file.audit]\n")
 		} else if r.AuditCommand == "export" {
-			b.WriteString(" [--repo DIRECTORY] [run-id] [--output file.audit]\n")
+			b.WriteString(" [--repo DIRECTORY] [--latest] [--output file.audit]\n")
 		} else {
 			b.WriteString(" [--repo DIRECTORY] [--ui=auto|plain|rich]\n")
 		}

@@ -4,10 +4,14 @@
 package cli
 
 import (
+	"context"
 	_ "embed"
 	"fmt"
+	"github.com/nico97118/git-ez-go/internal/audit"
+	"github.com/nico97118/git-ez-go/internal/git"
 	"io"
 	"strings"
+	"time"
 )
 
 //go:embed completion.bash
@@ -63,7 +67,21 @@ func completionCandidates(words []string) []string {
 		case r.Command == "stash":
 			candidates = []string{"pop"}
 		case r.Command == "audit" && r.AuditCommand == "":
-			candidates = auditCommands
+			if r.RunID != nil {
+				candidates = auditCommands[1:]
+			} else {
+				candidates = append(candidates, auditCommands...)
+				if prefix != "" && strings.Trim(prefix, "0123456789abcdef") == "" {
+					ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+					defer cancel()
+					if g, err := git.New(r.Repo); err == nil {
+						if dir, err := g.GitDir(ctx); err == nil {
+							ids, _ := audit.RunIDs(dir)
+							candidates = append(candidates, ids...)
+						}
+					}
+				}
+			}
 		case r.Command == "completion" && r.Target == nil:
 			candidates = completionShells
 		}

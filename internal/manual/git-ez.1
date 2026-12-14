@@ -17,7 +17,7 @@ git-ez \- AI-assisted native Git integration
 .RI [ options ]
 .br
 .B git ez
-.RI "audit list|show|inspect|export " [ options ]
+.RI "audit [ID] [show|inspect|export] " [ options ]
 .br
 .B git ez probe
 .RI [ options ]
@@ -173,8 +173,10 @@ selects the most recently finalized report for the current worktree or the
 worktree specified by --repo. Bare audit uses this same report with
 .B --ui=plain
 or when streams are redirected. Reports are stored in that worktree\(aqs Git directory.
-.B git ez audit show ID --format=json
+.B git ez audit ID show --format=json
 writes the selected execution report to stdout without a pager.
+Place the full execution ID or a unique prefix of at least eight characters
+before the command.
 .B git ez audit inspect
 opens the detailed assistance journal for the specified ID or latest execution.
 .PP

@@ -3,9 +3,11 @@
 package audit
 
 import (
+	"bufio"
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"io"
 	"os"
 	"path"
@@ -53,6 +55,10 @@ func (r *report) artifact(root *os.Root, name string, verbose bool) {
 	info, e := source.Stat()
 	if e != nil {
 		r.line("Capture unavailable: %s", name)
+		return
+	}
+	if verbose && path.Base(name) == "events.jsonl" {
+		r.events(source)
 		return
 	}
 	var input io.Reader = source
@@ -341,5 +347,59 @@ func (r *report) walk(root *os.Root, prefix string) {
 		}
 		r.styledLine(termstyle.Heading, "\n### %s", name)
 		r.artifact(root, name, true)
+	}
+}
+
+// Expand one session at a time. Oversized literal records stay streamable.
+func (r *report) events(source io.Reader) {
+	var messages journal.Messages
+	in := bufio.NewReader(source)
+	remaining := int64(archiveLimit)
+	for r.err == nil {
+		var line bytes.Buffer
+		oversized := false
+		for {
+			part, err := in.ReadSlice('\n')
+			if line.Len()+len(part) > 16<<20+1 || oversized {
+				if !oversized {
+					r.err = review.WriteSafe(r.out, &line)
+					oversized = true
+				}
+				if r.err == nil {
+					r.err = review.WriteSafe(r.out, bytes.NewReader(part))
+				}
+			} else {
+				line.Write(part)
+			}
+			if err == bufio.ErrBufferFull && r.err == nil {
+				continue
+			}
+			if err != nil {
+				if err != io.EOF || line.Len() != 0 || oversized {
+					r.line("Malformed or incomplete event evidence: events.jsonl")
+				}
+				return
+			}
+			break
+		}
+		if oversized {
+			continue
+		}
+		raw := bytes.TrimSuffix(line.Bytes(), []byte{'\n'})
+		expanded, err := messages.Expand(raw)
+		if err != nil || !json.Valid(raw) {
+			r.line("Malformed or incomplete event evidence: events.jsonl")
+			expanded = raw
+		}
+		if extra := int64(len(expanded) - len(raw)); extra > 0 {
+			if extra > remaining {
+				r.line("Expansion limit reached; showing compact references.")
+				expanded = raw
+			} else {
+				remaining -= extra
+			}
+		}
+		r.err = review.WriteSafe(r.out, bytes.NewReader(expanded))
+		r.line("")
 	}
 }

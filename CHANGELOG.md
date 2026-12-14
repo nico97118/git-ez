@@ -6,7 +6,7 @@ All notable changes to this project will be documented in this file.
 
 ### Added
 
-- Link tool activity to individual reviews.
+- Link tool activity to individual reviews and reuse repeated messages in local session logs.
 - Review optional per-file model strategies, reasons, confidence and risks.
 - Compare verified index entries with committed blobs.
 - Inspect the original conflict and selected changes together in assisted audits.

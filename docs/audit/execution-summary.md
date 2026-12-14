@@ -168,3 +168,8 @@ the proposal. A local score is neither a test result nor a calibrated probabilit
 
 Session records carry stop, phase and review or analysis identifiers. Pair
 tool events by session and `action_id`, then shell streams by `command_id`.
+A request can store null placeholders for repeated messages and a separate
+`data.message_refs_v1` map keyed by zero-based position. Each entry points to
+the original filtered message in the same session by sequence, index and
+SHA-256 of its compact JSON. Inspect expands these references within a bounded
+budget. A missing source is incomplete evidence. Provider requests are unchanged.

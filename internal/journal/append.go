@@ -23,6 +23,7 @@ type AppendLog struct {
 	size      int64
 	err       error
 	published bool
+	messages  Messages
 }
 
 func (j *Journal) AppendLog(name string) *AppendLog {
@@ -102,6 +103,9 @@ func (l *AppendLog) JSON(value any) (StreamRange, error) {
 	}
 	offset := l.size
 	data, err := FilterJSON(value, l.journal.secrets...)
+	if err == nil && l.name == "events.jsonl" {
+		data, err = l.messages.transform(data, false)
+	}
 	if err == nil && l.file != nil {
 		err = l.check()
 	}

@@ -163,7 +163,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		if s.closeTransport != nil {
 			s.closeTransport()
 		}
-		summary := map[string]any{"runtime": "genkit", "provider": a.Config.Provider, "model": a.Config.Model, "model_calls": s.calls, "tool_calls": s.tools, "input_tokens": s.usageInput, "output_tokens": s.usageOutput, "events": s.eventID, "artifact_bytes": s.bytes, "status": "failed"}
+		summary := map[string]any{"message_refs_version": 1, "runtime": "genkit", "provider": a.Config.Provider, "model": a.Config.Model, "model_calls": s.calls, "tool_calls": s.tools, "input_tokens": s.usageInput, "output_tokens": s.usageOutput, "events": s.eventID, "artifact_bytes": s.bytes, "status": "failed"}
 		if analysis != nil {
 			summary["phase"] = "analysis"
 		}

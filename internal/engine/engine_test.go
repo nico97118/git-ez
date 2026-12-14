@@ -475,6 +475,9 @@ func TestConflictEvidence(t *testing.T) {
 	result := run(t, e, engine.Request{Operation: "merge", Target: "main"})
 	v := view(t, result)
 	c := v["conflicts"].([]any)[0].(map[string]any)
+	if c["comparison"] != "same" || c["commit_oid"] != result.ResultOID || c["index_verified"] != true {
+		t.Fatal(c)
+	}
 	if c["review_id"] != v["reviews"].([]any)[0].(map[string]any)["id"] || len(c["stages"].(map[string]any)) != 3 {
 		t.Fatal(c)
 	}

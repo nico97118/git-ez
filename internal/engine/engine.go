@@ -452,6 +452,9 @@ func (s *session) runJournaled(run func() error) (result Result, err error) {
 		result = s.result
 	}()
 	err = run()
+	if s.journal.Persistent() && !cleanupUncertain(err) {
+		s.noteCommit()
+	}
 	return s.result, err
 }
 

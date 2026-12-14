@@ -111,7 +111,9 @@ takes artifacts only from its own build and qualification jobs.
    For a manual repair, run
    `python3 scripts/release_candidate.py --prepare-changelog YYYY-MM-DD`
    on the release branch before merging. The release PR contains only the
-   manifest and changelog.
+   version manifest `cmd/git-ez/release-version.json` and `CHANGELOG.md`.
+   Both staging and recovery require this manifest at the selected SHA and
+   reject a tree that also contains the obsolete root manifest.
 3. Merge the PR. With staging enabled, **Main CI** looks up the merged bot PR
    after the Linux smoke test. A match calls **Release engineering** in the
    same run. It rechecks the exact merge SHA, bot identity, labels, file list,

@@ -358,3 +358,26 @@ func TestLoadCheckKeepsRedactionSettingsWithoutLoadingModel(t *testing.T) {
 		t.Fatalf("the check lost credential redaction settings: %+v %v", check.Redacted(), err)
 	}
 }
+
+func TestCABundleUsesExactWorktreeName(t *testing.T) {
+	parent := t.TempDir()
+	for _, name := range []string{"repo", "repo "} {
+		path := filepath.Join(parent, name)
+		if err := os.Mkdir(path, 0700); err != nil {
+			t.Fatal(err)
+		}
+		g, err := git.New(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		g.Env = testutil.Environment()
+		testutil.Must(t, g, "init", "-b", "main")
+		testutil.Must(t, g, "config", "ez.model", "fixture")
+		testutil.Must(t, g, "config", "ez.caBundle", "ca.pem")
+		testutil.Write(t, g, "ca.pem", "path validation only")
+		c, err := Load(context.Background(), g)
+		if err != nil || c.CABundle == nil || *c.CABundle != filepath.Join(g.Dir, "ca.pem") {
+			t.Fatalf("incorrect CA bundle for %q: %+v %v", g.Dir, c.CABundle, err)
+		}
+	}
+}

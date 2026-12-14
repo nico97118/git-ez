@@ -39,7 +39,9 @@ func displayAuditText(ctx context.Context, g git.Client, q cli.Request, streams 
 	defer os.Remove(report.Name())
 	defer report.Close()
 	inspect := q.AuditCommand == "inspect"
-	if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
+	if q.AuditCommand == "conflicts" {
+		err = audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, false, report)
+	} else if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
 		err = audit.ShowArchive(ctx, *q.AuditPath, false, inspect, report, streams.Out)
 	} else {
 		handled := false
@@ -68,6 +70,12 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 		if err != nil {
 			return 2, err
 		}
+		if q.AuditCommand == "list" && q.Format == "json" {
+			if err := audit.ListJSON(ctx, g, streams.Err, streams.Out); err != nil {
+				return 2, failure.Wrap(failure.Precondition, "Cannot list audits", err)
+			}
+			return 0, nil
+		}
 		if q.RunID != nil && len(*q.RunID) < 32 {
 			dir, err := g.GitDir(ctx)
 			if err != nil {
@@ -78,6 +86,15 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 				return 2, err
 			}
 			q.RunID = &id
+		}
+		if q.AuditCommand == "conflicts" {
+			if q.Format != "json" {
+				return displayAuditText(ctx, g, q, streams)
+			}
+			if err = audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, true, streams.Out); err != nil {
+				return 2, failure.Wrap(failure.Precondition, "Cannot consult conflicts: "+err.Error(), err)
+			}
+			return 0, nil
 		}
 		if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
 			if q.Format != "json" {

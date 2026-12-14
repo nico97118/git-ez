@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Git-Ez worktree audit list",
+  "type": "object",
+  "required": ["schema_version", "runs"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "runs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "conflict_count", "has_journal"],
+        "properties": {
+          "id": {"type": "string"},
+          "created_at": {"type": "string"},
+          "operation": {"type": "string"},
+          "branch": {"type": "string"},
+          "status": {"type": "string"},
+          "worktree": {"type": "string"},
+          "conflict_count": {"type": "integer", "minimum": 0},
+          "has_journal": {"type": "boolean"}
+        }
+      }
+    }
+  }
+}

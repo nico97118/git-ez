@@ -562,6 +562,26 @@ function switchPart(k, slideIndex = 0) {
     },
 
     {
+      title: "Du conflit à la décision",
+      layout: "code",
+      body: `<pre>git ez audit conflicts
+git ez audit conflicts 1
+git ez audit a8f39c21 conflicts 1 --view diff</pre>
+        <div class="grid">
+          <div><h2 data-en="Observed conflict">Conflit observé</h2>
+            <pre>&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+timeout=30 retries=3
+&#61;======
+timeout=60
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; topic</pre></div>
+          <div><h2 data-en="Selected proposal">Solution retenue</h2>
+            <pre style="color:var(--green)">timeout=60 retries=3</pre>
+            <p data-en="Keep three retries and extend the timeout. The scripted model scored the proposal at 94%.">Conserver trois tentatives et allonger le délai. Le modèle simulé évalue la proposition à 94 %.</p></div>
+        </div>
+        <p class="annotation"><code>--format=json</code> · <span data-en="Verified diffs can replace full copies after review">Après revue, les diffs vérifiés peuvent remplacer les copies</span></p>`,
+      note: "Exemple indépendant du scénario de stock. Distinguer la confiance déclarée par le modèle du résultat du contrôle.",
+    },
+    {
       title: 'Qui garde réellement le contrôle ?',
       layout: "diagram",
       body: `<svg class="technical-diagram" viewBox="0 0 640 180" role="img" font-family="system-ui,sans-serif"><rect x="210" y="8" width="220" height="50" rx="5" fill="var(--surface)" stroke="var(--neutral)" stroke-width="1.5"/><text x="320" y="38" fill="var(--text)" font-family="monospace" font-size="17" text-anchor="middle">git ez rebase main</text><path d="M320 58V100 M207 132.5H225 M415 132.5H433" fill="none" stroke="var(--neutral)" stroke-width="1.6"/><rect x="17" y="100" width="190" height="65" rx="5" fill="var(--surface)" stroke="var(--muted)" stroke-width="1.5"/><text x="112" y="126" font-size="18" fill="var(--muted)" text-anchor="middle" font-weight="600">Git</text><text x="112" y="148" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Integration">Intégration</text><rect x="225" y="100" width="190" height="65" rx="5" fill="var(--surface)" stroke="var(--blue)" stroke-width="1.5"/><text x="320" y="126" font-size="18" fill="var(--blue)" text-anchor="middle" font-weight="600">git-ez</text><text x="320" y="148" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Orchestration">Orchestration</text><rect x="433" y="100" width="190" height="65" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.5"/><text x="528" y="126" font-size="18" fill="var(--green)" text-anchor="middle" font-weight="600">LLM</text><text x="528" y="148" font-size="12" fill="var(--muted)" text-anchor="middle" data-en="Resolution">Résolution</text></svg>`,
@@ -1063,6 +1083,7 @@ const dictionary = {
   "Construction du corpus": "Building the corpus",
   "Comportement attendu": "Expected behavior",
   "Journal d’audit": "Audit journal",
+  "Du conflit à la décision": "From conflict to decision",
   "Deux règles de stock dans le même conflit":
     "Two stock rules in one conflict",
   "On lance un rebase ?": "Shall we run a rebase?",

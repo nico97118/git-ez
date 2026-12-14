@@ -345,7 +345,7 @@ func TestProbeFormatIsExplicitAndScoped(t *testing.T) {
 			t.Fatal(q, err)
 		}
 	}
-	for _, args := range [][]string{{"probe", "--format=yaml"}, {"probe", "--format"}, {"merge", "main", "--format=json"}, {"audit", "list", "--format=json"}} {
+	for _, args := range [][]string{{"probe", "--format=yaml"}, {"probe", "--format"}, {"merge", "main", "--format=json"}, {"audit", "list", "--format=yaml"}} {
 		if _, err := Parse(args); err == nil {
 			t.Fatal("invalid format accepted", args)
 		}
@@ -390,7 +390,7 @@ func TestUIMode(t *testing.T) {
 }
 
 func TestAuditRunPrecedesCommand(t *testing.T) {
-	for _, args := range []string{"abcdef01", "abcdef01 show", "abcdef01 inspect", "abcdef01 export"} {
+	for _, args := range []string{"abcdef01", "abcdef01 show", "abcdef01 inspect", "abcdef01 conflicts 2 --view diff", "abcdef01 export"} {
 		q, err := Parse(strings.Fields("audit " + args))
 		if err == nil {
 			q, err = q.Prepare()
@@ -399,7 +399,7 @@ func TestAuditRunPrecedesCommand(t *testing.T) {
 			t.Fatal(args, q, err)
 		}
 	}
-	for _, args := range []string{"show abcdef01", "abcdef0 show", "abcdef01 list", "abcdef01 show --latest", "abcdef01 inspect --path copy"} {
+	for _, args := range []string{"show abcdef01", "abcdef0 show", "abcdef01 list", "abcdef01 conflicts --latest", "abcdef01 conflicts --path copy", "conflict --conflict 1", "conflicts --view diff", "conflicts 1 2"} {
 		q, err := Parse(strings.Fields("audit " + args))
 		if err == nil {
 			_, err = q.Prepare()

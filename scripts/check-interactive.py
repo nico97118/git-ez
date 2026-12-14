@@ -662,6 +662,8 @@ with open(os.ttyname(sys.stderr.fileno())) as terminal:
  assisted_marker = ('Audit pager received summary ' + assisted_id).encode()
  native_marker = ('Audit pager received summary ' + native_id).encode()
  details_marker = ('Audit pager received details ' + assisted_id).encode()
+ listing=json.loads(subprocess.check_output([str(binary),'audit','list','--format=json'],cwd=directory,env=env))
+ assert [(r['id'],r['has_journal'],r['conflict_count']) for r in listing['runs']]==[(native_id,False,0),(assisted_id,True,1)],listing
  result = rich_run([str(binary), 'audit'], directory, with_pager, [
      (assisted_id[:8].encode(), b'i\x1b[Bi'),
      (details_marker, b'q\r'),

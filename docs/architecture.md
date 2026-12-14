@@ -75,3 +75,13 @@ The CLI saves a compact report on controlled exit, including for native-only
 operations. A retained LLM intervention also records detailed evidence in the
 schema-4 journal. See [audits](audit/execution-summary.md) for the layouts
 and the versioned report contract.
+
+## Conflict views
+
+The engine observes stages and conflict blocks before the first agent call.
+It binds the selected proposal to the conflict with a review ID and compares
+verified stage-zero entries to commit entries when attribution is possible.
+The journal retains one conflict patch in the common case. Repeated filtered
+messages can refer to an earlier literal in the same session. The audit
+reader joins these sources offline and renders one [conflict view](audit/execution-summary.md#follow-one-conflict)
+as terminal text or JSON. Storage accounting covers all logical files.

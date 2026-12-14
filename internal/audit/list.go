@@ -5,6 +5,7 @@ package audit
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"strings"
@@ -53,6 +54,22 @@ func Browse(ctx context.Context, g git.Client, in io.Reader, out io.Writer, show
 	}
 }
 
+// ListJSON exposes only the compact discovery fields, including native runs.
+// Keep damaged-record warnings on stderr, outside the JSON document.
+func ListJSON(ctx context.Context, g git.Client, warnings, out io.Writer) error {
+	runs, err := discover(ctx, g, warnings, true)
+	if err != nil {
+		return err
+	}
+	items := make([]fields, 0, len(runs))
+	for _, run := range runs {
+		row := pick(run.data, "id", "created_at", "operation", "branch", "status", "worktree", "conflict_count")
+		row["has_journal"] = !run.nativeOnly
+		items = append(items, row)
+	}
+	return json.NewEncoder(out).Encode(fields{"schema_version": 1, "runs": items})
+}
+
 func renderList(out io.Writer, runs []savedRun, color termstyle.Color, aligned bool) error {
 	columns := [...]struct{ key, heading string }{
 		{"id", "ID"},
@@ -60,6 +77,7 @@ func renderList(out io.Writer, runs []savedRun, color termstyle.Color, aligned b
 		{"operation", "Operation"},
 		{"branch", "Branch"},
 		{"status", "Status"},
+		{"conflict_count", "Conflicts"},
 		{"worktree", "Checkout"},
 	}
 	var header [len(columns)]string

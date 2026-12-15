@@ -58,7 +58,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
  override=dict(env,GIT_PAGER=command);terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',1,override)
  missing=dict(env,GIT_PAGER='git-ez-no-such-pager --options');terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',0,missing)
  # Force stdin pipe pressure so an early pager exit cannot silently replay the report.
- data=json.loads((destination/'run.json').read_text());data['reviews'][0]['resolution']['rationale']='x'*200000;(destination/'run.json').write_text(json.dumps(data))
+ data=json.loads((destination/'run.json').read_text());data['reviews'][0]['user_feedback']='x'*200000;(destination/'run.json').write_text(json.dumps(data))
  quitting=dict(env,GIT_PAGER='exit 0');terminal([str(binary),'audit','show','--path',str(destination)],None,0,quitting)
  # Consultation itself never rewrote evidence; only this explicit fixture edit differs.
  after={str(p.relative_to(destination)):hashlib.sha256(p.read_bytes()).hexdigest() for p in destination.rglob('*') if p.is_file()};assert all(after[k]==v for k,v in before.items() if k!='run.json')

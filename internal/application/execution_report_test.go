@@ -351,18 +351,33 @@ func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
 			if err != nil || json.Unmarshal(raw, &run) != nil || !run.FinishedAt.Equal(report.Summary.Timing.FinishedAt) || run.Summary.Timing != report.Summary.Timing || run.Summary.ExecutionID != report.Summary.ExecutionID {
 				t.Fatal("different execution snapshots", err, run.Summary.Timing, report.Summary.Timing)
 			}
-			out.Reset()
-			args = []string{"audit", report.Summary.ExecutionID, "conflicts", "1", "--format=json", "--repo", g.Dir}
+			archive := filepath.Join(t.TempDir(), "quit.audit")
+			args = []string{"audit", report.Summary.ExecutionID, "export", "--repo", g.Dir, "--output", archive}
 			if code := cli.RunCLI(context.Background(), args, "test", streams, app); code != 0 {
 				t.Fatal(code, diagnostics.String())
 			}
-			var response struct {
-				Detail struct {
-					Final struct{ Status string } `json:"final_validation"`
+			for _, args := range [][]string{
+				{"audit", report.Summary.ExecutionID, "conflicts", "1", "--format=json", "--repo", g.Dir},
+				{"audit", "conflicts", "1", "--format=json", "--path", archive},
+			} {
+				out.Reset()
+				if code := cli.RunCLI(context.Background(), args, "test", streams, app); code != 0 {
+					t.Fatal(code, diagnostics.String())
 				}
-			}
-			if err := json.Unmarshal(out.Bytes(), &response); err != nil || response.Detail.Final.Status != string(report.FinalValidation) {
-				t.Fatal(err, out.String())
+				type validation struct{ Status string }
+				var response struct {
+					Detail struct {
+						Final   validation `json:"final_validation"`
+						Reviews []struct{ Validation validation }
+					}
+				}
+				want := "passed"
+				if check == "false" {
+					want = "failed"
+				}
+				if err := json.Unmarshal(out.Bytes(), &response); err != nil || response.Detail.Final.Status != string(report.FinalValidation) || len(response.Detail.Reviews) != 1 || response.Detail.Reviews[0].Validation.Status != want {
+					t.Fatal(err, out.String())
+				}
 			}
 			counts := report.Summary.Validation
 			if report.FinalValidation != "not_reached" || report.Summary.Outcome.Status != "interrupted" || counts.Executions != 1 ||

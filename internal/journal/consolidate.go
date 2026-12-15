@@ -112,7 +112,7 @@ func (l *AppendLog) record(v any) (RecordRange, error) {
 
 var sessionName = regexp.MustCompile(`^agent-[0-9a-f]{32}$`)
 var proposalName = regexp.MustCompile(`^proposal-[0-9]{4,}$`)
-var extraEvidence = regexp.MustCompile(`^(stdout|stderr|tool-results\.jsonl|validation\.(stdout|stderr)|worktree\.diff|file-[0-9]+\.(txt|diff)|resolution-[0-9]+\.diff)$`)
+var extraEvidence = regexp.MustCompile(`^(stdout|stderr|tool-results\.jsonl|validation\.(stdout|stderr|json)|worktree\.diff|file-[0-9]+\.(txt|diff)|resolution-[0-9]+\.diff)$`)
 
 func (l *RunLogs) storeBlob(src *Journal, name string, sum [32]byte) error {
 	if l.blobs == nil {

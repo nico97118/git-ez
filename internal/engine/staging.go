@@ -32,6 +32,9 @@ func (r *admittedStop) applyApproved(a *proposalAttempt, files []fileEvidence) e
 	if err := r.verify(); err != nil {
 		return err
 	}
+	if err := a.VerifyDecision(a.capture.hashes["decision.json"].Hash); err != nil {
+		return err
+	}
 	if err := verifyReviewEvidence(a.Artifacts, a.capture.hashes); err != nil {
 		return err
 	}

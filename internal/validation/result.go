@@ -28,8 +28,8 @@ type Result struct {
 	ReturnCode             *int     `json:"returncode,omitempty"`
 	StdoutAvailable        bool     `json:"stdout_available"`
 	StderrAvailable        bool     `json:"stderr_available"`
-	StdoutPreview          string   `json:"stdout_preview"`
-	StderrPreview          string   `json:"stderr_preview"`
+	StdoutPreview          string   `json:"stdout_preview,omitempty"`
+	StderrPreview          string   `json:"stderr_preview,omitempty"`
 	StdoutPreviewTruncated bool     `json:"stdout_preview_truncated"`
 	StderrPreviewTruncated bool     `json:"stderr_preview_truncated"`
 	StdoutTruncated        bool     `json:"stdout_truncated"`
@@ -57,3 +57,13 @@ func (v *Result) Failed() bool {
 	}
 	return false
 }
+
+// Diagnostic is the filtered check message and, for an automatic retry, the
+// instruction sent with it. Keep the two parts together without copying the
+// message into the next review or reconstructing it from process output.
+type Diagnostic struct {
+	Instruction string `json:"instruction,omitempty"`
+	Message     string `json:"message"`
+}
+
+func (d Diagnostic) Feedback() string { return d.Instruction + d.Message }

@@ -261,7 +261,7 @@ func TestMalformedFileCollectionIsExplicit(t *testing.T) {
 
 func TestRequireCurrentLayout(t *testing.T) {
 	_, j := fixture(t)
-	for _, layout := range []any{nil, "other"} {
+	for _, layout := range []any{nil, "jsonl-v1", "other"} {
 		if layout == nil {
 			delete(j.View, "layout")
 		} else {

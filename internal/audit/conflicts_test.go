@@ -17,6 +17,52 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 )
 
+func TestReviewHistoryVerifiesDiagnosticsAndScopesFeedback(t *testing.T) {
+	root, err := os.OpenRoot(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := root.Mkdir("proposal-0001", 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte(`{"instruction":"try again: ","message":"` + strings.Repeat("x", 20000) + `"}`)
+	item := fields{"stop_id": "one", "id": "first", "artifacts": "proposal-0001", "diagnostic_sha256": fmt.Sprintf("%x", sha256.Sum256(raw))}
+	read := func(h reviewHistory, stop string) fields {
+		return h.messages(evidenceGroup{item: fields{"stop_id": stop, "feedback_from_review_id": "first"}})
+	}
+	for _, valid := range []bool{true, false} {
+		if !valid {
+			raw[len(raw)-3] = 'y'
+		}
+		if err := root.WriteFile("proposal-0001/validation.json", raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		h := reviewHistory{}
+		current := h.messages(group(root, item, "proposals.jsonl"))
+		next := read(h, "one")
+		if valid {
+			if current["validation_diagnostic"] != strings.Repeat("x", 20000) || next["feedback"] != "try again: "+strings.Repeat("x", 20000) {
+				t.Fatal("missing verified diagnostic")
+			}
+		} else if current["diagnostic_unavailable"] != true || next["feedback"] != nil || next["feedback_incomplete"] != true {
+			t.Fatal("damaged diagnostic was trusted")
+		}
+		if read(h, "other")["feedback"] != nil {
+			t.Fatal("feedback leaked between stops")
+		}
+	}
+	h := reviewHistory{preview: true}
+	long := strings.Repeat("x", 16383) + "é"
+	if small := h.retry(long, fields{"diagnostics_incomplete": true}); small["feedback"] != long[:16383] || small["feedback_truncated"] != true || small["feedback_incomplete"] != true {
+		t.Fatal("invalid diagnostic preview")
+	}
+	h.messages(evidenceGroup{item: fields{"id": "first", "stop_id": "one", "user_feedback": long}})
+	if got := read(h, "one"); got["feedback"] != long {
+		t.Fatal(got)
+	}
+}
+
 func TestConflictViewIsolatesStopsAndWithholdsDamagedData(t *testing.T) {
 	dir := t.TempDir()
 	if err := os.Mkdir(filepath.Join(dir, "conflicts"), 0700); err != nil {
@@ -25,12 +71,13 @@ func TestConflictViewIsolatesStopsAndWithholdsDamagedData(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, "conflicts", "conflict-0002.diff"), []byte("altered patch"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	// An old edited review may include a stale model decision. Neither renderer
-	// should attribute it to the new revision or include the other stop.
-	manifest := `{"layout":"jsonl-v1","schema_version":4,"id":"example","created_at":"2026-01-01","operation":"rebase","branch":"main","status":"succeeded","integrated":true,
+	// Neither renderer should attribute unverified scores to a human edit
+	// or include the other stop.
+	manifest := `{"layout":"jsonl-v2","schema_version":4,"id":"example","created_at":"2026-01-01","operation":"rebase","branch":"main","status":"succeeded","integrated":true,
  "conflicts":[{"id":"a","stop_id":"first","number":1,"path":"same"},{"id":"b","stop_id":"second","number":2,"path":"same","evidence":{"file":"conflicts/conflict-0002.diff","sha256":"wrong"}}],
- "reviews":[{"id":"r1","stop_id":"first","conflict_ids":["a"],"resolution":{"rationale":"unrelated","confidence":1}},
- {"id":"r2","stop_id":"second","conflict_ids":["b"],"origin":"user_edit","resolution":{"rationale":"stale","confidence":0.95}}]}`
+ "reviews":[{"id":"r1","stop_id":"first","conflict_ids":["a"],"user_feedback":"unrelated"},
+ {"id":"r2","stop_id":"second","conflict_ids":["b"],"origin":"user_edit","inherited_paths":["extra.txt"],"decision_sha256":"invalid",
+ "validation":{"status":"failed","returncode":7},"diagnostic_sha256":"missing"}]}`
 	if err := os.WriteFile(filepath.Join(dir, "run.json"), []byte(manifest), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -44,10 +91,17 @@ func TestConflictViewIsolatesStopsAndWithholdsDamagedData(t *testing.T) {
 				t.Fatal(out.String())
 			}
 		}
+		if !strings.Contains(out.String(), "extra.txt") || !strings.Contains(out.String(), "validation_diagnostic_unavailable") {
+			t.Fatal(out.String())
+		}
 		if machine {
 			var view conflictView
 			if err := json.Unmarshal(out.Bytes(), &view); err != nil || len(view.Diagnostics) == 0 || view.Detail.Patch != nil || len(view.Detail.Reviews) != 1 || view.Detail.Reviews[0]["assessment_status"] != "not_evaluated" {
 				t.Fatal(out.String(), err)
+			}
+			check := object(view.Detail.Reviews[0]["validation"])
+			if check["diagnostics_incomplete"] != true || check["status"] != "failed" || check["returncode"] != float64(7) {
+				t.Fatal("missing diagnostic changed the check result", check)
 			}
 		} else if !strings.Contains(out.String(), "unavailable") {
 			t.Fatal(out.String())
@@ -128,5 +182,31 @@ func TestMachineListUsesCompactFields(t *testing.T) {
 	}
 	if err := json.Unmarshal(out.Bytes(), &data); err != nil || data.Version != 1 || len(data.Runs) != 1 || data.Runs[0]["conflict_count"] != float64(1) || data.Runs[0]["has_journal"] != true || strings.Contains(out.String(), "private.txt") {
 		t.Fatal(out.String(), err)
+	}
+}
+
+func TestLinkedDecisionRejectsTampering(t *testing.T) {
+	dir := t.TempDir()
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer root.Close()
+	if err := root.Mkdir("proposal-0001", 0700); err != nil {
+		t.Fatal(err)
+	}
+	raw := []byte(`{"confidence":0.91}`)
+	linked := fields{"artifacts": "proposal-0001", "decision_sha256": fmt.Sprintf("%x", sha256.Sum256(raw))}
+	for _, valid := range []bool{true, false} {
+		if !valid {
+			raw = []byte(`{"confidence":1}`)
+		}
+		if err := root.WriteFile("proposal-0001/decision.json", raw, 0600); err != nil {
+			t.Fatal(err)
+		}
+		d, err := group(root, linked, "proposals.jsonl").decision()
+		if valid && (err != nil || fmt.Sprint(d["confidence"]) != "0.91") || !valid && (err == nil || d != nil) {
+			t.Fatal(valid, d, err)
+		}
 	}
 }

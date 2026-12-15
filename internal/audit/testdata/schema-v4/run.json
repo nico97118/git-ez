@@ -38,10 +38,6 @@
         "1c97688ec2424137831b5868ec1497f0"
       ],
       "artifacts": "proposal-0001",
-      "resolution": {
-        "rationale": "Preserve both intentions <redacted>",
-        "confidence": 0.95
-      },
       "validation": {
         "command": [
           "test-command"
@@ -49,14 +45,14 @@
         "status": "passed",
         "returncode": 0
       },
-      "feedback": "Keep both intents",
       "id": "67f9b125cf8e400bb2d4e53e76ac3188",
       "session": "agent-reference",
       "record": {
         "offset": 0,
-        "length": 266,
-        "sha256": "34b4c1f8b097298dd4f1afaebe9df10d7ca1089e9063f3cf7c59365ce3129389"
-      }
+        "length": 362,
+        "sha256": "9a6b671737d9e633f43851bfa081825d3611a41ab368f6edac3024a840c87c8d"
+      },
+      "decision_sha256": "7bf3e48ef316807294304c677f89e5bbc60891f0a068c04c47322a3efb387967"
     }
   ],
   "sessions": [
@@ -90,5 +86,5 @@
   "result_oid": "3333333333333333333333333333333333333333",
   "finished_at": "2026-11-26T08:10:00.494823+00:00",
   "audit_errors": [],
-  "layout": "jsonl-v1"
+  "layout": "jsonl-v2"
 }

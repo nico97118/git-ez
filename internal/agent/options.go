@@ -15,55 +15,47 @@ func nativeValue(key string, value any) (any, error) {
 	if value == nil {
 		return nil, nil
 	}
-	ints := strings.Fields("mirostat num_ctx num_gpu num_thread num_predict repeat_last_n seed top_k top_logprobs")
-	floats := strings.Fields("mirostat_eta mirostat_tau repeat_penalty temperature tfs_z top_p")
-	for _, k := range ints {
-		if k == key {
-			if n, ok := number(value); ok {
+	switch key {
+	case "mirostat", "num_ctx", "num_gpu", "num_thread", "num_predict", "repeat_last_n", "seed", "top_k", "top_logprobs":
+		if n, ok := number(value); ok {
+			return n, nil
+		}
+		if b, ok := value.(bool); ok {
+			if b {
+				return 1, nil
+			}
+			return 0, nil
+		}
+		if text, ok := value.(string); ok {
+			n, e := strconv.Atoi(strings.TrimSpace(text))
+			if e == nil {
 				return n, nil
 			}
-			if b, ok := value.(bool); ok {
-				if b {
-					return 1, nil
-				}
-				return 0, nil
-			}
-			if text, ok := value.(string); ok {
-				n, e := strconv.Atoi(strings.TrimSpace(text))
-				if e == nil {
-					return n, nil
-				}
-			}
-			return nil, fail("Invalid Ollama integer option: " + key)
 		}
-	}
-	for _, k := range floats {
-		if k == key {
-			switch v := value.(type) {
-			case json.Number:
-				n, e := v.Float64()
-				if e == nil {
-					return n, nil
-				}
-			case float64:
-				return v, nil
-			case int:
-				return float64(v), nil
-			case bool:
-				if v {
-					return float64(1), nil
-				}
-				return float64(0), nil
-			case string:
-				n, e := strconv.ParseFloat(strings.TrimSpace(v), 64)
-				if e == nil {
-					return n, nil
-				}
+		return nil, fail("Invalid Ollama integer option: " + key)
+	case "mirostat_eta", "mirostat_tau", "repeat_penalty", "temperature", "tfs_z", "top_p":
+		switch v := value.(type) {
+		case json.Number:
+			n, e := v.Float64()
+			if e == nil {
+				return n, nil
 			}
-			return nil, fail("Invalid Ollama numeric option: " + key)
+		case float64:
+			return v, nil
+		case int:
+			return float64(v), nil
+		case bool:
+			if v {
+				return float64(1), nil
+			}
+			return float64(0), nil
+		case string:
+			n, e := strconv.ParseFloat(strings.TrimSpace(v), 64)
+			if e == nil {
+				return n, nil
+			}
 		}
-	}
-	switch key {
+		return nil, fail("Invalid Ollama numeric option: " + key)
 	case "reasoning":
 		switch value.(type) {
 		case bool, string:
@@ -139,5 +131,3 @@ func boolValue(value any) (any, error) {
 	}
 	return nil, fmt.Errorf("Invalid boolean provider option")
 }
-
-var localOption = map[string]bool{"name": true, "cache": true, "verbose": true, "tags": true, "metadata": true, "custom_get_token_ids": true, "rate_limiter": true, "disable_streaming": true, "output_version": true}

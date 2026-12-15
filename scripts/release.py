@@ -132,7 +132,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-release-') as temporary:
     evidence = temporary / 'metadata'
     evidence.mkdir()
     # Build the selected tree, independently of unrelated working-tree changes.
-    subprocess.run(['python3', str(source / 'scripts/build.py'), '--go', a.go, '--output', str(builds), '--evidence', str(evidence / 'builds.json'), '--version', version], cwd=source, env=env, check=True)
+    subprocess.run(['python3', str(source / 'scripts/build.py'), '--go', a.go, '--output', str(builds), '--version', version], cwd=source, env=env, check=True)
     subprocess.run(['python3', str(source / 'scripts/inventory.py'), '--go', a.go, '--builds', str(builds), '--evidence', str(evidence), '--version', version], cwd=source, env=env, check=True)
     dump(evidence / 'dependencies.json', graph)
     dump(evidence / 'provenance.json', provenance)

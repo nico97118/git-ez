@@ -879,3 +879,37 @@ func TestDecisionWriteFailurePreservesResolverError(t *testing.T) {
 		})
 	}
 }
+
+func TestRevisionIdentifiesInheritedAdditions(t *testing.T) {
+	for _, answer := range []string{"a", "q"} {
+		t.Run("answer="+answer, func(t *testing.T) {
+			g, f := fixture(t)
+			calls := 0
+			rr := resolverFunc(func(ctx context.Context, s resolver.Stop) (resolver.Decision, error) {
+				calls++
+				if calls == 1 {
+					testutil.Write(t, g, "from-first.txt", "only created in the rejected attempt\n")
+				}
+				return f.Resolve(ctx, s)
+			})
+			en := newEngine(t, g, rr)
+			var out bytes.Buffer
+			en.Err = &out
+			en.In = strings.NewReader("r\ntry again\n" + answer + "\n")
+			result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
+			if (err == nil) != (answer == "a") || result.Integrated != (answer == "a") || !strings.Contains(out.String(), "[unchanged from rejected proposal]") || strings.Contains(out.String(), "Include unchanged files") {
+				t.Fatal(result, err, out.String())
+			}
+			if raw, err := os.ReadFile(filepath.Join(g.Dir, "from-first.txt")); err != nil || string(raw) != "only created in the rejected attempt\n" {
+				t.Fatal("lost file", err)
+			}
+			if got := testutil.Must(t, g, "ls-files", "--", "from-first.txt"); (got == "from-first.txt") != (answer == "a") {
+				t.Fatal(got)
+			}
+			second := view(t, result)["reviews"].([]any)[1].(map[string]any)
+			if second["inherited_paths"].([]any)[0] != "from-first.txt" {
+				t.Fatal(second)
+			}
+		})
+	}
+}

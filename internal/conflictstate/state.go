@@ -226,6 +226,13 @@ func (s *State) inspect(path string) (saved, error) {
 func equal(a, b saved) bool {
 	return a.Missing == b.Missing && a.Mode == b.Mode && a.OID == b.OID && a.Link == b.Link
 }
+
+// RestoresFile reports whether revision restores this path from the snapshot.
+func (s *State) RestoresFile(path string) bool {
+	_, ok := s.files[path]
+	return ok
+}
+
 func (s *State) Changed() ([]string, error) {
 	out := []string{}
 	for name, old := range s.files {

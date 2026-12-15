@@ -86,6 +86,7 @@ type LineChanges struct {
 // ProposalFile describes a file in the captured proposal. Changes is nil
 // when line counts are unavailable.
 type ProposalFile struct {
+	Inherited       bool
 	Editable        bool
 	ConflictContext bool
 	Path            string
@@ -302,6 +303,9 @@ func formatProposalFile(file ProposalFile, color termstyle.Color) string {
 		added := color.Text(termstyle.Success, fmt.Sprintf("+%d", file.Changes.Added))
 		deleted := color.Text(termstyle.Failure, fmt.Sprintf("-%d", file.Changes.Deleted))
 		line += "  " + added + " " + deleted
+	}
+	if file.Inherited {
+		line += "  " + color.Text(termstyle.Warning, "[unchanged from rejected proposal]")
 	}
 	return line
 }

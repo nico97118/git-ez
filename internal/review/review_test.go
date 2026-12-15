@@ -27,11 +27,12 @@ func TestInspectionErrorsInPlainReview(t *testing.T) {
 		{"invalid evidence", failure.New(failure.Audit, "proposal evidence changed"), true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			for _, keys := range []string{"v\na\n", "c\na\n"} {
+			for _, keys := range []string{"v\na\n", "c\na\n", "l\na\n"} {
 				var output strings.Builder
 				show := func(context.Context, io.Writer, int) error { return tc.err }
 				action, _, err := Prompt(context.Background(), NewInput(strings.NewReader(keys)), &output, Proposal{
 					Inspect: show, InspectConflict: show,
+					InspectCheck: func(context.Context, io.Writer) error { return tc.err },
 				})
 				if tc.stop {
 					if action != "" || !errors.Is(err, tc.err) {
@@ -124,5 +125,13 @@ func TestProposalFileColorsLineChanges(t *testing.T) {
 	}
 	if got := formatProposalFile(file, false); got != "shipping.txt  +24 -24" {
 		t.Fatalf("unexpected plain file label: %q", got)
+	}
+}
+
+func TestUnavailableInspectionsKeepThePlainMenuOpen(t *testing.T) {
+	var out bytes.Buffer
+	action, _, err := Prompt(context.Background(), NewInput(strings.NewReader("v\nc\nl\nq\n")), &out, Proposal{})
+	if err != nil || action != string(ProposalStop) || strings.Count(out.String(), "Choose one of the displayed actions.") != 3 {
+		t.Fatal(action, err, out.String())
 	}
 }

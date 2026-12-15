@@ -414,7 +414,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e != nil {
 		return e
 	}
-	_, _, e = s.captureReview(&a.capture, child, decision, selected, evidence)
+	_, e = s.captureReview(a, selected, evidence)
 	if e != nil {
 		return e
 	}

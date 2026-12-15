@@ -3,7 +3,6 @@
 package engine
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"os"
@@ -12,10 +11,7 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/journal"
-	"github.com/nico97118/git-ez-go/internal/pager"
-	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
-	"github.com/nico97118/git-ez-go/internal/termstyle"
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
@@ -73,41 +69,6 @@ func (s *session) diagnosticWarning(v *validation.Result, stream string) {
 	}
 }
 
-func (s *session) showCheckLogs(ctx context.Context, out io.Writer, attempt *journal.Journal, command string, validation *validation.Result) error {
-	return pager.DisplayRendered(ctx, s.engine.Git, out, func(dst io.Writer, _ termstyle.Color) error {
-		if _, err := fmt.Fprintln(dst, "Check logs\n  Command: "+review.SafeText(command)); err != nil {
-			return err
-		}
-		if code := validation.ReturnCode; code != nil {
-			if _, err := fmt.Fprintf(dst, "  Exit code: %d\n", *code); err != nil {
-				return err
-			}
-		}
-		for _, stream := range []string{"stdout", "stderr"} {
-			available, preview := validation.Stream(stream)
-			if available {
-				file, err := attempt.OpenEvidence("validation." + stream)
-				if err == nil {
-					_, err = fmt.Fprintln(dst, "\n"+stream)
-					if err == nil {
-						err = review.WriteSafe(dst, file)
-					}
-					file.Close()
-					if err != nil {
-						return err
-					}
-					continue
-				}
-			}
-
-			if _, err := fmt.Fprintf(dst, "\n%s (incomplete evidence)\n%s\n", stream, review.SafeText(preview)); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-}
-
 type proposalCheck struct {
 	evidence   *validation.Result
 	diagnostic string
@@ -119,8 +80,8 @@ func (s *session) checkProposal(a *proposalAttempt) (proposalCheck, error) {
 	if len(s.request.Validation) == 0 {
 		return check, nil
 	}
-	validation, validationErr := s.validate(a)
-	check.evidence = validation
+	result, validationErr := s.validate(a)
+	check.evidence = result
 	if cleanupUncertain(validationErr) {
 		return check, validationErr
 	}
@@ -136,7 +97,7 @@ func (s *session) checkProposal(a *proposalAttempt) (proposalCheck, error) {
 		for _, stream := range []string{"stdout", "stderr"} {
 			var raw []byte
 			var err error
-			available, preview := validation.Stream(stream)
+			available, preview := result.Stream(stream)
 			if available {
 				raw, err = a.Artifacts.Window("validation."+stream, 0, int64(s.engine.Config.ToolOutputBytes))
 			} else {

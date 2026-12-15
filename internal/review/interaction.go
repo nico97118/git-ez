@@ -35,6 +35,7 @@ const (
 
 // Interaction presents decisions while the engine owns their effects.
 type Interaction interface {
+	NeedsFileDiffs() bool
 	ReviewAnalysis(context.Context, io.Writer, *resolver.Analysis, func(string) string) (AnalysisDecision, string, error)
 	RequestArbitration(context.Context, io.Writer, resolver.ArbitrationRequest, func(string) string) (resolver.ArbitrationResponse, error)
 	ReviewProposal(context.Context, io.Writer, Proposal) (ProposalDecision, string, error)
@@ -86,6 +87,7 @@ func (i interaction) RequestArbitration(ctx context.Context, out io.Writer, requ
 }
 
 func (i interaction) ReviewProposal(ctx context.Context, out io.Writer, proposal Proposal) (ProposalDecision, string, error) {
+	proposal.Color = termstyle.For(out)
 	var action, feedback string
 	var err error
 	if input, rich := i.input.(richInput); rich && proposal.Inspect != nil {
@@ -97,4 +99,9 @@ func (i interaction) ReviewProposal(ctx context.Context, out io.Writer, proposal
 		return ProposalStop, "", nil
 	}
 	return ProposalDecision(action), feedback, err
+}
+
+func (i interaction) NeedsFileDiffs() bool {
+	_, rich := i.input.(richInput)
+	return rich
 }

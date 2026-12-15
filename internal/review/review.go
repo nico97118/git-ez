@@ -87,6 +87,7 @@ type LineChanges struct {
 // ProposalFile describes a file in the captured proposal. Changes is nil
 // when line counts are unavailable.
 type ProposalFile struct {
+	Artifact, Diff  string
 	Inherited       bool
 	Editable        bool
 	ConflictContext bool
@@ -115,17 +116,6 @@ type Proposal struct {
 	Color             termstyle.Color
 }
 
-func (p Proposal) checkPreview() string {
-	if !p.Check.Failed() {
-		return ""
-	}
-	preview := strings.TrimSpace(strings.TrimSpace(p.Check.StderrPreview) + "\n" + strings.TrimSpace(p.Check.StdoutPreview))
-	if code := p.Check.ReturnCode; preview == "" && (code == nil || *code < 0) {
-		preview, _, _ = strings.Cut(p.Diagnostic, "\n")
-	}
-	return preview
-}
-
 func (p Proposal) acceptLabel() string {
 	label := "Accept proposal"
 	if p.StageOnly {
@@ -149,6 +139,8 @@ func (i *Input) choose(ctx context.Context, out io.Writer, label, menu string, _
 func formatMenu(color termstyle.Color, menu string) string {
 	return "\n" + color.Text(termstyle.Heading, "How should git-ez proceed?") + "\n" + menu + "\n"
 }
+
+const invalidChoice = "Choose one of the displayed actions."
 
 func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (action, feedback string, err error) {
 	if out == nil {
@@ -199,26 +191,11 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 		case "a", "accept":
 			return string(ProposalAccept), "", nil
 		case "v", "view diff":
-			if p.Inspect != nil {
-				if err = reportInspectionError(ctx, out, "proposal diff", p.Inspect(ctx, out, -1)); err != nil {
-					return
-				}
-				continue
-			}
+			err = p.inspect(ctx, out, inspectDiff, -1)
 		case "c", "view conflict":
-			if p.InspectConflict != nil {
-				if err = reportInspectionError(ctx, out, "Git conflict context", p.InspectConflict(ctx, out, -1)); err != nil {
-					return
-				}
-				continue
-			}
+			err = p.inspect(ctx, out, inspectConflict, -1)
 		case "l", "check logs":
-			if p.InspectCheck != nil {
-				if err = reportInspectionError(ctx, out, "check logs", p.InspectCheck(ctx, out)); err != nil {
-					return
-				}
-				continue
-			}
+			err = p.inspect(ctx, out, inspectCheck, -1)
 		case "q", "quit", "s", "stop":
 			return string(ProposalStop), "", nil
 		case "r", "revise", "retry", "reject":
@@ -229,12 +206,11 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 			if feedback != "" {
 				return string(ProposalRevise), feedback, nil
 			}
-			if err = display("Enter feedback to request a revision."); err != nil {
-				return
-			}
-			continue
+			err = display("Enter feedback to request a revision.")
+		default:
+			err = display(invalidChoice)
 		}
-		if err = display("Choose one of the displayed actions."); err != nil {
+		if err != nil {
 			return
 		}
 	}
@@ -247,8 +223,21 @@ func plainProposalMenu(inspection []string, actions string) string {
 	return "\n" + actions + "\n"
 }
 
-// reportInspectionError allows another menu choice after a display failure.
-func reportInspectionError(ctx context.Context, out io.Writer, view string, err error) error {
+// Both menus allow another choice after a display failure, unless the
+// evidence is compromised, cleanup is uncertain or the user cancelled.
+func (p Proposal) inspect(ctx context.Context, out io.Writer, view ProposalDecision, index int) error {
+	var err error
+	switch {
+	case view == inspectDiff && p.Inspect != nil:
+		err = p.Inspect(ctx, out, index)
+	case view == inspectConflict && p.InspectConflict != nil:
+		err = p.InspectConflict(ctx, out, index)
+	case view == inspectCheck && p.InspectCheck != nil:
+		err = p.InspectCheck(ctx, out)
+	default:
+		_, err = fmt.Fprintln(out, invalidChoice)
+		return err
+	}
 	if err == nil {
 		return nil
 	}

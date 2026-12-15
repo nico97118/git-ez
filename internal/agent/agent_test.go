@@ -462,22 +462,24 @@ func TestContextWallRecoveryShrinksSmallWindows(t *testing.T) {
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	s := session{config: c}
-	s.setTrigger(s.compressionLimit(0))
+	r := newContextRecovery(c.ModelContextTokens, c.ModelMaxOutputTokens)
 	for _, want := range []int{3072, 1536} {
-		next := s.recoveryThreshold()
-		if next != want || s.compressionLimit(next) >= s.trigger() {
-			t.Fatal(next, s.trigger())
+		r.rejection.Store(&contextWallRejection{status: 400})
+		if _, retry := r.next(true); !retry || r.trigger != want {
+			t.Fatal(retry, r.trigger)
 		}
-		s.setTrigger(next)
 	}
-	s.noteInputTokens(1000)
-	if s.recoveryThreshold() != 500 {
-		t.Fatal("ignored observed input")
-	}
-	s.setTrigger(1)
-	if s.recoveryThreshold() != 0 {
-		t.Fatal("cannot shrink further")
+	for _, tc := range []struct {
+		last  int64
+		want  int
+		retry bool
+	}{{1000, 500, true}, {1, 6144, false}} {
+		r := newContextRecovery(c.ModelContextTokens, c.ModelMaxOutputTokens)
+		r.lastInput.Store(tc.last)
+		r.rejection.Store(&contextWallRejection{status: 400})
+		if _, retry := r.next(true); retry != tc.retry || r.trigger != tc.want {
+			t.Fatal(tc, retry, r.trigger)
+		}
 	}
 }
 
@@ -691,16 +693,16 @@ func TestCompressionUsesConfiguredContextAndOutputReservation(t *testing.T) {
 	c := config.Defaults()
 	c.ModelContextTokens = 64000
 	c.ModelMaxOutputTokens = 4000
-	s := session{config: c}
-	compression := s.compression(ai.NewModelRef("fixture", nil), 0)
+	s := newContextRecovery(c.ModelContextTokens, c.ModelMaxOutputTokens)
+	ref := ai.NewModelRef("fixture", nil)
+	compression := s.compression(ref)
 	if compression.MaxInputTokens != 60000 || compression.MaxMessages != 0 || compression.TruncateToolResponses != nil || compression.MaxToolResponseChars != 0 {
 		t.Fatalf("unexpected custom context policy: %+v", compression)
 	}
-	if lowered := s.compression(ai.NewModelRef("fixture", nil), 50000); lowered.MaxInputTokens != 50000 {
-		t.Fatalf("recovery threshold not applied: %+v", lowered)
-	}
-	if raised := s.compression(ai.NewModelRef("fixture", nil), 70000); raised.MaxInputTokens != 60000 {
-		t.Fatalf("declared window must bound the threshold: %+v", raised)
+	s.lastInput.Store(70000)
+	s.rejection.Store(&contextWallRejection{status: 400})
+	if _, retry := s.next(true); !retry || s.compression(ref).MaxInputTokens != 30000 {
+		t.Fatal("recovery must lower the trigger even above the declared window")
 	}
 }
 
@@ -833,5 +835,29 @@ func TestArbitrationStopsAndPreservesCurrentState(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestRecoveryConsumesOnlyRetriableRejections(t *testing.T) {
+	r := newContextRecovery(8192, 2048)
+	rejection := &contextWallRejection{status: 400}
+	r.rejection.Store(rejection)
+	if w, retry := r.next(false); w != rejection || retry || r.wallAttempts != 0 {
+		t.Fatal(w, retry)
+	}
+	if w, retry := r.next(true); w != nil || retry {
+		t.Fatal("stale rejection")
+	}
+	for i := 0; i < maxContextWallAttempts; i++ {
+		r.rejection.Store(rejection)
+		before := r.trigger
+		w, retry := r.next(true)
+		if w != rejection || !retry || r.trigger <= 0 || r.trigger >= before {
+			t.Fatal(w, retry)
+		}
+	}
+	r.rejection.Store(rejection)
+	if w, retry := r.next(true); w != rejection || retry {
+		t.Fatal("exhausted recovery", w, retry)
 	}
 }

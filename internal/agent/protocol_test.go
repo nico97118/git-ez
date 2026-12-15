@@ -26,6 +26,22 @@ func TestWireProtocolPreservesNumbersAndProviderIdentity(t *testing.T) {
 	}
 }
 
+func TestRequestBudgetRejectsWholeBatchesAndAllowsTerminalArbitration(t *testing.T) {
+	b := requestBudget{maxModels: 1, maxTools: 2}
+	if n, ok := b.reserveModel(); !ok || n != 1 {
+		t.Fatal(n, ok)
+	}
+	if _, ok := b.reserveModel(); ok || b.models() != 1 {
+		t.Fatal("model limit")
+	}
+	if !b.reserveTools(1, false) || b.reserveTools(2, false) || !b.canContinue() || !b.reserveTools(1, false) || b.canContinue() {
+		t.Fatal("tool batch admission")
+	}
+	if !b.reserveTools(1, true) || b.canContinue() || b.tools != 3 {
+		t.Fatal("terminal arbitration")
+	}
+}
+
 func TestNativeOptionsKeepLocalAndUnknownNullsOffTheWire(t *testing.T) {
 	c := config.Defaults()
 	c.RequestOptions = map[string]any{"tags": nil, "temperature": nil, "keep_alive": nil}

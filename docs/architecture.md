@@ -6,6 +6,13 @@ selection, locks, review, validation, staging, continuation and publication.
 `internal/resolver` is a framework-independent proposal boundary. A resolver
 investigates and proposes edits; it cannot own Git lifecycle.
 
+The application supplies a resolver factory. The engine creates the resolver
+on the first assisted stop using the effective configuration for the run.
+Analysis and subsequent revisions share that resolver. Native continuation
+can complete without constructing a model adapter. Each execution owns its
+configuration. A late load for an existing conflict cannot change the
+configuration of a later invocation.
+
 The integration commands and `git ez resolve` share proposal generation,
 review, evidence checks and staging. Integrations establish a native conflict
 stop and verify continuation. Manual resolution admits an existing unmerged

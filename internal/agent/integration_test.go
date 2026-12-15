@@ -5,11 +5,13 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"github.com/nico97118/git-ez-go/internal/config"
 	"io"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/nico97118/git-ez-go/internal/engine"
@@ -352,5 +354,44 @@ func TestAgentSessionLinkPrecedesModelRequest(t *testing.T) {
 	}
 	if len(updates) != 2 || updates[0].Status != "running" || updates[0].ModelCalls != 0 || updates[1].Status != "resolved" || updates[1].ModelCalls != 3 || updates[0].Directory != updates[1].Directory {
 		t.Fatal("session lifecycle not inspectable", updates)
+	}
+}
+
+type configChangeReader struct {
+	once   sync.Once
+	change func()
+	input  io.Reader
+}
+
+func (r *configChangeReader) Read(b []byte) (int, error) { r.once.Do(r.change); return r.input.Read(b) }
+func TestResolveUsesAdmittedModelAcrossAnalysisAndReview(t *testing.T) {
+	c, g, f, close := setup(t, "openai", submitAnalysis(""), read("file.txt"), write("file.txt", "combined\n"), finish(.95))
+	defer close()
+	testutil.Must(t, g, "config", "ez.model", "model-a")
+	testutil.Must(t, g, "config", "ez.apiKey", "fixture-only")
+	testutil.Must(t, g, "config", "ez.endpoint", c.Endpoint)
+	en, err := engine.New(context.Background(), g, config.Defaults(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	en.NewResolver = func(c config.Config) resolver.Resolver { return New(c) }
+	en.In = &configChangeReader{change: func() { testutil.Must(t, g, "config", "ez.model", "model-b") }, input: strings.NewReader("\na\n")}
+	r, err := en.Run(context.Background(), engine.Request{Operation: "resolve", Interactive: true})
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	var models []any
+	for _, req := range f.requests {
+		models = append(models, req["model"])
+	}
+	if en.Config.Model != "" {
+		t.Fatal("run changed reusable engine configuration", en.Config.Model)
+	}
+	if err != nil || r.Status != "succeeded" || len(models) != 4 {
+		t.Fatal(r, err, models)
+	}
+	for _, model := range models {
+		if model != "model-a" {
+			t.Fatal("configuration drift", models)
+		}
 	}
 }

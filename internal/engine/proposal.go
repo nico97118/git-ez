@@ -202,7 +202,6 @@ func (s *session) verifyNoConflicts() error {
 
 func cleanupUncertain(err error) bool { return failure.IsKind(err, failure.Cleanup) }
 func (s *session) resolve(stages git.Conflicts, round int) (err error) {
-	s.engine.Report.SetSecret(s.engine.Config.ResolvedAPIKey(s.lookupEnv))
 	started := time.Now()
 	s.result.ConflictSets++
 	s.result.ConflictFiles += len(stages)
@@ -309,7 +308,10 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		}
 		conflicts = append(conflicts, c)
 	}
-	if s.engine.Resolver == nil {
+	if s.resolver == nil && s.engine.NewResolver != nil {
+		s.resolver = s.engine.NewResolver(s.engine.Config)
+	}
+	if s.resolver == nil {
 		return stopped("No resolver is configured in this native-engine build; use native Git to resolve and continue")
 	}
 	if e = s.journal.Promote(); e != nil {

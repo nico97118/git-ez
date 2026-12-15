@@ -114,7 +114,7 @@ func (r *interactiveReview) analyze(stopID string, round int) error {
 		}
 		return answer, err
 	}
-	if analyzer, ok := s.engine.Resolver.(resolver.Analyzer); ok {
+	if analyzer, ok := s.resolver.(resolver.Analyzer); ok {
 		verifyAnalysis := func() error {
 			if err := verify(); err != nil {
 				return err

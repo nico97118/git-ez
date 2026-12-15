@@ -286,14 +286,7 @@ func (s *session) continueNative() (Result, error) {
 	s.before = previous.Before
 	s.target.OID = previous.Onto
 	s.request.Target = previous.Onto
-	if s.engine.Config.Model == "" {
-		c, configErr := config.Load(s.ctx, g)
-		if configErr != nil {
-			return s.result, configErr
-		}
-		s.engine.Config = c
-	}
-	if e = s.engine.Config.Validate(); e != nil {
+	if e = s.loadAssistance(); e != nil {
 		return s.result, e
 	}
 	if e = s.startJournal(); e != nil {

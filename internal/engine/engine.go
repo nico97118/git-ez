@@ -58,10 +58,15 @@ type Engine struct {
 	Git      git.Client
 	Config   config.Config
 	Resolver resolver.Resolver
+	// NewResolver binds the effective configuration only when assistance is needed.
+	NewResolver func(config.Config) resolver.Resolver
+	// OnConfig shares the admitted configuration with the application for redaction.
+	OnConfig func(config.Config)
 	In       io.Reader
 	Out, Err io.Writer
 }
 type session struct {
+	resolver       resolver.Resolver
 	logs           *journal.RunLogs
 	patches        *journal.Journal
 	engine         *Engine
@@ -91,7 +96,9 @@ func New(ctx context.Context, g git.Client, c config.Config, r resolver.Resolver
 }
 func bad(message string) error     { return failure.New(failure.Precondition, message) }
 func stopped(message string) error { return failure.New(failure.Execution, message) }
-func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) {
+
+// Run owns a copy so a late configuration load never affects another run.
+func (e Engine) Run(ctx context.Context, q Request) (result Result, err error) {
 	var s *session
 	var executionLock *locking.Lock
 	defer func() {
@@ -169,7 +176,7 @@ func (e *Engine) Run(ctx context.Context, q Request) (result Result, err error) 
 	metrics := journal.ExecutionFrom(ctx)
 	metrics.Summary.GitVersion = &gitVersion
 	metrics.Summary.Operation = journal.OperationSummary{Type: q.Operation, Continuation: q.Continue, Interactive: q.Interactive}
-	s = &session{engine: e, request: q, ctx: ctx}
+	s = &session{engine: &e, resolver: e.Resolver, request: q, ctx: ctx}
 	if q.Continue {
 		return s.continueNative()
 	}
@@ -352,7 +359,22 @@ func (s *session) verifyPins() error {
 	}
 	return nil
 }
+func (s *session) loadAssistance() error {
+	if s.engine.Config.Model == "" {
+		c, err := config.Load(s.ctx, s.engine.Git)
+		if err != nil {
+			return err
+		}
+		s.engine.Config = c
+	}
+	return s.engine.Config.Validate()
+}
+
 func (s *session) startJournal() error {
+	if s.engine.OnConfig != nil {
+		s.engine.OnConfig(s.engine.Config)
+	}
+	s.engine.Report.SetSecret(s.engine.Config.ResolvedAPIKey(s.lookupEnv))
 	gitdir, e := s.engine.Git.GitDir(s.ctx)
 	if e != nil {
 		return e
@@ -550,7 +572,6 @@ func (s *session) validate(proposal bool) (string, error) {
 	}
 	stdout := newDiagnostic(s.journal, "validation.stdout")
 	stderr := newDiagnostic(s.journal, "validation.stderr")
-	s.engine.Report.SetSecret(s.engine.Config.ResolvedAPIKey(s.lookupEnv))
 	command := s.validationCommand()
 	s.engine.Report.Detail("  Running: %s", command)
 	stopProgress := s.engine.Report.Begin(s.ctx, "Check in progress")

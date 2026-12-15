@@ -6,7 +6,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/conflictstate"
 )
 
@@ -57,13 +56,7 @@ func (s *session) resolveExisting() (Result, error) {
 	}
 	s.manual = &manualStop{head: head, symbolic: symbolic, control: control}
 
-	if s.engine.Config.Model == "" {
-		s.engine.Config, err = config.Load(s.ctx, g)
-		if err != nil {
-			return s.result, err
-		}
-	}
-	if err = s.engine.Config.Validate(); err != nil {
+	if err = s.loadAssistance(); err != nil {
 		return s.result, err
 	}
 	if err = s.startJournal(); err != nil {

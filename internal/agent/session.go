@@ -125,13 +125,6 @@ func (a *Adapter) Analyze(ctx context.Context, stop resolver.Stop) (analysis res
 }
 
 func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolver.Analysis) (decision resolver.Decision, err error) {
-	if a.Config.Model == "" {
-		c, e := config.Load(ctx, git.Client{Dir: stop.Worktree, Env: environmentFor(stop)})
-		if e != nil {
-			return decision, e
-		}
-		return (&Adapter{Config: c, Report: a.Report}).run(ctx, stop, analysis)
-	}
 	if err = a.Config.Validate(); err != nil {
 		return decision, err
 	}

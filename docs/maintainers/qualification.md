@@ -225,6 +225,8 @@ as documented in [terminal behavior](../usage.md).
   incoming branch at an unrelated text conflict in both resolution modes.
   If the nested checkout changes during review,
   stop and leave the nested changes available for manual recovery.
+- Change the repository model during interactive review. Analysis and all
+  revisions must use the model admitted for this invocation.
 - A successful HTTP response must fit the 16 MiB decoded body limit. Test the
   exact boundary and one byte over with a compressed local provider fixture.
 

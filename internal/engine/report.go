@@ -24,7 +24,7 @@ func (s *session) resolveAttempt(stop resolver.Stop, attempt int) (resolver.Deci
 		arbitrationErr = err
 		return response, err
 	}
-	decision, err := s.engine.Resolver.Resolve(s.ctx, stop)
+	decision, err := s.resolver.Resolve(s.ctx, stop)
 	if arbitrationErr != nil && !failure.IsKind(err, failure.Arbitration) && !failure.IsKind(err, failure.ArbitrationProtocol) {
 		return resolver.Decision{}, errors.Join(arbitrationErr, err)
 	}

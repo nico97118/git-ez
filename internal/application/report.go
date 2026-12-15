@@ -9,14 +9,16 @@ import (
 	"strings"
 
 	"github.com/nico97118/git-ez-go/internal/cli"
+	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r engine.Result, err error, report *terminal.Reporter, diagnostics io.Writer) {
+func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.Request, r engine.Result, err error, report *terminal.Reporter, diagnostics io.Writer) {
 	name := strings.ToUpper(q.Command[:1]) + q.Command[1:]
 	if err == nil {
 		if r.ResolverCalls == 0 {
@@ -68,6 +70,6 @@ func operationSummary(ctx context.Context, en *engine.Engine, q cli.Request, r e
 		report.Detail("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
 	}
 	if q.Command != "resolve" && q.Command != "stash-pop" && !r.Integrated && !failure.IsKind(err, failure.Cleanup) {
-		continuationHint(ctx, en.Git, en.Config, q, diagnostics)
+		continuationHint(ctx, g, c, q, diagnostics)
 	}
 }

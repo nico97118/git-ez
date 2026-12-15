@@ -206,15 +206,15 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 	}
 	report := terminal.New(streams.Err, level, c.ResolvedAPIKey(nil))
 	defer report.Stop()
-	selected := a.Resolver
-	if selected == nil {
-		adapter := agent.New(c)
-		adapter.Report = report
-		selected = adapter
-	}
-	en, e := engine.New(ctx, g, c, selected)
+	en, e := engine.New(ctx, g, c, a.Resolver)
 	if e != nil {
 		return 2, e
+	}
+	en.OnConfig = func(effective config.Config) { c = effective }
+	en.NewResolver = func(effective config.Config) resolver.Resolver {
+		adapter := agent.New(effective)
+		adapter.Report = report
+		return adapter
 	}
 	en.Report = report
 	en.In = streams.In
@@ -231,11 +231,10 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 	r, e := en.Run(ctx, engine.Request{Operation: q.Command, Target: target, Onto: q.Onto, Rebase: q.Rebase, Commit: q.Commit, MergeFF: q.MergeFF, RecordConflict: q.RecordConflict, Rerere: q.RerereAutoupdate, Validation: validation, Continue: q.Continue, Interactive: q.Interactive, UI: q.UI, Quiet: q.Quiet})
 	if execution != nil {
 		execution.result = r
-		execution.secret = en.Config.ResolvedAPIKey(nil)
+		execution.secret = c.ResolvedAPIKey(nil)
 	}
 	report.Stop()
-	report.SetSecret(en.Config.ResolvedAPIKey(nil))
-	operationSummary(ctx, en, q, r, e, report, streams.Err)
+	operationSummary(ctx, en.Git, c, q, r, e, report, streams.Err)
 
 	if e != nil {
 		return failure.ExitCode(e), e

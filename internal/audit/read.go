@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sort"
 	"strings"
 	"syscall"
@@ -37,6 +38,17 @@ func openRoot(path string) (*os.Root, error) {
 	absolute, e := filepath.Abs(path)
 	if e != nil {
 		return nil, e
+	}
+	// macOS exposes temporary directories through fixed system aliases.
+	// Normalize only their expected targets and still walk every component.
+	if runtime.GOOS == "darwin" {
+		first, _, _ := strings.Cut(strings.TrimPrefix(absolute, "/"), "/")
+		if first == "tmp" || first == "var" {
+			alias := "/" + first
+			if target, err := os.Readlink(alias); err == nil && (target == "private/"+first || target == "/private/"+first) {
+				absolute = "/private" + absolute
+			}
+		}
 	}
 	root, e := os.OpenRoot("/")
 	if e != nil {

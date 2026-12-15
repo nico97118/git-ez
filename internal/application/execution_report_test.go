@@ -8,8 +8,10 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"flag"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -23,6 +25,10 @@ import (
 )
 
 func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
+	// Concurrent invocations need independent process working directories.
+	if os.Getenv("GIT_EZ_TEST_HANDOFF") == "1" {
+		os.Exit(cli.RunCLI(t.Context(), flag.Args(), "test", cli.Streams{Out: os.Stdout, Err: os.Stderr}, application.Application{Version: "test"}))
+	}
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	g := testutil.Repo(t)
@@ -42,14 +48,19 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 		readErr     error
 	}
 	run := func(dir, file string, fail bool) invocation {
-		args := []string{"merge", "feature", "--repo", dir, "--run-id-file", file}
+		args := []string{"-test.run=^TestExecutionReportHandoffAcrossLinkedWorktrees$", "--", "merge", "feature", "--run-id-file", file}
 		if fail {
 			args = append(args, "--check", "false")
 		}
-		var out, diagnostics bytes.Buffer
-		code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+		cmd := exec.CommandContext(t.Context(), os.Args[0], args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_EZ_TEST_HANDOFF=1")
+		output, err := cmd.CombinedOutput()
+		if err != nil && cmd.ProcessState == nil {
+			return invocation{code: -1, readErr: err}
+		}
 		data, err := os.ReadFile(file)
-		return invocation{code, strings.TrimSpace(string(data)), diagnostics.String(), err}
+		return invocation{cmd.ProcessState.ExitCode(), strings.TrimSpace(string(data)), string(output), err}
 	}
 	first := filepath.Join(t.TempDir(), "first")
 	second := filepath.Join(t.TempDir(), "second")
@@ -69,7 +80,8 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 		{g.Dir, "", a.id, "not_requested", a.code},
 		{linked, "--latest", b.id, "failed", b.code},
 	} {
-		report := readExecutionReport(t, app, tc.dir, tc.selector)
+		t.Chdir(tc.dir)
+		report := readExecutionReport(t, app, tc.selector)
 		usage := report.Summary.LLM.Usage["total_tokens"]
 		if report.SchemaVersion != 1 || report.Summary.ExecutionID != tc.id || report.Summary.Outcome.ExitCode != tc.code ||
 			!report.Summary.Outcome.IntegrationCompleted || report.AuditPath != nil ||
@@ -81,20 +93,23 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	}
 	var out, diagnostics bytes.Buffer
 	streams := cli.Streams{Out: &out, Err: &diagnostics}
-	if code := cli.RunCLI(context.Background(), []string{"audit", a.id, "show", "--repo", linked, "--format=json"}, "test", streams, app); code == 0 {
+	t.Chdir(linked)
+	if code := cli.RunCLI(context.Background(), []string{"audit", a.id, "show", "--format=json"}, "test", streams, app); code == 0 {
 		t.Fatal("foreign report was accessible", out.String())
 	}
 	out.Reset()
 	diagnostics.Reset()
-	if code := cli.RunCLI(context.Background(), []string{"audit", "list", "--repo", linked}, "test", streams, app); code != 0 ||
+	if code := cli.RunCLI(context.Background(), []string{"audit", "list"}, "test", streams, app); code != 0 ||
 		!strings.Contains(out.String(), b.id) || strings.Contains(out.String(), a.id) {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
 	out.Reset()
 	diagnostics.Reset()
 	moved := filepath.Join(t.TempDir(), "moved")
+	t.Chdir(g.Dir)
 	testutil.Must(t, g, "worktree", "move", linked, moved)
-	if code := cli.RunCLI(context.Background(), []string{"audit", "--repo", moved}, "test", streams, app); code != 0 || !strings.Contains(out.String(), b.id) {
+	t.Chdir(moved)
+	if code := cli.RunCLI(context.Background(), []string{"audit"}, "test", streams, app); code != 0 || !strings.Contains(out.String(), b.id) {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
 	// Reusing a path must neither replace its ID nor start another integration.
@@ -109,11 +124,12 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	}
 	out.Reset()
 	diagnostics.Reset()
-	if code := cli.RunCLI(context.Background(), []string{"audit", a.id, "inspect", "--repo", g.Dir}, "test", streams, app); code == 0 ||
+	t.Chdir(g.Dir)
+	if code := cli.RunCLI(context.Background(), []string{"audit", a.id, "inspect"}, "test", streams, app); code == 0 ||
 		!strings.Contains(diagnostics.String(), "No assistance journal was recorded") {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
-	archived := roundTripAuditArchive(t, app, g.Dir, a.id, false)
+	archived := roundTripAuditArchive(t, app, a.id, false)
 	if archived.AuditPath != nil || archived.Summary.Outcome.ExitCode != a.code {
 		t.Fatalf("%+v", archived)
 	}
@@ -133,16 +149,17 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	app := application.Application{Version: "test", Resolver: fake}
 	file := filepath.Join(t.TempDir(), "run-id")
 	var out, diagnostics bytes.Buffer
-	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--repo", linked, "-y", "--run-id-file", file}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+	t.Chdir(linked)
+	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "-y", "--run-id-file", file}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
 	raw, err := os.ReadFile(file)
 	if code != 0 || err != nil {
 		t.Fatal(code, err, diagnostics.String())
 	}
 	id := strings.TrimSpace(string(raw))
-	report := readExecutionReport(t, app, linked, id)
+	report := readExecutionReport(t, app, id)
 	if report.AuditPath == nil || *report.AuditPath != filepath.Join(gitdir, "ez", "audits", id, "evidence.audit") ||
 		report.Summary.Conflicts.Encountered != 1 || report.Summary.Conflicts.ResolvedByLLM != 1 ||
-		!strings.Contains(diagnostics.String(), "View audit: git ez audit "+id+" show --repo '"+linked+"'") {
+		!strings.Contains(diagnostics.String(), "View audit: git ez audit "+id+" show\n") {
 		t.Fatalf("%+v\n%s", report, diagnostics.String())
 	}
 	if _, err := os.Stat(*report.AuditPath); err != nil {
@@ -161,7 +178,6 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 		out.Reset()
 		diagnostics.Reset()
 		args := append([]string{"audit"}, tc.args...)
-		args = append(args, "--repo", linked)
 		code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
 		if code != 0 || !strings.Contains(out.String(), id) ||
 			strings.Contains(out.String(), "Preserve both intentions") != tc.detailed ||
@@ -169,7 +185,7 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 			t.Fatal(args, code, out.String(), diagnostics.String())
 		}
 	}
-	archived := roundTripAuditArchive(t, app, linked, id, true)
+	archived := roundTripAuditArchive(t, app, id, true)
 	if archived.AuditPath == nil || *archived.AuditPath != "run.json" || archived.Summary.Conflicts.ResolvedByLLM != 1 {
 		t.Fatalf("%+v", archived)
 	}
@@ -180,16 +196,16 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	}
 	out.Reset()
 	diagnostics.Reset()
-	code = cli.RunCLI(context.Background(), []string{"audit", id, "show", "--repo", linked, "--format=json"}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+	code = cli.RunCLI(context.Background(), []string{"audit", id, "show", "--format=json"}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
 	if code == 0 || out.Len() != 0 || !strings.Contains(diagnostics.String(), "No finalized execution report") {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
 }
 
-func readExecutionReport(t *testing.T, app application.Application, repo, selector string) journal.ExecutionReport {
+func readExecutionReport(t *testing.T, app application.Application, selector string) journal.ExecutionReport {
 	t.Helper()
 	var out, diagnostics bytes.Buffer
-	args := []string{"audit", "show", "--repo", repo, "--format=json"}
+	args := []string{"audit", "show", "--format=json"}
 	if selector != "" {
 		if selector == "--latest" {
 			args = append(args, selector)
@@ -207,7 +223,7 @@ func readExecutionReport(t *testing.T, app application.Application, repo, select
 	return report
 }
 
-func roundTripAuditArchive(t *testing.T, app application.Application, repo, id string, detailed bool) journal.ExecutionReport {
+func roundTripAuditArchive(t *testing.T, app application.Application, id string, detailed bool) journal.ExecutionReport {
 	t.Helper()
 	outside := t.TempDir()
 	path := filepath.Join(outside, "export.audit")
@@ -217,7 +233,7 @@ func roundTripAuditArchive(t *testing.T, app application.Application, repo, id s
 		diagnostics.Reset()
 		return cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
 	}
-	args := []string{"audit", id, "export", "--repo", repo, "--output", path}
+	args := []string{"audit", id, "export", "--output", path}
 	if code := run(args...); code != 0 || strings.TrimSpace(out.String()) != path {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
@@ -287,11 +303,12 @@ func TestResolveSuccessMatchesJournal(t *testing.T) {
 	text := "combined\n"
 	app := application.Application{Version: "test", Resolver: &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Combine both intentions", Confidence: .95}}}
 	var out, diagnostics bytes.Buffer
-	code := cli.RunCLI(context.Background(), []string{"resolve", "-y", "--repo", g.Dir}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
+	t.Chdir(g.Dir)
+	code := cli.RunCLI(context.Background(), []string{"resolve", "-y"}, "test", cli.Streams{Out: &out, Err: &diagnostics}, app)
 	if code != 0 {
 		t.Fatal(code, diagnostics.String())
 	}
-	report := readExecutionReport(t, app, g.Dir, "--latest")
+	report := readExecutionReport(t, app, "--latest")
 	if report.AuditPath == nil {
 		t.Fatal("missing journal")
 	}
@@ -335,14 +352,15 @@ func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
 			}}
 			var out, diagnostics bytes.Buffer
 			streams := cli.Streams{In: strings.NewReader("q\n"), Out: &out, Err: &diagnostics}
-			args := []string{"merge", "feature", "--repo", g.Dir, "--ui=plain", "--check", check, "--record-conflict"}
+			t.Chdir(g.Dir)
+			args := []string{"merge", "feature", "--ui=plain", "--check", check, "--record-conflict"}
 			if code := cli.RunCLI(context.Background(), args, "test", streams, app); code == 0 {
 				t.Fatal("expected interrupted review")
 			}
 			if !strings.Contains(diagnostics.String(), "git ez merge --continue --record-conflict") {
 				t.Fatal(diagnostics.String())
 			}
-			report := readExecutionReport(t, app, g.Dir, "--latest")
+			report := readExecutionReport(t, app, "--latest")
 			raw, err := os.ReadFile(*report.AuditPath)
 			var run struct {
 				FinishedAt time.Time       `json:"finished_at"`
@@ -352,12 +370,12 @@ func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
 				t.Fatal("different execution snapshots", err, run.Summary.Timing, report.Summary.Timing)
 			}
 			archive := filepath.Join(t.TempDir(), "quit.audit")
-			args = []string{"audit", report.Summary.ExecutionID, "export", "--repo", g.Dir, "--output", archive}
+			args = []string{"audit", report.Summary.ExecutionID, "export", "--output", archive}
 			if code := cli.RunCLI(context.Background(), args, "test", streams, app); code != 0 {
 				t.Fatal(code, diagnostics.String())
 			}
 			for _, args := range [][]string{
-				{"audit", report.Summary.ExecutionID, "conflicts", "1", "--format=json", "--repo", g.Dir},
+				{"audit", report.Summary.ExecutionID, "conflicts", "1", "--format=json"},
 				{"audit", "conflicts", "1", "--format=json", "--path", archive},
 			} {
 				out.Reset()

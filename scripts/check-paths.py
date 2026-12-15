@@ -24,6 +24,10 @@ if a.reference_binary:
     implementations.append(('reference', a.reference_binary.resolve()))
 with tempfile.TemporaryDirectory(prefix='git-ez-path-check-') as temporary:
     for label, binary in implementations:
+        bindir = pathlib.Path(temporary) / label
+        bindir.mkdir()
+        (bindir / 'git-ez').symlink_to(binary)
+        cli_env = dict(env, PATH=str(bindir) + os.pathsep + env['PATH'])
         for absolute in (False, True):
             base = pathlib.Path(temporary) / (label + str(absolute))
             base.mkdir()
@@ -57,8 +61,8 @@ with tempfile.TemporaryDirectory(prefix='git-ez-path-check-') as temporary:
             argument = str(lexical) + '/link/..' if absolute else 'lexical/link/..'
             native = git(base, '-C', argument, 'rev-parse', '--show-toplevel')
             assert pathlib.Path(native).resolve() == physical.resolve()
-            call = subprocess.run([str(binary), 'merge', 'main', '--repo', argument],
-                                  cwd=base, env=env, capture_output=True, text=True)
+            call = subprocess.run(['git', '-C', argument, 'ez', 'merge', 'main'],
+                                  cwd=base, env=cli_env, capture_output=True, text=True)
             after = [git(repo, 'rev-parse', 'HEAD') for repo in (lexical, physical)]
             assert call.returncode == 0, (label, call.stdout, call.stderr)
             assert before[0] == after[0], 'Unintended repository changed'

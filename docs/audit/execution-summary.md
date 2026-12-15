@@ -184,8 +184,9 @@ Use `git ez audit list` for the text table, or `git ez audit --ui=plain` for the
 latest summary.
 
 `git ez audit show` and `git ez audit inspect` default to the most recently
-finalized execution for the current worktree. Pass an ID to select a run and
-`--repo` to select another worktree. Native-only executions have a summary but
+finalized execution for the current worktree. Pass an ID to select a run.
+Use `git -C /path/to/worktree ez audit show` to consult another worktree.
+Native-only executions have a summary but
 no assistance journal. Use `git ez audit <full-id> show --format=json` for
 structured output in scripts.
 

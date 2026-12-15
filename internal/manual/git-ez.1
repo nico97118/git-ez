@@ -32,6 +32,14 @@ conflict needs assistance, an agent investigates the repository and proposes
 edits. Git-ez verifies the proposal, performs configured validation and controls
 staging and native continuation.
 .PP
+Run integration, resolution and local audit commands in a Git worktree
+or one of its subdirectories. To select a different worktree, use
+.B git \-C directory ez command .
+Relative file arguments use the selected directory.
+Provider probes and audit consultation with
+.B \-\-path
+also work outside a repository.
+.PP
 Use
 .B git-ez --help
 or
@@ -48,10 +56,6 @@ Stash pop requires a clean checkout and defaults to stash@{0}.
 Git drops the selected stash entry after a clean pop. When a pop conflicts,
 git-ez stages accepted resolutions and retains the stash entry for review.
 .SH COMMON OPTIONS
-.TP
-.BI --repo " directory"
-Select the repository. Filesystem symbolic links and parent components retain
-native path semantics.
 .TP
 .BR --assume-yes ", " -y
 Apply eligible conflict proposals automatically. By default, git-ez shows an
@@ -174,8 +178,8 @@ Every dispatched integration in a usable repository saves a compact report on
 controlled exit if storage is available. Model-free operations create only
 this compact report.
 .B git ez audit show
-selects the most recently finalized report for the current worktree or the
-worktree specified by --repo. Bare audit uses this same report with
+selects the most recently finalized report for the current worktree.
+Bare audit uses this same report with
 .B --ui=plain
 or when streams are redirected. Reports are stored in that worktree\(aqs Git directory.
 .B git ez audit ID show --format=json

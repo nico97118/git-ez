@@ -63,7 +63,8 @@ func TestStashPop(t *testing.T) {
 			var out, diagnostics bytes.Buffer
 			streams := cli.Streams{Out: &out, Err: &diagnostics}
 			app := application.Application{Resolver: fake}
-			code := cli.RunCLI(context.Background(), append(args, "--repo", g.Dir, "-y"), "test", streams, app)
+			t.Chdir(g.Dir)
+			code := cli.RunCLI(context.Background(), append(args, "-y"), "test", streams, app)
 			if testutil.Must(t, g, "rev-parse", "HEAD") != before {
 				t.Fatal("stash pop changed HEAD")
 			}

@@ -40,7 +40,8 @@ func TestRevert(t *testing.T) {
 			var out, diagnostics bytes.Buffer
 			streams := cli.Streams{Out: &out, Err: &diagnostics}
 			app := application.Application{Resolver: fake}
-			code := cli.RunCLI(context.Background(), []string{"revert", target, "--repo", g.Dir, "-y"}, "test", streams, app)
+			t.Chdir(g.Dir)
+			code := cli.RunCLI(context.Background(), []string{"revert", target, "-y"}, "test", streams, app)
 			want := "base"
 			switch scenario {
 			case "clean":
@@ -65,7 +66,7 @@ func TestRevert(t *testing.T) {
 				}
 				testutil.Write(t, g, "file.txt", merged)
 				testutil.Must(t, g, "add", "file.txt")
-				code = cli.RunCLI(context.Background(), []string{"revert", "--continue", "--repo", g.Dir, "--check", "test \"$(cat file.txt)\" = resolved"}, "test", streams, app)
+				code = cli.RunCLI(context.Background(), []string{"revert", "--continue", "--check", "test \"$(cat file.txt)\" = resolved"}, "test", streams, app)
 			}
 			if code != 0 || testutil.Must(t, g, "status", "--porcelain") != "" ||
 				testutil.Must(t, g, "rev-parse", "HEAD^") != before || testutil.Must(t, g, "show", "HEAD:file.txt") != want {

@@ -64,7 +64,8 @@ func testCLIResolvesUsingActualGenkitAdapter(t *testing.T, manual bool) {
 	defer server.Close()
 	g := testutil.Conflicted(t)
 	testutil.Must(t, g, "merge", "--abort")
-	args := []string{"merge", "feature", "--assume-yes", "--repo", g.Dir}
+	t.Chdir(g.Dir)
+	args := []string{"merge", "feature", "--assume-yes"}
 	success := "Merge completed successfully."
 	if manual {
 		testutil.Must(t, g, "checkout", "--detach")
@@ -73,7 +74,7 @@ func testCLIResolvesUsingActualGenkitAdapter(t *testing.T, manual bool) {
 			t.Fatal(conflict, err)
 		}
 		testutil.Must(t, g, "merge", "--quit")
-		args = []string{"resolve", "-y", "--verbose", "--repo", g.Dir}
+		args = []string{"resolve", "-y", "--verbose"}
 		success = "Resolutions staged."
 	}
 	head := testutil.Must(t, g, "rev-parse", "HEAD")

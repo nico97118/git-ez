@@ -34,7 +34,8 @@ func TestWorktreeRequiredBeforeConfigurationAndReporting(t *testing.T) {
 	t.Setenv("GIT_CONFIG_KEY_0", "ez.provider")
 	t.Setenv("GIT_CONFIG_VALUE_0", "invalid")
 	for _, args := range [][]string{
-		{"merge", "topic", "--run-id-file", "id"}, {"rebase", "main"}, {"revert", "HEAD"},
+		{"merge", "topic", "--run-id-file", "id"}, {"merge", "topic", "-F", "missing"},
+		{"rebase", "main"}, {"revert", "HEAD"},
 		{"cherry-pick", "HEAD"}, {"merge", "--continue"}, {"resolve"}, {"stash", "pop"},
 		{"audit"}, {"audit", "list", "--format=json"}, {"audit", "export"}, {"audit", "conflicts"},
 	} {
@@ -60,11 +61,39 @@ func TestProductionDispatchUsesNativeConfigurationAndGit(t *testing.T) {
 	testutil.Must(t, g, "checkout", "main")
 	testutil.Must(t, g, "config", "ez.model", "deterministic")
 	var out, err bytes.Buffer
-	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--repo", g.Dir}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
+	t.Chdir(g.Dir)
+	code := cli.RunCLI(context.Background(), []string{"merge", "feature"}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
 	if code != 0 || !bytes.Contains(out.Bytes(), []byte("Fast-forward")) || strings.Contains(err.String(), "git-ez:") || strings.Contains(out.String(), "Status:") || testutil.Must(t, g, "rev-parse", "HEAD") != target {
 		t.Fatal(code, out.String(), err.String())
 	}
 }
+
+func TestMergeFilesAreRelativeToCallingDirectory(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	g := testutil.Repo(t)
+	testutil.Commit(t, g, "sub/message", "custom title\n", "base")
+	testutil.Must(t, g, "checkout", "-b", "feature")
+	testutil.Commit(t, g, "other", "other", "other")
+	testutil.Must(t, g, "checkout", "main")
+	testutil.Must(t, g, "config", "ez.model", "deterministic")
+	t.Chdir(filepath.Join(g.Dir, "sub"))
+	var out, diagnostics bytes.Buffer
+	args := []string{"merge", "feature", "--no-ff", "-F", "message", "--run-id-file", "id"}
+	code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, application.Application{})
+	if code != 0 || testutil.Must(t, g, "log", "-1", "--format=%s") != "custom title" {
+		t.Fatal(code, out.String(), diagnostics.String())
+	}
+	id, err := os.ReadFile("id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := readExecutionReport(t, application.Application{}, strings.TrimSpace(string(id)))
+	if report.Worktree != g.Dir {
+		t.Fatalf("worktree = %q, want %q", report.Worktree, g.Dir)
+	}
+}
+
 func TestNativeContinuationDoesNotRequireModelConfiguration(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -73,7 +102,8 @@ func TestNativeContinuationDoesNotRequireModelConfiguration(t *testing.T) {
 	testutil.Write(t, g, "file.txt", "manual\n")
 	testutil.Must(t, g, "add", "file.txt")
 	var out, err bytes.Buffer
-	code := cli.RunCLI(context.Background(), []string{"merge", "--continue", "--repo", g.Dir}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
+	t.Chdir(g.Dir)
+	code := cli.RunCLI(context.Background(), []string{"merge", "--continue"}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
 	if code != 0 {
 		t.Fatal(code, out.String(), err.String())
 	}
@@ -98,7 +128,8 @@ func TestRecordConflictReportsFailureAfterNativeMerge(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out, diagnostics bytes.Buffer
-	args := []string{"merge", "--continue", "--record-conflict", "--repo", g.Dir, "--check", "touch .git/reject-finalization"}
+	t.Chdir(g.Dir)
+	args := []string{"merge", "--continue", "--record-conflict", "--check", "touch .git/reject-finalization"}
 	code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, application.Application{})
 	native := testutil.Must(t, g, "rev-parse", "HEAD")
 	want := "Could not record the conflict and resolution commits. Native merge: " + native
@@ -130,7 +161,8 @@ func TestNativeContinuationPreflightsOnlyLocalCheckSettings(t *testing.T) {
 			index := testutil.Must(t, g, "ls-files", "--stage")
 			marker := filepath.Join(t.TempDir(), "check-ran")
 			var out, diagnostics bytes.Buffer
-			args := []string{"merge", "--continue", "--repo", g.Dir, "--check", "printf checked > " + shellQuote(marker)}
+			t.Chdir(g.Dir)
+			args := []string{"merge", "--continue", "--check", "printf checked > " + shellQuote(marker)}
 			code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, application.Application{})
 			if code != tc.wantCode {
 				t.Fatalf("exit %d, want %d: %s %s", code, tc.wantCode, out.String(), diagnostics.String())
@@ -174,7 +206,8 @@ func TestUnavailableServicesAndMissingResolverFailExplicitly(t *testing.T) {
 	}
 	out.Reset()
 	err.Reset()
-	code := cli.RunCLI(context.Background(), []string{"audit", "list", "--repo", t.TempDir()}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
+	t.Chdir(t.TempDir())
+	code := cli.RunCLI(context.Background(), []string{"audit", "list"}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
 	if code != 2 {
 		t.Fatal(code)
 	}
@@ -200,7 +233,8 @@ func TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy(t *tes
 				testutil.Must(t, g, "config", "ez.model", "fixture")
 				secret := "synthetic'credential with spaces"
 				testutil.Must(t, g, "config", "ez.apiKey", secret)
-				args := []string{op, "feature", "--repo", g.Dir}
+				t.Chdir(g.Dir)
+				args := []string{op, "feature"}
 				if !interactive {
 					args = append(args, "--assume-yes")
 				}
@@ -246,7 +280,8 @@ func TestInterruptedFinalValidationDoesNotRecommendContinuingCompletedGit(t *tes
 				args = append(args, "feature", "--assume-yes")
 			}
 			marker := filepath.Join(t.TempDir(), "validation-started")
-			args = append(args, "--repo", g.Dir, "--check", "printf started > "+shellQuote(marker)+"; exec sleep 20")
+			t.Chdir(g.Dir)
+			args = append(args, "--check", "printf started > "+shellQuote(marker)+"; exec sleep 20")
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			done := make(chan bool, 1)
@@ -295,7 +330,8 @@ printf '%s\n' 'native check stderr diagnostic-secret' >&2
 exit 7
 `)
 	var out, diag bytes.Buffer
-	args := []string{"merge", "feature", "--repo", g.Dir, "--quiet", "--check", "sh .git/final-check.sh"}
+	t.Chdir(g.Dir)
+	args := []string{"merge", "feature", "--quiet", "--check", "sh .git/final-check.sh"}
 	code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
 	diagnostics := diag.String()
 	if code != 1 || strings.Contains(out.String(), "Git integration completed:") {

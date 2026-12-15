@@ -63,15 +63,7 @@ func (a Application) executeWithReport(ctx context.Context, en *engine.Engine, q
 	}
 	if exitCode != 0 || (!q.Quiet && data.result.ResolverCalls > 0) {
 		report := terminal.New(streams.Err, terminal.Default, data.secret)
-		args := []string{"git", "ez", "audit", id, "show"}
-		if q.Repo != "." {
-			repo := q.Repo
-			if data.secret != "" {
-				repo = strings.ReplaceAll(repo, data.secret, "<redacted>")
-			}
-			args = append(args, "--repo", repo)
-		}
-		report.Highlight(termstyle.Heading, "git-ez: View audit: %s", terminal.Command(args))
+		report.Highlight(termstyle.Heading, "git-ez: View audit: git ez audit %s show", id)
 	}
 	return code, err
 }

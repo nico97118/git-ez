@@ -21,10 +21,11 @@ func TestCompletionCandidates(t *testing.T) {
 		want  []string
 	}{
 		{[]string{"re"}, []string{"rebase", "revert", "resolve"}},
-		{[]string{"audit", "--repo", "some repo", "sh"}, []string{"show"}},
+		{[]string{"audit", "--format", "json", "sh"}, []string{"show"}},
 		{[]string{"stash", "p"}, []string{"pop"}},
-		{[]string{"stash", "pop", "--r"}, []string{"--run-id-file", "--repo"}},
+		{[]string{"stash", "pop", "--r"}, []string{"--run-id-file"}},
 		{[]string{"stash", "pop", "--con"}, nil},
+		{[]string{"audit", "--rep"}, nil},
 		{[]string{"audit", "conf"}, []string{"conflicts"}},
 		{[]string{"audit", "aabbccdd", "conflicts", "1", "--v"}, []string{"--view"}},
 		{[]string{"audit", "in"}, []string{"inspect"}},

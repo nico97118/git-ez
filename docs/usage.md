@@ -6,6 +6,15 @@ requested `--check` still reports its execution and failures. Native
 `--continue` retains Git's editor, input and exit status; assistance only resumes
 at a verified subsequent rebase conflict.
 
+## Selecting a worktree
+
+Run `git ez` in the worktree or a subdirectory. To select another directory,
+use `git -C /path/to/worktree ez merge main`. Git changes directory before
+starting git-ez, so relative paths such as `--file`, `--run-id-file` and
+`audit export --output` resolve from that directory. Use absolute paths to
+keep files outside the checkout. Run any suggested continuation or audit
+command in the same worktree.
+
 Integration, resolution and local audit commands require a Git worktree.
 Outside a worktree they exit with status 2 before loading model settings or
 creating an execution report. Provider probes and reading an audit with

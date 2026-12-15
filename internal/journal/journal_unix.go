@@ -9,7 +9,6 @@ package journal
 
 import (
 	"bytes"
-	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -297,20 +296,13 @@ func (j *Journal) Save() error {
 	}
 	return j.JSON("run.json", view)
 }
-func (j *Journal) Finish(err error) error {
-	if err == nil {
-		j.View["status"] = "succeeded"
-	} else {
-		j.View["status"] = "failed"
-		if failure.IsKind(err, failure.Arbitration) && !failure.IsKind(err, failure.Cleanup) {
-			j.View["status"] = "arbitration_required"
-		}
-		if errors.Is(err, context.Canceled) {
-			j.View["status"] = "interrupted"
-		}
+func (j *Journal) Finish(err error) error { return j.finish(err, time.Now().UTC()) }
+func (j *Journal) finish(err error, when time.Time) error {
+	j.View["status"] = RunStatus(err)
+	if err != nil {
 		j.View["error"] = string(j.Redact([]byte(err.Error())))
 	}
-	j.View["finished_at"] = time.Now().UTC().Format(time.RFC3339Nano)
+	j.View["finished_at"] = when.Format(time.RFC3339Nano)
 	return j.Save()
 }
 

@@ -70,18 +70,7 @@ func TestStreamingCapturePublishesCompletePrivateEvidence(t *testing.T) {
 	if err != nil || size != capture.Bytes || digest == [32]byte{} {
 		t.Fatal(size, err)
 	}
-	child, err := j.Child("copy")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer child.Close()
-	if err = j.CopyTo(child, "large.stdout"); err != nil {
-		t.Fatal(err)
-	}
-	second, n, err := child.Digest("large.stdout")
-	if err != nil || second != digest || n != size {
-		t.Fatal(n, err)
-	}
+
 }
 
 type failingWriter struct{}

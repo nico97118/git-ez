@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nico97118/git-ez-go/internal/application"
 	"github.com/nico97118/git-ez-go/internal/cli"
@@ -73,7 +74,7 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 		if report.SchemaVersion != 1 || report.Summary.ExecutionID != tc.id || report.Summary.Outcome.ExitCode != tc.code ||
 			!report.Summary.Outcome.IntegrationCompleted || report.AuditPath != nil ||
 			report.ResultOID == nil || *report.ResultOID != target ||
-			report.FinalValidation != tc.final || report.UnmergedPaths == nil || *report.UnmergedPaths != 0 ||
+			string(report.FinalValidation) != tc.final || report.UnmergedPaths == nil || *report.UnmergedPaths != 0 ||
 			usage.Status != "complete" || usage.Value == nil || *usage.Value != 0 {
 			t.Fatalf("%s: %+v", tc.selector, report)
 		}
@@ -342,6 +343,27 @@ func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
 				t.Fatal(diagnostics.String())
 			}
 			report := readExecutionReport(t, app, g.Dir, "--latest")
+			raw, err := os.ReadFile(*report.AuditPath)
+			var run struct {
+				FinishedAt time.Time       `json:"finished_at"`
+				Summary    journal.Summary `json:"execution_summary"`
+			}
+			if err != nil || json.Unmarshal(raw, &run) != nil || !run.FinishedAt.Equal(report.Summary.Timing.FinishedAt) || run.Summary.Timing != report.Summary.Timing || run.Summary.ExecutionID != report.Summary.ExecutionID {
+				t.Fatal("different execution snapshots", err, run.Summary.Timing, report.Summary.Timing)
+			}
+			out.Reset()
+			args = []string{"audit", report.Summary.ExecutionID, "conflicts", "1", "--format=json", "--repo", g.Dir}
+			if code := cli.RunCLI(context.Background(), args, "test", streams, app); code != 0 {
+				t.Fatal(code, diagnostics.String())
+			}
+			var response struct {
+				Detail struct {
+					Final struct{ Status string } `json:"final_validation"`
+				}
+			}
+			if err := json.Unmarshal(out.Bytes(), &response); err != nil || response.Detail.Final.Status != string(report.FinalValidation) {
+				t.Fatal(err, out.String())
+			}
 			counts := report.Summary.Validation
 			if report.FinalValidation != "not_reached" || report.Summary.Outcome.Status != "interrupted" || counts.Executions != 1 ||
 				(check == "true" && counts.Passed != 1) || (check == "false" && counts.Failed != 1) {

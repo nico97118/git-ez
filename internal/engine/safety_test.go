@@ -4,6 +4,7 @@ package engine_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -14,6 +15,7 @@ import (
 	"time"
 
 	"github.com/nico97118/git-ez-go/internal/engine"
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/locking"
 	"github.com/nico97118/git-ez-go/internal/options"
 	"github.com/nico97118/git-ez-go/internal/resolver"
@@ -58,8 +60,19 @@ func TestCompleteEngineLockLifetimeAndJournalFailure(t *testing.T) {
 	}
 	defer lock.Close()
 	b, e := os.ReadFile(filepath.Join(stop.ArtifactDirectory, "run.json"))
-	if e != nil || !strings.Contains(string(b), `"status": "succeeded"`) {
-		t.Fatal("lock released before finalization", e)
+	if e != nil {
+		t.Fatal(e)
+	}
+	var manifest struct {
+		Status     string          `json:"status"`
+		FinishedAt time.Time       `json:"finished_at"`
+		Summary    journal.Summary `json:"execution_summary"`
+	}
+	if err := json.Unmarshal(b, &manifest); err != nil {
+		t.Fatal(err)
+	}
+	if manifest.Status != "succeeded" || manifest.FinishedAt.IsZero() || !manifest.FinishedAt.Equal(manifest.Summary.Timing.FinishedAt) || manifest.Summary.Outcome.Status != "success" {
+		t.Fatal("incomplete manifest after reacquiring the checkout lock", manifest.Status, manifest.FinishedAt, manifest.Summary.Outcome)
 	}
 }
 func TestEngineReleasesLockOnResolverFailure(t *testing.T) {

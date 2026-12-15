@@ -3,27 +3,20 @@
 package engine
 
 import (
-	"context"
-	"errors"
-
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
-func (s *session) finalizeSummary(result Result, err error) {
-	m := journal.ExecutionFrom(s.ctx)
-	if m == nil {
-		return
-	}
-	code := failure.ExitCode(err)
-	if err == nil && result.NativeStatus != nil {
+func (s *session) finishOutcome(result *Result, err error) error {
+	code := 0
+	if result.NativeStatus != nil {
 		code = *result.NativeStatus
 	}
-	if errors.Is(err, context.Canceled) && s.request.Operation != "resolve" && !s.request.Continue && !s.request.Interactive {
-		code = 1
-	}
-	s.journal.View["execution_summary"] = m.Finalize(s.journal.View["id"].(string), result.Integrated, code, err)
+	q := s.request
+	code = failure.ExecutionExitCode(q.Operation, q.Continue, q.Interactive, code, err)
+	result.Status = journal.RunStatus(err)
+	return s.journal.FinishOutcome(journal.ExecutionFrom(s.ctx), result.Integrated, code, err)
 }
 
 func (s *session) observeConflictSet(files int) {

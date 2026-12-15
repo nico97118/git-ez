@@ -3,7 +3,6 @@ package engine
 
 import (
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
@@ -23,25 +22,16 @@ type proposalAttempt struct {
 }
 
 func (s *session) newAttempt(stop resolver.Stop, stopID string, round int) (*proposalAttempt, error) {
-	reviews := s.journal.View["reviews"].([]any)
-	number := len(reviews) + 1
-	name := fmt.Sprintf("proposal-%04d", number)
-	child, err := s.journal.Child(name)
-	if err != nil {
-		return nil, err
-	}
-	s.logs.Track(name)
 	ids := make([]string, 0, len(stop.Conflicts))
 	for _, c := range stop.Conflicts {
 		ids = append(ids, c.ID)
 	}
-	record := map[string]any{
-		"id": journal.ID(), "round": round, "attempt": number, "stop_id": stopID,
-		"status": "running", "started_at": time.Now().UTC(), "application": "not_staged",
-		"diff_base_oid": stop.HeadOID, "artifacts": name, "conflict_ids": ids,
+	review, err := s.journal.BeginReview(stopID, round, stop.HeadOID, ids)
+	if err != nil {
+		return nil, err
 	}
-	s.journal.View["reviews"] = append(reviews, record)
-	return &proposalAttempt{number: number, name: name, journal: child, record: record}, nil
+	s.logs.Track(review.Name)
+	return &proposalAttempt{number: review.Number, name: review.Name, journal: review.Artifacts, record: review.Record}, nil
 }
 
 func (s *session) propose(a *proposalAttempt, stop resolver.Stop, revision int) (resolver.Decision, error) {
@@ -77,7 +67,7 @@ func (s *session) finishAttempt(a *proposalAttempt, stages git.Conflicts, baseli
 		return
 	}
 	switch {
-	case s.ctx.Err() != nil:
+	case s.ctx.Err() != nil || journal.RunStatus(*err) == "interrupted":
 		a.record["status"] = "interrupted"
 	case failure.IsKind(*err, failure.Arbitration):
 		a.record["status"] = "arbitration_required"

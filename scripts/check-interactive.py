@@ -7,17 +7,19 @@ p=argparse.ArgumentParser();p.add_argument('--binary',type=pathlib.Path,required
 binary=a.binary.resolve();results=[]
 sgr = re.compile(rb'\x1b\[([0-9;:]*)m')
 
-def manifests(directory, interrupted=False):
+def audit_manifest(directory, interrupted=False):
     audits = directory / '.git/ez/audits'
     if interrupted:
-        return list(audits.glob('*/run.json'))
+        assert not any(audits.glob('*/evidence.audit'))
+        manifest, = audits.glob('*/run.json')
+        return manifest
     archive, = audits.glob('*/evidence.audit')
     assert {p.name for p in archive.parent.iterdir()} == {'report.json', 'evidence.audit'}
     root = zipfile.Path(archive)
     assert root.root.testzip() is None
     assert not any(name.startswith('analysis-') or '/event-' in name or '/command-' in name
                    for name in root.root.namelist())
-    return [root / 'run.json']
+    return root / 'run.json'
 
 def section(raw, span):
     start = span['offset']
@@ -464,13 +466,12 @@ if command:
      assert 'Review revision 2 · shipping.txt' in presentation and 'Review revision 3 · shipping.txt' in presentation, presentation
      warning = 'Before edits · Model: fixture · Reported confidence: 95% · below 99% auto threshold'
      assert presentation.count(warning) == (2 if provider == 'ollama' else 0), presentation
-     runs = manifests(directory)
-     assert len(runs) == 1, runs
-     records = json.loads(runs[0].read_text())['reviews']
+     manifest = audit_manifest(directory)
+     records = json.loads(manifest.read_text())['reviews']
      assert [record['application'] for record in records] == ['not_staged', 'not_staged', 'staged'], records
      for i, contents in enumerate(('shipping policy', 'blocked', 'revised policy')):
       record = records[i]
-      base = runs[0].parent
+      base = manifest.parent
       proposal = packed(base, record, 'proposals.jsonl')
       files = proposal['files']['files.json']
       assert not (base / record['artifacts']).exists()
@@ -534,6 +535,8 @@ if command:
      assert result.returncode == (130 if action == 'interrupt' else 1), result.stderr
      assert len(requests) == 4 and git('ls-files','--stage','-z') == index, result.stderr
      if action == 'quit':
+      manifest = audit_manifest(directory, interrupted=True)
+      assert json.loads(manifest.read_text())['status'] == 'interrupted'
       assert 'Resolution stopped by user' in result.stderr, result.stderr
       assert result.stderr.index('User check: not requested') < result.stderr.index('Accept proposal'), result.stderr
       assert 'Proposal ready for review' not in result.stderr, result.stderr
@@ -550,8 +553,10 @@ if command:
       assert file.read_bytes()==b'combined\n' and git('status','--porcelain')=='',(provider,presentation)
      else:
       assert git('ls-files','--stage','-z')==index,(provider,presentation)
-     records=manifests(directory);assert len(records)==1,records
-     run=json.loads(records[0].read_text())
+     manifest = audit_manifest(directory, interrupted=not success)
+     run = json.loads(manifest.read_text())
+     if not success:
+      assert run['status'] == 'interrupted', run
      assert len(run['arbitrations'])==1 and run['arbitrations'][0]['origin']=='analysis',run
      assert run['arbitrations'][0]['disposition']==('answered' if success else 'abandoned'),run
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':int(success),'result':'passed','current_conflict_state_preserved':not success})
@@ -629,16 +634,22 @@ if command:
     else:
      assert file.read_text()=='combined\n' and git('ls-files','--stage','-z')==index,(provider,action,file.read_bytes(),index,git('ls-files','--stage','-z'),result.stdout,result.stderr)
      assert 'left in their current state' in presentation,presentation
-    records=manifests(directory,action=='interrupt');assert len(records)==1;run=json.loads(records[0].read_text());reviews=run['reviews'];assert len(reviews)==(2 if action in ('revise','validation') else 1)
+    manifest = audit_manifest(directory, interrupted=action in ('interrupt', 'quit'))
+    run = json.loads(manifest.read_text())
+    reviews = run['reviews']
+    assert len(reviews) == (2 if action in ('revise', 'validation') else 1)
     if action!='interrupt':
      run_id=handoff.read_text().strip();assert run_id==run['id']
      report=json.loads(git('ez','audit',run_id,'show','--format=json'));summary=report['execution_summary']
-     assert pathlib.Path(report['audit_path']).resolve()==pathlib.Path(records[0].root.filename).resolve(),report
+     if action == 'quit':
+      assert run['status'] == reviews[-1]['status'] == summary['outcome']['status'] == 'interrupted'
+     expected_path = manifest if action == 'quit' else pathlib.Path(manifest.root.filename)
+     assert pathlib.Path(report['audit_path']).resolve() == expected_path.resolve(), report
      assert summary['execution_id']==run_id and summary['outcome']['exit_code']==result.returncode,report
      assert summary['outcome']['integration_completed']==success and summary['conflicts']['resolved_by_llm']==int(success),report
      assert summary['llm']['model_calls']==len(requests),report
      assert json.loads(git('ez','audit','show','--format=json'))['execution_summary']['execution_id']==run_id
-    audit_dir=records[0].parent
+    audit_dir=manifest.parent
     sessions=run['sessions'];assert len(sessions)==len(reviews)+1
     for session in sessions:
      if 'record' in session:

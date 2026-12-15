@@ -74,3 +74,16 @@ func IsKind(err error, kind Kind) bool {
 	}
 	return IsKind(errors.Unwrap(err), kind)
 }
+
+// ExecutionExitCode preserves the native status and the integration command's
+// cancellation convention for the CLI and the persisted execution summary.
+func ExecutionExitCode(command string, continuing, interactive bool, code int, err error) int {
+	if err == nil {
+		return code
+	}
+	integration := command == "merge" || command == "rebase" || command == "cherry-pick" || command == "revert" || command == "stash-pop"
+	if integration && !continuing && !interactive && errors.Is(err, context.Canceled) {
+		return 1
+	}
+	return ExitCode(err)
+}

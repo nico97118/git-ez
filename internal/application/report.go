@@ -16,6 +16,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.Request, r engine.Result, err error, report *terminal.Reporter, diagnostics io.Writer) {
@@ -30,7 +31,7 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 			if q.Command == "stash-pop" {
 				report.Info("  Git kept the stash entry. Inspect git status and git stash list before dropping it.")
 			}
-		} else if r.FinalValidation == "passed" {
+		} else if r.FinalValidation == validation.Passed {
 			report.Highlight(termstyle.Success, "git-ez: %s completed · Final check passed", name)
 		} else {
 			report.Highlight(termstyle.Success, "git-ez: %s completed successfully.", name)
@@ -46,13 +47,13 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 		report.DiagnosticStyle(termstyle.Failure, "git-ez: Could not record the conflict and resolution commits. Native merge: %s.", r.ResultOID)
 	} else if r.Integrated {
 		switch r.FinalValidation {
-		case "interrupted":
+		case validation.Interrupted:
 			report.DiagnosticStyle(termstyle.Warning, "git-ez: %s completed · Final check interrupted", name)
-		case "timed_out":
+		case validation.TimedOut:
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check timed out", name)
-		case "not_started":
+		case validation.NotStarted:
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check could not start", name)
-		case "failed":
+		case validation.Failed:
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check failed", name)
 		default:
 			report.DiagnosticStyle(termstyle.Warning, "git-ez: %s completed · Verification failed", name)

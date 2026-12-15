@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"io"
-	"maps"
 	"os"
 	"path/filepath"
 	"sync"
@@ -16,6 +15,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/pager"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 // A diagnostic storage error must not become a process-copy error or change the
@@ -63,28 +63,28 @@ func (d *optionalDiagnostic) finish(started bool) bool {
 	}
 	return started && d.err == nil
 }
-func (s *session) diagnosticWarning(v map[string]any, stream string) {
+func (s *session) diagnosticWarning(v *validation.Result, stream string) {
 	warning := fmt.Sprintf("Validation %s evidence is incomplete; validation status is unchanged. Rerun the validation command to recover missing diagnostics.", stream)
-	v["diagnostics_incomplete"] = true
-	warnings, _ := v["diagnostic_warnings"].([]string)
-	v["diagnostic_warnings"] = append(warnings, warning)
+	v.Incomplete = true
+	v.Warnings = append(v.Warnings, warning)
 	if s.engine.Err != nil {
 		fmt.Fprintln(s.engine.Err, "git-ez: warning:", warning)
 	}
 }
 
-func (s *session) showCheckLogs(ctx context.Context, out io.Writer, attempt *journal.Journal, command string, validation map[string]any) error {
+func (s *session) showCheckLogs(ctx context.Context, out io.Writer, attempt *journal.Journal, command string, validation *validation.Result) error {
 	return pager.DisplayRendered(ctx, s.engine.Git, out, func(dst io.Writer, _ termstyle.Color) error {
 		if _, err := fmt.Fprintln(dst, "Check logs\n  Command: "+review.SafeText(command)); err != nil {
 			return err
 		}
-		if code, ok := validation["returncode"].(int); ok {
-			if _, err := fmt.Fprintf(dst, "  Exit code: %d\n", code); err != nil {
+		if code := validation.ReturnCode; code != nil {
+			if _, err := fmt.Fprintf(dst, "  Exit code: %d\n", *code); err != nil {
 				return err
 			}
 		}
 		for _, stream := range []string{"stdout", "stderr"} {
-			if validation[stream+"_available"] == true {
+			available, preview := validation.Stream(stream)
+			if available {
 				file, err := attempt.OpenEvidence("validation." + stream)
 				if err == nil {
 					_, err = fmt.Fprintln(dst, "\n"+stream)
@@ -98,7 +98,7 @@ func (s *session) showCheckLogs(ctx context.Context, out io.Writer, attempt *jou
 					continue
 				}
 			}
-			preview, _ := validation[stream+"_preview"].(string)
+
 			if _, err := fmt.Fprintf(dst, "\n%s (incomplete evidence)\n%s\n", stream, review.SafeText(preview)); err != nil {
 				return err
 			}
@@ -108,21 +108,18 @@ func (s *session) showCheckLogs(ctx context.Context, out io.Writer, attempt *jou
 }
 
 type proposalCheck struct {
-	status     string
-	failed     bool
+	evidence   *validation.Result
 	diagnostic string
 }
 
 // A failed check is reviewable. An audit failure or uncertain cleanup stops review.
-func (s *session) checkProposal(j *journal.Journal, record map[string]any) (proposalCheck, error) {
+func (s *session) checkProposal(a *proposalAttempt) (proposalCheck, error) {
 	var check proposalCheck
 	if len(s.request.Validation) == 0 {
 		return check, nil
 	}
-	status, validationErr := s.validate(true)
-	check.status = status
-	validation := maps.Clone(s.journal.View["validation"].(map[string]any))
-	record["validation"] = validation
+	validation, validationErr := s.validate(a)
+	check.evidence = validation
 	if cleanupUncertain(validationErr) {
 		return check, validationErr
 	}
@@ -134,38 +131,27 @@ func (s *session) checkProposal(j *journal.Journal, record map[string]any) (prop
 		if failure.IsKind(validationErr, failure.Audit) {
 			return check, validationErr
 		}
-		check.failed = true
 		diagnostic := validationErr.Error()
 		for _, stream := range []string{"stdout", "stderr"} {
 			var raw []byte
 			var err error
-			if validation[stream+"_available"] == true {
-				raw, err = s.journal.Window("validation."+stream, 0, int64(s.engine.Config.ToolOutputBytes))
+			available, preview := validation.Stream(stream)
+			if available {
+				raw, err = a.journal.Window("validation."+stream, 0, int64(s.engine.Config.ToolOutputBytes))
 			} else {
 				err = fmt.Errorf("Current validation diagnostic unavailable")
 			}
 			if err != nil {
-				preview, _ := validation[stream+"_preview"].(string)
 				diagnostic += "\nValidation output incomplete.\n" + preview
 			} else {
 				diagnostic += "\n" + string(raw)
-				if info, err := os.Stat(filepath.Join(s.journal.Directory, "validation."+stream)); err == nil && info.Size() > int64(len(raw)) {
+				if info, err := os.Stat(filepath.Join(a.journal.Directory, "validation."+stream)); err == nil && info.Size() > int64(len(raw)) {
 					diagnostic += "\n[Validation diagnostic truncated]"
 				}
 			}
 		}
 		check.diagnostic = string(s.journal.Redact([]byte(diagnostic)))
 	}
-	// Per-attempt streams remain distinct even when the next validation runs.
-	for _, stream := range []string{"stdout", "stderr"} {
-		if validation[stream+"_available"] != true {
-			continue
-		}
-		if e := s.journal.CopyTo(j, "validation."+stream); e != nil {
-			validation[stream+"_available"] = false
-			s.diagnosticWarning(validation, stream)
-		}
-	}
-	record["validation_diagnostic"] = check.diagnostic
+	a.record["validation_diagnostic"] = check.diagnostic
 	return check, nil
 }

@@ -234,7 +234,7 @@ func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool
 	_, err := fmt.Fprintf(out, "%s %s\nOperation: %s\nStatus: %s (exit %d)\nIntegration completed: %t\nFinal validation: %s\nConflicts: %d observed, %d resolved by the model, %d unconfirmed\n",
 		color.Text(termstyle.Heading, "Audit ID:"), review.SafeText(s.ExecutionID), review.SafeText(s.Operation.Type),
 		color.Text(statusStyle(s.Outcome.Status), review.SafeText(s.Outcome.Status)),
-		s.Outcome.ExitCode, s.Outcome.IntegrationCompleted, color.Text(statusStyle(report.FinalValidation), review.SafeText(report.FinalValidation)),
+		s.Outcome.ExitCode, s.Outcome.IntegrationCompleted, color.Text(statusStyle(string(report.FinalValidation)), review.SafeText(string(report.FinalValidation))),
 		s.Conflicts.Encountered, s.Conflicts.ResolvedByLLM, s.Conflicts.Unresolved)
 	return err
 }

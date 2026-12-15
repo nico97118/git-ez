@@ -9,6 +9,7 @@ import (
 	"os"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 const ExecutionReportName = "report.json"
@@ -22,15 +23,15 @@ type ArchiveIndex struct {
 	Count   int    `json:"conflict_count"`
 }
 type ExecutionReport struct {
-	Index             *ArchiveIndex `json:"archive_index,omitempty"`
-	SchemaVersion     int           `json:"schema_version"`
-	Worktree          string        `json:"worktree"`
-	AuditPath         *string       `json:"audit_path"`
-	ResultOID         *string       `json:"result_oid"`
-	FinalValidation   string        `json:"final_validation"`
-	ActiveIntegration *bool         `json:"active_integration"`
-	UnmergedPaths     *int          `json:"unmerged_paths"`
-	Summary           Summary       `json:"execution_summary"`
+	Index             *ArchiveIndex     `json:"archive_index,omitempty"`
+	SchemaVersion     int               `json:"schema_version"`
+	Worktree          string            `json:"worktree"`
+	AuditPath         *string           `json:"audit_path"`
+	ResultOID         *string           `json:"result_oid"`
+	FinalValidation   validation.Status `json:"final_validation"`
+	ActiveIntegration *bool             `json:"active_integration"`
+	UnmergedPaths     *int              `json:"unmerged_paths"`
+	Summary           Summary           `json:"execution_summary"`
 }
 
 func IsExecutionID(id string) bool {

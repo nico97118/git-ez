@@ -12,6 +12,7 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/testutil"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 func TestRecordConflict(t *testing.T) {
@@ -54,7 +55,7 @@ func TestRecordConflict(t *testing.T) {
 			r, err := newEngine(t, g, f).Run(ctx, q)
 			head := testutil.Must(t, g, "rev-parse", "HEAD")
 			if mode == "check failure" {
-				if err == nil || !r.Integrated || !r.FinalValidationFailed || r.ResultOID != head ||
+				if err == nil || !r.Integrated || r.FinalValidation != validation.Failed || r.ResultOID != head ||
 					testutil.Must(t, g, "rev-list", "--parents", "-1", head) != head+" "+before+" "+target {
 					t.Fatalf("Expected to retain the native merge after a failed check: %+v %v", r, err)
 				}

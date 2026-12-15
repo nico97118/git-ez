@@ -15,6 +15,7 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 type Input struct {
@@ -106,15 +107,23 @@ type Proposal struct {
 	Heading           string
 	Diagnostic        string
 	ValidationCommand string
-	ValidationStatus  string
-	ValidationExit    *int
-	ValidationPreview string
+	Check             *validation.Result
 	InspectCheck      func(context.Context, io.Writer) error
 	Model             string
 	Confidence        float64
 	MinConfidence     float64
-	ValidationFailed  bool
 	Color             termstyle.Color
+}
+
+func (p Proposal) checkPreview() string {
+	if !p.Check.Failed() {
+		return ""
+	}
+	preview := strings.TrimSpace(strings.TrimSpace(p.Check.StderrPreview) + "\n" + strings.TrimSpace(p.Check.StdoutPreview))
+	if code := p.Check.ReturnCode; preview == "" && (code == nil || *code < 0) {
+		preview, _, _ = strings.Cut(p.Diagnostic, "\n")
+	}
+	return preview
 }
 
 func (p Proposal) acceptLabel() string {
@@ -122,7 +131,7 @@ func (p Proposal) acceptLabel() string {
 	if p.StageOnly {
 		label = "Accept and stage"
 	}
-	if p.ValidationFailed {
+	if p.Check.Failed() {
 		label += " despite failed check"
 	}
 	return label
@@ -313,7 +322,7 @@ func formatProposalFile(file ProposalFile, color termstyle.Color) string {
 func writeValidation(out io.Writer, p Proposal) error {
 	status := "User check: not requested"
 	switch {
-	case p.ValidationFailed:
+	case p.Check.Failed():
 		status = p.Color.Text(termstyle.Warning, "User check failed.")
 	case p.ValidationCommand != "":
 		status = p.Color.Text(termstyle.Success, "User check passed")
@@ -321,12 +330,12 @@ func writeValidation(out io.Writer, p Proposal) error {
 	if _, err := fmt.Fprintln(out, "\n"+status); err != nil {
 		return err
 	}
-	if p.ValidationCommand != "" && (!p.ValidationFailed || p.InspectCheck == nil) {
+	if p.ValidationCommand != "" && (!p.Check.Failed() || p.InspectCheck == nil) {
 		if _, err := fmt.Fprintln(out, "  Command: "+SafeText(p.ValidationCommand)); err != nil {
 			return err
 		}
 	}
-	if p.ValidationFailed && p.Diagnostic != "" {
+	if p.Check.Failed() && p.Diagnostic != "" {
 		_, err := fmt.Fprintln(out, DiagnosticPreview(p.Diagnostic))
 		return err
 	}
@@ -337,16 +346,16 @@ func writePlainValidation(out io.Writer, p Proposal) error {
 	status := "Check: not requested"
 	suffix := ""
 	switch {
-	case p.ValidationFailed:
-		switch p.ValidationStatus {
-		case "timed_out":
+	case p.Check.Failed():
+		switch p.Check.Status {
+		case validation.TimedOut:
 			status = "Check timed out"
-		case "not_started":
+		case validation.NotStarted:
 			status = "Check could not start"
 		default:
 			status = "Check failed"
-			if p.ValidationExit != nil {
-				status += fmt.Sprintf(" (exit %d)", *p.ValidationExit)
+			if code := p.Check.ReturnCode; code != nil && *code >= 0 {
+				status += fmt.Sprintf(" (exit %d)", *code)
 			}
 		}
 		status = p.Color.Text(termstyle.Warning, status)
@@ -360,8 +369,8 @@ func writePlainValidation(out io.Writer, p Proposal) error {
 	if _, err := fmt.Fprintln(out, "\n"+status+suffix); err != nil {
 		return err
 	}
-	if p.ValidationFailed && p.ValidationPreview != "" {
-		_, err := fmt.Fprintln(out, DiagnosticPreview(p.ValidationPreview))
+	if preview := p.checkPreview(); preview != "" {
+		_, err := fmt.Fprintln(out, DiagnosticPreview(preview))
 		return err
 	}
 	return nil

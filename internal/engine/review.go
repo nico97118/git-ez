@@ -9,7 +9,6 @@ import (
 	"io"
 	"maps"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/nico97118/git-ez-go/internal/conflictstate"
@@ -146,7 +145,7 @@ func (r *interactiveReview) analyze(stopID string, round int) error {
 		if !canContinue {
 			return automaticArbitration(ctx, request, false)
 		}
-		return ask(ctx, "resolution", len(s.journal.View["reviews"].([]any)), request, verify)
+		return ask(ctx, "resolution", s.journal.ReviewCount(), request, verify)
 	}
 	return nil
 }
@@ -259,7 +258,7 @@ func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) 
 			return revisionProposal{}, stopped("Worktree changed before the edited proposal could be reviewed")
 		}
 	}
-	check, err := s.checkProposal(j, record)
+	check, err := s.checkProposal(a)
 	if err != nil {
 		return revisionProposal{}, err
 	}
@@ -274,7 +273,7 @@ func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) 
 		if !slices.EqualFunc(files, after, func(before, after fileEvidence) bool {
 			return before.Path == after.Path && git.SameFingerprint(before.Fingerprint, after.Fingerprint)
 		}) {
-			record["validation"].(map[string]any)["proposal_unchanged"] = false
+			check.evidence.ProposalUnchanged = new(bool)
 			return revisionProposal{}, stopped("Validation changed proposal files; review requires a check that preserves the proposal")
 		}
 	}
@@ -316,7 +315,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 	if edited != nil {
 		history.Decision = nil
 	}
-	if edited == nil && p.check.failed && r.automatic < s.engine.Config.ValidationAttempts {
+	if edited == nil && p.check.evidence.Failed() && r.automatic < s.engine.Config.ValidationAttempts {
 		s.engine.Report.DiagnosticStyle(termstyle.Warning, "git-ez: Check failed · Revising proposal")
 		record["status"] = "check_failed"
 		record["decided_at"] = time.Now().UTC()
@@ -359,7 +358,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 
 func (r *interactiveReview) buildProposal(a *proposalAttempt, p revisionProposal, edited *editedProposal, revision int, reviewOut io.Writer) review.Proposal {
 	s := r.session
-	j, record := a.journal, a.record
+	j := a.journal
 	selected, decision := p.selected, p.decision
 	captured, hashes, check := p.captured, p.hashes, p.check
 	color := termstyle.For(reviewOut)
@@ -373,7 +372,7 @@ func (r *interactiveReview) buildProposal(a *proposalAttempt, p revisionProposal
 		StageOnly: s.manual != nil,
 		Files:     captured.files, Summary: captured.summary, Heading: heading,
 		Model:      string(s.journal.Redact([]byte(s.engine.Config.Model))),
-		Confidence: decision.Confidence, MinConfidence: s.engine.Config.MinConfidence, ValidationFailed: check.failed,
+		Confidence: decision.Confidence, MinConfidence: s.engine.Config.MinConfidence, Check: check.evidence,
 		Diagnostic: check.diagnostic, ValidationCommand: s.validationCommand(), Color: color,
 		Inspect: func(ctx context.Context, out io.Writer, index int) error {
 			if err := verifyReviewEvidence(j, hashes); err != nil {
@@ -384,21 +383,9 @@ func (r *interactiveReview) buildProposal(a *proposalAttempt, p revisionProposal
 			})
 		},
 	}
-	if check.failed {
-		validation := record["validation"].(map[string]any)
-		proposal.ValidationStatus = check.status
-		if code, ok := validation["returncode"].(int); ok && code >= 0 {
-			proposal.ValidationExit = &code
-		}
-		stderr, _ := validation["stderr_preview"].(string)
-		stdout, _ := validation["stdout_preview"].(string)
-		proposal.ValidationPreview = strings.TrimSpace(strings.TrimSpace(stderr) + "\n" + strings.TrimSpace(stdout))
-		if proposal.ValidationPreview == "" && proposal.ValidationExit == nil {
-			// Keep the execution error visible when the check produced no output.
-			proposal.ValidationPreview, _, _ = strings.Cut(check.diagnostic, "\n")
-		}
+	if check.evidence.Failed() {
 		proposal.InspectCheck = func(ctx context.Context, out io.Writer) error {
-			return s.showCheckLogs(ctx, out, j, proposal.ValidationCommand, validation)
+			return s.showCheckLogs(ctx, out, j, proposal.ValidationCommand, check.evidence)
 		}
 	}
 	for fileIndex, path := range selected {

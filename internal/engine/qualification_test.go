@@ -180,8 +180,11 @@ func TestValidationStartupFailureIsNotRecordedAsSuccessfulExecution(t *testing.T
 				t.Fatal(r, err)
 			}
 			data := view(t, r)
+			if interactive {
+				data = data["reviews"].([]any)[0].(map[string]any)
+			}
 			v := data["validation"].(map[string]any)
-			if v["status"] != "failed" || v["returncode"] != nil || v["stdout_available"] != false || v["stderr_available"] != false {
+			if v["status"] != "not_started" || v["returncode"] != nil || v["stdout_available"] != false || v["stderr_available"] != false {
 				t.Fatal("invented executable output/status", v)
 			}
 			for _, name := range []string{"validation.stdout", "validation.stderr"} {

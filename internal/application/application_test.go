@@ -23,6 +23,33 @@ func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
 }
 
+func TestWorktreeRequiredBeforeConfigurationAndReporting(t *testing.T) {
+	outside := t.TempDir()
+	t.Chdir(outside)
+	t.Setenv("LC_ALL", "C")
+	t.Setenv("GIT_CEILING_DIRECTORIES", filepath.Dir(outside))
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "ez.provider")
+	t.Setenv("GIT_CONFIG_VALUE_0", "invalid")
+	for _, args := range [][]string{
+		{"merge", "topic", "--run-id-file", "id"}, {"rebase", "main"}, {"revert", "HEAD"},
+		{"cherry-pick", "HEAD"}, {"merge", "--continue"}, {"resolve"}, {"stash", "pop"},
+		{"audit"}, {"audit", "list", "--format=json"}, {"audit", "export"}, {"audit", "conflicts"},
+	} {
+		var out, diagnostics bytes.Buffer
+		code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, application.Application{})
+		got := diagnostics.String()
+		if code != 2 || out.Len() != 0 || !strings.Contains(got, "not a git repository") || strings.Count(got, "\n") != 1 {
+			t.Errorf("%v: exit %d, stdout %q, stderr %q", args, code, out.String(), got)
+		}
+	}
+	if entries, err := os.ReadDir(outside); err != nil || len(entries) != 0 {
+		t.Fatal("unexpected output outside a worktree", entries, err)
+	}
+}
+
 func TestProductionDispatchUsesNativeConfigurationAndGit(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")

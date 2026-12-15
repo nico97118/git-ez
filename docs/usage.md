@@ -6,6 +6,11 @@ requested `--check` still reports its execution and failures. Native
 `--continue` retains Git's editor, input and exit status; assistance only resumes
 at a verified subsequent rebase conflict.
 
+Integration, resolution and local audit commands require a Git worktree.
+Outside a worktree they exit with status 2 before loading model settings or
+creating an execution report. Provider probes and reading an audit with
+`--path` work outside a repository.
+
 ## Revert and stash pop
 
 - `git ez revert COMMIT` reverts a single non-merge commit. Git-ez stages an

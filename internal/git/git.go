@@ -215,7 +215,15 @@ func (c Client) RevParsePath(ctx context.Context, args ...string) (string, error
 }
 
 func (c Client) Root(ctx context.Context) (Client, error) {
-	root, e := c.RevParsePath(ctx, "--show-toplevel")
+	r, e := c.Run(ctx, "rev-parse", "--show-toplevel")
+	if e != nil {
+		return Client{}, e
+	}
+	if r.ExitCode != 0 {
+		// Keep Git's explanation for missing, bare or untrusted worktrees.
+		return Client{}, failure.New(failure.Precondition, strings.TrimSpace(string(r.Stderr)))
+	}
+	root, e := DecodePath(r.Stdout)
 	if e != nil {
 		return Client{}, e
 	}

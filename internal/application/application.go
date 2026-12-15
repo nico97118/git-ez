@@ -78,126 +78,151 @@ func browseConflicts(ctx context.Context, g git.Client, q cli.Request, streams c
 	})
 }
 
-func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Streams, execution *reportData) (int, error) {
-	if q.Command == "audit" {
-		g, err := git.New(q.Repo)
+func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Streams) (int, error) {
+	g, err := git.New(q.Repo)
+	if err != nil {
+		return 2, failure.Wrap(failure.Precondition, "Cannot open repository directory", err)
+	}
+	switch q.Command {
+	case "probe":
+		return runProbe(ctx, g, q, streams)
+	case "audit":
+		if q.AuditPath == nil {
+			g, err = g.Root(ctx)
+			if err != nil {
+				return 2, err
+			}
+		}
+		return runAudit(ctx, g, q, streams)
+	}
+
+	// Discover the worktree before loading model settings or starting a report.
+	en, err := engine.New(ctx, g, config.Defaults(), a.Resolver)
+	if err != nil {
+		return 2, err
+	}
+	return a.executeWithReport(ctx, en, q, streams)
+}
+
+func runAudit(ctx context.Context, g git.Client, q cli.Request, streams cli.Streams) (int, error) {
+	if q.AuditCommand == "list" && q.Format == "json" {
+		if err := audit.ListJSON(ctx, g, streams.Err, streams.Out); err != nil {
+			return 2, failure.Wrap(failure.Precondition, "Cannot list audits", err)
+		}
+		return 0, nil
+	}
+	if q.RunID != nil && len(*q.RunID) < 32 {
+		dir, err := g.GitDir(ctx)
 		if err != nil {
 			return 2, err
 		}
-		if q.AuditCommand == "list" && q.Format == "json" {
-			if err := audit.ListJSON(ctx, g, streams.Err, streams.Out); err != nil {
-				return 2, failure.Wrap(failure.Precondition, "Cannot list audits", err)
-			}
-			return 0, nil
+		id, err := audit.ResolvePrefix(dir, *q.RunID)
+		if err != nil {
+			return 2, err
 		}
-		if q.RunID != nil && len(*q.RunID) < 32 {
-			dir, err := g.GitDir(ctx)
-			if err != nil {
-				return 2, err
+		q.RunID = &id
+	}
+	if q.AuditCommand == "conflicts" {
+		if q.UI == options.UIRich && q.Format != "json" && q.Conflict == "" {
+			if !termstyle.IsTTY(streams.Out) || !review.RichAvailable(q.UI, streams.In, streams.Err) {
+				return 2, failure.New(failure.Precondition, "Interactive conflict browsing requires a compatible terminal")
 			}
-			id, err := audit.ResolvePrefix(dir, *q.RunID)
-			if err != nil {
-				return 2, err
-			}
-			q.RunID = &id
-		}
-		if q.AuditCommand == "conflicts" {
-			if q.UI == options.UIRich && q.Format != "json" && q.Conflict == "" {
-				if !termstyle.IsTTY(streams.Out) || !review.RichAvailable(q.UI, streams.In, streams.Err) {
-					return 2, failure.New(failure.Precondition, "Interactive conflict browsing requires a compatible terminal")
-				}
-				_, err := browseConflicts(ctx, g, q, streams)
-				if err != nil {
-					return failure.ExitCode(err), err
-				}
-				return 0, nil
-			}
-			if q.Format != "json" {
-				return displayAuditText(ctx, g, q, streams)
-			}
-			if err = audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, true, streams.Out); err != nil {
-				return 2, failure.Wrap(failure.Precondition, "Cannot consult conflicts: "+err.Error(), err)
-			}
-			return 0, nil
-		}
-		if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
-			if q.Format != "json" {
-				return displayAuditText(ctx, git.Client{Dir: q.Repo}, q, streams)
-			}
-			if err := audit.ShowArchive(ctx, *q.AuditPath, true, false, streams.Out, streams.Out); err != nil {
-				return 2, failure.Wrap(failure.Precondition, "Cannot read audit archive: "+err.Error(), err)
-			}
-			return 0, nil
-		}
-		if q.AuditCommand == "export" {
-			path, err := audit.Export(ctx, g, q.RunID, q.AuditOutput)
-			if err != nil {
-				return 2, failure.Wrap(failure.Precondition, "Cannot export audit: "+err.Error(), err)
-			}
-			if _, err := fmt.Fprintln(streams.Out, path); err != nil {
-				return 1, err
-			}
-			return 0, nil
-		}
-		if q.AuditCommand == "" && q.UI != options.UIPlain &&
-			termstyle.IsTTY(streams.Out) && review.RichAvailable(options.UIRich, streams.In, streams.Err) {
-			err := audit.Browse(ctx, g, streams.In, streams.Err, func(id, action string) (bool, error) {
-				selected := q
-				selected.AuditCommand, selected.RunID = "show", &id
-				if action == "conflicts" {
-					return browseConflicts(ctx, g, selected, streams)
-				}
-				if action == "inspect" {
-					selected.AuditCommand = "inspect"
-				}
-				_, err := displayAuditText(ctx, g, selected, streams)
-				return false, err
-			})
+			_, err := browseConflicts(ctx, g, q, streams)
 			if err != nil {
 				return failure.ExitCode(err), err
 			}
 			return 0, nil
 		}
-		if q.AuditCommand == "" {
-			q.AuditCommand = "show"
-		}
-		if q.Format == "json" {
-			_, err := audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, true, false, streams.Out, streams.Out)
-			if err != nil {
-				return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
-			}
-			return 0, nil
-		}
-		return displayAuditText(ctx, g, q, streams)
-	}
-	g, e := git.New(q.Repo)
-	if e != nil {
-		return 2, failure.Wrap(failure.Precondition, "Cannot open repository directory", e)
-	}
-	c := config.Defaults()
-	if !q.Continue && q.Command != "resolve" {
-		c, e = config.Load(ctx, g)
-		if e != nil {
-			return 2, e
-		}
-	}
-	if q.Command == "probe" {
-		body, ok := agent.Probe(ctx, c)
 		if q.Format != "json" {
-			readable, err := probeText(body, termstyle.For(streams.Out))
-			if err != nil {
-				return 2, failure.Wrap(failure.Precondition, "Cannot render provider probe report", err)
-			}
-			body = []byte(readable)
+			return displayAuditText(ctx, g, q, streams)
 		}
-		if _, err := fmt.Fprintln(streams.Out, string(body)); err != nil {
-			return 2, failure.Wrap(failure.Precondition, "Cannot write provider probe report", err)
-		}
-		if !ok {
-			return 1, nil
+		if err := audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, true, streams.Out); err != nil {
+			return 2, failure.Wrap(failure.Precondition, "Cannot consult conflicts: "+err.Error(), err)
 		}
 		return 0, nil
 	}
+	if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
+		if q.Format != "json" {
+			return displayAuditText(ctx, g, q, streams)
+		}
+		if err := audit.ShowArchive(ctx, *q.AuditPath, true, false, streams.Out, streams.Out); err != nil {
+			return 2, failure.Wrap(failure.Precondition, "Cannot read audit archive: "+err.Error(), err)
+		}
+		return 0, nil
+	}
+	if q.AuditCommand == "export" {
+		path, err := audit.Export(ctx, g, q.RunID, q.AuditOutput)
+		if err != nil {
+			return 2, failure.Wrap(failure.Precondition, "Cannot export audit: "+err.Error(), err)
+		}
+		if _, err := fmt.Fprintln(streams.Out, path); err != nil {
+			return 1, err
+		}
+		return 0, nil
+	}
+	if q.AuditCommand == "" && q.UI != options.UIPlain &&
+		termstyle.IsTTY(streams.Out) && review.RichAvailable(options.UIRich, streams.In, streams.Err) {
+		err := audit.Browse(ctx, g, streams.In, streams.Err, func(id, action string) (bool, error) {
+			selected := q
+			selected.AuditCommand, selected.RunID = "show", &id
+			if action == "conflicts" {
+				return browseConflicts(ctx, g, selected, streams)
+			}
+			if action == "inspect" {
+				selected.AuditCommand = "inspect"
+			}
+			_, err := displayAuditText(ctx, g, selected, streams)
+			return false, err
+		})
+		if err != nil {
+			return failure.ExitCode(err), err
+		}
+		return 0, nil
+	}
+	if q.AuditCommand == "" {
+		q.AuditCommand = "show"
+	}
+	if q.Format == "json" {
+		_, err := audit.ShowExecution(ctx, g, q.RunID, q.AuditPath, true, false, streams.Out, streams.Out)
+		if err != nil {
+			return 2, failure.Wrap(failure.Precondition, "Cannot consult audit: "+err.Error(), err)
+		}
+		return 0, nil
+	}
+	return displayAuditText(ctx, g, q, streams)
+}
+
+func runProbe(ctx context.Context, g git.Client, q cli.Request, streams cli.Streams) (int, error) {
+	c, err := config.Load(ctx, g)
+	if err != nil {
+		return 2, err
+	}
+	body, ok := agent.Probe(ctx, c)
+	if q.Format != "json" {
+		readable, err := probeText(body, termstyle.For(streams.Out))
+		if err != nil {
+			return 2, failure.Wrap(failure.Precondition, "Cannot render provider probe report", err)
+		}
+		body = []byte(readable)
+	}
+	if _, err := fmt.Fprintln(streams.Out, string(body)); err != nil {
+		return 2, failure.Wrap(failure.Precondition, "Cannot write provider probe report", err)
+	}
+	if !ok {
+		return 1, nil
+	}
+	return 0, nil
+}
+
+func runOperation(ctx context.Context, en *engine.Engine, q cli.Request, streams cli.Streams, execution *reportData) (int, error) {
+	if !q.Continue && q.Command != "resolve" {
+		c, err := config.Load(ctx, en.Git)
+		if err != nil {
+			return 2, err
+		}
+		en.Config = c
+	}
+	c := en.Config
 	level := terminal.Default
 	if q.Quiet {
 		level = terminal.Quiet
@@ -206,10 +231,6 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 	}
 	report := terminal.New(streams.Err, level, c.ResolvedAPIKey(nil))
 	defer report.Stop()
-	en, e := engine.New(ctx, g, c, a.Resolver)
-	if e != nil {
-		return 2, e
-	}
 	en.OnConfig = func(effective config.Config) { c = effective }
 	en.NewResolver = func(effective config.Config) resolver.Resolver {
 		adapter := agent.New(effective)
@@ -229,10 +250,8 @@ func (a Application) execute(ctx context.Context, q cli.Request, streams cli.Str
 		validation = []string{"/bin/sh", "-c", q.Check}
 	}
 	r, e := en.Run(ctx, engine.Request{Operation: q.Command, Target: target, Onto: q.Onto, Rebase: q.Rebase, Commit: q.Commit, MergeFF: q.MergeFF, RecordConflict: q.RecordConflict, Rerere: q.RerereAutoupdate, Validation: validation, Continue: q.Continue, Interactive: q.Interactive, UI: q.UI, Quiet: q.Quiet})
-	if execution != nil {
-		execution.result = r
-		execution.secret = c.ResolvedAPIKey(nil)
-	}
+	execution.result = r
+	execution.secret = c.ResolvedAPIKey(nil)
 	report.Stop()
 	operationSummary(ctx, en.Git, c, q, r, e, report, streams.Err)
 

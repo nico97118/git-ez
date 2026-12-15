@@ -171,6 +171,18 @@ func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {
 	if code != 2 || calls.Load() != 12 {
 		t.Fatal(code, calls.Load(), err.String())
 	}
+	// Probe also works outside a checkout, with native Git configuration.
+	t.Chdir(t.TempDir())
+	t.Setenv("GIT_CONFIG_COUNT", "2")
+	t.Setenv("GIT_CONFIG_KEY_0", "ez.model")
+	t.Setenv("GIT_CONFIG_VALUE_0", "fixture")
+	t.Setenv("GIT_CONFIG_KEY_1", "ez.endpoint")
+	t.Setenv("GIT_CONFIG_VALUE_1", server.URL+"/v1/chat/completions")
+	out.Reset()
+	err.Reset()
+	if code := cli.RunCLI(t.Context(), []string{"probe"}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{}); code != 0 || calls.Load() != 15 {
+		t.Fatal(code, calls.Load(), err.String())
+	}
 	mismatch.Store(true)
 	for _, args := range [][]string{{"probe"}, {"probe", "--format=json"}} {
 		out.Reset()

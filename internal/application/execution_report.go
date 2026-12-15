@@ -29,10 +29,7 @@ type reportData struct {
 	secret string
 }
 
-func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Streams) (int, error) {
-	if q.Command == "audit" || q.Command == "probe" {
-		return a.execute(ctx, q, streams, nil)
-	}
+func (a Application) executeWithReport(ctx context.Context, en *engine.Engine, q cli.Request, streams cli.Streams) (int, error) {
 	handoff := q.RunIDFile
 	if handoff != "" {
 		path, err := filepath.Abs(handoff)
@@ -47,10 +44,10 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	ctx, metrics := journal.WithExecution(ctx, a.Version)
 	metrics.Summary.Operation = journal.OperationSummary{Type: q.Command, Continuation: q.Continue, Interactive: q.Interactive}
 	data := reportData{result: engine.Result{FinalValidation: validation.Initial(q.Check != "")}}
-	code, err := a.execute(ctx, q, streams, &data)
+	code, err := runOperation(ctx, en, q, streams, &data)
 	exitCode := cli.ExecutionExitCode(q, code, err)
 
-	id, publishErr := saveExecution(ctx, q, data, metrics, exitCode, err, streams.Err)
+	id, publishErr := saveExecution(ctx, en.Git, data, metrics, exitCode, err, streams.Err)
 	if publishErr != nil {
 		fmt.Fprintln(streams.Err, "git-ez: Warning: could not publish the execution report ("+review.SafeText(publishErr.Error())+").")
 		if data.result.Directory != "" {
@@ -79,17 +76,9 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	return code, err
 }
 
-func saveExecution(parent context.Context, q cli.Request, data reportData, metrics *journal.Execution, code int, operationErr error, warnings io.Writer) (string, error) {
+func saveExecution(parent context.Context, g git.Client, data reportData, metrics *journal.Execution, code int, operationErr error, warnings io.Writer) (string, error) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(parent), 2*time.Second)
 	defer cancel()
-	g, err := git.New(q.Repo)
-	if err != nil {
-		return "", err
-	}
-	g, err = g.Root(ctx)
-	if err != nil {
-		return "", err
-	}
 	gitdir, err := g.GitDir(ctx)
 	if err != nil {
 		return "", err

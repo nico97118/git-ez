@@ -167,63 +167,20 @@ func (s *session) stepWithEditors(sequenceEditor, commitEditor string, files []*
 	}
 	return r, nil
 }
+
 func (s *session) integrate(resumed bool) error {
-	if e := s.setupRerere(); e != nil {
-		return e
+	if err := s.setupRerere(); err != nil {
+		return err
 	}
-	q := s.request
-	g := s.engine.Git
-	var r process.Result
-	var e error
-	if resumed {
-		r.ExitCode = 1
-	} else {
-		branch, err := s.admit(true)
+	needsResolution := resumed
+	if !resumed {
+		first, err := s.startIntegration()
 		if err != nil {
 			return err
 		}
-		before, err := g.BranchOID(s.ctx, s.branch)
-		if err != nil {
-			return err
-		}
-		if branch != s.branch || before != s.before {
-			return stopped("Current branch changed before integration")
-		}
-		if e = s.verifyPins(); e != nil {
-			return e
-		}
-		switch q.Operation {
-		case "merge":
-			args := []string{"merge", "--no-autostash", "--no-edit"}
-			if q.MergeFF != "" {
-				args = append(args, "--"+q.MergeFF)
-			}
-			args = append(args, q.Commit.Flags(true, false)...)
-			args = append(args, s.target.OID)
-			r, e = s.step("", nil, args...)
-		case "cherry-pick", "revert":
-			args := []string{q.Operation}
-			if q.Operation == "revert" {
-				args = append(args, "--no-edit")
-			}
-			args = append(args, q.Commit.Flags(false, false)...)
-			r, e = s.step("", nil, append(args, s.target.OID)...)
-		case "rebase":
-			r, e = s.initialRebase()
-		}
-		if e != nil {
-			if r.Started && r.ExitCode == 0 {
-				active, checkErr := g.Active(s.ctx)
-				if checkErr == nil && !active {
-					s.result.Integrated = true
-					s.result.ResultOID, _ = g.CommitOID(s.ctx, "HEAD")
-					s.journal.Integrated(s.result.ResultOID)
-				}
-			}
-			return e
-		}
+		needsResolution = first.ExitCode != 0
 	}
-	rounds := 0
+	q, g := s.request, s.engine.Git
 	var lastStop *position
 	pendingLLM := false
 	confirm := func() {
@@ -232,7 +189,7 @@ func (s *session) integrate(resumed bool) error {
 			pendingLLM = false
 		}
 	}
-	for r.ExitCode != 0 {
+	for needsResolution {
 		if q.RecordConflict {
 			if err := s.captureRawMerge(s.target.OID); err != nil {
 				return err
@@ -263,125 +220,28 @@ func (s *session) integrate(resumed bool) error {
 			}
 		} else {
 			s.observeConflictSet(len(stages))
-			rounds++
-			if rounds > s.engine.Config.MaxRounds {
+			if s.result.ConflictSets >= s.engine.Config.MaxRounds {
 				return stopped("Maximum conflict rounds exceeded")
 			}
-			if err = s.resolve(stages, rounds); err != nil {
+			if err = s.resolve(stages); err != nil {
 				return err
 			}
 			pendingLLM = true
 		}
-		if err := s.verifyNoConflicts(); err != nil {
+
+		next, err := s.continueIntegration(pendingLLM)
+		if err != nil {
 			return err
 		}
-		if e = s.verifyPins(); e != nil {
-			return e
-		}
-		if s.capture != nil {
-			if e = sequence.Verify(*s.capture); e != nil {
-				return e
-			}
-		}
-		var trailer []string
-		if pendingLLM && !q.Interactive && s.engine.Config.CommitTrailer {
-			model := s.engine.Config.Model
-			if strings.ContainsFunc(model, unicode.IsControl) {
-				model = strconv.Quote(model)
-			}
-			trailer = []string{"--trailer=Git-Ez: assisted conflict resolution by " + model}
-		}
-		if q.Operation == "rebase" && q.Rebase.Empty != "" {
-			diff, err := g.Run(s.ctx, "diff", "--cached", "--quiet", "HEAD")
-			if err != nil {
-				return err
-			}
-			grouped := false
-			if q.Rebase.Autosquash == options.Enabled {
-				action, err := s.rebaseAction()
-				if err != nil {
-					return err
-				}
-				grouped = action == "fixup" || action == "squash"
-			}
-			if diff.ExitCode == 0 && !grouped {
-				replay, err := g.CommitOID(s.ctx, "REBASE_HEAD")
-				if err != nil {
-					return err
-				}
-				if err = s.journal.Save(); err != nil {
-					return err
-				}
-				if q.Rebase.Empty == "stop" {
-					return stopped("Rebase resolution is empty; use native Git to retain or skip the commit")
-				}
-				if q.Rebase.Empty == "keep" {
-					args := []string{"commit", "--allow-empty", "--allow-empty-message", "--no-edit", "-C", replay}
-					args = append(args, q.Commit.Flags(false, false)...)
-					args = append(args, trailer...)
-					if _, err = s.step("", nil, args...); err != nil {
-						return err
-					}
-					trailer = nil
-				}
-			}
-		}
-		switch q.Operation {
-		case "cherry-pick", "revert":
-			oid, err := g.CommitOID(s.ctx, integrationTargetMarker(q.Operation))
-			if err != nil || oid != s.target.OID {
-				return stopped("Git operation target changed before continuation")
-			}
-			args := append([]string{"commit", "--no-edit"}, q.Commit.Flags(false, false)...)
-			r, e = s.step("", nil, append(args, trailer...)...)
-		case "merge":
-			oid, err := g.CommitOID(s.ctx, "MERGE_HEAD")
-			if err != nil || oid != s.target.OID {
-				return stopped("Merge target changed before Git continuation")
-			}
-			if len(q.Commit.Flags(false, false)) > 0 {
-				log, err := g.Run(s.ctx, "config", "--type=bool-or-int", "--get", "merge.log")
-				if err != nil {
-					return err
-				}
-				value := strings.TrimSpace(string(log.Stdout))
-				prepared := q.Commit.Log != nil || q.Commit.Cleanup != "" || (value != "" && value != "false" && value != "0")
-				args := append([]string{"commit", "--no-edit"}, q.Commit.Flags(false, prepared)...)
-				r, e = s.step("", nil, append(args, trailer...)...)
-			} else if len(trailer) > 0 {
-				// Like merge --continue, let commit use its default message
-				// cleanup. The assisted Git environment supplies a no-op editor.
-				r, e = s.step("", nil, append([]string{"commit"}, trailer...)...)
-			} else {
-				r, e = s.step("", nil, "merge", "--continue")
-			}
-		default:
-			if len(trailer) > 0 {
-				diff, err := g.Run(s.ctx, "diff", "--cached", "--quiet", "HEAD")
-				if err != nil {
-					return err
-				}
-				if diff.ExitCode == 1 {
-					r, e = s.continueRebaseWithTrailer(trailer[0])
-					break
-				}
-				if diff.ExitCode != 0 {
-					return stopped("Cannot inspect the staged rebase resolution")
-				}
-			}
-			r, e = s.step("", nil, "rebase", "--continue")
-		}
-		if e != nil {
-			return e
-		}
+		needsResolution = next.ExitCode != 0
 	}
-	active, e := g.Active(s.ctx)
-	if e != nil {
-		return e
+	active, err := g.Active(s.ctx)
+	if err != nil {
+		return err
 	}
-	stages, e := g.Conflicts(s.ctx)
-	if e != nil {
-		return e
+	stages, err := g.Conflicts(s.ctx)
+	if err != nil {
+		return err
 	}
 	if active || len(stages) > 0 {
 		return stopped("Git integration did not complete")
@@ -389,6 +249,162 @@ func (s *session) integrate(resumed bool) error {
 	confirm()
 	return s.completed()
 }
+
+func (s *session) startIntegration() (process.Result, error) {
+	q, g := s.request, s.engine.Git
+	branch, err := s.admit(true)
+	if err != nil {
+		return process.Result{}, err
+	}
+	before, err := g.BranchOID(s.ctx, s.branch)
+	if err != nil {
+		return process.Result{}, err
+	}
+	if branch != s.branch || before != s.before {
+		return process.Result{}, stopped("Current branch changed before integration")
+	}
+	if err := s.verifyPins(); err != nil {
+		return process.Result{}, err
+	}
+	var r process.Result
+	switch q.Operation {
+	case "merge":
+		args := []string{"merge", "--no-autostash", "--no-edit"}
+		if q.MergeFF != "" {
+			args = append(args, "--"+q.MergeFF)
+		}
+		args = append(args, q.Commit.Flags(true, false)...)
+		args = append(args, s.target.OID)
+		r, err = s.step("", nil, args...)
+	case "cherry-pick", "revert":
+		args := []string{q.Operation}
+		if q.Operation == "revert" {
+			args = append(args, "--no-edit")
+		}
+		args = append(args, q.Commit.Flags(false, false)...)
+		r, err = s.step("", nil, append(args, s.target.OID)...)
+	case "rebase":
+		r, err = s.initialRebase()
+	}
+	// A post-step failure can occur after Git has already integrated the target.
+	if err != nil && r.Started && r.ExitCode == 0 {
+		active, checkErr := g.Active(s.ctx)
+		if checkErr == nil && !active {
+			s.result.Integrated = true
+			s.result.ResultOID, _ = g.CommitOID(s.ctx, "HEAD")
+			s.journal.Integrated(s.result.ResultOID)
+		}
+	}
+	return r, err
+}
+
+func (s *session) continueIntegration(assisted bool) (process.Result, error) {
+	q, g := s.request, s.engine.Git
+	if err := s.verifyNoConflicts(); err != nil {
+		return process.Result{}, err
+	}
+	if err := s.verifyPins(); err != nil {
+		return process.Result{}, err
+	}
+	if s.capture != nil {
+		if err := sequence.Verify(*s.capture); err != nil {
+			return process.Result{}, err
+		}
+	}
+	var trailer []string
+	if assisted && !q.Interactive && s.engine.Config.CommitTrailer {
+		model := s.engine.Config.Model
+		if strings.ContainsFunc(model, unicode.IsControl) {
+			model = strconv.Quote(model)
+		}
+		trailer = []string{"--trailer=Git-Ez: assisted conflict resolution by " + model}
+	}
+	switch q.Operation {
+	case "cherry-pick", "revert":
+		oid, err := g.CommitOID(s.ctx, integrationTargetMarker(q.Operation))
+		if err != nil || oid != s.target.OID {
+			return process.Result{}, stopped("Git operation target changed before continuation")
+		}
+		args := append([]string{"commit", "--no-edit"}, q.Commit.Flags(false, false)...)
+		return s.step("", nil, append(args, trailer...)...)
+	case "merge":
+		oid, err := g.CommitOID(s.ctx, "MERGE_HEAD")
+		if err != nil || oid != s.target.OID {
+			return process.Result{}, stopped("Merge target changed before Git continuation")
+		}
+		if len(q.Commit.Flags(false, false)) > 0 {
+			log, err := g.Run(s.ctx, "config", "--type=bool-or-int", "--get", "merge.log")
+			if err != nil {
+				return process.Result{}, err
+			}
+			value := strings.TrimSpace(string(log.Stdout))
+			prepared := q.Commit.Log != nil || q.Commit.Cleanup != "" || (value != "" && value != "false" && value != "0")
+			args := append([]string{"commit", "--no-edit"}, q.Commit.Flags(false, prepared)...)
+			return s.step("", nil, append(args, trailer...)...)
+		}
+		if len(trailer) > 0 {
+			// Like merge --continue, let commit use its default message
+			// cleanup. The assisted Git environment supplies a no-op editor.
+			return s.step("", nil, append([]string{"commit"}, trailer...)...)
+		}
+		return s.step("", nil, "merge", "--continue")
+	default:
+		return s.continueRebase(trailer)
+	}
+}
+
+func (s *session) continueRebase(trailer []string) (process.Result, error) {
+	q, g := s.request, s.engine.Git
+	if q.Rebase.Empty != "" {
+		diff, err := g.Run(s.ctx, "diff", "--cached", "--quiet", "HEAD")
+		if err != nil {
+			return process.Result{}, err
+		}
+		grouped := false
+		if q.Rebase.Autosquash == options.Enabled {
+			action, err := s.rebaseAction()
+			if err != nil {
+				return process.Result{}, err
+			}
+			grouped = action == "fixup" || action == "squash"
+		}
+		if diff.ExitCode == 0 && !grouped {
+			replay, err := g.CommitOID(s.ctx, "REBASE_HEAD")
+			if err != nil {
+				return process.Result{}, err
+			}
+			if err = s.journal.Save(); err != nil {
+				return process.Result{}, err
+			}
+			if q.Rebase.Empty == "stop" {
+				return process.Result{}, stopped("Rebase resolution is empty; use native Git to retain or skip the commit")
+			}
+			if q.Rebase.Empty == "keep" {
+				args := []string{"commit", "--allow-empty", "--allow-empty-message", "--no-edit", "-C", replay}
+				args = append(args, q.Commit.Flags(false, false)...)
+				args = append(args, trailer...)
+				if _, err = s.step("", nil, args...); err != nil {
+					return process.Result{}, err
+				}
+				trailer = nil
+			}
+		}
+	}
+	if len(trailer) > 0 {
+		diff, err := g.Run(s.ctx, "diff", "--cached", "--quiet", "HEAD")
+		if err != nil {
+			return process.Result{}, err
+		}
+		if diff.ExitCode == 1 {
+			return s.continueRebaseWithTrailer(trailer[0])
+		}
+		if diff.ExitCode != 0 {
+			return process.Result{}, stopped("Cannot inspect the staged rebase resolution")
+		}
+	}
+	return s.step("", nil, "rebase", "--continue")
+}
+
 func (s *session) initialRebase() (process.Result, error) {
 	if e := s.selection(); e != nil {
 		return process.Result{}, e

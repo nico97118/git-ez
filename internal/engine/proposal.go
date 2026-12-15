@@ -9,6 +9,7 @@ import (
 	"io"
 	"maps"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -198,12 +199,13 @@ func (s *session) verifyNoConflicts() error {
 }
 
 func cleanupUncertain(err error) bool { return failure.IsKind(err, failure.Cleanup) }
-func (s *session) resolve(stages git.Conflicts, round int) (err error) {
+
+func (s *session) resolve(stages git.Conflicts) (err error) {
 	started := time.Now()
 	s.result.ConflictSets++
 	s.result.ConflictFiles += len(stages)
 	s.engine.Report.Resolving(s.result.ConflictSets, len(stages), s.engine.Config.Model, s.engine.Config.Provider)
-	err = s.resolveStop(stages, round)
+	err = s.resolveOnce(stages)
 	s.describeArbitration(err)
 	if s.logs != nil && !cleanupUncertain(err) && s.ctx.Err() == nil {
 		if packErr := s.logs.CommitStop(); packErr != nil && s.engine.Err != nil {
@@ -218,117 +220,152 @@ func (s *session) resolve(stages git.Conflicts, round int) (err error) {
 	return err
 }
 
-func (s *session) resolveStop(stages git.Conflicts, round int) (err error) {
-	if !s.request.Interactive {
-		return s.resolveOnce(stages, round, nil)
-	}
-	state, e := conflictstate.New(s.ctx, s.engine.Git)
-	if e != nil {
-		return e
-	}
-	defer func() {
-		if cleanupUncertain(err) {
-			err = failure.Wrap(failure.Cleanup, err.Error()+". Backup retained at "+state.Directory, err)
-			return
+func (s *session) resolveOnce(stages git.Conflicts) (err error) {
+	var state *conflictstate.State
+	if s.request.Interactive {
+		state, err = conflictstate.New(s.ctx, s.engine.Git)
+		if err != nil {
+			return err
 		}
-		err = errors.Join(err, state.Close())
-	}()
-	return s.resolveOnce(stages, round, state)
-}
-func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictstate.State) (err error) {
-	g := s.engine.Git
-	var control conflictstate.Control
-	if state == nil {
-		if s.manual != nil {
-			control = s.manual.control
-		} else {
-			control, err = conflictstate.CaptureControl(s.ctx, g)
-			if err != nil {
-				return err
+		defer func() {
+			if cleanupUncertain(err) {
+				err = failure.Wrap(failure.Cleanup, err.Error()+". Backup retained at "+state.Directory, err)
+				return
 			}
+			err = errors.Join(err, state.Close())
+		}()
+	}
+	r, err := s.admitStop(stages, state)
+	if err != nil {
+		return err
+	}
+	if err := s.startAssistance(); err != nil {
+		return err
+	}
+	r.configureResolver()
+	if err := r.recordConflicts(); err != nil {
+		return err
+	}
+	if state != nil {
+		review := interactiveReview{admittedStop: r, state: state}
+		return review.reviewConflicts()
+	}
+	return r.resolveAutomatically()
+}
+
+func (s *session) admitStop(stages git.Conflicts, state *conflictstate.State) (*admittedStop, error) {
+	g := s.engine.Git
+	var verifyMetadata func() error
+	switch {
+	case state != nil:
+		verifyMetadata = func() error { return state.VerifyControl(s.ctx) }
+	case s.manual != nil:
+		verifyMetadata = s.manual.control.Verify
+	default:
+		control, err := conflictstate.CaptureControl(s.ctx, g)
+		if err != nil {
+			return nil, err
 		}
+		verifyMetadata = control.Verify
 	}
 	head, e := g.CommitOID(s.ctx, "HEAD")
 	if e != nil {
-		return e
+		return nil, e
 	}
 	ref, e := g.Run(s.ctx, "symbolic-ref", "-q", "HEAD")
 	if e != nil {
-		return e
+		return nil, e
 	}
 	index, e := g.Checked(s.ctx, "ls-files", "--stage", "-z")
 	if e != nil {
-		return e
+		return nil, e
 	}
 	var identity *position
 	symbolic := strings.TrimSpace(string(ref.Stdout))
 	if s.manual != nil {
 		current, err := g.Conflicts(s.ctx)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if !maps.EqualFunc(stages, current, maps.Equal) {
-			return stopped("Unmerged index entries changed before resolution")
+			return nil, stopped("Unmerged index entries changed before resolution")
 		}
 	} else {
 		identity = s.position()
 		if s.request.Operation != "rebase" && (head != s.before || symbolic != "refs/heads/"+s.branch) {
-			return stopped("Native Git changed branch/head before the conflict stop")
+			return nil, stopped("Native Git changed branch/head before the conflict stop")
 		}
 		if s.request.Operation == "rebase" && symbolic != "" {
-			return stopped("Rebase conflict must retain native detached HEAD")
+			return nil, stopped("Rebase conflict must retain native detached HEAD")
 		}
 	}
 	if e = s.guard(head, symbolic, index.Stdout, identity); e != nil {
-		return e
+		return nil, e
 	}
 	baseline, e := s.baseline()
 	if e != nil {
-		return e
+		return nil, e
 	}
-	names := make([]string, 0, len(stages))
-	for name := range stages {
-		names = append(names, name)
-	}
-	sort.Strings(names)
-	conflicts := make([]resolver.Conflict, 0, len(names))
-	records := map[string]*journal.Conflict{}
-	for _, name := range names {
+	conflicts := make([]resolver.Conflict, 0, len(stages))
+	for _, name := range slices.Sorted(maps.Keys(stages)) {
 		c, e := s.conflict(name, stages[name])
 		if e != nil {
-			return e
+			return nil, e
 		}
 		conflicts = append(conflicts, c)
 	}
+
+	return &admittedStop{
+		session: s, stopID: journal.ID(), round: s.result.ConflictSets,
+		stages: stages, baseline: baseline,
+		stop:   resolver.Stop{HeadOID: head, Conflicts: conflicts},
+		branch: symbolic, identity: identity, index: index.Stdout, verifyMetadata: verifyMetadata,
+	}, nil
+}
+
+func (s *session) startAssistance() error {
 	if s.resolver == nil && s.engine.NewResolver != nil {
 		s.resolver = s.engine.NewResolver(s.engine.Config)
 	}
 	if s.resolver == nil {
 		return stopped("No resolver is configured in this native-engine build; use native Git to resolve and continue")
 	}
-	if e = s.journal.Promote(); e != nil {
+	if e := s.journal.Promote(); e != nil {
 		return e
 	}
 	s.result.Directory = s.journal.Directory
 	if s.logs == nil {
-		s.patches, e = s.journal.Child("conflicts")
+		patches, e := s.journal.Child("conflicts")
 		if e != nil {
 			return e
 		}
+		s.patches = patches
 		s.logs = s.journal.NewRunLogs()
 	}
-	stopID := journal.ID()
-	stop := resolver.Stop{Operation: s.request.Operation, Worktree: g.Dir, Branch: s.branch, BeforeOID: s.before, HeadOID: head, Target: s.target, Conflicts: conflicts, Validation: append([]string{}, s.request.Validation...), ArtifactDirectory: s.journal.Directory}
+
+	return nil
+}
+
+func (r *admittedStop) configureResolver() {
+	s := r.session
+	stop := &r.stop
+	stop.Operation = s.request.Operation
+	stop.Worktree = s.engine.Git.Dir
+	stop.Branch = s.branch
+	stop.BeforeOID = s.before
+	stop.Target = s.target
+	stop.Validation = append([]string{}, s.request.Validation...)
+	stop.ArtifactDirectory = s.journal.Directory
 	stop.Arbitrate = func(_ context.Context, request resolver.ArbitrationRequest, _ bool) (resolver.ArbitrationResponse, error) {
 		if err := request.Validate(); err != nil {
 			return resolver.ArbitrationResponse{}, failure.Wrap(failure.ArbitrationProtocol, "Invalid human arbitration request", err)
 		}
-		s.recordArbitration(stopID, "resolution", round, s.journal.ReviewCount(), request, "stopped", resolver.ArbitrationResponse{})
+		s.recordArbitration(r.stopID, "resolution", r.round, s.journal.ReviewCount(), request, "stopped", resolver.ArbitrationResponse{})
 		arbitrationErr := failure.Wrap(failure.Arbitration, "Human arbitration required", &arbitrationStop{request: request})
 		return resolver.ArbitrationResponse{}, errors.Join(arbitrationErr, s.journal.Save())
 	}
 
-	environment := g.Env
+	environment := s.engine.Git.Env
 	if environment == nil {
 		environment = os.Environ()
 	}
@@ -344,41 +381,42 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	} else {
 		stop.ResultBaseOID = s.target.OID
 	}
-	for i, c := range conflicts {
-		record := s.journal.NewConflict(c.Path, stopID, head, round)
-		conflicts[i].ID = record.ID
-		if e = s.initialConflict(record, c, stages[c.Path]); e != nil {
+}
+
+func (r *admittedStop) recordConflicts() error {
+	s := r.session
+	r.records = make(map[string]*journal.Conflict, len(r.stages))
+	for i, c := range r.stop.Conflicts {
+		record := s.journal.NewConflict(c.Path, r.stopID, r.stop.HeadOID, r.round)
+		r.stop.Conflicts[i].ID = record.ID
+		if e := s.initialConflict(record, c, r.stages[c.Path]); e != nil {
 			return failure.Wrap(failure.Audit, "Cannot save initial conflict", e)
 		}
-		if identity != nil {
-			record.ReplayOID = identity.OID
+		if r.identity != nil {
+			record.ReplayOID = r.identity.OID
 		}
-		records[c.Path] = record
+		r.records[c.Path] = record
 		s.journal.AddConflict(record)
 	}
-	if e = s.journal.Save(); e != nil {
-		return e
-	}
-	admitted := &admittedStop{session: s, stop: stop, records: records, branch: symbolic, identity: identity, index: index.Stdout}
-	if state != nil {
-		admitted.verifyMetadata = func() error { return state.VerifyControl(s.ctx) }
-		r := interactiveReview{admittedStop: admitted, state: state, stages: stages, baseline: baseline}
-		return r.reviewConflicts(stopID, round)
-	}
-	admitted.verifyMetadata = control.Verify
-	a, e := s.newAttempt(stop, stopID, round)
+	return s.journal.Save()
+}
+
+func (r *admittedStop) resolveAutomatically() (err error) {
+	s, stop := r.session, r.stop
+	a, e := r.newAttempt()
 	if e != nil {
 		return e
 	}
 	child, review := a.Artifacts, a.Review
 	defer child.Close()
-	defer func() { s.compactProposal(child, stop, records, review, a.capture, err) }()
-	defer s.finishAttempt(a, stages, baseline, &err)
+	defer func() { s.compactProposal(child, stop, r.records, review, a.capture, err) }()
+	defer r.finishAttempt(a, &err)
 	if e = s.journal.Save(); e != nil {
 		return e
 	}
 	decision, resolveErr := s.propose(a, stop, 1)
-	if !failure.IsKind(resolveErr, failure.Arbitration) && !failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
+	arbitration := failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol)
+	if !arbitration {
 		review.Status = "proposed"
 		if e = review.SaveDecision(decision); e != nil {
 			return errors.Join(e, resolveErr)
@@ -387,17 +425,14 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.journal.Save(); e != nil {
 		return errors.Join(e, resolveErr)
 	}
-	if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
+	if arbitration {
 		return errors.Join(resolveErr, s.ctx.Err())
 	}
-	if s.ctx.Err() != nil {
-		return errors.Join(s.ctx.Err(), resolveErr)
+	if ctxErr := s.ctx.Err(); ctxErr != nil {
+		return errors.Join(ctxErr, resolveErr)
 	}
 	if resolveErr != nil {
 		return failure.Wrap(failure.Execution, "Resolver failed; worktree preserved", resolveErr)
-	}
-	if e = s.ctx.Err(); e != nil {
-		return e
 	}
 	s.engine.Report.Detail(terminal.Validating)
 	if e = s.validateDecision(decision); e != nil {
@@ -407,10 +442,10 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		review.Status = "low_confidence"
 		return stopped("Resolver confidence below threshold; worktree preserved")
 	}
-	if e = s.guard(head, symbolic, index.Stdout, identity); e != nil {
+	if e = s.guard(stop.HeadOID, r.branch, r.index, r.identity); e != nil {
 		return e
 	}
-	selected, evidence, e := s.proposalFiles(stop.Conflicts, baseline, nil)
+	selected, evidence, e := s.proposalFiles(stop.Conflicts, r.baseline, nil)
 	if e != nil {
 		return e
 	}
@@ -422,7 +457,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.journal.Save(); e != nil {
 		return e
 	}
-	return admitted.applyApproved(a, evidence)
+	return r.applyApproved(a, evidence)
 }
 
 type validationCapture struct {

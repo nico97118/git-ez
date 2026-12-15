@@ -64,7 +64,7 @@ func (s *session) resolveExisting() (Result, error) {
 	}
 	return s.runJournaled(func() error {
 		s.observeConflictSet(len(stages))
-		if err := s.resolve(stages, 1); err != nil {
+		if err := s.resolve(stages); err != nil {
 			return err
 		}
 		if err := s.verifyNoConflicts(); err != nil {

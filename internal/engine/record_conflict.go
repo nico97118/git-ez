@@ -3,7 +3,11 @@
 
 package engine
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/nico97118/git-ez-go/internal/terminal"
+)
 
 func (s *session) captureRawMerge(target string) error {
 	parent, err := s.metadata("MERGE_HEAD")
@@ -73,7 +77,7 @@ func (s *session) recordConflict() error {
 	s.journal.RecordMerge(raw, resolved)
 	s.result.ResultOID = resolved
 	if !s.request.Quiet {
-		s.engine.Report.Info("git-ez: Recorded conflict %s and resolution %s", raw, resolved)
+		s.engine.Report.Info(terminal.Recorded, raw, resolved)
 	}
 	return nil
 }

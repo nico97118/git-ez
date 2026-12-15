@@ -7,13 +7,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"strings"
 
 	"github.com/nico97118/git-ez-go/internal/journal"
-	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
-	"github.com/nico97118/git-ez-go/internal/termstyle"
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
@@ -45,8 +41,7 @@ func (s *session) validate(attempt *proposalAttempt) (*validation.Result, error)
 	stdout := newDiagnostic(destination, "validation.stdout")
 	stderr := newDiagnostic(destination, "validation.stderr")
 	command := s.validationCommand()
-	s.engine.Report.Detail("  Running: %s", command)
-	stopProgress := s.engine.Report.Begin(s.ctx, "Check in progress")
+	stopProgress := s.engine.Report.Checking(s.ctx, command)
 	defer stopProgress()
 	r, e := runValidation(s.ctx, s.engine.Git, s.request.Validation, s.engine.Config.TimeoutDuration(), stdout, stderr)
 	stopProgress()
@@ -89,30 +84,16 @@ func (s *session) validate(attempt *proposalAttempt) (*validation.Result, error)
 		v.ReturnCode = &r.ExitCode
 	}
 	v.StdoutTruncated, v.StderrTruncated = r.StdoutTruncated, r.StderrTruncated
-	if v.Status == validation.Passed && attempt == nil && s.result.ResolverCalls == 0 {
-		s.engine.Report.Highlight(termstyle.Success, "git-ez: Check passed.")
-	}
-	if v.Status != validation.Passed && attempt == nil {
-		s.engine.Report.Detail("  Command: %s", command)
-		if r.Started && r.ExitCode >= 0 {
-			s.engine.Report.Diagnostic("  Exit code: %d", r.ExitCode)
-		}
-		destination := s.engine.Err
-		if destination == nil {
-			destination = io.Discard
-		}
-		for _, stream := range []string{"stderr", "stdout"} {
-			if _, preview := v.Stream(stream); strings.TrimSpace(preview) != "" {
-				s.engine.Report.Diagnostic("  %s:", stream)
-				fmt.Fprintln(destination, review.DiagnosticPreview(preview))
-			}
-		}
-		if s.journal.Persistent() {
-			s.engine.Report.Detail("  Retained diagnostics (may be incomplete): %s", s.journal.Directory)
-		}
-	}
 	if attempt != nil {
 		attempt.Check(*v)
+	} else if v.Status != validation.Passed {
+		var directory string
+		if s.journal.Persistent() {
+			directory = s.journal.Directory
+		}
+		s.engine.Report.FailedCheck(s.engine.Err, command, v, directory)
+	} else if s.result.ResolverCalls == 0 {
+		s.engine.Report.Success(terminal.Checked)
 	}
 	if saveErr := s.journal.Save(); saveErr != nil {
 		return v, errors.Join(e, saveErr)

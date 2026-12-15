@@ -12,7 +12,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
-	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type arbitrationStop struct {
@@ -26,16 +25,7 @@ func (s *session) describeArbitration(err error) {
 	if !errors.As(err, &stop) {
 		return
 	}
-	report := s.engine.Report
-	report.DiagnosticStyle(termstyle.Warning, "%s", stop)
-	report.Diagnostic("  Ours: %s", stop.request.OursIntent)
-	report.Diagnostic("  Theirs: %s", stop.request.TheirsIntent)
-	report.Diagnostic("  Dilemma: %s", stop.request.Reason)
-	report.Diagnostic("  Decision required: %s", stop.request.Question)
-	for _, option := range stop.request.Options {
-		report.Diagnostic("  %s: %s", option.Label, option.Consequence)
-	}
-	report.Diagnostic("Inspect the current working tree and index with git status.")
+	s.engine.Report.Arbitration(stop, stop.request)
 }
 
 func (s *session) recordArbitration(stopID, origin string, round, attempt int, request resolver.ArbitrationRequest, disposition string, response resolver.ArbitrationResponse) {

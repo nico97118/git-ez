@@ -17,6 +17,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
+	"github.com/nico97118/git-ez-go/internal/terminal"
 )
 
 // Keep whole marker blocks, including common lines that a diff may omit.
@@ -210,7 +211,7 @@ func (s *session) noteCommit() {
 		if err := s.compareEntry(c); err != nil {
 			c.IntegrationDiagnostic = "Could not capture the complete index-to-commit comparison"
 			if s.engine.Err != nil {
-				fmt.Fprintln(s.engine.Err, "git-ez: warning:", c.IntegrationDiagnostic)
+				terminal.AuditWarning(s.engine.Err, c.IntegrationDiagnostic)
 			}
 		}
 	}

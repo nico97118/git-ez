@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"maps"
 	"os"
@@ -23,7 +22,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/sequence"
 	"github.com/nico97118/git-ez-go/internal/terminal"
-	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type fileEvidence struct {
@@ -204,23 +202,18 @@ func (s *session) resolve(stages git.Conflicts, round int) (err error) {
 	started := time.Now()
 	s.result.ConflictSets++
 	s.result.ConflictFiles += len(stages)
-	s.engine.Report.Highlight(termstyle.Warning, "git-ez: Resolving conflict set %d (%s)", s.result.ConflictSets, terminal.Count(len(stages), "file"))
-	if s.result.ConflictSets == 1 {
-		s.engine.Report.Info("  Model: %s (%s)", s.engine.Config.Model, s.engine.Config.Provider)
-	} else {
-		s.engine.Report.Detail("  Model: %s (%s)", s.engine.Config.Model, s.engine.Config.Provider)
-	}
+	s.engine.Report.Resolving(s.result.ConflictSets, len(stages), s.engine.Config.Model, s.engine.Config.Provider)
 	err = s.resolveStop(stages, round)
 	s.describeArbitration(err)
 	if s.logs != nil && !cleanupUncertain(err) && s.ctx.Err() == nil {
 		if packErr := s.logs.CommitStop(); packErr != nil && s.engine.Err != nil {
-			fmt.Fprintln(s.engine.Err, "git-ez: warning: incomplete audit consolidation; retaining working evidence")
+			terminal.AuditWarning(s.engine.Err, "incomplete audit consolidation; retaining working evidence")
 		}
 	}
 	elapsed := time.Since(started)
 	s.result.ResolutionTime += elapsed
 	if err == nil {
-		s.engine.Report.Highlight(termstyle.Success, "git-ez: Conflict set resolved (%.1fs)", elapsed.Seconds())
+		s.engine.Report.Success(terminal.Resolved, elapsed.Seconds())
 	}
 	return err
 }
@@ -406,7 +399,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.ctx.Err(); e != nil {
 		return e
 	}
-	s.engine.Report.Detail("git-ez: Validating proposal...")
+	s.engine.Report.Detail(terminal.Validating)
 	if e = s.validateDecision(decision); e != nil {
 		return e
 	}

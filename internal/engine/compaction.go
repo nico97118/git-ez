@@ -13,6 +13,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
+	"github.com/nico97118/git-ez-go/internal/terminal"
 )
 
 // Only in-memory capture metadata can authorize removal. Never interpret a
@@ -109,7 +110,7 @@ func (s *session) compactProposal(j *journal.Journal, stop resolver.Stop, record
 	for name, digest := range capture.hashes {
 		if name == "worktree.diff" || strings.HasPrefix(name, "file-") {
 			if err := j.DiscardEvidence(name, digest.Hash); err != nil && s.engine.Err != nil {
-				fmt.Fprintln(s.engine.Err, "git-ez: warning: incomplete proposal cleanup")
+				terminal.AuditWarning(s.engine.Err, "incomplete proposal cleanup")
 			}
 		}
 	}

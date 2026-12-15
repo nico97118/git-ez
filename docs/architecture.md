@@ -72,9 +72,17 @@ instructions share records within one run. Large or binary data share files
 by digest.
 [Proposal storage](audit/execution-summary.md#proposal-storage) describes the
 fallback and the scope of each patch.
-Validation output files are optional diagnostics:
-loss does not change the command result, but incomplete evidence is explicit and
-available redacted previews remain. Metadata/proposal integrity failures stay fatal.
+
+A proposal check writes its streams in the attempt directory. Only the final
+check writes streams at the run root. Both produce a `validation.Result`.
+The engine records the final status separately so that quitting after a
+successful proposal check leaves the final check at `not_reached`.
+The manifest and execution report use the same execution summary. A late
+mandatory checkpoint failure updates the outcome while preserving timing.
+
+Validation output files are optional diagnostics. If storage fails, the
+engine warns and retains available redacted previews. The command result
+stays unchanged. Metadata and proposal integrity failures remain fatal.
 
 At controlled exit, the application asks `internal/audit` to archive closed
 evidence. The external report selects the committed layout. Archive

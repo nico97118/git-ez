@@ -168,3 +168,13 @@ func TestPublicSummarySchemaAndExamples(t *testing.T) {
 		}
 	}
 }
+
+func TestLatePublicationFailureReusesFinishedExecution(t *testing.T) {
+	_, e := WithExecution(context.Background(), "test")
+	e.Model("fixture", false, time.Millisecond, map[string]int64{"total_tokens": 13})
+	first := e.Finalize("id", true, 0, nil)
+	updated := e.Finalize("id", true, 1, failure.New(failure.Audit, "publication failed"))
+	if first.Outcome.Status != "success" || updated.Outcome.Status != "failed" || updated.Outcome.Failure == nil || updated.Outcome.Failure.Category != "internal" || !updated.Outcome.IntegrationCompleted || updated.Outcome.ExitCode != 1 || first.Timing != updated.Timing || *updated.LLM.Usage["total_tokens"].Value != 13 {
+		t.Fatal(first, updated)
+	}
+}

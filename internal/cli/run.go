@@ -4,7 +4,6 @@ package cli
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"strings"
@@ -83,14 +82,7 @@ func RunCLI(ctx context.Context, args []string, version string, streams Streams,
 
 // ExecutionExitCode gives the exit status for a dispatched request.
 func ExecutionExitCode(r Request, code int, err error) int {
-	if err == nil {
-		return code
-	}
-	integration := r.Command == "merge" || r.Command == "rebase" || r.Command == "cherry-pick" || r.Command == "revert" || r.Command == "stash-pop"
-	if integration && !r.Continue && !r.Interactive && errors.Is(err, context.Canceled) {
-		return 1
-	}
-	return failure.ExitCode(err)
+	return failure.ExecutionExitCode(r.Command, r.Continue, r.Interactive, code, err)
 }
 
 func diagnostic(w io.Writer, e error) int {

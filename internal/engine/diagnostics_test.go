@@ -15,6 +15,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testing.T) {
@@ -38,7 +39,7 @@ func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testi
 					e.Err = &warnings
 					e.Report = terminal.New(&warnings, terminal.Quiet, "")
 					result, err := e.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: interactive, Validation: []string{"/bin/sh", "-c", fmt.Sprintf("printf 'available diagnostic-secret'; printf 'available diagnostic-secret' >&2; exit %d", exit)}})
-					if result.FinalValidationFailed != (exit != 0) {
+					if (result.FinalValidation == validation.Failed) != (exit != 0) {
 						t.Fatal("diagnostic loss changed final check status", result, err)
 					}
 					if exit == 0 && strings.Contains(warnings.String(), "Validation failed") {
@@ -79,7 +80,7 @@ func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testi
 	}
 }
 
-func TestOptionalAttemptDiagnosticCopyDoesNotBlockAcceptance(t *testing.T) {
+func TestOptionalAttemptDiagnosticLossDoesNotBlockAcceptance(t *testing.T) {
 	for _, stream := range []string{"stdout", "stderr"} {
 		t.Run(stream, func(t *testing.T) {
 			g, f := fixture(t)
@@ -129,7 +130,18 @@ func TestReviewStoppedBeforeFinalCheck(t *testing.T) {
 	if err == nil || r.Integrated || !strings.Contains(err.Error(), "stopped by user") {
 		t.Fatalf("expected user stop before integration: %+v %v", r, err)
 	}
-	if r.FinalValidation != "" && r.FinalValidation != "not_reached" {
+	data := view(t, r)
+	attempt := data["reviews"].([]any)[0].(map[string]any)
+	if r.Status != "interrupted" || data["status"] != r.Status || attempt["status"] != r.Status || summary(t, r).Outcome.Status != r.Status {
+		t.Fatal("inconsistent quit status", r, data)
+	}
+	if data["validation"].(map[string]any)["status"] != "not_reached" || attempt["validation"].(map[string]any)["status"] != "passed" {
+		t.Fatal("proposal check leaked into final validation", data)
+	}
+	if _, err := os.Stat(filepath.Join(r.Directory, "validation.stdout")); !os.IsNotExist(err) {
+		t.Fatal("unexpected final diagnostics", err)
+	}
+	if r.FinalValidation != validation.NotReached {
 		t.Fatalf("unexpected final check status %q", r.FinalValidation)
 	}
 }

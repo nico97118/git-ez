@@ -65,7 +65,7 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 		{ProposalRevise, "r", "Revise with feedback"},
 		{ProposalStop, "q", "Stop assistance"},
 	}
-	if p.ValidationFailed || p.lowConfidence() {
+	if p.Check.Failed() || p.lowConfidence() {
 		menu.action = 1 // Select revision when the action list receives focus.
 	}
 	if p.UserEdited {

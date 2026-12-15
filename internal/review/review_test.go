@@ -13,6 +13,7 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 func TestInspectionErrorsInPlainReview(t *testing.T) {
@@ -53,7 +54,11 @@ func TestExplicitChoicesIncludingApprovalAfterFailedCheck(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var out bytes.Buffer
-			a, f, e := Prompt(context.Background(), NewInput(strings.NewReader(tc.input)), &out, Proposal{Files: []ProposalFile{{Path: "file\x1b[2J\rforged"}}, ValidationPreview: "failed check", Confidence: .9, ValidationFailed: tc.failed})
+			var check *validation.Result
+			if tc.failed {
+				check = &validation.Result{Status: validation.Failed, StderrPreview: "failed check"}
+			}
+			a, f, e := Prompt(context.Background(), NewInput(strings.NewReader(tc.input)), &out, Proposal{Files: []ProposalFile{{Path: "file\x1b[2J\rforged"}}, Check: check, Confidence: .9})
 			if e != nil || a != tc.action || f != tc.feedback {
 				t.Fatal(a, f, e)
 			}

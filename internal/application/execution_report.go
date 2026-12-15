@@ -21,6 +21,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 type reportData struct {
@@ -45,7 +46,7 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	}
 	ctx, metrics := journal.WithExecution(ctx, a.Version)
 	metrics.Summary.Operation = journal.OperationSummary{Type: q.Command, Continuation: q.Continue, Interactive: q.Interactive}
-	var data reportData
+	data := reportData{result: engine.Result{FinalValidation: validation.Initial(q.Check != "")}}
 	code, err := a.execute(ctx, q, streams, &data)
 	exitCode := cli.ExecutionExitCode(q, code, err)
 
@@ -108,13 +109,15 @@ func saveExecution(parent context.Context, q cli.Request, data reportData, metri
 	if result.ResultOID != "" {
 		report.ResultOID = &result.ResultOID
 	}
-	if report.FinalValidation == "" {
-		report.FinalValidation = "not_requested"
-		if q.Check != "" {
-			report.FinalValidation = "not_reached"
-		}
+	// A journaled execution has already closed its timing and counters under
+	// the checkout lock. Only preflight and native-only exits may lack a summary.
+	if metrics.Summary.ExecutionID == "" {
+		metrics.Finalize(id, result.Integrated, code, operationErr)
 	}
-	report.Summary = metrics.Finalize(id, result.Integrated, code, operationErr)
+	report.Summary = metrics.Summary
+	if report.AuditPath == nil {
+		id = report.Summary.ExecutionID
+	}
 	if data.secret != "" {
 		redact := func(value string) string { return strings.ReplaceAll(value, data.secret, "<redacted>") }
 		report.Summary.Model.ConfiguredModel = redact(report.Summary.Model.ConfiguredModel)

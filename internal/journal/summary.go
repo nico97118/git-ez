@@ -184,21 +184,14 @@ func (e *Execution) Finalize(id string, integrated bool, code int, err error) Su
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	s := &e.Summary
+	if s.ExecutionID != "" {
+		s.setOutcome(integrated, code, err)
+		return *s
+	}
 	s.ExecutionID = id
 	s.Timing.FinishedAt = time.Now().UTC()
 	s.Timing.DurationMS = time.Since(e.started).Milliseconds()
-	s.Outcome = OutcomeSummary{Status: "success", IntegrationCompleted: integrated, ExitCode: code}
-	// Standalone resolution can succeed while the native operation remains active.
-	if err != nil || code != 0 {
-		s.Outcome.Status = "failed"
-		s.Outcome.Failure = Classify(err)
-	}
-	if s.Outcome.Failure != nil && s.Outcome.Failure.Category == "arbitration" {
-		s.Outcome.Status = "arbitration_required"
-	}
-	if errors.Is(err, context.Canceled) || (s.Outcome.Failure != nil && s.Outcome.Failure.Category == "interruption") {
-		s.Outcome.Status = "interrupted"
-	}
+	s.setOutcome(integrated, code, err)
 	for k, m := range s.LLM.Usage {
 		switch {
 		case s.LLM.ModelCalls == 0:
@@ -249,4 +242,41 @@ func Classify(err error) *Failure {
 		f.Category = "internal"
 	}
 	return f
+}
+
+// RunStatus retains the manifest's historical success spelling. All unsuccessful
+// outcomes follow the same classification as the execution summary.
+func RunStatus(err error) string {
+	if err == nil {
+		return "succeeded"
+	}
+	return Classify(err).status()
+}
+
+func (f *Failure) status() string {
+	switch f.Category {
+	case "interruption":
+		return "interrupted"
+	case "arbitration":
+		return "arbitration_required"
+	default:
+		return "failed"
+	}
+}
+
+// setOutcome also handles late publication or lock errors without recording
+// a second duration or reprocessing usage totals.
+func (s *Summary) setOutcome(integrated bool, code int, err error) {
+	s.Outcome = OutcomeSummary{Status: "success", IntegrationCompleted: integrated, ExitCode: code}
+	// Standalone resolution can succeed while the native operation remains active.
+	if err != nil || code != 0 {
+		s.Outcome.Failure = Classify(err)
+		s.Outcome.Status = s.Outcome.Failure.status()
+	}
+}
+
+func (j *Journal) FinishOutcome(m *Execution, integrated bool, code int, err error) error {
+	summary := m.Finalize(j.View["id"].(string), integrated, code, err)
+	j.View["execution_summary"] = summary
+	return j.finish(err, summary.Timing.FinishedAt)
 }

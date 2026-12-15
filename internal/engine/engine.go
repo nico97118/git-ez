@@ -24,7 +24,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/sequence"
 	"github.com/nico97118/git-ez-go/internal/terminal"
-	"github.com/nico97118/git-ez-go/internal/termstyle"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 type Request struct {
@@ -47,8 +47,7 @@ type Result struct {
 	ConflictSets, ConflictFiles             int
 	ResolutionTime                          time.Duration
 	TokensInput, TokensOutput               int
-	FinalValidationFailed                   bool
-	FinalValidation                         string
+	FinalValidation                         validation.Status
 	ActiveIntegration                       *bool
 	UnmergedPaths                           *int
 	NativeStatus                            *int
@@ -99,6 +98,11 @@ func stopped(message string) error { return failure.New(failure.Execution, messa
 
 // Run owns a copy so a late configuration load never affects another run.
 func (e Engine) Run(ctx context.Context, q Request) (result Result, err error) {
+	defer func() {
+		if result.FinalValidation == "" {
+			result.FinalValidation = validation.Initial(len(q.Validation) > 0)
+		}
+	}()
 	var s *session
 	var executionLock *locking.Lock
 	defer func() {
@@ -132,20 +136,16 @@ func (e Engine) Run(ctx context.Context, q Request) (result Result, err error) {
 			if e.Err != nil && s.journal.NearArchiveLimit() {
 				fmt.Fprintln(e.Err, "git-ez: warning: audit reached 80% of an export limit (256 MiB or 10000 files); export may fail")
 			}
-			s.finalizeSummary(result, err)
-			if finishErr := s.journal.Finish(err); finishErr != nil {
+			if finishErr := s.finishOutcome(&result, err); finishErr != nil {
 				err = errors.Join(err, finishErr)
-				s.finalizeSummary(result, err)
-				_ = s.journal.Finish(err)
-				result.Status = "failed"
+				_ = s.finishOutcome(&result, err)
 			}
 		}
 		if executionLock != nil {
 			if closeErr := executionLock.Close(); closeErr != nil && err == nil {
 				err = closeErr
 				if s != nil && s.journal != nil {
-					s.finalizeSummary(result, err)
-					_ = s.journal.Finish(err)
+					_ = s.finishOutcome(&result, err)
 				}
 			}
 		}
@@ -383,15 +383,12 @@ func (s *session) startJournal() error {
 		"operation": s.request.Operation, "branch": s.branch, "before_oid": s.before,
 		"target": s.request.Target, "target_oid": nullable(s.target.OID), "target_ref": nullable(s.target.Reference),
 		"worktree": s.engine.Git.Dir, "conflicts": []any{}, "reviews": []any{},
-		"validation":     map[string]any{"command": s.request.Validation, "status": "not_requested"},
+		"validation":     map[string]any{"command": s.request.Validation, "status": validation.Initial(len(s.request.Validation) > 0)},
 		"min_confidence": s.engine.Config.MinConfidence, "interactive": s.request.Interactive,
 		"provider": s.engine.Config.Provider, "model": s.engine.Config.Model,
 	}
 	if s.request.Onto != nil {
 		view["onto_oid"] = s.onto.OID
-	}
-	if len(s.request.Validation) > 0 {
-		view["validation"] = map[string]any{"command": s.request.Validation, "status": "not_run"}
 	}
 	j, e := journal.Scratch(gitdir, view, s.engine.Config.ResolvedAPIKey(s.lookupEnv))
 	if e != nil {
@@ -425,10 +422,9 @@ func (s *session) execute(resumed bool) (Result, error) {
 			}
 		}
 		if len(s.request.Validation) > 0 {
-			status, err := s.validate(false)
-			s.result.FinalValidation = status
+			check, err := s.validate(nil)
+			s.result.FinalValidation = check.Status
 			if err != nil {
-				s.result.FinalValidationFailed = status != "passed"
 				return err
 			}
 		}
@@ -455,21 +451,6 @@ func (s *session) runJournaled(run func() error) (result Result, err error) {
 			if e := sequence.Verify(*s.capture); e != nil {
 				err = errors.Join(err, stopped(e.Error()))
 			}
-		}
-		if errors.Is(err, context.Canceled) {
-			s.journal.View["status"] = "interrupted"
-		}
-
-		if err != nil {
-			s.result.Status = "failed"
-			if failure.IsKind(err, failure.Arbitration) && !cleanupUncertain(err) {
-				s.result.Status = "arbitration_required"
-			}
-			if errors.Is(err, context.Canceled) {
-				s.result.Status = "interrupted"
-			}
-		} else {
-			s.result.Status = "succeeded"
 		}
 		if err != nil {
 			err = failure.Wrap(failure.Execution, string(s.journal.Redact([]byte(err.Error()))), err)
@@ -553,120 +534,6 @@ func (s *session) verifyResult() error {
 	}
 	return nil
 }
-func (s *session) validationCommand() string {
-	// Redact literal arguments before shell-style quoting can split a secret.
-	displayArgs := make([]string, len(s.request.Validation))
-	for i, arg := range s.request.Validation {
-		displayArgs[i] = string(s.journal.Redact([]byte(arg)))
-	}
-	return terminal.Command(displayArgs)
-}
-
-func (s *session) validate(proposal bool) (string, error) {
-	status := "not_started"
-	v := map[string]any{"command": s.request.Validation, "status": "running"}
-	s.journal.View["validation"] = v
-	if e := s.journal.Save(); e != nil {
-		v["status"] = "not_run"
-		return status, e
-	}
-	stdout := newDiagnostic(s.journal, "validation.stdout")
-	stderr := newDiagnostic(s.journal, "validation.stderr")
-	command := s.validationCommand()
-	s.engine.Report.Detail("  Running: %s", command)
-	stopProgress := s.engine.Report.Begin(s.ctx, "Check in progress")
-	defer stopProgress()
-	r, e := runValidation(s.ctx, s.engine.Git, s.request.Validation, s.engine.Config.TimeoutDuration(), stdout, stderr)
-	stopProgress()
-	switch {
-	case errors.Is(e, context.Canceled):
-		status = "interrupted"
-	case r.TimedOut:
-		status = "timed_out"
-	case !r.Started:
-		status = "not_started"
-	case e != nil || r.ExitCode != 0:
-		status = "failed"
-	default:
-		status = "passed"
-	}
-	if metrics := journal.ExecutionFrom(s.ctx); metrics != nil && r.Started {
-		v := &metrics.Summary.Validation
-		v.Executions++
-		switch status {
-		case "interrupted":
-			v.Interrupted++
-		case "timed_out":
-			v.TimedOut++
-		case "failed":
-			v.Failed++
-		default:
-			v.Passed++
-		}
-	}
-	for _, stream := range []string{"stdout", "stderr"} {
-		d := stdout
-		if stream == "stderr" {
-			d = stderr
-		}
-		available := d.finish(r.Started)
-		v[stream+"_available"] = available
-		v[stream+"_preview"] = d.preview.buffer.String()
-		v[stream+"_preview_truncated"] = d.preview.truncated
-		if d.err != nil {
-			s.diagnosticWarning(v, stream)
-		}
-	}
-	if r.Started {
-		v["returncode"] = r.ExitCode
-	}
-	v["stdout_truncated"] = r.StdoutTruncated
-	v["stderr_truncated"] = r.StderrTruncated
-	v["status"] = "passed"
-	if e != nil || r.ExitCode != 0 {
-		v["status"] = "failed"
-	}
-	if r.TimedOut {
-		v["status"] = "timed_out"
-	}
-	if v["status"] == "passed" && !proposal && s.result.ResolverCalls == 0 {
-		s.engine.Report.Highlight(termstyle.Success, "git-ez: Check passed.")
-	}
-	if v["status"] != "passed" && !proposal {
-		s.engine.Report.Detail("  Command: %s", command)
-		if r.Started && r.ExitCode >= 0 {
-			s.engine.Report.Diagnostic("  Exit code: %d", r.ExitCode)
-		}
-		destination := s.engine.Err
-		if destination == nil {
-			destination = io.Discard
-		}
-		for _, stream := range []string{"stderr", "stdout"} {
-			if preview, _ := v[stream+"_preview"].(string); strings.TrimSpace(preview) != "" {
-				s.engine.Report.Diagnostic("  %s:", stream)
-				fmt.Fprintln(destination, review.DiagnosticPreview(preview))
-			}
-		}
-		if s.journal.Persistent() {
-			s.engine.Report.Detail("  Retained diagnostics (may be incomplete): %s", s.journal.Directory)
-		}
-	}
-	if saveErr := s.journal.Save(); saveErr != nil {
-		return status, errors.Join(e, saveErr)
-	}
-	if e != nil {
-		code := "check_execution_failed"
-		if r.TimedOut {
-			code = "check_timeout"
-		}
-		return status, journal.Attribute(e, "validation", code, "validation")
-	}
-	if r.ExitCode != 0 {
-		return status, journal.Attribute(stopped(fmt.Sprintf("Validation failed with code %d", r.ExitCode)), "validation", "check_failed", "validation")
-	}
-	return status, nil
-}
-
 func nullable(v string) any {
 	if v == "" {
 		return nil

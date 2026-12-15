@@ -69,8 +69,8 @@ func TestInheritedValidationPipeUncertaintyNeverRestoresOrRetries(t *testing.T) 
 	}
 	data := view(t, result)
 	attempt := data["reviews"].([]any)[0].(map[string]any)
-	if attempt["restoration"] != nil || data["validation"].(map[string]any)["stdout_truncated"] != true {
-		t.Fatal("false restoration/complete-output evidence", attempt, data["validation"])
+	if attempt["restoration"] != nil || attempt["validation"].(map[string]any)["stdout_truncated"] != true {
+		t.Fatal("false restoration/complete-output evidence", attempt, attempt["validation"])
 	}
 	pidRaw, readErr := os.ReadFile(marker)
 	if readErr != nil {

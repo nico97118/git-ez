@@ -213,19 +213,6 @@ func (j *Journal) OpenEvidence(name string) (*os.File, error) {
 	}
 	return f, nil
 }
-func (j *Journal) CopyTo(destination *Journal, name string) error {
-	source, e := j.OpenEvidence(name)
-	if e != nil {
-		return e
-	}
-	defer source.Close()
-	capture, e := destination.Capture(name)
-	if e != nil {
-		return e
-	}
-	_, e = io.Copy(capture, source)
-	return errors.Join(e, capture.Close())
-}
 
 // FilterWriter applies the journal's streaming credential filter to a diagnostic
 // destination. Close flushes redaction overlap; it does not close the destination.

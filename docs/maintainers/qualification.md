@@ -329,6 +329,11 @@ resolution. Exercise revision resets separately from stopping assistance.
 
 ### Execution reports
 
+Outside a worktree, check that integration, resolution and local audit commands
+return Git's discovery error before reading provider settings, publishing an
+execution report or writing a run ID. Verify that a scripted probe and
+explicit-path audit consultation still work there.
+
 Verify immediate JSON retrieval by the full ID handed to the caller on native
 success, assisted success and controlled failure. A failed final check after
 integration records both results. Each worktree can read its own reports by ID and through the default latest

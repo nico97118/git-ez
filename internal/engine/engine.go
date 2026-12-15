@@ -87,10 +87,9 @@ type session struct {
 func New(ctx context.Context, g git.Client, c config.Config, r resolver.Resolver) (*Engine, error) {
 	root, e := g.Root(ctx)
 	if e != nil {
-		return nil, failure.Wrap(failure.Precondition, "Cannot discover repository worktree", e)
+		return nil, e
 	}
-	g = root
-	return &Engine{Git: g, Config: c, Resolver: r, In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, nil
+	return &Engine{Git: root, Config: c, Resolver: r, In: os.Stdin, Out: os.Stdout, Err: os.Stderr}, nil
 }
 func bad(message string) error     { return failure.New(failure.Precondition, message) }
 func stopped(message string) error { return failure.New(failure.Execution, message) }

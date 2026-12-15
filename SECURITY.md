@@ -1,8 +1,10 @@
 # Security and trust
 
-This development project has no published supported-release lifecycle or designated
-private security contact. Do not assume an LTS/security maintenance commitment.
-If the future GitHub repository enables private vulnerability reporting, use its
+The [release policy](docs/maintainers/release-policy.md) covers the current stable
+series and limited security and critical fixes during major transitions.
+Support before 1.0 is best effort and ends with the next stable series.
+There is no LTS or designated private security contact.
+If the repository enables private vulnerability reporting, use its
 Security → Report a vulnerability facility. Otherwise ask the maintainer for a
 private reporting channel without posting exploit details or private data publicly.
 A private contact/reporting policy remains a maintainer decision.

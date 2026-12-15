@@ -18,6 +18,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"time"
@@ -31,6 +32,7 @@ const MetadataLimit int64 = 16 << 20
 type Journal struct {
 	Directory         string
 	View              map[string]any
+	conflicts         []*Conflict
 	root              *os.Root
 	secrets           []string
 	common, workspace string
@@ -273,26 +275,14 @@ func (j *Journal) Save() error {
 		})
 	}
 	// Persist only the intervention view. Orchestration diagnostics stay transient.
-	keep := []string{"layout", "id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "conflicts", "reviews", "sessions", "arbitrations", "validation", "audit_errors", "execution_summary"}
-	view := map[string]any{"audit_scope": "llm_resolution"}
+	keep := []string{"layout", "id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "reviews", "sessions", "arbitrations", "validation", "audit_errors", "execution_summary"}
+	if _, duplicate := j.View["conflicts"]; duplicate || slices.Contains(j.conflicts, nil) {
+		return failure.New(failure.Audit, "Invalid conflict metadata in audit")
+	}
+	view := map[string]any{"audit_scope": "llm_resolution", "conflicts": j.conflicts}
 	for _, key := range keep {
 		if value, ok := j.View[key]; ok {
 			view[key] = value
-		}
-	}
-	// Reviews own the full decision and artifact references. Reject an
-	// accidental duplicate before encoding, without cloning every conflict.
-	raw, present := view["conflicts"]
-	items, valid := raw.([]any)
-	if present && (!valid || items == nil) {
-		return failure.New(failure.Audit, "Invalid conflict list in audit")
-	}
-	for _, item := range items {
-		record, _ := item.(map[string]any)
-		_, artifacts := record["artifacts"]
-		_, resolution := record["resolution"]
-		if record == nil || artifacts || resolution {
-			return failure.New(failure.Audit, "Invalid conflict metadata in audit")
 		}
 	}
 	return j.JSON("run.json", view)
@@ -514,7 +504,7 @@ func Scratch(common string, view map[string]any, secrets ...string) (*Journal, e
 		os.RemoveAll(directory)
 		return nil, e
 	}
-	j := &Journal{Directory: directory, View: view, root: root, secrets: append([]string{}, secrets...), common: common, workspace: directory, scratch: true, directories: identities}
+	j := &Journal{Directory: directory, View: view, conflicts: []*Conflict{}, root: root, secrets: append([]string{}, secrets...), common: common, workspace: directory, scratch: true, directories: identities}
 	initRun(view, ID())
 	if e = j.Save(); e != nil {
 		j.Close()
@@ -537,7 +527,7 @@ func (j *Journal) Promote() error {
 		return e
 	}
 	// Do not change the working manifest if publication fails.
-	next.View, next.secrets = maps.Clone(j.View), j.secrets
+	next.View, next.secrets, next.conflicts = maps.Clone(j.View), j.secrets, j.conflicts
 	initRun(next.View, filepath.Base(next.Directory))
 	if e = next.Save(); e != nil {
 		return errors.Join(e, next.Close())

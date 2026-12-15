@@ -137,7 +137,7 @@ func (s *session) checkProposal(a *proposalAttempt) (proposalCheck, error) {
 			var err error
 			available, preview := validation.Stream(stream)
 			if available {
-				raw, err = a.journal.Window("validation."+stream, 0, int64(s.engine.Config.ToolOutputBytes))
+				raw, err = a.Artifacts.Window("validation."+stream, 0, int64(s.engine.Config.ToolOutputBytes))
 			} else {
 				err = fmt.Errorf("Current validation diagnostic unavailable")
 			}
@@ -145,13 +145,13 @@ func (s *session) checkProposal(a *proposalAttempt) (proposalCheck, error) {
 				diagnostic += "\nValidation output incomplete.\n" + preview
 			} else {
 				diagnostic += "\n" + string(raw)
-				if info, err := os.Stat(filepath.Join(a.journal.Directory, "validation."+stream)); err == nil && info.Size() > int64(len(raw)) {
+				if info, err := os.Stat(filepath.Join(a.Artifacts.Directory, "validation."+stream)); err == nil && info.Size() > int64(len(raw)) {
 					diagnostic += "\n[Validation diagnostic truncated]"
 				}
 			}
 		}
 		check.diagnostic = string(s.journal.Redact([]byte(diagnostic)))
 	}
-	a.record["validation_diagnostic"] = check.diagnostic
+	a.ValidationDiagnostic = &check.diagnostic
 	return check, nil
 }

@@ -77,6 +77,7 @@ A proposal check writes its streams in the attempt directory. Only the final
 check writes streams at the run root. Both produce a `validation.Result`.
 The engine records the final status separately so that quitting after a
 successful proposal check leaves the final check at `not_reached`.
+The journal publishes linked sessions and reviews in one checkpoint.
 The manifest and execution report use the same execution summary. A late
 mandatory checkpoint failure updates the outcome while preserving timing.
 The manifest writer and reader share a 16 MiB limit per metadata document.

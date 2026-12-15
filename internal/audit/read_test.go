@@ -40,7 +40,7 @@ func fixture(t *testing.T) (git.Client, *journal.Journal) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	j, e := promotedJournal(common, map[string]any{"created_at": "2000-01-01T00:00:00Z", "operation": "merge", "branch": "main", "conflicts": []any{}, "reviews": []any{}}, "synthetic-secret")
+	j, e := promotedJournal(common, map[string]any{"created_at": "2000-01-01T00:00:00Z", "operation": "merge", "branch": "main", "reviews": []any{}}, "synthetic-secret")
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -74,7 +74,7 @@ func TestSchemaV4OfflineConsultation(t *testing.T) {
 	if e != nil || !strings.Contains(text, "Unfinished record") {
 		t.Fatal(text, e)
 	}
-	other, e := promotedJournal(filepath.Dir(filepath.Dir(j.Directory)), map[string]any{"operation": "merge", "branch": "main", "conflicts": []any{}})
+	other, e := promotedJournal(filepath.Dir(filepath.Dir(j.Directory)), map[string]any{"operation": "merge", "branch": "main"})
 	if e != nil {
 		t.Fatal(e)
 	}

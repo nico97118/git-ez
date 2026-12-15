@@ -28,11 +28,13 @@ func (s *session) validationCommand() string {
 
 func (s *session) validate(attempt *proposalAttempt) (*validation.Result, error) {
 	v := &validation.Result{Command: s.request.Validation, Status: validation.Running}
-	destination, record := s.journal, s.journal.View
+	destination := s.journal
 	if attempt != nil {
-		destination, record = attempt.journal, attempt.record
+		destination = attempt.Artifacts
+		attempt.Validation = v
+	} else {
+		s.journal.FinalCheck(v)
 	}
-	record["validation"] = v
 	if e := s.journal.Save(); e != nil {
 		v.Status = validation.NotStarted
 		return v, e

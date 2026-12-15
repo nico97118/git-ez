@@ -13,10 +13,11 @@ import (
 	"testing"
 
 	"github.com/nico97118/git-ez-go/internal/journal"
+	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
 func TestRunLogsSelectCommittedSessionRanges(t *testing.T) {
-	j, err := promotedJournal(t.TempDir(), fields{"operation": "rebase", "branch": "topic", "conflicts": []any{}, "layout": "jsonl-v1"}, "sensitive-token")
+	j, err := promotedJournal(t.TempDir(), fields{"operation": "rebase", "branch": "topic"}, "sensitive-token")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,7 +32,6 @@ func TestRunLogsSelectCommittedSessionRanges(t *testing.T) {
 		}
 		id := filepath.Base(child.Directory)
 		ids = append(ids, id)
-		logs.Track(id)
 		for name, value := range map[string]string{
 			"session.json":     fmt.Sprintf(`{"step":%d}`, i),
 			"mission.json":     `{"file":"README"}`,
@@ -47,8 +47,9 @@ func TestRunLogsSelectCommittedSessionRanges(t *testing.T) {
 		if err := child.Close(); err != nil {
 			t.Fatal(err)
 		}
-		item := fields{"artifacts": id, "stop_id": fmt.Sprint(i), "status": "resolved"}
-		j.View["sessions"] = append(array(j.View["sessions"]), item)
+		if err := logs.RetainSession(fmt.Sprint(i), i+1, 1, nil, resolver.Evidence{Directory: child.Directory, Status: "resolved"}); err != nil {
+			t.Fatal(err)
+		}
 		if err := logs.CommitStop(); err != nil {
 			t.Fatal(err)
 		}
@@ -116,7 +117,7 @@ func TestRunLogsSelectCommittedSessionRanges(t *testing.T) {
 func TestConsolidationFailureKeepsWorkingEvidence(t *testing.T) {
 	for _, fault := range []string{"truncated", "symlink", "manifest", "replaced", "unknown"} {
 		t.Run(fault, func(t *testing.T) {
-			j, err := promotedJournal(t.TempDir(), fields{})
+			j, err := promotedJournal(t.TempDir(), fields{"operation": "rebase", "branch": "topic"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -128,7 +129,6 @@ func TestConsolidationFailureKeepsWorkingEvidence(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer child.Close()
-			logs.Track(filepath.Base(child.Directory))
 			raw := "{\"sequence\":1}\n"
 			if fault == "truncated" {
 				raw += `{"sequence":2}`
@@ -139,8 +139,9 @@ func TestConsolidationFailureKeepsWorkingEvidence(t *testing.T) {
 			if err = child.JSON("session.json", fields{"status": "resolved"}); err != nil {
 				t.Fatal(err)
 			}
-			item := fields{"artifacts": filepath.Base(child.Directory), "status": "resolved", "stop_id": "stop"}
-			j.View["sessions"] = []any{item}
+			if err = logs.RetainSession("stop", 1, 1, nil, resolver.Evidence{Directory: child.Directory, Status: "resolved"}); err != nil {
+				t.Fatal(err)
+			}
 			switch fault {
 			case "symlink":
 				err = os.Symlink(filepath.Join(j.Directory, "run.json"), filepath.Join(child.Directory, "stdout"))
@@ -154,8 +155,21 @@ func TestConsolidationFailureKeepsWorkingEvidence(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err = logs.CommitStop(); err == nil || item["record"] != nil {
-				t.Fatal(err, item)
+			if err = logs.CommitStop(); err == nil {
+				t.Fatal("expected consolidation to fail")
+			}
+			// A later checkpoint must not publish the rejected range.
+			delete(j.View, "validation")
+			if err = j.Save(); err != nil {
+				t.Fatal(err)
+			}
+			run, err := decodeRun(j.Directory)
+			if err != nil {
+				t.Fatal(err)
+			}
+			item := object(array(run.data["sessions"])[0])
+			if item["record"] != nil {
+				t.Fatal(item)
 			}
 			data, err := os.ReadFile(filepath.Join(child.Directory, "events.jsonl"))
 			if err != nil || string(data) != raw {
@@ -195,7 +209,7 @@ func TestEvidenceRejectsInvalidRanges(t *testing.T) {
 }
 
 func TestMixedProposalsAfterDirectoryReplacement(t *testing.T) {
-	j, err := promotedJournal(t.TempDir(), fields{"layout": "jsonl-v1"})
+	j, err := promotedJournal(t.TempDir(), fields{"operation": "rebase", "branch": "topic"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -203,12 +217,11 @@ func TestMixedProposalsAfterDirectoryReplacement(t *testing.T) {
 	logs := j.NewRunLogs()
 	defer logs.Close()
 	for i := 1; i <= 2; i++ {
-		id := fmt.Sprintf("proposal-%04d", i)
-		child, err := j.Child(id)
+		item, err := logs.BeginReview("stop", i, "head", nil)
 		if err != nil {
 			t.Fatal(err)
 		}
-		logs.Track(id)
+		child, id := item.Artifacts, item.Name
 		if i == 2 {
 			child.Close()
 			if err := os.Rename(child.Directory, child.Directory+".retained"); err != nil {
@@ -223,10 +236,8 @@ func TestMixedProposalsAfterDirectoryReplacement(t *testing.T) {
 			t.Fatal(err)
 		}
 		child.Close()
-		item := fields{"artifacts": id, "stop_id": "stop"}
-		j.View["reviews"] = append(array(j.View["reviews"]), item)
 		err = logs.CommitStop()
-		if (err != nil) != (i == 2) || (item["record"] == nil) != (i == 2) {
+		if (err != nil) != (i == 2) || (item.Record == nil) != (i == 2) {
 			t.Fatal(i, err, item)
 		}
 	}
@@ -235,7 +246,14 @@ func TestMixedProposalsAfterDirectoryReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer root.Close()
-	for i, raw := range array(j.View["reviews"]) {
+	if err := j.Save(); err != nil {
+		t.Fatal(err)
+	}
+	run, err := decodeRun(j.Directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, raw := range array(run.data["reviews"]) {
 		data, err := group(root, object(raw), "proposals.jsonl").read("decision.json", metadataLimit)
 		var decision struct{ Attempt int }
 		if err != nil || json.Unmarshal(data, &decision) != nil || decision.Attempt != i+1 {

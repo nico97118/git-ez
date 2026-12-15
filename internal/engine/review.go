@@ -9,7 +9,6 @@ import (
 	"io"
 	"maps"
 	"slices"
-	"time"
 
 	"github.com/nico97118/git-ez-go/internal/conflictstate"
 	"github.com/nico97118/git-ez-go/internal/failure"
@@ -76,9 +75,9 @@ func (r *interactiveReview) reviewConflicts(stopID string, round int) (outcome e
 		if e != nil {
 			return e
 		}
-		record := a.record
-		record["feedback"] = r.feedback
-		reopen := s.journal.Reopener(a.journal)
+		record := a.Review
+		record.Feedback = new(r.feedback)
+		reopen := s.journal.Reopener(a.Artifacts)
 		defer func() {
 			if cleanupUncertain(outcome) || s.ctx.Err() != nil {
 				return
@@ -131,7 +130,7 @@ func (r *interactiveReview) analyze(stopID string, round int) error {
 			}
 			return nil
 		}
-		guidance, err := s.guideResolution(analyzer, r.stop, stopID, r.identity, verifyAnalysis, func(attempt int, request resolver.ArbitrationRequest) error {
+		guidance, err := s.guideResolution(analyzer, r.stop, stopID, round, r.identity, verifyAnalysis, func(attempt int, request resolver.ArbitrationRequest) error {
 			_, err := ask(s.ctx, "analysis", attempt, request, verifyAnalysis)
 			return err
 		})
@@ -169,40 +168,34 @@ type revisionProposal struct {
 
 func (r *interactiveReview) resolve(a *proposalAttempt, edited *editedProposal) (resolver.Decision, error) {
 	s := r.session
-	j, record := a.journal, a.record
+	j, record := a.Artifacts, a.Review
 	var e error
 	if e = s.journal.Save(); e != nil {
 		return resolver.Decision{}, e
 	}
 	var decision resolver.Decision
 	var resolveErr error
+
 	if edited != nil {
-		record["parent_review_id"] = edited.parentID
-		record["origin"] = "user_edit"
-		record["parent_artifacts"] = edited.parent
-		record["edited_path"] = string(s.journal.Redact([]byte(edited.path)))
+		record.Origin, record.ParentReviewID, record.ParentArtifacts = "user_edit", edited.parentID, edited.parent
+		record.EditedPath = string(s.journal.Redact([]byte(edited.path)))
 	} else {
 		current := r.stop
 		current.ArbitrationDecisions = append([]resolver.ArbitrationDecision(nil), r.decisions...)
-		current.Review = &resolver.Review{Round: a.number, Feedback: r.feedback, Previous: append([]resolver.ProposalEvidence{}, r.previous...)}
+		current.Review = &resolver.Review{Round: a.Number, Feedback: r.feedback, Previous: append([]resolver.ProposalEvidence{}, r.previous...)}
 		decision, resolveErr = s.propose(a, current, len(r.previous)+1)
 		if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
 			return resolver.Decision{}, errors.Join(resolveErr, s.ctx.Err())
 		}
 	}
-	var decisionEvidence any = decision
+	var evidence any = decision
 	if edited == nil {
-		record["origin"] = "model"
-		record["resolution"] = decision
+		record.Origin, record.Resolution = "model", &decision
 	} else {
-		decisionEvidence = map[string]any{"origin": "user_edit", "parent_review_id": edited.parentID, "edited_path": record["edited_path"]}
+		evidence = map[string]string{"origin": record.Origin, "parent_review_id": record.ParentReviewID, "edited_path": record.EditedPath}
 	}
-	if cleanupUncertain(resolveErr) {
-		captureErr := j.JSON("decision.json", decisionEvidence)
-		return resolver.Decision{}, errors.Join(resolveErr, captureErr)
-	}
-	if e = j.JSON("decision.json", decisionEvidence); e != nil {
-		return resolver.Decision{}, errors.Join(e, resolveErr)
+	if e = j.JSON("decision.json", evidence); e != nil || cleanupUncertain(resolveErr) {
+		return resolver.Decision{}, errors.Join(resolveErr, e)
 	}
 	if e = s.journal.Save(); e != nil {
 		return resolver.Decision{}, errors.Join(e, resolveErr)
@@ -214,7 +207,7 @@ func (r *interactiveReview) resolve(a *proposalAttempt, edited *editedProposal) 
 			_, _, captureErr = s.captureReview(&a.capture, j, decision, selected, files)
 		}
 		if captureErr != nil {
-			record["capture_error"] = "Proposal capture unavailable"
+			record.CaptureError = "Proposal capture unavailable"
 		}
 		if resolveErr == nil {
 			resolveErr = s.ctx.Err()
@@ -226,7 +219,7 @@ func (r *interactiveReview) resolve(a *proposalAttempt, edited *editedProposal) 
 
 func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) (revisionProposal, error) {
 	s := r.session
-	j, record := a.journal, a.record
+	j, record := a.Artifacts, a.Review
 	decision, e := r.resolve(a, edited)
 	if e != nil {
 		return revisionProposal{}, e
@@ -281,8 +274,7 @@ func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) 
 	if e != nil {
 		return revisionProposal{}, e
 	}
-	record["paths"] = selected
-	record["status"] = "proposed"
+	record.Status, record.Paths = "proposed", selected
 	if e = s.journal.Save(); e != nil {
 		return revisionProposal{}, e
 	}
@@ -303,7 +295,7 @@ func (r *interactiveReview) rememberAdditions(files []fileEvidence) {
 
 func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedProposal, revision int) (action review.ProposalDecision, err error) {
 	s := r.session
-	j, record := a.journal, a.record
+	j, record := a.Artifacts, a.Review
 	defer j.Close()
 	defer s.finishAttempt(a, r.stages, r.baseline, &err)
 	p, err := r.prepare(a, edited)
@@ -317,9 +309,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 	}
 	if edited == nil && p.check.evidence.Failed() && r.automatic < s.engine.Config.ValidationAttempts {
 		s.engine.Report.DiagnosticStyle(termstyle.Warning, "git-ez: Check failed · Revising proposal")
-		record["status"] = "check_failed"
-		record["decided_at"] = time.Now().UTC()
-		record["decision"] = "automatic_retry"
+		record.Decide("automatic_retry")
 		if m := journal.ExecutionFrom(s.ctx); m != nil {
 			m.Summary.Resolution.AutomaticRetries++
 			m.Summary.Resolution.ValidationDrivenRevisions++
@@ -336,7 +326,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 	}
 	switch action {
 	case review.ProposalEdit:
-		record["status"] = "superseded"
+		record.Status = "superseded"
 		return action, s.journal.Save()
 	case review.ProposalAccept:
 		return action, r.applyApproved(a, p.files)
@@ -358,7 +348,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 
 func (r *interactiveReview) buildProposal(a *proposalAttempt, p revisionProposal, edited *editedProposal, revision int, reviewOut io.Writer) review.Proposal {
 	s := r.session
-	j := a.journal
+	j := a.Artifacts
 	selected, decision := p.selected, p.decision
 	captured, hashes, check := p.captured, p.hashes, p.check
 	color := termstyle.For(reviewOut)
@@ -414,7 +404,7 @@ func (r *interactiveReview) buildProposal(a *proposalAttempt, p revisionProposal
 
 func (r *interactiveReview) present(a *proposalAttempt, p revisionProposal, edited *editedProposal, revision int) (review.ProposalDecision, string, error) {
 	s := r.session
-	j, record := a.journal, a.record
+	j, record := a.Artifacts, a.Review
 	selected, files, decision := p.selected, p.files, p.decision
 	hashes := p.hashes
 	before, e := s.baseline()
@@ -460,14 +450,10 @@ func (r *interactiveReview) present(a *proposalAttempt, p revisionProposal, edit
 		return nil
 	}
 	proposal := r.buildProposal(a, p, edited, revision, reviewOut)
-	var inherited []string
 	for _, file := range proposal.Files {
 		if file.Inherited {
-			inherited = append(inherited, file.Path)
+			record.InheritedPaths = append(record.InheritedPaths, file.Path)
 		}
-	}
-	if len(inherited) > 0 {
-		record["inherited_paths"] = inherited
 	}
 	proposal.Edit = func(ctx context.Context, out io.Writer, fileIndex int) (bool, error) {
 		file := files[fileIndex]
@@ -481,14 +467,13 @@ func (r *interactiveReview) present(a *proposalAttempt, p revisionProposal, edit
 		if edited != nil {
 			parentDecision = edited.decision
 		}
-		r.pending = &editedProposal{parentID: record["id"].(string), decision: parentDecision, path: file.Path, parent: a.name, expected: expected, fingerprint: fingerprint}
+		r.pending = &editedProposal{parentID: record.ID, decision: parentDecision, path: file.Path, parent: a.Name, expected: expected, fingerprint: fingerprint}
 		return true, nil
 	}
 
 	action, user, e := s.interaction.ReviewProposal(s.ctx, reviewOut, proposal)
-	record["decided_at"] = time.Now().UTC()
-	record["decision"] = string(action)
-	record["user_feedback"] = string(s.journal.Redact([]byte(user)))
+	record.Decide(string(action))
+	record.UserFeedback = new(string(s.journal.Redact([]byte(user))))
 	if saveErr := s.journal.Save(); saveErr != nil {
 		return action, "", errors.Join(e, saveErr)
 	}

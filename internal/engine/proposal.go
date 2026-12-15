@@ -10,7 +10,6 @@ import (
 	"io"
 	"maps"
 	"os"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -300,7 +299,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	}
 	sort.Strings(names)
 	conflicts := make([]resolver.Conflict, 0, len(names))
-	records := map[string]map[string]any{}
+	records := map[string]*journal.Conflict{}
 	for _, name := range names {
 		c, e := s.conflict(name, stages[name])
 		if e != nil {
@@ -342,29 +341,6 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	}
 	environment = append([]string{}, environment...)
 	stop.Environment = func() []string { return append([]string{}, environment...) }
-	stop.Retain = func(ev resolver.Evidence) error {
-		relative, e := filepath.Rel(s.journal.Directory, ev.Directory)
-		if e != nil || relative == ".." || filepath.IsAbs(relative) || strings.HasPrefix(relative, ".."+string(filepath.Separator)) {
-			return stopped("Resolver evidence escaped engine journal")
-		}
-		s.result.TokensInput += ev.InputTokens
-		s.result.TokensOutput += ev.OutputTokens
-		records, _ := s.journal.View["sessions"].([]any)
-		for _, item := range records {
-			record := item.(map[string]any)
-			if record["artifacts"] == filepath.ToSlash(relative) {
-				record["status"] = ev.Status
-				record["model_calls"] = ev.ModelCalls
-				record["tool_calls"] = ev.ToolCalls
-				record["input_tokens"] = ev.InputTokens
-				record["output_tokens"] = ev.OutputTokens
-				return s.journal.Save()
-			}
-		}
-		s.logs.Track(filepath.ToSlash(relative))
-		s.journal.View["sessions"] = appendRecord(s.journal.View["sessions"], map[string]any{"stop_id": stopID, "phase": "analysis", "round": round, "runtime": ev.Runtime, "artifacts": filepath.ToSlash(relative), "status": ev.Status, "model_calls": ev.ModelCalls, "tool_calls": ev.ToolCalls, "input_tokens": ev.InputTokens, "output_tokens": ev.OutputTokens})
-		return s.journal.Save()
-	}
 	if s.onto.OID != "" {
 		p := s.onto
 		stop.Onto = &p
@@ -376,17 +352,16 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		stop.ResultBaseOID = s.target.OID
 	}
 	for i, c := range conflicts {
-		number := len(s.journal.View["conflicts"].([]any)) + 1
-		record := map[string]any{"id": journal.ID(), "number": number, "path": c.Path, "round": round, "stop_id": stopID, "status": "pending", "head": head}
-		conflicts[i].ID = record["id"].(string)
+		record := s.journal.NewConflict(c.Path, stopID, head, round)
+		conflicts[i].ID = record.ID
 		if e = s.initialConflict(record, c, stages[c.Path]); e != nil {
 			return failure.Wrap(failure.Audit, "Cannot save initial conflict", e)
 		}
 		if identity != nil {
-			record["replay_oid"] = identity.OID
+			record.ReplayOID = identity.OID
 		}
 		records[c.Path] = record
-		s.journal.View["conflicts"] = appendRecord(s.journal.View["conflicts"], record)
+		s.journal.AddConflict(record)
 	}
 	if e = s.journal.Save(); e != nil {
 		return e
@@ -402,7 +377,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e != nil {
 		return e
 	}
-	child, review := a.journal, a.record
+	child, review := a.Artifacts, a.Review
 	defer child.Close()
 	defer func() { s.compactProposal(child, stop, records, review, a.capture, err) }()
 	defer s.finishAttempt(a, stages, baseline, &err)
@@ -411,8 +386,8 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	}
 	decision, resolveErr := s.propose(a, stop, 1)
 	if !failure.IsKind(resolveErr, failure.Arbitration) && !failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
-		review["resolution"] = decision
-		review["status"] = "proposed"
+		review.Status = "proposed"
+		review.Origin, review.Resolution = "model", &decision
 		if e = child.JSON("decision.json", decision); e != nil {
 			return errors.Join(e, resolveErr)
 		}
@@ -437,7 +412,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 		return e
 	}
 	if decision.Confidence < s.engine.Config.MinConfidence {
-		review["status"] = "low_confidence"
+		review.Status = "low_confidence"
 		return stopped("Resolver confidence below threshold; worktree preserved")
 	}
 	if e = s.guard(head, symbolic, index.Stdout, identity); e != nil {
@@ -451,9 +426,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e != nil {
 		return e
 	}
-	review["decided_at"] = time.Now().UTC()
-	review["decision"] = "automatic_accept"
-	review["origin"] = "model"
+	review.Decide("automatic_accept")
 	if e = s.journal.Save(); e != nil {
 		return e
 	}
@@ -481,18 +454,4 @@ func runValidation(ctx context.Context, g git.Client, args []string, timeout tim
 		env = os.Environ()
 	}
 	return process.Run(ctx, process.Request{Args: args, Dir: g.Dir, Env: git.Environment(env, true), Timeout: timeout, Stdout: stdout, Stderr: stderr})
-}
-
-func sessionEvidence(sessions []any, base, dir string) map[string]any {
-	rel, err := filepath.Rel(base, dir)
-	if err != nil {
-		return nil
-	}
-	for _, item := range sessions {
-		entry := item.(map[string]any)
-		if entry["artifacts"] == filepath.ToSlash(rel) {
-			return entry
-		}
-	}
-	return nil
 }

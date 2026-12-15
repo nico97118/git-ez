@@ -5,6 +5,7 @@ package engine
 import (
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
@@ -12,7 +13,7 @@ import (
 type admittedStop struct {
 	session        *session
 	stop           resolver.Stop
-	records        map[string]map[string]any
+	records        map[string]*journal.Conflict
 	branch         string
 	identity       *position
 	index          []byte
@@ -31,22 +32,19 @@ func (r *admittedStop) applyApproved(a *proposalAttempt, files []fileEvidence) e
 	if err := r.verify(); err != nil {
 		return err
 	}
-	if err := verifyReviewEvidence(a.journal, a.capture.hashes); err != nil {
+	if err := verifyReviewEvidence(a.Artifacts, a.capture.hashes); err != nil {
 		return err
 	}
-	if err := s.selectedConflicts(r.stop, files, r.records, a.record); err != nil {
+	if err := s.selectedConflicts(r.stop, files, r.records, a.Review); err != nil {
 		return err
 	}
 	paths := make([]string, len(files))
 	for i, f := range files {
 		paths[i] = f.Path
 	}
-	a.record["application"] = "staging_failed"
+	a.Application = "staging_failed"
 	if err := r.stageAndVerify(paths, files); err != nil {
 		return failure.Wrap(failure.Execution, err.Error()+". Inspect the index before continuing", err)
-	}
-	for _, item := range r.records {
-		item["proposal"] = a.name
 	}
 	return s.markApplied(a, paths, r.records)
 }
@@ -124,11 +122,8 @@ func (r *admittedStop) stageAndVerify(paths []string, files []fileEvidence) erro
 		return err
 	}
 	for path, record := range r.records {
-		record["index_entry"] = nil
-		if fields, ok := expected[path]; ok {
-			record["index_entry"] = fields
-		}
-		record["index_verified"] = true
+		record.IndexEntry = &journal.ObservedEntry{Stage: expected[path]}
+		record.IndexVerified = true
 	}
 	return nil
 }

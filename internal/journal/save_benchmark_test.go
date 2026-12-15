@@ -12,15 +12,17 @@ import (
 func BenchmarkSaveConflicts(b *testing.B) {
 	for _, n := range []int{1, 50, 500, 1000} {
 		b.Run(fmt.Sprint(n), func(b *testing.B) {
-			items := make([]any, n)
-			for i := range items {
-				items[i] = map[string]any{"number": i + 1, "id": fmt.Sprint(i), "stop_id": fmt.Sprint(i), "path": "config.txt", "status": "applied", "application": "staged", "index_verified": true, "integration": "advanced", "evidence": map[string]any{"file": fmt.Sprintf("conflicts/conflict-%04d.diff", i+1), "kind": "resolution"}}
-			}
-			j, err := journal.Scratch(b.TempDir(), map[string]any{"conflicts": items}, "synthetic-token")
+			j, err := journal.Scratch(b.TempDir(), map[string]any{}, "synthetic-token")
 			if err != nil {
 				b.Fatal(err)
 			}
 			defer j.Close()
+			for i := range n {
+				c := j.NewConflict("config.txt", fmt.Sprint(i), "head", i+1)
+				c.Status, c.Application, c.IndexVerified, c.Integration = "applied", "staged", true, "advanced"
+				c.Evidence = journal.Patch{File: fmt.Sprintf("conflicts/conflict-%04d.diff", c.Number), Kind: "resolution"}
+				j.AddConflict(c)
+			}
 			if err = j.Promote(); err != nil {
 				b.Fatal(err)
 			}

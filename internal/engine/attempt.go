@@ -3,9 +3,7 @@ package engine
 
 import (
 	"errors"
-	"time"
 
-	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
@@ -14,10 +12,7 @@ import (
 // A proposalAttempt owns one child journal. Interactive revisions close the
 // handle between attempts but defer compaction until the conflict stop ends.
 type proposalAttempt struct {
-	number  int
-	name    string
-	journal *journal.Journal
-	record  map[string]any
+	*journal.Review
 	capture proposalCapture
 }
 
@@ -26,31 +21,15 @@ func (s *session) newAttempt(stop resolver.Stop, stopID string, round int) (*pro
 	for _, c := range stop.Conflicts {
 		ids = append(ids, c.ID)
 	}
-	review, err := s.journal.BeginReview(stopID, round, stop.HeadOID, ids)
+	review, err := s.logs.BeginReview(stopID, round, stop.HeadOID, ids)
 	if err != nil {
 		return nil, err
 	}
-	s.logs.Track(review.Name)
-	return &proposalAttempt{number: review.Number, name: review.Name, journal: review.Artifacts, record: review.Record}, nil
+	return &proposalAttempt{Review: review}, nil
 }
 
 func (s *session) propose(a *proposalAttempt, stop resolver.Stop, revision int) (resolver.Decision, error) {
-	retain := stop.Retain
-	stop.Retain = func(ev resolver.Evidence) error {
-		if err := retain(ev); err != nil {
-			return err
-		}
-		entry := sessionEvidence(s.journal.View["sessions"].([]any), s.journal.Directory, ev.Directory)
-		if entry == nil {
-			return stopped("Missing saved session")
-		}
-		entry["phase"] = "resolution"
-		entry["review_id"] = a.record["id"]
-		entry["attempt"] = a.number
-		entry["stop_id"] = a.record["stop_id"]
-		a.record["session"] = entry["artifacts"]
-		return s.journal.Save()
-	}
+	stop.Retain = s.retainEvidence(a.StopID, a.Round, 0, a.Review)
 	s.result.ResolverCalls++
 	if m := journal.ExecutionFrom(s.ctx); m != nil {
 		m.Summary.Resolution.Attempts++
@@ -63,38 +42,35 @@ func (s *session) propose(a *proposalAttempt, stop resolver.Stop, revision int) 
 
 // Preserve the primary error even if capturing or publishing the failure fails.
 func (s *session) finishAttempt(a *proposalAttempt, stages git.Conflicts, baseline map[string]*git.Fingerprint, err *error) {
-	if *err == nil || a.record["application"] == "staged" {
+	if *err == nil || a.Staged() {
 		return
 	}
-	switch {
-	case s.ctx.Err() != nil || journal.RunStatus(*err) == "interrupted":
-		a.record["status"] = "interrupted"
-	case failure.IsKind(*err, failure.Arbitration):
-		a.record["status"] = "arbitration_required"
-	case a.record["status"] != "low_confidence":
-		a.record["status"] = "failed"
+	status := journal.RunStatus(*err)
+	if s.ctx.Err() != nil {
+		status = "interrupted"
 	}
 	if !cleanupUncertain(*err) {
-		if captureErr := s.captureFailedAttempt(&a.capture, a.journal, stages, baseline); captureErr != nil {
-			a.record["capture_error"] = "Failed proposal capture unavailable"
+		if captureErr := s.captureFailedAttempt(&a.capture, a.Artifacts, stages, baseline); captureErr != nil {
+			a.CaptureError = "Failed proposal capture unavailable"
 			*err = errors.Join(*err, captureErr)
 		}
 	}
-	a.record["error"] = string(s.journal.Redact([]byte((*err).Error())))
+	a.Failed(status, string(s.journal.Redact([]byte((*err).Error()))))
 	*err = errors.Join(*err, s.journal.Save())
 }
 
-func (s *session) markApplied(a *proposalAttempt, paths []string, records map[string]map[string]any) error {
+func (s *session) markApplied(a *proposalAttempt, paths []string, records map[string]*journal.Conflict) error {
 	if m := journal.ExecutionFrom(s.ctx); m != nil {
 		m.Summary.Resolution.AcceptedProposals++
 	}
-	a.record["status"] = "applied"
-	a.record["staged_at"] = time.Now().UTC()
-	a.record["application"] = "staged"
-	a.record["paths"] = paths
-	for _, item := range records {
-		item["status"] = "applied"
-		item["application"] = "staged"
-	}
+	a.Applied(paths, records)
 	return s.journal.Save()
+}
+
+func (s *session) retainEvidence(stopID string, round, analysis int, review *journal.Review) func(resolver.Evidence) error {
+	return func(ev resolver.Evidence) error {
+		s.result.TokensInput += ev.InputTokens
+		s.result.TokensOutput += ev.OutputTokens
+		return s.logs.RetainSession(stopID, round, analysis, review, ev)
+	}
 }

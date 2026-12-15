@@ -51,9 +51,9 @@ func (j *Journal) NewRunLogs() *RunLogs {
 	}
 }
 
-// Track binds a working directory to its identity when first registered.
+// track binds a working directory to its identity when first registered.
 // Consolidation must never delete a replacement with the same name.
-func (l *RunLogs) Track(id string) {
+func (l *RunLogs) track(id string) {
 	if !sessionName.MatchString(id) && !proposalName.MatchString(id) {
 		return
 	}
@@ -61,9 +61,6 @@ func (l *RunLogs) Track(id string) {
 		l.working[id], _ = l.sessions.journal.root.Lstat(id)
 	}
 }
-
-// Analysis returns the run-owned append log for interactive guidance.
-func (l *RunLogs) Analysis() *AppendLog { return l.analyses }
 
 func (l *RunLogs) Close() error {
 	err := errors.Join(l.sessions.Close(), l.proposals.Close(), l.events.Close(), l.analyses.Close())
@@ -225,11 +222,12 @@ func (l *RunLogs) capture(child *Journal, rec *EvidenceRecord, name string, sum 
 type closedGroup struct {
 	child *Journal
 	sums  map[string][32]byte
-	item  map[string]any
+	item  *artifactGroup
 	ref   RecordRange
 }
 
-func (l *RunLogs) prepare(g *closedGroup, id string, log *AppendLog) error {
+func (l *RunLogs) prepare(g *closedGroup, log *AppendLog) error {
+	id := g.item.Name
 	j := log.journal
 	info, err := j.root.Lstat(id)
 	if err != nil || !info.IsDir() || !private(info) || !os.SameFile(info, l.working[id]) {
@@ -253,8 +251,7 @@ func (l *RunLogs) prepare(g *closedGroup, id string, log *AppendLog) error {
 	if (err != nil && err != io.EOF) || len(names) > ArchiveEntries {
 		return fmt.Errorf("unavailable evidence directory")
 	}
-	stop, _ := g.item["stop_id"].(string)
-	rec := EvidenceRecord{ID: id, Stop: stop, Files: map[string]json.RawMessage{}, Blobs: map[string]string{}, Shared: map[string]RecordRange{}}
+	rec := EvidenceRecord{ID: id, Stop: g.item.StopID, Files: map[string]json.RawMessage{}, Blobs: map[string]string{}, Shared: map[string]RecordRange{}}
 	g.sums = map[string][32]byte{}
 	for _, name := range names {
 		switch name {
@@ -295,26 +292,22 @@ func (l *RunLogs) CommitStop() (err error) {
 			}
 		}
 	}()
-	for _, key := range []string{"sessions", "reviews"} {
-		items, _ := j.View[key].([]any)
-		for _, raw := range items {
-			item, _ := raw.(map[string]any)
-			id, _ := item["artifacts"].(string)
-			if id == "" || item["record"] != nil || item["capture_error"] != nil || item["application"] == "staging_failed" {
-				continue
+	prepare := func(item *artifactGroup, log *AppendLog) error {
+		g := &closedGroup{item: item}
+		groups = append(groups, g)
+		return l.prepare(g, log)
+	}
+	sessions, _ := j.View["sessions"].([]*sessionRecord)
+	for _, session := range sessions {
+		if session.Record == nil && session.Status != "running" && sessionName.MatchString(session.Name) {
+			if err = prepare(&session.artifactGroup, l.sessions); err != nil {
+				return err
 			}
-			log := l.sessions
-			if key == "reviews" {
-				if !proposalName.MatchString(id) {
-					continue
-				}
-				log = l.proposals
-			} else if !sessionName.MatchString(id) || item["status"] == "running" {
-				continue
-			}
-			g := &closedGroup{item: item}
-			groups = append(groups, g)
-			if err = l.prepare(g, id, log); err != nil {
+		}
+	}
+	for _, review := range j.reviews() {
+		if review.Record == nil && !review.Incomplete() && proposalName.MatchString(review.Name) {
+			if err = prepare(&review.artifactGroup, l.proposals); err != nil {
 				return err
 			}
 		}
@@ -323,11 +316,11 @@ func (l *RunLogs) CommitStop() (err error) {
 		return nil
 	}
 	for _, g := range groups {
-		g.item["record"] = g.ref
+		g.item.Record = new(g.ref)
 	}
 	if err = j.Save(); err != nil {
 		for _, g := range groups {
-			delete(g.item, "record")
+			g.item.Record = nil
 		}
 		return err
 	}

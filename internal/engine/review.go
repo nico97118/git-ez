@@ -26,16 +26,17 @@ import (
 // Each revision owns its own evidence and closes it before the next attempt.
 type interactiveReview struct {
 	*admittedStop
-	state         *conflictstate.State
-	stages        git.Conflicts
-	baseline      map[string]*git.Fingerprint
-	conflicts     map[string]resolver.Conflict
-	rebaseContext string
-	decisions     []resolver.ArbitrationDecision
-	previous      []resolver.ProposalEvidence
-	feedback      string
-	automatic     int
-	pending       *editedProposal
+	state             *conflictstate.State
+	stages            git.Conflicts
+	baseline          map[string]*git.Fingerprint
+	conflicts         map[string]resolver.Conflict
+	rebaseContext     string
+	decisions         []resolver.ArbitrationDecision
+	previous          []resolver.ProposalEvidence
+	feedback          string
+	automatic         int
+	pending           *editedProposal
+	rejectedAdditions map[string]*git.Fingerprint
 }
 
 func (r *interactiveReview) reviewConflicts(stopID string, round int) (outcome error) {
@@ -289,6 +290,18 @@ func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) 
 	return revisionProposal{decision: decision, selected: selected, files: files, check: check, captured: captured, hashes: hashes}, nil
 }
 
+// Restore only owns tracked paths. Never unlink new worktree files when a
+// proposal is rejected. Identify unchanged additions at the next review.
+func (r *interactiveReview) rememberAdditions(files []fileEvidence) {
+	r.rejectedAdditions = make(map[string]*git.Fingerprint)
+	for _, file := range files {
+		_, existed := r.baseline[file.Path]
+		if !existed && !r.state.RestoresFile(file.Path) && file.Fingerprint != nil {
+			r.rejectedAdditions[file.Path] = file.Fingerprint
+		}
+	}
+}
+
 func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedProposal, revision int) (action review.ProposalDecision, err error) {
 	s := r.session
 	j, record := a.journal, a.record
@@ -314,6 +327,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 			m.Summary.Resolution.RejectedProposals++
 		}
 		r.feedback = "Previous check failed. Correct the resolution:\n" + p.check.diagnostic
+		r.rememberAdditions(p.files)
 		r.previous = append(r.previous, history)
 		return review.ProposalRevise, s.journal.Save()
 	}
@@ -335,6 +349,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 		r.automatic = 0
 		r.feedback = string(s.journal.Redact([]byte(user)))
 		history.UserFeedback = r.feedback
+		r.rememberAdditions(p.files)
 		r.previous = append(r.previous, history)
 		return action, nil
 	default:
@@ -391,6 +406,9 @@ func (r *interactiveReview) buildProposal(a *proposalAttempt, p revisionProposal
 			break
 		}
 		_, proposal.Files[fileIndex].ConflictContext = r.conflicts[path]
+		if previous, ok := r.rejectedAdditions[path]; ok && git.SameFingerprint(previous, p.files[fileIndex].Fingerprint) {
+			proposal.Files[fileIndex].Inherited = true
+		}
 	}
 	proposal.InspectConflict = func(ctx context.Context, out io.Writer, index int) error {
 		if index == -1 {
@@ -455,6 +473,15 @@ func (r *interactiveReview) present(a *proposalAttempt, p revisionProposal, edit
 		return nil
 	}
 	proposal := r.buildProposal(a, p, edited, revision, reviewOut)
+	var inherited []string
+	for _, file := range proposal.Files {
+		if file.Inherited {
+			inherited = append(inherited, file.Path)
+		}
+	}
+	if len(inherited) > 0 {
+		record["inherited_paths"] = inherited
+	}
 	proposal.Edit = func(ctx context.Context, out io.Writer, fileIndex int) (bool, error) {
 		file := files[fileIndex]
 		fingerprint, err := s.editProposalFile(ctx, out, file, verifyProposal)

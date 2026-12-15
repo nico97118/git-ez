@@ -167,7 +167,10 @@ Choice:
 
 In text mode, `a` explicitly accepts even when the check failed.
 Revision requires feedback and starts from the original tracked conflict
-state. When assistance stops or fails, git-ez leaves the working tree and index
+state. New untracked files remain on disk. If a later proposal includes an
+unchanged file created during a rejected attempt, the review marks it. Accepting
+the proposal includes all listed files.
+When assistance stops or fails, git-ez leaves the working tree and index
 in their current state. This can include partial edits or staged entries. Use
 `git status` to inspect the result, then continue or abort any active operation
 with native Git.

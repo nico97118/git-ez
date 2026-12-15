@@ -7,8 +7,10 @@ import (
 	"context"
 	"errors"
 	"io"
+	"maps"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
@@ -84,7 +86,7 @@ func (s *session) interactiveArbitration(ctx context.Context, stopID, origin str
 	if err != nil {
 		return response, err
 	}
-	if !baselineEqual(before, after) {
+	if !maps.EqualFunc(before, after, git.SameFingerprint) {
 		return response, stopped("Worktree changed during arbitration; assistance stopped")
 	}
 	answer.Instruction = string(s.journal.Redact([]byte(answer.Instruction)))

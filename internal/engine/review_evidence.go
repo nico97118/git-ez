@@ -8,9 +8,10 @@ import (
 	"crypto/sha256"
 	"errors"
 	"fmt"
-	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -21,7 +22,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/proposal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
-	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[string]*git.Fingerprint, extra []string) ([]string, []fileEvidence, error) {
@@ -61,37 +61,30 @@ type reviewDigest struct {
 	Bytes int64
 }
 
-type capturedReview struct {
-	diff    func(io.Writer, termstyle.Color, int) error
-	files   []review.ProposalFile
-	summary string
-}
-
-func (s *session) captureReview(capture *proposalCapture, j *journal.Journal, decision resolver.Decision, selected []string, files []fileEvidence) (*capturedReview, map[string]reviewDigest, error) {
+func (s *session) captureReview(a *proposalAttempt, selected []string, files []fileEvidence) ([]review.ProposalFile, error) {
+	j := a.Artifacts
 	if e := s.proposalDiff(j, "worktree.diff", selected); e != nil {
-		return nil, nil, e
+		return nil, e
 	}
 	names := []string{"worktree.diff", "files.json", "decision.json"}
 	manifests := []map[string]any{}
-	type retainedFile struct{ path, artifact, diff string }
-	var retained []retainedFile
-	individualDiffs := len(files) > 1 && review.RichAvailable(s.request.UI, s.engine.In, s.engine.Err)
+	var captured []review.ProposalFile
+	individualDiffs := len(files) > 1 && s.interaction != nil && s.interaction.NeedsFileDiffs()
 	changes := make(map[string]*review.LineChanges)
-	captured := &capturedReview{summary: string(j.Redact([]byte(decision.Rationale)))}
 	if s.request.Interactive {
 		args := append([]string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--numstat", "-z", "HEAD", "--"}, selected...)
 		result, err := s.engine.Git.Checked(s.ctx, args...)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		paths, err := git.Paths(result.Stdout)
 		if err != nil {
-			return nil, nil, err
+			return nil, err
 		}
 		for _, record := range paths {
 			fields := strings.SplitN(record, "\t", 3)
 			if len(fields) != 3 {
-				return nil, nil, stopped("Cannot read proposal diff statistics")
+				return nil, stopped("Cannot read proposal diff statistics")
 			}
 			added, addErr := strconv.ParseUint(fields[0], 10, 64)
 			removed, removeErr := strconv.ParseUint(fields[1], 10, 64)
@@ -106,102 +99,59 @@ func (s *session) captureReview(capture *proposalCapture, j *journal.Journal, de
 		manifests = append(manifests, record)
 		artifact := ""
 		if f.Content != nil {
-			name := fmt.Sprintf("file-%04d.txt", i+1)
-			artifact = name
-			if e := j.Write(name, []byte(*f.Content)); e != nil {
-				return nil, nil, e
+			artifact = fmt.Sprintf("file-%04d.txt", i+1)
+			raw := []byte(*f.Content)
+			if e := j.Write(artifact, raw); e != nil {
+				return nil, e
 			}
 			record["state"] = "file"
-			record["artifact"] = name
+			record["artifact"] = artifact
 			record["truncated"] = false
 			record["size"] = len(*f.Content)
-			record["recorded_bytes"] = len(j.Redact([]byte(*f.Content)))
-			record["redacted"] = string(j.Redact([]byte(*f.Content))) != *f.Content
-			names = append(names, name)
+			filtered := j.Redact(raw)
+			record["recorded_bytes"] = len(filtered)
+			record["redacted"] = !bytes.Equal(filtered, raw)
+			names = append(names, artifact)
 		}
 		if s.request.Interactive {
 			stat, visible := changes[f.Path]
 			path := string(j.Redact([]byte(f.Path)))
-			file := retainedFile{path: path, artifact: artifact}
+			file := review.ProposalFile{Path: path, Artifact: artifact, Changes: stat, Editable: f.Content != nil}
 			if visible {
-				file.diff = "worktree.diff"
+				file.Diff = "worktree.diff"
 				if individualDiffs {
-					file.diff = fmt.Sprintf("file-%04d.diff", i+1)
-					if err := s.proposalDiff(j, file.diff, []string{f.Path}); err != nil {
-						return nil, nil, err
+					file.Diff = fmt.Sprintf("file-%04d.diff", i+1)
+					if err := s.proposalDiff(j, file.Diff, []string{f.Path}); err != nil {
+						return nil, err
 					}
-					names = append(names, file.diff)
+					names = append(names, file.Diff)
 				}
 			}
-			retained = append(retained, file)
-			captured.files = append(captured.files, review.ProposalFile{Path: path, Changes: stat, Editable: f.Content != nil})
+			captured = append(captured, file)
 		}
 	}
 	if e := j.JSON("files.json", manifests); e != nil {
-		return nil, nil, e
+		return nil, e
 	}
 
-	hashes := map[string]reviewDigest{}
+	if err := a.capture.seal(j, manifests, names); err != nil {
+		return nil, err
+	}
+	return captured, nil
+}
+
+// Publish the in-memory capture only after every artifact has a digest.
+func (c *proposalCapture) seal(j *journal.Journal, files []map[string]any, names []string) error {
+	hashes := make(map[string]reviewDigest, len(names))
 	for _, name := range names {
-		hash, size, e := j.Digest(name)
-		if e != nil {
-			return nil, nil, e
+		hash, size, err := j.Digest(name)
+		if err != nil {
+			return err
 		}
 		hashes[name] = reviewDigest{Hash: hash, Bytes: size}
 	}
-	captured.diff = func(out io.Writer, color termstyle.Color, index int) error {
-		diff := "worktree.diff"
-		shown := retained
-		if index >= 0 {
-			shown = retained[index : index+1]
-			diff = shown[0].diff
-		}
-		if diff != "" {
-			heading := "Proposed diff:"
-			if index >= 0 {
-				heading += " " + review.SafeText(shown[0].path)
-			}
-			if _, err := fmt.Fprintln(out, "\n"+color.Text(termstyle.Heading, heading)); err != nil {
-				return err
-			}
-			source, err := j.OpenEvidence(diff)
-			if err != nil {
-				return err
-			}
-			if err = errors.Join(review.WriteDiff(out, source, color), source.Close()); err != nil {
-				return err
-			}
-		}
-		for _, file := range shown {
-			if file.diff != "" {
-				continue
-			}
-			path := review.SafeText(file.path)
-			if file.artifact == "" {
-				if _, err := fmt.Fprintln(out, "\n"+color.Text(termstyle.Heading, "Proposed deletion:")+" "+path); err != nil {
-					return err
-				}
-				continue
-			}
-			if _, err := fmt.Fprintln(out, "\n"+color.Text(termstyle.Heading, "Proposed file contents:")+" "+path); err != nil {
-				return err
-			}
-			source, err := j.OpenEvidence(file.artifact)
-			if err != nil {
-				return err
-			}
-			if err = errors.Join(review.WriteSafe(out, source), source.Close()); err != nil {
-				return err
-			}
-			if _, err = fmt.Fprintln(out); err != nil {
-				return err
-			}
-		}
-		return nil
-	}
-
-	*capture = proposalCapture{manifests, hashes}
-	return captured, hashes, nil
+	*c = proposalCapture{files, hashes}
+	return nil
 }
 
 func verifyReviewEvidence(j *journal.Journal, hashes map[string]reviewDigest) error {
@@ -216,18 +166,6 @@ func verifyReviewEvidence(j *journal.Journal, hashes map[string]reviewDigest) er
 	}
 	return j.Check()
 }
-func baselineEqual(a, b map[string]*git.Fingerprint) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for n, v := range a {
-		other, ok := b[n]
-		if !ok || !git.SameFingerprint(v, other) {
-			return false
-		}
-	}
-	return true
-}
 
 // captureFailedAttempt preserves safe, bounded current evidence without treating
 // invalid content or an incomplete resolver decision as an approvable proposal.
@@ -241,18 +179,15 @@ func (s *session) captureFailedAttempt(capture *proposalCapture, j *journal.Jour
 	if _, e := os.Lstat(filepath.Join(j.Directory, "files.json")); e == nil {
 		return nil
 	}
-	names := []string{}
-	for name := range stages {
-		names = append(names, name)
-	}
-	for name := range baseline {
-		names = append(names, name)
-	}
+	names := slices.Collect(maps.Keys(stages))
+	names = slices.AppendSeq(names, maps.Keys(baseline))
 	if changed, e := s.engine.Git.ProposalPaths(s.ctx); e == nil {
 		names = append(names, changed...)
 	}
 	records := []map[string]any{}
-	for i, name := range unique(names) {
+	artifacts := []string{"files.json", "worktree.diff"}
+	names = unique(names)
+	for i, name := range names {
 		if _, conflict := stages[name]; !conflict {
 			if before, ok := baseline[name]; ok {
 				after, err := s.engine.Git.Fingerprint(name)
@@ -283,6 +218,7 @@ func (s *session) captureFailedAttempt(capture *proposalCapture, j *journal.Jour
 			return e
 		}
 		record["state"] = "file"
+		artifacts = append(artifacts, artifact)
 		record["artifact"] = artifact
 		record["size"] = len(raw)
 		record["redacted"] = !bytes.Equal(raw, j.Redact(raw))
@@ -294,7 +230,7 @@ func (s *session) captureFailedAttempt(capture *proposalCapture, j *journal.Jour
 		record["truncated"] = false
 	}
 	if _, e := os.Lstat(filepath.Join(j.Directory, "worktree.diff")); os.IsNotExist(e) {
-		diffErr := s.proposalDiff(j, "worktree.diff", unique(names))
+		diffErr := s.proposalDiff(j, "worktree.diff", names)
 		if cleanupUncertain(diffErr) {
 			return diffErr
 		}
@@ -302,21 +238,9 @@ func (s *session) captureFailedAttempt(capture *proposalCapture, j *journal.Jour
 	if err := j.JSON("files.json", records); err != nil {
 		return err
 	}
-	hashes := map[string]reviewDigest{}
-	artifacts := []string{"files.json", "worktree.diff"}
-	for _, f := range records {
-		if name, ok := f["artifact"].(string); ok {
-			artifacts = append(artifacts, name)
-		}
-	}
-	for _, name := range artifacts {
-		hash, n, err := j.Digest(name)
-		if err != nil {
-			return nil
-		}
-		hashes[name] = reviewDigest{Hash: hash, Bytes: n}
-	}
-	*capture = proposalCapture{records, hashes}
+	// Failed attempts may lack a diff. Leave the working evidence in place
+	// when it cannot be sealed for compaction.
+	_ = capture.seal(j, records, artifacts)
 	return nil
 }
 

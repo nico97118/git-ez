@@ -48,8 +48,7 @@ func (s *session) editProposalFile(ctx context.Context, out io.Writer, file file
 	}
 	editor := strings.TrimRight(string(result.Stdout), "\r\n")
 	if err != nil || result.ExitCode != 0 || strings.TrimSpace(editor) == "" {
-		_, err = fmt.Fprintln(out, "Git could not determine an editor. Set GIT_EDITOR or core.editor.")
-		return nil, err
+		return nil, review.EditorUnavailable(out)
 	}
 	dir, err := os.MkdirTemp("", "git-ez-edit-")
 	if err != nil {
@@ -86,8 +85,7 @@ func (s *session) editProposalFile(ctx context.Context, out io.Writer, file file
 	restoreErr := term.Restore(input.Fd(), terminal)
 	preserve := func(message string) error {
 		keep = true
-		_, err := fmt.Fprintf(out, "%s Editor copy retained at %s\n", message, review.SafeText(path))
-		return err
+		return review.EditorCopy(out, message, path)
 	}
 	if cleanupUncertain(runErr) || ctx.Err() != nil || restoreErr != nil {
 		return nil, errors.Join(runErr, ctx.Err(), restoreErr, preserve("Editing was interrupted."))
@@ -104,8 +102,7 @@ func (s *session) editProposalFile(ctx context.Context, out io.Writer, file file
 		if changed || readErr != nil {
 			return nil, preserve("Editor exited unsuccessfully.")
 		}
-		_, err := fmt.Fprintln(out, "Editor exited unsuccessfully. The proposal is unchanged.")
-		return nil, err
+		return nil, review.EditorFailed(out)
 	}
 	if readErr != nil || !proposal.ValidText(raw, file.MarkerSize) {
 		return nil, preserve("Edited contents must be bounded UTF-8 text without conflict markers.")

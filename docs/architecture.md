@@ -23,8 +23,10 @@ proposal. On success it returns control with the resolution staged.
 Automatic and interactive approval share the same staging path. It checks
 the admitted Git state and captured proposal evidence before staging, then
 verifies the resulting index and operation metadata before continuation.
-The engine owns these checks. `internal/terminal` formats progress and
-diagnostics.
+The engine owns these checks. The active interaction selects the inspection
+data it needs. `internal/review` handles paging and rendering through a read
+handle supplied by the engine. `internal/terminal` formats progress and
+diagnostics. Both consume the result of the configured check directly.
 
 `internal/agent` delegates generic iteration, tool calling, filesystem tools and
 context management to Genkit. Experimental compression is isolated there. The

@@ -16,8 +16,9 @@ import (
 )
 
 const (
-	inspectConflict ProposalDecision = "inspect_conflict"
-	inspectCheck    ProposalDecision = "inspect_check"
+	inspectDiff     ProposalDecision = "proposal diff"
+	inspectConflict ProposalDecision = "Git conflict context"
+	inspectCheck    ProposalDecision = "check logs"
 )
 
 type proposalAction struct {
@@ -26,21 +27,24 @@ type proposalAction struct {
 	label    string
 }
 
+type proposalRow struct {
+	label                     string
+	editable, conflictContext bool
+}
+
 type proposalMenu struct {
 	*huh.Note
-	theme           huh.Theme
-	dark            bool
-	files           []string
-	editable        []bool
-	conflictContext []bool
-	actions         []proposalAction
-	file            int
-	action          int
-	actionFocus     bool
-	checkLogs       bool
-	decision        ProposalDecision
-	width           int
-	height          int
+	theme       huh.Theme
+	dark        bool
+	files       []proposalRow
+	actions     []proposalAction
+	file        int
+	action      int
+	actionFocus bool
+	checkLogs   bool
+	decision    ProposalDecision
+	width       int
+	height      int
 }
 
 func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal) (string, string, error) {
@@ -53,12 +57,14 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 
 	menu := &proposalMenu{
 		Note: huh.NewNote(), checkLogs: p.InspectCheck != nil,
-		files: []string{"All files"}, editable: []bool{false}, conflictContext: []bool{p.InspectConflict != nil},
+		files: []proposalRow{{label: "All files", conflictContext: p.InspectConflict != nil}},
 	}
 	for _, file := range p.Files {
-		menu.files = append(menu.files, formatProposalFile(file, p.Color))
-		menu.editable = append(menu.editable, file.Editable && p.Edit != nil)
-		menu.conflictContext = append(menu.conflictContext, file.ConflictContext && p.InspectConflict != nil)
+		menu.files = append(menu.files, proposalRow{
+			label:           formatProposalFile(file, p.Color),
+			editable:        file.Editable && p.Edit != nil,
+			conflictContext: file.ConflictContext && p.InspectConflict != nil,
+		})
 	}
 	menu.actions = []proposalAction{
 		{ProposalAccept, "a", p.acceptLabel()},
@@ -74,21 +80,13 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 	}
 
 	for {
-		menu.decision = ""
+		menu.decision = inspectDiff
 		if err := r.run(ctx, out, menu, richKeys()); err != nil {
 			return "", "", err
 		}
 		switch menu.decision {
-		case "":
-			if err := reportInspectionError(ctx, out, "proposal diff", p.Inspect(ctx, out, menu.file-1)); err != nil {
-				return "", "", err
-			}
-		case inspectConflict:
-			if err := reportInspectionError(ctx, out, "Git conflict context", p.InspectConflict(ctx, out, menu.file-1)); err != nil {
-				return "", "", err
-			}
-		case inspectCheck:
-			if err := reportInspectionError(ctx, out, "check logs", p.InspectCheck(ctx, out)); err != nil {
+		case inspectDiff, inspectConflict, inspectCheck:
+			if err := p.inspect(ctx, out, menu.decision, menu.file-1); err != nil {
 				return "", "", err
 			}
 		case ProposalEdit:
@@ -150,12 +148,12 @@ func (m *proposalMenu) Update(message tea.Msg) (huh.Model, tea.Cmd) {
 			return m, huh.NextField
 		}
 	case "c":
-		if m.conflictContext[m.file] {
+		if m.files[m.file].conflictContext {
 			m.decision = inspectConflict
 			return m, huh.NextField
 		}
 	case "e":
-		if m.editable[m.file] {
+		if m.files[m.file].editable {
 			m.decision = ProposalEdit
 			return m, huh.NextField
 		}
@@ -186,7 +184,7 @@ func (m *proposalMenu) View() string {
 	start := min(max(0, m.file-rows+1), len(m.files)-rows)
 	for index := start; index < start+rows; index++ {
 		prefix := "  "
-		label := m.files[index]
+		label := m.files[index].label
 		if index == m.file {
 			prefix = "› "
 			if !m.actionFocus {
@@ -228,10 +226,10 @@ func (m *proposalMenu) View() string {
 		view.WriteString("\n\n↑/↓ Move · Enter diff · Tab actions")
 	}
 	view.WriteString("\nv Diff")
-	if m.conflictContext[m.file] {
+	if m.files[m.file].conflictContext {
 		view.WriteString(" · c Context")
 	}
-	if m.editable[m.file] {
+	if m.files[m.file].editable {
 		view.WriteString(" · e Edit")
 	}
 	if m.checkLogs {

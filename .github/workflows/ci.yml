@@ -5,10 +5,6 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
-      include_macos_arm:
-        description: Run native macOS ARM qualification during release engineering
-        type: boolean
-        default: false
       revision:
         description: Exact source commit when called by release engineering
         type: string
@@ -62,6 +58,22 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ inputs.revision || github.sha }}
+      - name: Validate release proposal
+        if: env.RELEASE_PR == 'true'
+        env:
+          LIGHTWEIGHT: ${{ needs.scope.outputs.lightweight }}
+        run: |
+          if [[ "$LIGHTWEIGHT" != true ]]; then
+            echo "The release PR must modify only the manifest and changelog." >&2
+            exit 1
+          fi
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          from scripts.packaging.version import MANIFEST, manifest_version
+          from scripts.release_notes import release_notes
+
+          release_notes(Path("CHANGELOG.md").read_text(), manifest_version(Path(MANIFEST).read_text()))
+          PYTHON
       - name: Validate documentation and website
         run: python3 scripts/check-docs.py
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
@@ -81,12 +93,11 @@ jobs:
       - name: Validate GitHub Actions workflows
         if: *full_quality
         run: actionlint
-      - name: Test release candidate policy
+      - name: Test release metadata and publication
         if: *full_quality
         run: |
           python3 scripts/test-release-policy.py
-          python3 scripts/test-release-candidate.py
-          python3 scripts/test-promote-release.py
+          python3 scripts/test-stage-release.py
       - name: Verify shell and Python syntax
         if: *full_quality
         run: |
@@ -207,7 +218,7 @@ jobs:
   native-macos:
     name: Native (macos-latest)
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.lightweight != 'true' && inputs.include_macos_arm }}
+    if: ${{ !cancelled() && needs.scope.outputs.lightweight != 'true' && inputs.revision != '' }}
     runs-on: macos-latest
     timeout-minutes: 35
     steps: *native_steps

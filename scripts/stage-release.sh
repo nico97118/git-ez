@@ -2,87 +2,91 @@
 # SPDX-License-Identifier: GPL-3.0-only
 set -euo pipefail
 
-mode=${1:?Expected draft or publish}
-[[ "$mode" == draft || "$mode" == publish ]]
-repo=${GITHUB_REPOSITORY:?Missing repository}
+mode=${1:?Expected draft or automatic}
+[[ "$mode" == draft || "$mode" == automatic ]]
+export GH_REPO=${GITHUB_REPOSITORY:?Missing repository}
 tag=${RELEASE_TAG:?Missing release tag}
 sha=${SOURCE_COMMIT:?Missing source commit}
+id=${RELEASE_ID:?Missing release ID}
+[[ "$id" =~ ^[0-9]+$ ]]
+endpoint="repos/$GH_REPO/releases/$id"
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]]
 [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]
 git merge-base --is-ancestor "$sha" origin/main
 python3 scripts/verify-release.py dist --publication
-jq -e --arg tag "$tag" --arg sha "$sha" --arg repo "$repo" '
+jq -e --arg tag "$tag" --arg sha "$sha" --arg repo "$GH_REPO" '
   .version == $tag and .tag == $tag and .source_commit == $sha and .repository == $repo
 ' dist/provenance.json >/dev/null
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-tag_object=$(gh api "repos/$repo/git/matching-refs/tags/$tag" |
-  jq -c --arg ref "refs/tags/$tag" '[.[] | select(.ref == $ref) | .object] | first // empty')
-if [[ -z "$tag_object" ]]; then
-  [[ "$mode" == draft ]]
-  gh api "repos/$repo/git/refs" -f ref="refs/tags/$tag" -f sha="$sha" >/dev/null
-else
-  kind=$(jq -er '.type' <<< "$tag_object")
-  commit=$(jq -er '.sha' <<< "$tag_object")
-  if [[ "$kind" == tag ]]; then
-    annotation=$(gh api "repos/$repo/git/tags/$commit")
-    jq -e --arg sha "$sha" '.object.type == "commit" and .object.sha == $sha' <<< "$annotation" >/dev/null
-  elif [[ "$kind" != commit || "$commit" != "$sha" ]]; then
-    echo "$tag points at a different object." >&2
-    exit 1
-  fi
-fi
+ref="refs/tags/$tag"
+# For annotated tags Git lists the peeled commit (ref^{}) after the tag object.
+tag_target() {
+  git -c 'credential.helper=!gh auth git-credential' ls-remote --sort=refname --tags origin "$ref" "$ref^{}" |
+    awk -v ref="$ref" '$2 == ref || $2 == ref "^{}" {sha=$1} END {print sha}'
+}
+target=$(tag_target)
+[[ -z "$target" || "$target" == "$sha" ]]
 
 prerelease=false
 if [[ "$tag" == *-* ]]; then prerelease=true; fi
-release=$(gh api --paginate --slurp "repos/$repo/releases" |
-  jq -c --arg tag "$tag" 'flatten | map(select(.tag_name == $tag)) | first // empty')
-if [[ "$mode" == draft ]]; then
-  if [[ -z "$release" ]]; then
-    python3 scripts/release-notes.py --tag "$tag" --revision "$sha" --output "$work/notes.md"
-    args=(--repo "$repo" --verify-tag --draft --title "$tag" --notes-file "$work/notes.md")
-    if [[ "$prerelease" == true ]]; then args+=(--prerelease --latest=false); fi
-    gh release create "$tag" "${args[@]}"
-    release=$(jq -n --argjson pre "$prerelease" '{draft: true, prerelease: $pre, assets: []}')
-  fi
-  jq -e --argjson pre "$prerelease" '.draft and .prerelease == $pre' <<< "$release" >/dev/null
-  for asset in dist/*; do
-    name=${asset##*/}
-    if jq -e --arg name "$name" '.assets | any(.name == $name)' <<< "$release" >/dev/null; then
-      mkdir -p "$work/existing"
-      gh release download "$tag" --repo "$repo" --pattern "$name" --dir "$work/existing"
-      cmp "$asset" "$work/existing/$name"
-    fi
-  done
-  for asset in dist/*; do
-    name=${asset##*/}
-    if ! jq -e --arg name "$name" '.assets | any(.name == $name)' <<< "$release" >/dev/null; then
-      gh release upload "$tag" --repo "$repo" "$asset"
-    fi
-  done
-else
-  jq -e --argjson pre "$prerelease" '.prerelease == $pre' <<< "$release" >/dev/null
-fi
 
-mkdir "$work/download"
-gh release download "$tag" --repo "$repo" --dir "$work/download"
-python3 scripts/verify-release.py "$work/download" --publication
-cmp dist/SHA256SUMS "$work/download/SHA256SUMS"
+# verify-release already checked every local file against this inventory.
+export LC_ALL=C
+(cd dist && cat SHA256SUMS && sha256sum SHA256SUMS) | sort > "$work/expected"
+inventory() {
+  release=$(gh api "$endpoint")
+  jq -e --argjson pre "$prerelease" --argjson id "$id" --arg tag "$tag" --arg sha "$sha" '
+    .id == $id and .tag_name == $tag and .target_commitish == $sha and .author.login == "github-actions[bot]" and
+    (.draft | type == "boolean") and (.assets | type == "array") and
+    (.prerelease == $pre or (.draft and .prerelease == true and ($tag | startswith("v0."))))
+  ' <<< "$release" >/dev/null
+  jq -ej '.body' <<< "$release" > "$work/body"
+  git show "$sha:CHANGELOG.md" | python3 scripts/release_notes.py "$tag" "$work/body" > "$work/notes"
+  jq -r '.assets[] |
+    if .state == "uploaded" and (.digest | test("^sha256:[0-9a-f]{64}$"))
+    then (.digest | ltrimstr("sha256:")) + "  " + .name
+    else error("Incomplete release asset: " + .name) end' <<< "$release" | sort > "$work/remote"
+}
 
-if [[ "$mode" == publish ]]; then
-  if jq -e '.draft' <<< "$release" >/dev/null; then
-    args=(--repo "$repo" --draft=false)
-    if [[ "$prerelease" == true ]]; then args+=(--latest=false); fi
-    gh release edit "$tag" "${args[@]}"
+inventory
+if jq -e '.draft' <<< "$release" >/dev/null; then
+  # Reject extra or changed files before uploading anything on a retry.
+  if [[ -n "$(comm -13 "$work/expected" "$work/remote")" ]]; then
+    echo "Draft assets differ from the qualified build." >&2
+    exit 1
   fi
-else
-  pr=${RELEASE_PR:?Missing release PR number}
-  [[ "$pr" =~ ^[0-9]+$ ]]
-  gh label create 'autorelease: tagged' --repo "$repo" --force --color 0E8A16
-  gh api "repos/$repo/issues/$pr/labels" -f 'labels[]=autorelease: tagged' >/dev/null
-  labels=$(gh api "repos/$repo/issues/$pr/labels")
-  if jq -e 'any(.name == "autorelease: pending")' <<< "$labels" >/dev/null; then
-    gh api --method DELETE "repos/$repo/issues/$pr/labels/autorelease%3A%20pending"
+  comm -23 "$work/expected" "$work/remote" > "$work/missing"
+  if [[ -s "$work/missing" ]]; then
+    # gh release upload selects by tag. Bind every write to the original draft ID.
+    while read -r _ name; do
+      curl --fail-with-body --silent --show-error -o /dev/null \
+        -H "Authorization: Bearer $GH_TOKEN" -H "Content-Type: application/octet-stream" \
+        --data-binary "@dist/$name" "https://uploads.github.com/$endpoint/assets?name=$(jq -rn --arg n "$name" '$n|@uri')"
+    done < "$work/missing"
+    inventory
   fi
 fi
+diff -u "$work/expected" "$work/remote"
+if ! jq -e '.draft' <<< "$release" >/dev/null; then
+  cmp "$work/body" "$work/notes"
+else
+  # Release Please marks even unsuffixed 0.x drafts as prereleases.
+  args=()
+  if [[ "$prerelease" == false ]] && jq -e '.prerelease' <<< "$release" >/dev/null; then
+    args+=(-F prerelease=false)
+  fi
+  if [[ "$mode" == automatic ]]; then
+    args+=(-F draft=false)
+    if [[ "$prerelease" == true ]]; then args+=(-f make_latest=false); fi
+  fi
+  if (( ${#args[@]} )) || ! cmp -s "$work/body" "$work/notes"; then
+    gh api -X PATCH "$endpoint" -F "body=@$work/notes" "${args[@]}" |
+      jq -e --argjson id "$id" --arg mode "$mode" --argjson pre "$prerelease" '
+        .id == $id and .draft == ($mode == "draft") and .prerelease == $pre' >/dev/null
+  fi
+  if [[ "$mode" == draft ]]; then exit 0; fi
+fi
+# GitHub creates the remote tag on publication.
+[[ "$(tag_target)" == "$sha" ]]

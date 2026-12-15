@@ -1,12 +1,15 @@
 # Changelog
 
-All notable changes to this project will be documented in this file.
+Release Please generates new entries from Conventional Commits.
 
-## [Unreleased]
+## [Development notes through 2026-12-14](https://github.com/nico97118/git-ez/compare/v0.2.0-alpha.1...013d52be03ca6caf4c342ab58a8a6cc75272a51e)
+
+These notes cover work after v0.2.0-alpha.1 up to the switch to generated
+entries. They preserve the original editorial descriptions.
 
 ### Added
 
-- Promote a published alpha, beta or release candidate through a reviewed release PR without an empty commit.
+- Promote a published alpha, beta or release candidate through a reviewed release PR without manually creating an empty commit.
 - List worktree audits as versioned JSON with full execution IDs, conflict counts and journal availability using `git ez audit list --format=json`.
 - Explore conflicts from the audit selector with `c` or open `audit conflicts --ui=rich` directly.
 - Read assisted conflicts, selected diffs and tool timelines with `audit conflicts [number-or-id]` in text or JSON.
@@ -354,7 +357,6 @@ First public prerelease of the standalone Go implementation of git-ez.
 - Native qualification and minimum-OS coverage vary by platform. Cross-compilation
   alone does not establish native execution or production readiness.
 
-[Unreleased]: https://github.com/nico97118/git-ez/compare/v0.2.0-alpha.1...main
 [0.2.0-alpha.1]: https://github.com/nico97118/git-ez/releases/tag/v0.2.0-alpha.1
 [0.1.0-alpha.4]: https://github.com/nico97118/git-ez/releases/tag/v0.1.0-alpha.4
 [0.1.0-alpha.3]: https://github.com/nico97118/git-ez/releases/tag/v0.1.0-alpha.3

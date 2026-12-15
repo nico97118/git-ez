@@ -1,5 +1,11 @@
 # Contributing
 
+Release Please generates `CHANGELOG.md` and the GitHub release notes from
+landed commits. Write a short English subject that explains the user-visible
+change, for example `fix(audit): preserve spaces in worktree paths`. Put
+migration instructions in the `BREAKING CHANGE:` footer. Preserve trailers
+when squashing. Leave the changelog and release manifest to the bot.
+
 Use Go 1.27+, Git 2.38+ and a supported Unix platform. Release/tool checks pin Go
 in `.go-version`. Normal Go tests use native Git, a POSIX shell, `awk` and standard Unix utilities.
 See [Git compatibility](docs/maintainers/qualification.md#git-compatibility-regression-checks) for minimum-version qualification

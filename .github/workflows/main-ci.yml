@@ -10,11 +10,6 @@ env:
 jobs:
   smoke:
     name: Landed commit smoke
-    permissions:
-      contents: read
-      pull-requests: read
-    outputs:
-      release_pr: ${{ steps.detect.outputs.pr }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -33,27 +28,28 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/git-ez" ./cmd/git-ez
           "$RUNNER_TEMP/git-ez" --version
-      - name: Identify a merged Release Please PR
-        if: vars.RELEASE_STAGING_ENABLED == 'true'
-        id: detect
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          pr=$(python3 scripts/release_candidate.py --probe "$GITHUB_SHA")
-          echo "pr=$pr" >> "$GITHUB_OUTPUT"
-          if [[ -n "$pr" ]]; then
-            echo "Release Please PR #$pr will undergo full qualification." >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No merged Release Please PR at this commit." >> "$GITHUB_STEP_SUMMARY"
-          fi
+
+  prepare:
+    needs: smoke
+    if: vars.RELEASE_PLEASE_ENABLED == 'true' || vars.RELEASE_MODE == 'draft' || vars.RELEASE_MODE == 'automatic'
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    uses: ./.github/workflows/release-please.yml
+    with:
+      create_draft: ${{ vars.RELEASE_MODE == 'draft' || vars.RELEASE_MODE == 'automatic' }}
 
   release:
     name: Release engineering
-    needs: smoke
-    if: needs.smoke.outputs.release_pr != ''
+    needs: prepare
+    if: needs.prepare.outputs.release_created == 'true'
     permissions:
-      actions: read
       contents: write
       issues: write
       pull-requests: write
     uses: ./.github/workflows/release.yml
+    with:
+      release_id: ${{ needs.prepare.outputs.release_id }}
+      revision: ${{ needs.prepare.outputs.sha }}
+      tag: ${{ needs.prepare.outputs.tag }}

@@ -8,14 +8,14 @@ standard/extended profile to maintain.
 
 | Event | Checks and follow-up |
 |---|---|
-| PR into `main` | **CI** checks the merge SHA. **Pull request title** checks Conventional Commits and validates curated notes on the repository's Release Please branch. |
+| PR into `main` | **CI** checks the merge SHA and validates release proposals on the repository's Release Please branch. **Pull request title** checks Conventional Commits. |
 | PR edit | The title check runs again. Superseded title and CI runs are cancelled independently per PR. |
-| Push to `main` | **Main CI** validates workflows, builds Linux amd64 and runs the CLI version check. **Release Please** independently refreshes the version PR when enabled and the previous version is published. |
-| Release Please merge | With staging enabled, the smoke job identifies the bot PR for the exact push SHA. Only a match calls **Release engineering** inside **Main CI**. |
+| Push to `main` | **Main CI** validates workflows, builds Linux amd64 and runs the CLI version check. After smoke checks, **Release preparation** runs Release Please. A push that creates a draft skips the proposal step. Later pushes can prepare the next PR during qualification. |
+| Release Please merge | With `RELEASE_MODE=draft` or `automatic`, Release Please creates a draft. **Main CI** passes its ID, tag name and SHA to **Release engineering**. |
 | Manual CI | Full PR coverage at the selected SHA. |
-| Manual Promote release | Select the next channel on `main` to create or update the reviewed [promotion PR](release-engineering.md#promoting-a-release). Qualification starts after merge. |
-| Manual Release engineering | Qualify a full SHA, or request staging from `main` with the same eligibility checks as automatic staging. |
-| Published release or prerelease | **Release Please** checks the current manifest on `main` and refreshes the next PR if there are releasable changes. Manual publication uses the published event. Automated publication calls the same workflow directly. |
+| Manual Release preparation | Choose the target branch under **Use workflow from**. Leave `version` blank to refresh its release PR or enter an exact [version request](release-engineering.md#promoting-a-release). Only `main` refreshes automatically after merge and can publish. |
+| Manual Release engineering | Qualify the selected commit without publishing. |
+| Published release or prerelease | **Release preparation** recalculates the next PR from the published tag if there are releasable changes. Manual publication uses the published event. Automated publication calls the same workflow directly. |
 | Stable publication | Optional Homebrew preparation after automated publication, or manual dispatch for an already published stable tag. |
 
 Ordinary pushes can show a skipped release job inside Main CI. They create
@@ -43,7 +43,7 @@ release qualification and Main CI keep their existing coverage.
 
 | Job | Checks |
 |---|---|
-| Code quality and workflow syntax | Documentation and website checks, formatting, module tidy, pinned actionlint, shell/Python syntax |
+| Code quality and workflow syntax | Release proposal validation, documentation and website checks, formatting, module tidy, pinned actionlint, shell/Python syntax |
 | Dependency integrity and vulnerabilities | Module verification and pinned govulncheck |
 | Native Linux/macOS matrix | Git/toolchain verification, native vet, one complete verbose Go test invocation, one complete verbose race invocation, native CLI build, four focused CLI scenarios and native installer/manual qualification |
 | Compatibility Linux amd64 / Git 2.38.0 | Official source archive with pinned SHA-256, isolated installation and exact executable verification, native vet, complete normal/race Go suites and the same installed CLI/installer checks |
@@ -54,7 +54,7 @@ Repository-wide formatting and module checks run once. Native vet stays on every
 platform that runs native tests because production source selection differs by OS.
 PRs run natively on Linux amd64/arm64 and the FreeBSD amd64 VM. Both macOS
 architectures are compile-checked with all six production targets on PRs.
-Release engineering enables native Apple silicon checks via `include_macos_arm`.
+Passing a release revision enables native Apple silicon checks.
 SHA pins, read-only permissions and failure diagnostics are retained.
 The Linux and macOS jobs, including Git 2.38, share the same named steps
 through a YAML anchor. Only `git-minimum` installs and verifies the isolated Git.
@@ -122,15 +122,11 @@ lightweight checks only when the merge changes exactly `CHANGELOG.md` and
 `cmd/git-ez/release-version.json` as regular files. CI checks the proposal
 and documentation. Other branches and forks changing the manifest get full CI.
 
-Manual CI dispatch runs the same native checks as full PR CI. Release engineering
-calls this reusable workflow with the exact packaged commit and
-`include_macos_arm: true`, with the shared Go cache disabled. Native archive
-installation on Apple silicon remains a separate release-only check. The Intel
-archive remains in the verified distribution inventory, with build and static
-checks. The packaging build owns the
-six production compilations on release runs. Packaging and native
-qualification must succeed before drafting. See [release engineering](release-engineering.md)
-for eligibility, approval and recovery.
+After merge, Release engineering runs the full native suite on the exact SHA
+from Release Please, including Apple silicon, with the shared Go cache disabled.
+Packaging runs in parallel and owns the six production compilations. Both must
+pass before any upload. Manual qualification uses the same checks.
+See [release engineering](release-engineering.md) for approval and recovery.
 
 Start with the existing timeout budgets. Compare runner queue time and individual
 step durations across hosted runs before changing them. For a runner interruption,

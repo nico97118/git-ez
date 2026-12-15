@@ -11,7 +11,8 @@ on the first assisted stop using the effective configuration for the run.
 Analysis and subsequent revisions share that resolver. Native continuation
 can complete without constructing a model adapter. Each execution owns its
 configuration. A late load for an existing conflict cannot change the
-configuration of a later invocation.
+configuration of a later invocation. The CLI reconstructs continuation
+arguments from reusable options and omits the previous run's ID file.
 
 The integration commands and `git ez resolve` share proposal generation,
 review, evidence checks and staging. Integrations establish a native conflict

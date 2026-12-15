@@ -14,7 +14,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
-from release_candidate import SHA, manifest_version_at_revision
+from packaging.version import MANIFEST, SHA, is_release_tag, manifest_version
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 p = argparse.ArgumentParser()
@@ -47,10 +47,10 @@ else:
     tree = git('rev-parse', revision + '^{tree}')
     epoch = int(git('show', '-s', '--format=%ct', revision))
     tags = git('tag', '--points-at', revision).splitlines()
-    tags = [t for t in tags if re.fullmatch('v\\d+\\.\\d+\\.\\d+(?:-[0-9A-Za-z.-]+)?', t)]
+    tags = [t for t in tags if is_release_tag(t)]
     tag = tags[0] if len(tags) == 1 else None
     if a.candidate_tag:
-        expected = 'v' + manifest_version_at_revision(revision)
+        expected = 'v' + manifest_version(git('show', f'{revision}:{MANIFEST}'))
         tag_commit = subprocess.run(
             ['git', 'rev-parse', '--verify', '--quiet', f'refs/tags/{expected}^{{commit}}'],
             cwd=ROOT, capture_output=True, text=True, check=False,

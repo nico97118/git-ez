@@ -8,6 +8,7 @@ import json
 import pathlib
 import re
 import tarfile
+from packaging.version import is_release_tag
 from packaging.packages import FREEBSD_MAJORS, filename, payload, versions
 
 parser = argparse.ArgumentParser()
@@ -51,7 +52,7 @@ provenance = json.loads((root / 'provenance.json').read_text())
 require(provenance['product'] == 'git-ez', 'Unexpected product')
 if args.publication:
     require(provenance['publishable'] and provenance['source_kind'] == 'commit'
-            and re.fullmatch(r'v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?', provenance['version']),
+            and is_release_tag(provenance['version']) and provenance.get('tag') == provenance['version'],
             'Assets are not eligible for publication')
 archives = list(root.glob('*.tar.gz'))
 require(len(archives) == 7, 'Expected seven archives')

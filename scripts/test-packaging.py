@@ -11,6 +11,8 @@ p.add_argument('--native', choices=['deb', 'rpm', 'pkg'])
 a = p.parse_args()
 tags = ['0.1.0-alpha.1', '0.1.0-alpha.2', '0.1.0-alpha.10', '0.1.0-beta.1',
         '0.1.0-rc.1', '0.1.0', '0.1.1']
+assert versions('0.0.0-dev.a12')['deb'] == '0.0.0~dev.a12'
+assert versions('0.0.0-snapshot.123abc')['rpm'] == '0.0.0~snapshot.123abc'
 assert versions('v0.1.0')['deb'] == '0.1.0'
 assert filename('rpm', 'v0.1.0', 'arm64') == 'git-ez-0.1.0-1.aarch64.rpm'
 for kind, expected in (
@@ -38,7 +40,7 @@ except ValueError:
     pass
 else:
     raise AssertionError('Implicit pkg ABI accepted')
-for tag in ('v1.0', 'garbage', '1.0.0+meta', '1.0.0-preview.1'):
+for tag in ('v1.0', 'garbage', '1.0.0+meta', '1.0.0-preview.1', '1.0.0-rc.0', '01.0.0'):
     try:
         versions(tag)
     except ValueError:

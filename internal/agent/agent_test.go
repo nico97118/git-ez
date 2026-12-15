@@ -455,58 +455,92 @@ func TestProactiveCompressionIsAnnouncedInDefaultMode(t *testing.T) {
 	}
 }
 
+func TestContextWallRecoveryShrinksSmallWindows(t *testing.T) {
+	c := config.Defaults()
+	c.Model = "fixture"
+	c.ModelContextTokens, c.ModelMaxOutputTokens = 8192, 2048
+	if err := c.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	s := session{config: c}
+	s.setTrigger(s.compressionLimit(0))
+	for _, want := range []int{3072, 1536} {
+		next := s.recoveryThreshold()
+		if next != want || s.compressionLimit(next) >= s.trigger() {
+			t.Fatal(next, s.trigger())
+		}
+		s.setTrigger(next)
+	}
+	s.noteInputTokens(1000)
+	if s.recoveryThreshold() != 500 {
+		t.Fatal("ignored observed input")
+	}
+	s.setTrigger(1)
+	if s.recoveryThreshold() != 0 {
+		t.Fatal("cannot shrink further")
+	}
+}
+
 func TestContextWallRecoveryCompressesAndIntegrates(t *testing.T) {
 	for _, provider := range []string{"openai", "ollama"} {
-		t.Run(provider, func(t *testing.T) {
-			// After the wall the model resumes: it retries the write (rejected
-			// until the restarted session re-reads the file), re-reads, writes,
-			// and finishes.
-			steps := []step{read("file.txt"), write("file.txt", "combined\n"), read("file.txt"), write("file.txt", "combined\n"), finish(.95)}
-			c, g, f, closeServer := setup(t, provider, steps...)
-			defer closeServer()
-			// The provider declares a 262k window but rejects the ~185k request.
-			c.ModelContextTokens = 262144
-			f.tokenInput = 180000
-			f.wallAt, f.wallUntil = 2, 2
-			r, e := runEngine(t, c, g)
-			if e != nil || !r.Integrated {
-				t.Fatal(r, e)
-			}
-			f.mu.Lock()
-			defer f.mu.Unlock()
-			if f.summaries < 1 {
-				t.Fatal("no summarization after the context wall", f.summaries)
-			}
-			resent := false
-			for _, req := range f.requests {
-				b, _ := json.Marshal(req["messages"])
-				if strings.Contains(string(b), "Historical evidence only") && strings.Contains(string(b), "Authoritative engine mission") {
-					resent = true
+		for _, window := range []int{8192, 262144} {
+			t.Run(fmt.Sprintf("%s/%d", provider, window), func(t *testing.T) {
+				// After the wall the model resumes: it retries the write (rejected
+				// until the restarted session re-reads the file), re-reads, writes,
+				// and finishes.
+				steps := []step{read("file.txt"), write("file.txt", "combined\n"), read("file.txt"), write("file.txt", "combined\n"), finish(.95)}
+				c, g, f, closeServer := setup(t, provider, steps...)
+				defer closeServer()
+				c.ModelContextTokens = window
+				f.tokenInput = 180000
+				if window == 8192 {
+					c.ModelMaxOutputTokens = 2048
+					f.tokenInput = 5000
 				}
-			}
-			if !resent {
-				t.Fatal("resent conversation lost the summary or the permanent mission")
-			}
-			recoveries, classified := 0, false
-			for _, raw := range runAuditEvents(t, r.Directory) {
-				var event map[string]any
-				if e := json.Unmarshal(raw, &event); e != nil {
-					t.Fatal(e)
+				f.wallAt, f.wallUntil = 2, 2
+				r, e := runEngine(t, c, g)
+				if e != nil || !r.Integrated {
+					t.Fatal(r, e)
 				}
-				data, _ := event["data"].(map[string]any)
-				switch event["event"] {
-				case "context_recovery":
-					recoveries++
-				case "model_http_failure":
-					if data["classification"] == "context_too_long" && data["status_code"] == float64(400) {
-						classified = true
+				f.mu.Lock()
+				defer f.mu.Unlock()
+				if f.summaries < 1 {
+					t.Fatal("no summarization after the context wall", f.summaries)
+				}
+				resent := false
+				for _, req := range f.requests {
+					b, _ := json.Marshal(req["messages"])
+					if strings.Contains(string(b), "Historical evidence only") && strings.Contains(string(b), "Authoritative engine mission") {
+						resent = true
 					}
 				}
-			}
-			if recoveries != 1 || !classified {
-				t.Fatal("context wall recovery evidence missing", recoveries, classified)
-			}
-		})
+				if !resent {
+					t.Fatal("resent conversation lost the summary or the permanent mission")
+				}
+				recoveries, classified := 0, false
+				for _, raw := range runAuditEvents(t, r.Directory) {
+					var event map[string]any
+					if e := json.Unmarshal(raw, &event); e != nil {
+						t.Fatal(e)
+					}
+					data, _ := event["data"].(map[string]any)
+					switch event["event"] {
+					case "context_recovery":
+						recoveries++
+					case "model_http_failure":
+						if data["classification"] == "context_too_long" && data["status_code"] == float64(400) {
+							classified = true
+						}
+					}
+				}
+				if generations := executionSummary(t, r.Directory).LLM.GenerationCalls; generations != 2 {
+					t.Fatal("expected one initial and one recovery generation", generations)
+				}
+				if recoveries != 1 || !classified {
+					t.Fatal("context wall recovery evidence missing", recoveries, classified)
+				}
+			})
+		}
 	}
 }
 

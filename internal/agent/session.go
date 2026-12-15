@@ -233,13 +233,17 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 		if wall == nil || s.wallAttempts >= maxContextWallAttempts || response == nil || len(response.History()) == 0 {
 			break
 		}
+		threshold := s.recoveryThreshold()
+		if threshold == 0 {
+			break
+		}
 		s.wallAttempts++
-		threshold := s.recoveryThreshold(s.wallAttempts)
 		history := response.History()
 		s.report.Info("git-ez: Provider rejected the request as too long (HTTP %d); compressing context and retrying (recovery %d of %d)", wall.status, s.wallAttempts, maxContextWallAttempts)
 		if err := s.record("context_recovery", map[string]any{"attempt": s.wallAttempts, "status_code": wall.status, "detail": wall.message, "last_input_tokens": s.lastInput(), "threshold": threshold}); err != nil {
 			return decision, err
 		}
+		journal.ExecutionFrom(ctx).Generation()
 		response, e = genkit.Generate(ctx, g, buildOptions(threshold, history)...)
 	}
 	if fatal := s.failure(); failure.IsKind(fatal, failure.Arbitration) || failure.IsKind(fatal, failure.ArbitrationProtocol) {
@@ -350,23 +354,14 @@ func (s *session) compression(ref ai.ModelRef, threshold int) *mx.ContextCompres
 	}
 }
 
-// recoveryThreshold lowers the compression trigger for a recovery attempt
-// (1-based). The limit anchors on the newest reported input tokens (falling
-// back to the declared window) and halves per attempt, so every recovery
-// strictly shrinks the context Genkit targets.
-func (s *session) recoveryThreshold(attempt int) int {
-	limit := s.compressionLimit(0)
-	if last := s.lastInput(); last > 0 && last < limit {
-		limit = last
+// Each retry must lower the effective Genkit trigger, even for small windows.
+// A zero threshold would reset Genkit to the original limit, so stop instead.
+func (s *session) recoveryThreshold() int {
+	limit := s.trigger()
+	if last := s.lastInput(); last > 0 {
+		limit = min(limit, last)
 	}
-	for i := 0; i < attempt; i++ {
-		limit /= 2
-	}
-	const floor = 8192
-	if limit < floor {
-		limit = floor
-	}
-	return limit
+	return limit / 2
 }
 
 // contextWallFailure reports that the provider's usable context is below the

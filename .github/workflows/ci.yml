@@ -19,6 +19,9 @@ concurrency:
   group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 env:
+  RELEASE_PR: >-
+    ${{ github.event_name == 'pull_request' && github.head_ref == 'release-please--branches--main' &&
+        github.event.pull_request.head.repo.full_name == github.repository }}
   GOTOOLCHAIN: local
   GOTELEMETRY: 'off'
 jobs:
@@ -28,7 +31,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
-      documentation_only: ${{ steps.classify.outputs.documentation_only }}
+      lightweight: ${{ steps.classify.outputs.lightweight }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -38,16 +41,16 @@ jobs:
         id: classify
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_SHA: ${{ env.RELEASE_PR == 'true' && github.sha || github.event.pull_request.head.sha }}
         run: |
-          documentation_only=false
+          lightweight=false
           if git show "$BASE_SHA:scripts/ci-scope.py" > "$RUNNER_TEMP/ci-scope.py"; then
-            if result=$(python3 "$RUNNER_TEMP/ci-scope.py" "$BASE_SHA" "$HEAD_SHA"); then
-              documentation_only=$result
+            if result=$(python3 "$RUNNER_TEMP/ci-scope.py" "$BASE_SHA" "$HEAD_SHA" "$RELEASE_PR"); then
+              lightweight=$result
             fi
           fi
-          echo "Documentation only: $documentation_only" >> "$GITHUB_STEP_SUMMARY"
-          echo "documentation_only=$documentation_only" >> "$GITHUB_OUTPUT"
+          echo "Lightweight checks: $lightweight" >> "$GITHUB_STEP_SUMMARY"
+          echo "lightweight=$lightweight" >> "$GITHUB_OUTPUT"
   quality:
     needs: scope
     if: ${{ !cancelled() }}
@@ -62,7 +65,7 @@ jobs:
       - name: Validate documentation and website
         run: python3 scripts/check-docs.py
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
-        if: &full_quality ${{ needs.scope.outputs.documentation_only != 'true' }}
+        if: &full_quality ${{ needs.scope.outputs.lightweight != 'true' }}
         with:
           go-version-file: .go-version
           cache: ${{ inputs.revision == '' }}
@@ -99,7 +102,7 @@ jobs:
           python3 -m compileall -q scripts
   dependencies:
     needs: scope
-    if: &run_full ${{ !cancelled() && needs.scope.outputs.documentation_only != 'true' }}
+    if: &run_full ${{ !cancelled() && needs.scope.outputs.lightweight != 'true' }}
     name: Dependency integrity and vulnerabilities
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -204,7 +207,7 @@ jobs:
   native-macos:
     name: Native (macos-latest)
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.documentation_only != 'true' && inputs.include_macos_arm }}
+    if: ${{ !cancelled() && needs.scope.outputs.lightweight != 'true' && inputs.include_macos_arm }}
     runs-on: macos-latest
     timeout-minutes: 35
     steps: *native_steps
@@ -241,7 +244,7 @@ jobs:
             su -m qualifier -c 'env HOME=/home/qualifier GOPATH=/home/qualifier/go GOCACHE=/home/qualifier/cache GOTOOLCHAIN=local GOTELEMETRY=off sh scripts/ci.sh --native'
   builds:
     needs: scope
-    if: ${{ !cancelled() && needs.scope.outputs.documentation_only != 'true' && inputs.revision == '' }}
+    if: ${{ !cancelled() && needs.scope.outputs.lightweight != 'true' && inputs.revision == '' }}
     name: Six production compilation targets (CGO disabled)
     runs-on: ubuntu-24.04
     timeout-minutes: 30

@@ -3,13 +3,57 @@
 package engine
 
 import (
-	"bytes"
-
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
-func (s *session) stageProposal(paths []string, files []fileEvidence, records map[string]map[string]any) (err error) {
-	if err = s.checkFiles(files); err != nil {
+// admittedStop owns the Git invariants shared by both approval policies.
+type admittedStop struct {
+	session        *session
+	stop           resolver.Stop
+	records        map[string]map[string]any
+	branch         string
+	identity       *position
+	index          []byte
+	verifyMetadata func() error
+}
+
+func (r *admittedStop) verify() error {
+	if err := r.session.guard(r.stop.HeadOID, r.branch, r.index, r.identity); err != nil {
+		return err
+	}
+	return r.verifyMetadata()
+}
+
+func (r *admittedStop) applyApproved(a *proposalAttempt, files []fileEvidence) error {
+	s := r.session
+	if err := r.verify(); err != nil {
+		return err
+	}
+	if err := verifyReviewEvidence(a.journal, a.capture.hashes); err != nil {
+		return err
+	}
+	if err := s.selectedConflicts(r.stop, files, r.records, a.record); err != nil {
+		return err
+	}
+	paths := make([]string, len(files))
+	for i, f := range files {
+		paths[i] = f.Path
+	}
+	a.record["application"] = "staging_failed"
+	if err := r.stageAndVerify(paths, files); err != nil {
+		return failure.Wrap(failure.Execution, err.Error()+". Inspect the index before continuing", err)
+	}
+	for _, item := range r.records {
+		item["proposal"] = a.name
+	}
+	return s.markApplied(a, paths, r.records)
+}
+
+func (r *admittedStop) stageAndVerify(paths []string, files []fileEvidence) error {
+	s := r.session
+	if err := s.checkFiles(files); err != nil {
 		return err
 	}
 	g := s.engine.Git
@@ -34,97 +78,112 @@ func (s *session) stageProposal(paths []string, files []fileEvidence, records ma
 		{"assume-unchanged", assumed},
 		{"skip-worktree", skipped},
 	}
-	// Restore index hints as part of successful staging only.
-	defer func() {
-		if err != nil || (len(assumed) == 0 && len(skipped) == 0) {
-			return
-		}
-		ctx := s.ctx
-		remaining, e := g.Checked(ctx, append([]string{"ls-files", "-z", "--"}, paths...)...)
-		if e != nil {
-			err = e
-			return
-		}
-		present := map[string]bool{}
-		for _, n := range bytes.Split(remaining.Stdout, []byte{0}) {
-			present[string(n)] = true
-		}
-		for _, hint := range hints {
-			selected := []string{}
-			for _, n := range hint.paths {
-				if present[n] {
-					selected = append(selected, n)
-				}
-			}
-			if len(selected) > 0 {
-				if _, e = g.Checked(ctx, append([]string{"update-index", "--" + hint.flag, "--"}, selected...)...); e != nil {
-					err = e
-					return
-				}
-			}
-		}
-	}()
 	for _, hint := range hints {
 		if len(hint.paths) > 0 {
-			if _, err = g.Checked(s.ctx, append([]string{"update-index", "--no-" + hint.flag, "--"}, hint.paths...)...); err != nil {
+			if _, err := g.Checked(s.ctx, append([]string{"update-index", "--no-" + hint.flag, "--"}, hint.paths...)...); err != nil {
 				return err
 			}
 		}
 	}
-	if _, err = g.Checked(s.ctx, append([]string{"add", "-A", "--"}, paths...)...); err != nil {
+	if _, err := g.Checked(s.ctx, append([]string{"add", "-A", "--"}, paths...)...); err != nil {
 		return err
 	}
-	return s.verifyStagedProposal(paths, files, records)
+	expected, err := r.expectedIndex(files)
+	if err != nil {
+		return err
+	}
+	if err := s.checkFiles(files); err != nil {
+		return err
+	}
+	staged, err := g.Checked(s.ctx, "ls-files", "--stage", "-z")
+	if err != nil {
+		return err
+	}
+	if err = verifyStagedIndex(staged.Stdout, expected); err != nil {
+		return err
+	}
+
+	// Only restore hints after successful verification, skipping deletions.
+	for _, hint := range hints {
+		selected := []string{}
+		for _, n := range hint.paths {
+			if _, present := expected[n]; present {
+				selected = append(selected, n)
+			}
+		}
+		if len(selected) > 0 {
+			if _, e = g.Checked(s.ctx, append([]string{"update-index", "--" + hint.flag, "--"}, selected...)...); e != nil {
+				return e
+			}
+		}
+	}
+	if err = s.guard(r.stop.HeadOID, r.branch, staged.Stdout, r.identity); err != nil {
+		return err
+	}
+	if err = r.verifyMetadata(); err != nil {
+		return err
+	}
+	for path, record := range r.records {
+		record["index_entry"] = nil
+		if fields, ok := expected[path]; ok {
+			record["index_entry"] = fields
+		}
+		record["index_verified"] = true
+	}
+	return nil
 }
 
-func (s *session) verifyStagedProposal(paths []string, files []fileEvidence, records map[string]map[string]any) error {
-	g := s.engine.Git
-	entries, e := g.Checked(s.ctx, append([]string{"ls-files", "--stage", "-z", "--"}, paths...)...)
-	if e != nil {
-		return e
+func (r *admittedStop) expectedIndex(files []fileEvidence) (map[string]git.Stage, error) {
+	s := r.session
+	// Overlay the approved changes on the admitted index. hash-object can run
+	// clean filters, so read the actual index only after the last hash.
+	expected := make(map[string]git.Stage)
+	for entry, err := range git.IndexEntries(r.index) {
+		if err != nil {
+			return nil, err
+		}
+		if entry.Number == 0 {
+			expected[entry.Path] = entry.Stage
+		}
 	}
-	indexed := map[string]git.Stage{}
-	for entry, err := range git.IndexEntries(entries.Stdout) {
+	for _, f := range files {
+		if f.Fingerprint == nil {
+			delete(expected, f.Path)
+			continue
+		}
+		oid, err := s.engine.Git.Text(s.ctx, "hash-object", "--path="+f.Path, "--", f.Path)
+		if err != nil {
+			return nil, err
+		}
+		mode := "100644"
+		if f.Fingerprint.Mode&0100 != 0 {
+			mode = "100755"
+		}
+		expected[f.Path] = git.Stage{Mode: mode, OID: oid}
+	}
+	return expected, nil
+}
+
+func verifyStagedIndex(staged []byte, expected map[string]git.Stage) error {
+	count := 0
+	for entry, err := range git.IndexEntries(staged) {
 		if err != nil {
 			return err
 		}
 		if entry.Number != 0 {
 			return stopped("Approved resolution still has unmerged index entries")
 		}
-		indexed[entry.Path] = entry.Stage
-	}
-	for _, f := range files {
-		entry, exists := indexed[f.Path]
-		if f.Fingerprint == nil {
-			if exists {
-				return stopped("Approved deletion was not staged")
-			}
-			continue
+		want, ok := expected[entry.Path]
+		if !ok || entry.OID != want.OID {
+			return stopped("Staged content differs from the approved index")
 		}
-		oid, e := g.Text(s.ctx, "hash-object", "--path="+f.Path, "--", f.Path)
-		if e != nil {
-			return e
-		}
-		if !exists || entry.OID != oid {
-			return stopped("Approved content was not staged")
-		}
-		mode := "100644"
-		if f.Fingerprint.Mode&0100 != 0 {
-			mode = "100755"
-		}
-		if entry.Mode != mode {
+		if entry.Mode != want.Mode {
 			return stopped("Approved executable mode was not staged; inspect core.fileMode and resolve manually")
 		}
+		count++
 	}
-	if e = s.checkFiles(files); e != nil {
-		return e
-	}
-	for path, record := range records {
-		record["index_entry"] = nil
-		if fields, ok := indexed[path]; ok {
-			record["index_entry"] = fields
-		}
-		record["index_verified"] = true
+	if count != len(expected) {
+		return stopped("Missing entries in the staged index")
 	}
 	return nil
 }

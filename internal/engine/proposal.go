@@ -246,6 +246,17 @@ func (s *session) resolveStop(stages git.Conflicts, round int) (err error) {
 }
 func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictstate.State) (err error) {
 	g := s.engine.Git
+	var control conflictstate.Control
+	if state == nil {
+		if s.manual != nil {
+			control = s.manual.control
+		} else {
+			control, err = conflictstate.CaptureControl(s.ctx, g)
+			if err != nil {
+				return err
+			}
+		}
+	}
 	head, e := g.CommitOID(s.ctx, "HEAD")
 	if e != nil {
 		return e
@@ -378,13 +389,13 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.journal.Save(); e != nil {
 		return e
 	}
+	admitted := &admittedStop{session: s, stop: stop, records: records, branch: symbolic, identity: identity, index: index.Stdout}
 	if state != nil {
-		r := interactiveReview{
-			session: s, stop: stop, state: state, stages: stages, baseline: baseline,
-			records: records, branch: symbolic, identity: identity, index: index.Stdout,
-		}
+		admitted.verifyMetadata = func() error { return state.VerifyControl(s.ctx) }
+		r := interactiveReview{admittedStop: admitted, state: state, stages: stages, baseline: baseline}
 		return r.reviewConflicts(stopID, round)
 	}
+	admitted.verifyMetadata = control.Verify
 	a, e := s.newAttempt(stop, stopID, round)
 	if e != nil {
 		return e
@@ -434,7 +445,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e != nil {
 		return e
 	}
-	_, hashes, e := s.captureReview(&a.capture, child, decision, selected, evidence)
+	_, _, e = s.captureReview(&a.capture, child, decision, selected, evidence)
 	if e != nil {
 		return e
 	}
@@ -444,28 +455,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	if e = s.journal.Save(); e != nil {
 		return e
 	}
-	// Detect mutations during evidence capture, including Git filters that will
-	// subsequently run during staging. Audit failure never permits staging.
-	if e = s.guard(head, symbolic, index.Stdout, identity); e != nil {
-		return e
-	}
-	if e = verifyReviewEvidence(child, hashes); e != nil {
-		return e
-	}
-	if e = s.selectedConflicts(stop, evidence, records, review); e != nil {
-		return e
-	}
-	if e = s.stageProposal(selected, evidence, records); e != nil {
-		review["application"] = "staging_failed"
-		return failure.Wrap(failure.Execution, e.Error()+". Inspect the index before continuing", e)
-	}
-	if s.manual != nil {
-		if e = s.guardControl(head, symbolic, identity); e != nil {
-			review["application"] = "staging_failed"
-			return failure.Wrap(failure.Execution, e.Error()+". Inspect the index before continuing", e)
-		}
-	}
-	return s.markApplied(a, selected, records)
+	return admitted.applyApproved(a, evidence)
 }
 
 type validationCapture struct {

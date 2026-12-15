@@ -12,6 +12,11 @@ stop and verify continuation. Manual resolution admits an existing unmerged
 index and checks the current HEAD, branch and operation metadata around the
 proposal. On success it returns control with the resolution staged.
 
+Automatic and interactive approval share the same staging path. It checks
+the admitted Git state and captured proposal evidence before staging, then
+verifies the resulting index and operation metadata before continuation.
+The engine owns these checks.
+
 `internal/agent` delegates generic iteration, tool calling, filesystem tools and
 context management to Genkit. Experimental compression is isolated there. The
 native threshold is configured context capacity minus output reservation;

@@ -8,16 +8,20 @@ import shutil
 import subprocess
 import tarfile
 
+from .version import parse
+
 NFPM_VERSION = '2.49.0'
 FREEBSD_MAJORS = (14, 15)
 
 
 def versions(tag):
     value = tag.removeprefix('v')
-    match = re.fullmatch(r'(\d+\.\d+\.\d+)(?:-((?:alpha|beta|rc)\.\d+|(?:dev|snapshot)\.[0-9a-f]+))?', value)
-    if not match:
-        raise ValueError('Native packages require X.Y.Z[-alpha.N|-beta.N|-rc.N] or a local dev/snapshot version')
-    base, pre = match.groups()
+    base, _, pre = value.partition('-')
+    # Only local builds have an unnumbered development suffix.
+    if re.fullmatch(r'(?:dev|snapshot)\.[0-9a-f]+', pre):
+        parse(base)
+    else:
+        parse(value)
     return {'deb': base + ('~' + pre if pre else ''),
             'rpm': base + ('~' + pre if pre else ''),
             'pkg': base + (pre.replace('.', '', 1) if pre else '')}

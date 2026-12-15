@@ -1,10 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Render the stable binary formula; source selection is verified by the caller."""
-import re
+from .version import is_release_tag
 
 def render(metadata, sums):
     tag = metadata["tag"]
-    if not re.fullmatch(r"v\d+\.\d+\.\d+", tag):
+    if not is_release_tag(tag, stable_only=True):
         raise ValueError("Homebrew accepts stable release tags only")
     lines = ['# SPDX-License-Identifier: GPL-3.0-only', 'class GitEz < Formula',
              '  desc "AI-assisted native Git integration"',

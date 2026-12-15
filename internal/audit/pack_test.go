@@ -24,11 +24,23 @@ import (
 func prepareRun(t *testing.T) (string, string, journal.ExecutionReport) {
 	t.Helper()
 	gitdir := t.TempDir()
-	j, err := promotedJournal(gitdir, fields{"branch": "topic", "operation": "rebase", "layout": "jsonl-v1", "conflicts": []any{fields{"id": "a", "number": 1, "stop_id": "s", "path": "file"}}})
+	j, err := promotedJournal(gitdir, fields{"branch": "topic", "operation": "rebase"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer j.Close()
+	patches, err := j.Child("conflicts")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer patches.Close()
+	patch := []byte("+change\n")
+	if err := patches.Write("conflict-0001.diff", patch); err != nil {
+		t.Fatal(err)
+	}
+	c := j.NewConflict("file", "s", "head", 1)
+	c.Evidence = journal.Patch{File: "conflicts/conflict-0001.diff", Kind: "stages", Bytes: len(patch), SHA256: fmt.Sprintf("%x", sha256.Sum256(patch))}
+	j.AddConflict(c)
 	if err = j.Write("events.jsonl", []byte("{\"sequence\":1}\n")); err != nil {
 		t.Fatal(err)
 	}

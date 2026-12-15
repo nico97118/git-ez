@@ -15,7 +15,7 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
-
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
@@ -77,35 +77,35 @@ func (s *session) evidenceDiff(before, after *string) (string, error) {
 	return string(result.Stdout), nil
 }
 
-func (s *session) writeConflict(record map[string]any, kind, content string) error {
-	name := fmt.Sprintf("conflict-%04d.diff", record["number"])
+func (s *session) writeConflict(record *journal.Conflict, kind, content string) error {
+	name := fmt.Sprintf("conflict-%04d.diff", record.Number)
 	j := s.patches
 	filtered := j.Redact([]byte(content))
 	if err := j.Write(name, []byte(content)); err != nil {
 		return err
 	}
-	record["evidence"] = map[string]any{"file": "conflicts/" + name, "kind": kind, "bytes": len(filtered), "redacted": string(filtered) != content, "sha256": fmt.Sprintf("%x", sha256.Sum256(filtered))}
+	record.Evidence = journal.Patch{File: "conflicts/" + name, Kind: kind, Bytes: len(filtered), Redacted: string(filtered) != content, SHA256: fmt.Sprintf("%x", sha256.Sum256(filtered))}
 	return s.verifyConflict(record)
 }
 
-func (s *session) verifyConflict(record map[string]any) error {
-	m := record["evidence"].(map[string]any)
-	raw, err := s.patches.Window(strings.TrimPrefix(m["file"].(string), "conflicts/"), 0, int64(m["bytes"].(int))+1)
+func (s *session) verifyConflict(record *journal.Conflict) error {
+	m := record.Evidence
+	raw, err := s.patches.Window(strings.TrimPrefix(m.File, "conflicts/"), 0, int64(m.Bytes)+1)
 	if err != nil {
 		return err
 	}
-	if fmt.Sprintf("%x", sha256.Sum256(raw)) != m["sha256"] {
+	if fmt.Sprintf("%x", sha256.Sum256(raw)) != m.SHA256 {
 		return failure.New(failure.Audit, "Conflict evidence changed")
 	}
 	return nil
 }
 
-func (s *session) initialConflict(record map[string]any, c resolver.Conflict, stages map[int]git.Stage) error {
-	record["stages"] = stages
-	record["marker_size"] = c.MarkerSize
-	record["worktree_present"] = c.Marked != nil
+func (s *session) initialConflict(record *journal.Conflict, c resolver.Conflict, stages map[int]git.Stage) error {
+	record.Stages = stages
+	record.MarkerSize = c.MarkerSize
+	record.WorktreePresent = c.Marked != nil
 	if c.Marked != nil {
-		record["initial_sha256"] = fmt.Sprintf("%x", sha256.Sum256(s.journal.Redact([]byte(*c.Marked))))
+		record.InitialSHA256 = fmt.Sprintf("%x", sha256.Sum256(s.journal.Redact([]byte(*c.Marked))))
 	}
 	blocks := markerBlocks(c)
 	if len(blocks) > 0 {
@@ -144,7 +144,7 @@ func coversBlocks(delta string, blocks []string) bool {
 	return len(blocks) > 0
 }
 
-func (s *session) selectedConflicts(stop resolver.Stop, files []fileEvidence, records map[string]map[string]any, review map[string]any) error {
+func (s *session) selectedConflicts(stop resolver.Stop, files []fileEvidence, records map[string]*journal.Conflict, review *journal.Review) error {
 	selected := map[string]*string{}
 	for _, f := range files {
 		selected[f.Path] = f.Content
@@ -168,13 +168,13 @@ func (s *session) selectedConflicts(stop resolver.Stop, files []fileEvidence, re
 			}
 		} else {
 			// Markerless and partially resolved paths need both comparisons.
-			if err = s.patches.Write(fmt.Sprintf("selected-%04d.diff", record["number"]), []byte(patch)); err != nil {
+			if err = s.patches.Write(fmt.Sprintf("selected-%04d.diff", record.Number), []byte(patch)); err != nil {
 				return err
 			}
-			record["selected_diff"] = fmt.Sprintf("conflicts/selected-%04d.diff", record["number"])
-			record["selected_sha256"] = fmt.Sprintf("%x", sha256.Sum256(s.journal.Redact([]byte(patch))))
+			record.SelectedDiff = fmt.Sprintf("conflicts/selected-%04d.diff", record.Number)
+			record.SelectedSHA256 = fmt.Sprintf("%x", sha256.Sum256(s.journal.Redact([]byte(patch))))
 		}
-		record["review_id"] = review["id"]
+		record.ReviewID = review.ID
 	}
 	return s.journal.Save()
 }
@@ -182,16 +182,15 @@ func (s *session) selectedConflicts(stop resolver.Stop, files []fileEvidence, re
 // A rebase may advance through multiple commits. Only claim the transition
 // that the engine observed; the final tip is not necessarily its resolution.
 func (s *session) noteAdvancement() {
-	for _, item := range s.journal.View["conflicts"].([]any) {
-		c := item.(map[string]any)
-		if c["application"] != "staged" || c["integration"] != nil {
+	for c := range s.journal.Conflicts() {
+		if c.Application != "staged" || c.Integration != "" {
 			continue
 		}
 		switch s.request.Operation {
 		case "resolve", "stash-pop":
-			c["integration"] = "not_applicable"
+			c.Integration = "not_applicable"
 		case "rebase":
-			c["integration"] = "advanced"
+			c.Integration = "advanced"
 		}
 	}
 }
@@ -200,26 +199,25 @@ func (s *session) noteCommit() {
 	if !s.result.Integrated || s.result.ResultOID == "" || s.request.Operation == "rebase" {
 		return
 	}
-	for _, item := range s.journal.View["conflicts"].([]any) {
-		c := item.(map[string]any)
-		if c["application"] != "staged" || c["integration"] != nil {
+	for c := range s.journal.Conflicts() {
+		if c.Application != "staged" || c.Integration != "" {
 			continue
 		}
-		c["integration"] = "integrated"
-		c["integrated_at"] = time.Now().UTC()
-		c["commit_oid"] = s.result.ResultOID
-		c["comparison"] = "unknown"
+		c.Integration = "integrated"
+		c.IntegratedAt = time.Now().UTC()
+		c.CommitOID = s.result.ResultOID
+		c.Comparison = "unknown"
 		if err := s.compareEntry(c); err != nil {
-			c["integration_diagnostic"] = "Could not capture the complete index-to-commit comparison"
+			c.IntegrationDiagnostic = "Could not capture the complete index-to-commit comparison"
 			if s.engine.Err != nil {
-				fmt.Fprintln(s.engine.Err, "git-ez: warning:", c["integration_diagnostic"])
+				fmt.Fprintln(s.engine.Err, "git-ez: warning:", c.IntegrationDiagnostic)
 			}
 		}
 	}
 }
 
-func (s *session) compareEntry(c map[string]any) error {
-	r, err := s.engine.Git.Checked(s.ctx, "ls-tree", "-z", s.result.ResultOID, "--", c["path"].(string))
+func (s *session) compareEntry(c *journal.Conflict) error {
+	r, err := s.engine.Git.Checked(s.ctx, "ls-tree", "-z", s.result.ResultOID, "--", c.Path)
 	if err != nil {
 		return err
 	}
@@ -227,20 +225,21 @@ func (s *session) compareEntry(c map[string]any) error {
 	if len(r.Stdout) > 0 {
 		header, name, ok := bytes.Cut(r.Stdout, []byte{'\t'})
 		fields := strings.Fields(string(header))
-		if !ok || len(fields) != 3 || fields[1] != "blob" || string(name) != c["path"].(string)+"\x00" {
+		if !ok || len(fields) != 3 || fields[1] != "blob" || string(name) != c.Path+"\x00" {
 			return stopped("Unexpected tree entry")
 		}
 		committed = git.Stage{Mode: fields[0], OID: fields[2]}
-		c["integrated_entry"] = committed
-	} else {
-		c["integrated_entry"] = nil
 	}
-	staged, _ := c["index_entry"].(git.Stage)
+	c.IntegratedEntry = &journal.ObservedEntry{Stage: committed}
+	var staged git.Stage
+	if c.IndexEntry != nil {
+		staged = c.IndexEntry.Stage
+	}
 	if staged == committed {
-		c["comparison"] = "same"
+		c.Comparison = "same"
 		return nil
 	}
-	c["comparison"] = "different"
+	c.Comparison = "different"
 	if staged.OID == committed.OID {
 		return nil
 	}
@@ -263,10 +262,10 @@ func (s *session) compareEntry(c map[string]any) error {
 	if err != nil {
 		return err
 	}
-	name := fmt.Sprintf("integration-%04d.diff", c["number"])
+	name := fmt.Sprintf("integration-%04d.diff", c.Number)
 	if err = s.patches.Write(name, []byte(delta)); err != nil {
 		return err
 	}
-	c["integration_diff"] = "conflicts/" + name
+	c.IntegrationDiff = "conflicts/" + name
 	return nil
 }

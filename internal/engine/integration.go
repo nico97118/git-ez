@@ -217,8 +217,7 @@ func (s *session) integrate(resumed bool) error {
 				if checkErr == nil && !active {
 					s.result.Integrated = true
 					s.result.ResultOID, _ = g.CommitOID(s.ctx, "HEAD")
-					s.journal.View["integrated"] = true
-					s.journal.View["result_oid"] = s.result.ResultOID
+					s.journal.Integrated(s.result.ResultOID)
 				}
 			}
 			return e
@@ -390,7 +389,6 @@ func (s *session) integrate(resumed bool) error {
 	confirm()
 	return s.completed()
 }
-func appendRecord(value any, r any) []any { a, _ := value.([]any); return append(a, r) }
 func (s *session) initialRebase() (process.Result, error) {
 	if e := s.selection(); e != nil {
 		return process.Result{}, e

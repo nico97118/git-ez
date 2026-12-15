@@ -98,7 +98,7 @@ func TestStructuredRedactionPreservesNumbersAndBooleans(t *testing.T) {
 
 func TestScratchPromotionSeparatesSafetyAndPersistentEvidence(t *testing.T) {
 	common := t.TempDir()
-	j, e := journal.Scratch(common, map[string]any{"operation": "rebase", "branch": "main", "conflicts": []any{}, "reviews": []any{}, "rebase_plan": map[string]any{"native": "private"}})
+	j, e := journal.Scratch(common, map[string]any{"operation": "rebase", "branch": "main", "reviews": []any{}, "rebase_plan": map[string]any{"native": "private"}})
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -326,13 +326,21 @@ func TestFailedPromotionKeepsScratchIdentity(t *testing.T) {
 	}
 }
 
-func TestConflictMetadataCannotDuplicateReviewEvidence(t *testing.T) {
-	j, err := journal.Scratch(t.TempDir(), map[string]any{"conflicts": []any{}})
+func TestOnlyRegisteredConflictsReachManifest(t *testing.T) {
+	j, err := journal.Scratch(t.TempDir(), map[string]any{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer j.Close()
+	first := j.NewConflict("a", "stop", "head", 1)
+	j.AddConflict(first)
 	if err = j.Promote(); err != nil {
+		t.Fatal(err)
+	}
+	second := j.NewConflict("b", "stop", "head", 1)
+	j.AddConflict(second)
+	j.RecordMerge("raw", "resolved")
+	if err := j.Save(); err != nil {
 		t.Fatal(err)
 	}
 	path := filepath.Join(j.Directory, "run.json")
@@ -340,22 +348,31 @@ func TestConflictMetadataCannotDuplicateReviewEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, conflicts := range map[string]any{
-		"resolution":       []any{map[string]any{"resolution": "private"}},
-		"artifacts":        []any{map[string]any{"artifacts": "private"}},
-		"wrong slice type": []map[string]any{{"resolution": "private"}},
-		"null list":        []any(nil),
-		"null record":      []any{map[string]any(nil)},
-		"invalid record":   []any{"private"},
-	} {
-		j.View["conflicts"] = conflicts
-		if j.Save() == nil {
-			t.Fatalf("accepted %s", name)
+	var run struct{ Conflicts []journal.Conflict }
+	if err := json.Unmarshal(before, &run); err != nil {
+		t.Fatal(err)
+	}
+	if len(run.Conflicts) != 2 || run.Conflicts[0].ID != first.ID || run.Conflicts[1].ID != second.ID {
+		t.Fatal("lost registered conflicts", run.Conflicts)
+	}
+	for i, c := range run.Conflicts {
+		if c.Number != i+1 || c.RawCommitOID != "raw" {
+			t.Fatal("incorrect conflict order or merge observation", c)
 		}
-		after, err := os.ReadFile(path)
-		if err != nil || !bytes.Equal(before, after) {
-			t.Fatalf("replaced manifest: %v", err)
-		}
+	}
+	// A second source of conflict metadata must never replace the typed records.
+	j.View["conflicts"] = []any{map[string]any{"path": "other"}}
+	if j.Save() == nil {
+		t.Fatal("accepted a conflicting manifest field")
+	}
+	delete(j.View, "conflicts")
+	j.AddConflict(nil)
+	if j.Save() == nil {
+		t.Fatal("accepted a null conflict")
+	}
+	after, err := os.ReadFile(path)
+	if err != nil || !bytes.Equal(before, after) {
+		t.Fatalf("replaced manifest: %v", err)
 	}
 }
 

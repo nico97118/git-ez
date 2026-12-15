@@ -16,14 +16,14 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop, stopID string, position *position, verify func() error, arbitrate func(int, resolver.ArbitrationRequest) error) (_ *resolver.Guidance, err error) {
+func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop, stopID string, round int, position *position, verify func() error, arbitrate func(int, resolver.ArbitrationRequest) error) (_ *resolver.Guidance, err error) {
 	out := s.engine.Err
 	if out == nil {
 		out = io.Discard
 	}
 	color := termstyle.For(out)
 	display := func(value string) string { return review.SafeText(string(s.journal.Redact([]byte(value)))) }
-	evidence := s.logs.Analysis()
+
 	if position != nil {
 
 		if _, err = fmt.Fprintf(out, "Rebasing commit %s — %.7s\n\n", s.rebaseProgress(position), position.OID); err != nil {
@@ -45,17 +45,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		start := time.Now()
 		done := s.engine.Report.Begin(s.ctx, "Preparing conflict analysis")
 		current := stop
-		current.Retain = func(ev resolver.Evidence) error {
-			if err := stop.Retain(ev); err != nil {
-				return err
-			}
-			entry := sessionEvidence(s.journal.View["sessions"].([]any), s.journal.Directory, ev.Directory)
-			if entry == nil {
-				return stopped("Missing analysis session")
-			}
-			entry["analysis_attempt"] = attempt
-			return s.journal.Save()
-		}
+		current.Retain = s.retainEvidence(stopID, round, attempt, nil)
 		analysis, analysisErr := analyzer.Analyze(s.ctx, current)
 		done()
 		elapsed := time.Since(start)
@@ -74,14 +64,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		if action == review.AnalysisArbitrate {
 			inputErr = arbitrate(attempt, *result.Arbitration)
 		}
-		record := map[string]any{"attempt": attempt, "stop_id": stopID, "analysis": result, "decision": string(action), "terminal_user_instruction": guidance, "duration_ms": elapsed.Milliseconds()}
-		if analysisErr != nil {
-			record["error"] = analysisErr.Error()
-		}
-		if inputErr != nil {
-			record["decision"] = "interrupted"
-		}
-		if _, err = evidence.JSON(record); err != nil {
+		if err = s.logs.RecordAnalysis(stopID, attempt, result, string(action), guidance, elapsed, analysisErr, inputErr); err != nil {
 			return nil, errors.Join(err, inputErr)
 		}
 		if action == review.AnalysisArbitrate && inputErr != nil {

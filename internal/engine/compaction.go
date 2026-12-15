@@ -24,11 +24,11 @@ type proposalCapture struct {
 
 // Called once per attempt, after the last review/verification and before
 // closing its rooted journal. Compaction must never change the Git outcome.
-func (s *session) compactProposal(j *journal.Journal, stop resolver.Stop, records map[string]map[string]any, review map[string]any, capture proposalCapture, outcome error) {
-	if len(capture.files) == 0 || cleanupUncertain(outcome) || s.ctx.Err() != nil || review["application"] == "staging_failed" || review["capture_error"] != nil {
+func (s *session) compactProposal(j *journal.Journal, stop resolver.Stop, records map[string]*journal.Conflict, review *journal.Review, capture proposalCapture, outcome error) {
+	if len(capture.files) == 0 || cleanupUncertain(outcome) || s.ctx.Err() != nil || review.Incomplete() {
 		return
 	}
-	if outcome != nil && review["application"] == "staged" {
+	if outcome != nil && review.Staged() {
 		return
 	}
 	if verifyReviewEvidence(j, capture.hashes) != nil {
@@ -44,23 +44,23 @@ func (s *session) compactProposal(j *journal.Journal, stop resolver.Stop, record
 		}
 		path := f["path"].(string)
 		before, conflict := initial[path]
-		if conflict && review["application"] == "staged" {
+		if conflict && review.Staged() {
 			r := records[path]
-			if r["review_id"] != review["id"] || r["index_verified"] != true || s.verifyConflict(r) != nil {
+			if r.ReviewID != review.ID || r.IndexVerified != true || s.verifyConflict(r) != nil {
 				return
 			}
-			ev := r["evidence"].(map[string]any)
-			name, digest := ev["file"], ev["sha256"]
-			if ev["kind"] != "resolution" {
-				selected, ok := r["selected_diff"].(string)
-				if !ok {
+			ev := r.Evidence
+			name, digest := ev.File, ev.SHA256
+			if ev.Kind != "resolution" {
+				selected := r.SelectedDiff
+				if selected == "" {
 					return
 				}
 				hash, _, err := s.patches.Digest(strings.TrimPrefix(selected, "conflicts/"))
-				if err != nil || fmt.Sprintf("%x", hash) != r["selected_sha256"] {
+				if err != nil || fmt.Sprintf("%x", hash) != r.SelectedSHA256 {
 					return
 				}
-				name, digest = selected, r["selected_sha256"]
+				name, digest = selected, r.SelectedSHA256
 			}
 			f["patch"] = map[string]any{"scope": "run", "file": name, "sha256": digest, "base": "conflict"}
 			delete(f, "artifact")

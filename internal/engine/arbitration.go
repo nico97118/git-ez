@@ -45,14 +45,7 @@ func (s *session) recordArbitration(stopID, origin string, round, attempt int, r
 		}
 		m.Summary.Resolution.ArbitrationRequests[string(request.Kind)]++
 	}
-	record := map[string]any{
-		"id": journal.ID(), "stop_id": stopID, "round": round, "origin": origin,
-		"attempt": attempt, "request": request, "disposition": disposition,
-	}
-	if response.Instruction != "" {
-		record["response"] = response
-	}
-	s.journal.View["arbitrations"] = appendRecord(s.journal.View["arbitrations"], record)
+	s.journal.Arbitration(stopID, origin, round, attempt, request, disposition, response)
 }
 
 func (s *session) interactiveArbitration(ctx context.Context, stopID, origin string, round, attempt int, request resolver.ArbitrationRequest, verify func() error) (response resolver.ArbitrationResponse, err error) {

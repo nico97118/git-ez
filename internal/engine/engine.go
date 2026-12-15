@@ -379,18 +379,11 @@ func (s *session) startJournal() error {
 	if e != nil {
 		return e
 	}
-	view := map[string]any{
-		"operation": s.request.Operation, "branch": s.branch, "before_oid": s.before,
-		"target": s.request.Target, "target_oid": nullable(s.target.OID), "target_ref": nullable(s.target.Reference),
-		"worktree": s.engine.Git.Dir, "conflicts": []any{}, "reviews": []any{},
-		"validation":     map[string]any{"command": s.request.Validation, "status": validation.Initial(len(s.request.Validation) > 0)},
-		"min_confidence": s.engine.Config.MinConfidence, "interactive": s.request.Interactive,
-		"provider": s.engine.Config.Provider, "model": s.engine.Config.Model,
-	}
-	if s.request.Onto != nil {
-		view["onto_oid"] = s.onto.OID
-	}
-	j, e := journal.Scratch(gitdir, view, s.engine.Config.ResolvedAPIKey(s.lookupEnv))
+	j, e := journal.StartRun(gitdir, journal.RunInfo{
+		Operation: s.request.Operation, Branch: s.branch, Before: s.before, Target: s.request.Target, Pin: s.target, Onto: s.onto.OID, Worktree: s.engine.Git.Dir,
+		Validation: s.request.Validation, CheckStatus: validation.Initial(len(s.request.Validation) > 0),
+		Provider: s.engine.Config.Provider, Model: s.engine.Config.Model, MinConfidence: s.engine.Config.MinConfidence, Interactive: s.request.Interactive,
+	}, s.engine.Config.ResolvedAPIKey(s.lookupEnv))
 	if e != nil {
 		return e
 	}
@@ -474,8 +467,7 @@ func (s *session) completed() error {
 	}
 	s.result.Integrated = true
 	s.result.ResultOID = oid
-	s.journal.View["integrated"] = true
-	s.journal.View["result_oid"] = oid
+	s.journal.Integrated(oid)
 	return s.journal.Save()
 }
 func (s *session) verifyResult() error {
@@ -533,10 +525,4 @@ func (s *session) verifyResult() error {
 		}
 	}
 	return nil
-}
-func nullable(v string) any {
-	if v == "" {
-		return nil
-	}
-	return v
 }

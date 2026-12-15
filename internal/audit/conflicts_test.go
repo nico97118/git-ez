@@ -68,7 +68,9 @@ func TestUnstagedPatchInOfflineViews(t *testing.T) {
 	if err = child.JSON("files.json", []fields{{"path": "same", "patch": ref, "state": "file"}}); err != nil {
 		t.Fatal(err)
 	}
-	j.View["conflicts"] = []any{fields{"id": "abc", "number": 1, "stop_id": "stop", "path": "same"}}
+	conflict := j.NewConflict("same", "stop", "head", 1)
+	conflict.ID = "abc"
+	j.AddConflict(conflict)
 	j.View["reviews"] = []any{fields{"artifacts": "proposal-0001", "stop_id": "stop", "conflict_ids": []string{"abc"}, "application": "not_staged", "attempt": 1}}
 	if err = j.Save(); err != nil {
 		t.Fatal(err)
@@ -112,7 +114,7 @@ func TestAmbiguousRunPrefix(t *testing.T) {
 
 func TestMachineListUsesCompactFields(t *testing.T) {
 	g, j := fixture(t)
-	j.View["conflicts"] = []any{fields{"path": "private.txt"}}
+	j.AddConflict(j.NewConflict("private.txt", "stop", "head", 1))
 	if err := j.Save(); err != nil {
 		t.Fatal(err)
 	}

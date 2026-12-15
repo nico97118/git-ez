@@ -493,7 +493,14 @@ func TestAuditRecordsFailedControlCheckAfterStaging(t *testing.T) {
 		if staged := testutil.Must(t, g, "show", ":file.txt"); staged != "combined" {
 			t.Fatalf("the staged proposal was changed: %q", staged)
 		}
-		attempt := view(t, result)["reviews"].([]any)[0].(map[string]any)
+		manifest := view(t, result)
+		conflict := manifest["conflicts"].([]any)[0].(map[string]any)
+		for _, key := range []string{"index_entry", "integrated_entry"} {
+			if _, present := conflict[key]; present {
+				t.Fatalf("unverified %s must be absent: %v", key, conflict)
+			}
+		}
+		attempt := manifest["reviews"].([]any)[0].(map[string]any)
 		if attempt["application"] != "staging_failed" {
 			t.Fatalf("audit did not report the failed staging checks: %v", attempt)
 		}

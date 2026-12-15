@@ -1,5 +1,9 @@
 # Contributing
 
+Target `main` for features and fixes. Flag fixes that need a separate backport
+to a supported series. Follow the [release policy](docs/maintainers/release-policy.md)
+for exceptions and use Conventional Commits for PR titles and landed commits.
+
 Release Please generates `CHANGELOG.md` and the GitHub release notes from
 landed commits. Write a short English subject that explains the user-visible
 change, for example `fix(audit): preserve spaces in worktree paths`. Put

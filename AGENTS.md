@@ -22,8 +22,9 @@ and `Release-As:` footers in the final commit message, including after a squash
 or rebase merge. Release Please uses the landed commits to propose the version.
 
 Use SemVer for release versions and prefix release tags with `v`, for example
-`v0.1.0` or `v0.1.0-rc.1`. See [release engineering](docs/maintainers/release-engineering.md)
-for prerelease policy and release approval.
+`v0.1.0` or `v0.1.0-rc.1`. Follow the [release policy](docs/maintainers/release-policy.md) for
+channel selection and backports. See [release engineering](docs/maintainers/release-engineering.md)
+for release approval.
 
 Review the generated comparison link and notes before merging a release.
 Keep released history intact and retain required source and license information

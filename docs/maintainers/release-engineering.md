@@ -68,7 +68,7 @@ is substituted for the complete archive. See [GPL section 6](https://www.gnu.org
 ## From Release Please to publication
 
 See [CI triggers](ci.md#workflow-triggers) for when each workflow runs and
-[release policy](release-policy.md) for channel rules.
+[release policy](release-policy.md) for channel rules, support and backports.
 
 1. Review the [release checklist](release-policy.md#development-on-main).
    CI checks the two changed files, manifest format and latest changelog entry.

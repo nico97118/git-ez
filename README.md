@@ -26,7 +26,8 @@ requirement; unconditional production readiness is not claimed.
 ## Install
 
 **Experimental:** semantic resolution quality and full production readiness remain
-open acceptance requirements. Alpha releases are published on
+open acceptance requirements. Stable 0.x releases may introduce incompatible changes between minors.
+See the [release policy](docs/maintainers/release-policy.md) and
 [GitHub Releases](https://github.com/nico97118/git-ez/releases).
 
 Requires **Git 2.38+** and a [compatible platform](docs/compatibility.md#platforms-and-qualification).

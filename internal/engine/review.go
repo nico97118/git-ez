@@ -25,30 +25,17 @@ import (
 // interactiveReview keeps the admitted stop and revision history together.
 // Each revision owns its own evidence and closes it before the next attempt.
 type interactiveReview struct {
-	session       *session
-	stop          resolver.Stop
+	*admittedStop
 	state         *conflictstate.State
 	stages        git.Conflicts
 	baseline      map[string]*git.Fingerprint
-	records       map[string]map[string]any
 	conflicts     map[string]resolver.Conflict
-	branch        string
-	identity      *position
-	index         []byte
 	rebaseContext string
 	decisions     []resolver.ArbitrationDecision
 	previous      []resolver.ProposalEvidence
 	feedback      string
 	automatic     int
 	pending       *editedProposal
-}
-
-func (r *interactiveReview) verify() error {
-	s := r.session
-	if err := s.guard(r.stop.HeadOID, r.branch, r.index, r.identity); err != nil {
-		return err
-	}
-	return r.state.VerifyControl(s.ctx)
 }
 
 func (r *interactiveReview) reviewConflicts(stopID string, round int) (outcome error) {
@@ -339,7 +326,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 		record["status"] = "superseded"
 		return action, s.journal.Save()
 	case review.ProposalAccept:
-		return action, r.apply(a, p)
+		return action, r.applyApproved(a, p.files)
 	case review.ProposalRevise:
 		if m := journal.ExecutionFrom(s.ctx); m != nil {
 			m.Summary.Resolution.UserRequestedRevisions++
@@ -353,33 +340,6 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 	default:
 		return action, stopped("Unexpected proposal action")
 	}
-}
-
-func (r *interactiveReview) apply(a *proposalAttempt, p revisionProposal) error {
-	s := r.session
-	record, records := a.record, r.records
-	var e error
-	if e = s.selectedConflicts(r.stop, p.files, records, record); e != nil {
-		return e
-	}
-	record["application"] = "staging_failed"
-	if e = s.stageProposal(p.selected, p.files, records); e != nil {
-		return e
-	}
-	staged, err := s.engine.Git.Checked(s.ctx, "ls-files", "--stage", "-z")
-	if err != nil {
-		return err
-	}
-	if e = s.guard(r.stop.HeadOID, r.branch, staged.Stdout, r.identity); e != nil {
-		return e
-	}
-	if e = r.state.VerifyControl(s.ctx); e != nil {
-		return e
-	}
-	for _, item := range records {
-		item["proposal"] = a.name
-	}
-	return s.markApplied(a, p.selected, records)
 }
 
 func (r *interactiveReview) buildProposal(a *proposalAttempt, p revisionProposal, edited *editedProposal, revision int, reviewOut io.Writer) review.Proposal {

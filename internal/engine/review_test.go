@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -430,25 +431,72 @@ func TestInteractiveStagesHintedPathsAndRejectsWrongExecutableMode(t *testing.T)
 	}
 }
 
-func TestInteractiveAuditRecordsFailedControlCheckAfterStaging(t *testing.T) {
-	g, f := fixture(t)
-	testutil.Write(t, g, ".git/info/attributes", "file.txt filter=record-after-stage\n")
-	// The verification hash runs the clean filter again after Git has staged
-	// the file. Change integration metadata only once the stage-zero entry exists.
-	testutil.Write(t, g, ".git/record-after-stage", "#!/bin/sh\nif git show :file.txt >/dev/null 2>&1; then printf 'changed by filter\\n' > .git/MERGE_MSG; fi\ncat\n")
-	testutil.Must(t, g, "config", "filter.record-after-stage.clean", "sh .git/record-after-stage")
-	en := newEngine(t, g, f)
-	en.In = strings.NewReader("a\n")
-	result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
-	if err == nil || result.Integrated || !strings.Contains(err.Error(), "Git operation metadata changed") {
-		t.Fatalf("unexpected stop: %+v %v", result, err)
+func TestIndexMustStillMatchApprovalAfterCleanFilters(t *testing.T) {
+	for _, path := range []string{"file.txt", "added.txt", "removed.txt"} {
+		for _, interactive := range []bool{false, true} {
+			t.Run(fmt.Sprintf("%s-interactive-%v", path, interactive), func(t *testing.T) {
+				g, f := fixture(t)
+				update := "git update-index --add --cacheinfo 100644,$blob," + path
+				if path == "removed.txt" {
+					testutil.Commit(t, g, path, "keep\n", "unrelated file")
+					update = "git update-index --force-remove -- " + path
+				}
+				testutil.Write(t, g, ".git/info/attributes", "file.txt filter=record-after-stage\n")
+				testutil.Write(t, g, ".git/record-after-stage", `#!/bin/sh
+if test "$(git show :file.txt 2>/dev/null)" = "combined" && test ! -f .git/once; then
+    touch .git/once
+    blob=$(printf 'different\n' | git hash-object -w --stdin)
+    `+update+`
+fi
+cat
+`)
+				testutil.Must(t, g, "config", "filter.record-after-stage.clean", "sh .git/record-after-stage")
+				en := newEngine(t, g, f)
+				en.In = strings.NewReader("a\n")
+				before := testutil.Must(t, g, "rev-parse", "HEAD")
+				result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: interactive})
+				head := testutil.Must(t, g, "rev-parse", "HEAD")
+				if path == "removed.txt" {
+					if testutil.Must(t, g, "ls-files", "--", path) != "" {
+						t.Fatal("filter did not remove the tracked entry")
+					}
+				} else if staged := testutil.Must(t, g, "show", ":"+path); staged != "different" {
+					t.Fatalf("expected the filter to change the index, got %q", staged)
+				}
+				if err == nil || result.Integrated || head != before {
+					t.Fatalf("unapproved index entry continued: integrated=%v head=%s err=%v", result.Integrated, head, err)
+				}
+				audit := view(t, result)
+				if audit["reviews"].([]any)[0].(map[string]any)["application"] != "staging_failed" ||
+					audit["conflicts"].([]any)[0].(map[string]any)["index_verified"] == true {
+					t.Fatal("audit accepted a changed index")
+				}
+			})
+		}
 	}
-	if staged := testutil.Must(t, g, "show", ":file.txt"); staged != "combined" {
-		t.Fatalf("the staged proposal was changed: %q", staged)
-	}
-	attempt := view(t, result)["reviews"].([]any)[0].(map[string]any)
-	if attempt["application"] != "staging_failed" {
-		t.Fatalf("audit did not report the failed staging checks: %v", attempt)
+}
+
+func TestAuditRecordsFailedControlCheckAfterStaging(t *testing.T) {
+	for _, interactive := range []bool{false, true} {
+		g, f := fixture(t)
+		testutil.Write(t, g, ".git/info/attributes", "file.txt filter=record-after-stage\n")
+		// The verification hash runs the clean filter again after Git has staged
+		// the file. Change integration metadata only once the stage-zero entry exists.
+		testutil.Write(t, g, ".git/record-after-stage", "#!/bin/sh\nif git show :file.txt >/dev/null 2>&1; then printf 'changed by filter\\n' > .git/MERGE_MSG; fi\ncat\n")
+		testutil.Must(t, g, "config", "filter.record-after-stage.clean", "sh .git/record-after-stage")
+		en := newEngine(t, g, f)
+		en.In = strings.NewReader("a\n")
+		result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: interactive})
+		if err == nil || result.Integrated || !strings.Contains(err.Error(), "Git operation metadata changed") {
+			t.Fatalf("unexpected stop: %+v %v", result, err)
+		}
+		if staged := testutil.Must(t, g, "show", ":file.txt"); staged != "combined" {
+			t.Fatalf("the staged proposal was changed: %q", staged)
+		}
+		attempt := view(t, result)["reviews"].([]any)[0].(map[string]any)
+		if attempt["application"] != "staging_failed" {
+			t.Fatalf("audit did not report the failed staging checks: %v", attempt)
+		}
 	}
 }
 

@@ -57,5 +57,3 @@ jobs:
       issues: write
       pull-requests: write
     uses: ./.github/workflows/release.yml
-    secrets:
-      HOMEBREW_APP_PRIVATE_KEY: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}

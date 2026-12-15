@@ -6,9 +6,6 @@ on:
         description: Published stable release tag to verify
         required: true
   workflow_call:
-    secrets:
-      HOMEBREW_APP_PRIVATE_KEY:
-        required: false
     inputs:
       tag:
         type: string
@@ -29,12 +26,14 @@ jobs:
           RELEASE_TAG: ${{ inputs.tag }}
         run: |
           python3 - <<'PYTHON'
-          import os,re
-          assert re.fullmatch(r'v\d+\.\d+\.\d+',os.environ['RELEASE_TAG'])
+          import os
+          from scripts.packaging.version import is_release_tag
+          if not is_release_tag(os.environ['RELEASE_TAG'], stable_only=True):
+              raise SystemExit('Expected a stable release tag')
           PYTHON
           gh release view "$RELEASE_TAG" --json isDraft,isPrerelease --jq 'if .isDraft or .isPrerelease then error("Stable published release required") else . end'
           gh release download "$RELEASE_TAG" --dir dist
-          python3 scripts/homebrew-formula.py dist --output formula/git-ez.rb
+          python3 scripts/homebrew-formula.py dist --tag "$RELEASE_TAG" --output formula/git-ez.rb
           ruby -c formula/git-ez.rb
       - name: Qualify native Homebrew installation on disposable runner
         run: |
@@ -77,8 +76,15 @@ jobs:
           repositories: homebrew-tap
           permission-contents: write
           permission-pull-requests: write
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: nico97118/homebrew-tap
+          token: ${{ steps.app.outputs.token }}
+          path: tap
+          fetch-depth: 0
       - name: Propose verified stable formula through a tap pull request
+        working-directory: tap
         env:
           GH_TOKEN: ${{ steps.app.outputs.token }}
           RELEASE_TAG: ${{ inputs.tag }}
-        run: python3 scripts/update-homebrew-tap.py --formula formula/git-ez.rb --tag "$RELEASE_TAG"
+        run: python3 ../scripts/update-homebrew-tap.py ../formula/git-ez.rb

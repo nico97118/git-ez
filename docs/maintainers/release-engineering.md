@@ -340,34 +340,8 @@ remain in place. A failure in any package gate prevents final publication.
 
 ## Homebrew handoff
 
-`homebrew-formula.py` accepts fully verified, publishable **stable** metadata and
-checksums; it emits a binary-only `git-ez.rb` for four OS/CPU combinations. The
-single stable formula never tracks alpha, beta or RC releases. A separate preview
-formula is not introduced: archives/native packages already cover opt-in releases.
-`homebrew.yml` runs only after successful stable publication (or a manual request
-for an already published stable tag), downloads and verifies remote assets, checks
-Ruby syntax, and runs brew install/test/uninstall on a disposable macOS runner.
-The resulting formula artifact is available without any tap credentials.
-
-The tap was not accessible with current credentials during local preparation.
-The maintainer must create/approve `nico97118/homebrew-tap` separately, include the project LICENSE for the generated GPL-3.0-only formula, choose its
-branch protections and add tap CI (`brew audit`, `brew install`, `brew test` on
-intended systems). No remote repository or formula is created by local scripts.
-For optional automated PRs, install a GitHub App on **only that tap**, grant
-Contents write and Pull requests write, set `HOMEBREW_APP_CLIENT_ID` and the secret
-`HOMEBREW_APP_PRIVATE_KEY`, then explicitly enable
-`HOMEBREW_TAP_UPDATES_ENABLED=true`. The existing protected `release` environment
-also guards that PR job. The MIT-licensed `actions/create-github-app-token` v3.3.0
-is SHA-pinned and requests a short-lived, tap-scoped token; no personal credential
-or broad workflow write token is required. `update-homebrew-tap.py` opens an
-idempotent PR and refuses to displace a newer stable formula. It never merges it.
-Without this configuration, download the formula artifact and submit a reviewed
-PR manually. Dry-run release jobs also exercise a temporary local formula on Linux amd64/arm64
-and macOS arm64 using local archives. The formula still selects the Intel archive
-on Intel Macs. This does not publish a prerelease
-formula or require a public stable release. Those jobs must actually pass; static
-branch tests alone do not qualify installations. Detailed setup is in
-[Homebrew tap configuration](homebrew-tap.md).
+The [tap workflow](homebrew-tap.md) consumes verified stable assets.
+The generated formula is a workflow artifact, separate from the release.
 
 ## Exact asset inventory
 

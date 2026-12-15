@@ -35,21 +35,13 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 			return
 		}
 	}
-	args := []string{"git", "ez", q.Command, "--continue"}
-	if q.Quiet {
-		args = append(args, "--quiet")
-	} else if q.Verbose {
-		args = append(args, "--verbose")
+	if q.Command == "merge" && q.RecordConflict {
+		if _, found, err := g.AutoMergeTree(ctx); err != nil || !found {
+			fmt.Fprintln(out, "Cannot resume --record-conflict without the native AUTO_MERGE tree. Native git merge --continue will omit the separate conflict commit.")
+			return
+		}
 	}
-	if !q.Interactive {
-		args = append(args, "--assume-yes")
-	}
-	if q.Repo != "." {
-		args = append(args, "--repo", q.Repo)
-	}
-	if q.Check != "" {
-		args = append(args, "--check="+q.Check)
-	}
+	args := append([]string{"git", "ez"}, q.ContinuationArgs()...)
 	lookup := func(key string) (string, bool) {
 		if g.Env == nil {
 			return os.LookupEnv(key)

@@ -334,9 +334,12 @@ func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
 			}}
 			var out, diagnostics bytes.Buffer
 			streams := cli.Streams{In: strings.NewReader("q\n"), Out: &out, Err: &diagnostics}
-			args := []string{"merge", "feature", "--repo", g.Dir, "--ui=plain", "--check", check}
+			args := []string{"merge", "feature", "--repo", g.Dir, "--ui=plain", "--check", check, "--record-conflict"}
 			if code := cli.RunCLI(context.Background(), args, "test", streams, app); code == 0 {
 				t.Fatal("expected interrupted review")
+			}
+			if !strings.Contains(diagnostics.String(), "git ez merge --continue --record-conflict") {
+				t.Fatal(diagnostics.String())
 			}
 			report := readExecutionReport(t, app, g.Dir, "--latest")
 			counts := report.Summary.Validation

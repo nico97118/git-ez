@@ -555,3 +555,29 @@ func (r Request) String() string {
 	}
 	return fmt.Sprintf("git ez %s", r.Command)
 }
+
+// ContinuationArgs preserves reusable options, excluding the previous run's output file.
+func (q Request) ContinuationArgs() []string {
+	args := []string{q.Command, "--continue"}
+	if q.Command == "merge" && q.RecordConflict {
+		args = append(args, "--record-conflict")
+	}
+	if q.Quiet {
+		args = append(args, "--quiet")
+	} else if q.Verbose {
+		args = append(args, "--verbose")
+	}
+	if !q.Interactive {
+		args = append(args, "--assume-yes")
+	}
+	if q.Repo != "." {
+		args = append(args, "--repo", q.Repo)
+	}
+	if q.Check != "" {
+		args = append(args, "--check="+q.Check)
+	}
+	if q.UI == options.UIPlain || q.UI == options.UIRich {
+		args = append(args, "--ui="+string(q.UI))
+	}
+	return args
+}

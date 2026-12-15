@@ -409,3 +409,17 @@ func TestAuditRunPrecedesCommand(t *testing.T) {
 		}
 	}
 }
+
+func TestContinuationArgsRoundTrip(t *testing.T) {
+	for _, mode := range []string{"plain", "rich"} {
+		args := []string{"merge", "topic", "--repo", "a path", "--record-conflict", "--verbose", "--check=echo ok", "--ui=" + mode, "--run-id-file", "new-id"}
+		start, err := Parse(args)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resume, err := Parse(start.ContinuationArgs())
+		if err != nil || !resume.Continue || resume.Target != nil || resume.UI != start.UI || !resume.RecordConflict || !resume.Verbose || resume.Check != start.Check || resume.Repo != start.Repo || !resume.Interactive || slices.Contains(start.ContinuationArgs(), "new-id") {
+			t.Fatal(resume, err)
+		}
+	}
+}

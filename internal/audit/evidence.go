@@ -9,16 +9,21 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/nico97118/git-ez-go/internal/journal"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 // evidenceGroup resolves logical filenames in both a working directory
 // and an immutable, manifest-selected JSONL record.
 type evidenceGroup struct {
 	root   source
+	item   fields
 	id     string
 	record *journal.EvidenceRecord
 	err    error
@@ -109,7 +114,7 @@ func decodeLine(root source, name string, ref journal.RecordRange, target any) e
 }
 
 func group(root source, item fields, log string) evidenceGroup {
-	g := evidenceGroup{root: root, id: text(item["artifacts"])}
+	g := evidenceGroup{root: root, item: item, id: text(item["artifacts"])}
 	raw, present := item["record"]
 	if !present {
 		return g
@@ -197,4 +202,94 @@ func (g evidenceGroup) events(visit func(fields)) error {
 		}
 		return err
 	})
+}
+
+// An interrupted attempt can end before the resolver supplies a decision.
+func (g evidenceGroup) decision() (fields, error) {
+	expected, linked := g.item["decision_sha256"]
+	if !linked {
+		return nil, nil
+	}
+	var decision fields
+	if err := g.readVerified("decision.json", expected, &decision); err != nil {
+		return nil, err
+	}
+	return decision, nil
+}
+
+func (g evidenceGroup) readVerified(name string, expected, target any) error {
+	raw, err := g.read(name, metadataLimit)
+	if err != nil {
+		return err
+	}
+	if fmt.Sprintf("%x", sha256.Sum256(raw)) != expected {
+		return fmt.Errorf("%s digest mismatch", name)
+	}
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.UseNumber()
+	return decoder.Decode(target)
+}
+
+// Only earlier reviews in this stop can supply feedback. Both audit views
+// consume the same verified messages.
+// Reviews are written in order. Edits can reuse the last request, but a new
+// revision request supersedes it. Keep at most one full diagnostic in memory.
+type reviewHistory struct {
+	stop, id string
+	feedback fields
+	preview  bool
+}
+
+func (h *reviewHistory) messages(g evidenceGroup) fields {
+	a := g.item
+	stop, _ := a["stop_id"].(string)
+	result := pick(a, "user_feedback")
+	if from, _ := a["feedback_from_review_id"].(string); from != "" {
+		if stop != "" && stop == h.stop && from == h.id && h.feedback != nil {
+			maps.Copy(result, h.feedback)
+		} else {
+			result["feedback_incomplete"] = true
+		}
+	}
+
+	var next fields
+	if feedback, ok := a["user_feedback"].(string); ok && feedback != "" {
+		next = fields{"feedback": feedback}
+	}
+	if digest, linked := a["diagnostic_sha256"]; linked {
+		var d validation.Diagnostic
+		if err := g.readVerified("validation.json", digest, &d); err != nil {
+			result["diagnostic_unavailable"] = true
+		} else {
+			result["validation_diagnostic"] = d.Message
+			if d.Instruction != "" {
+				next = h.retry(d.Feedback(), object(a["validation"]))
+			}
+		}
+	}
+	if next != nil {
+		h.stop, h.feedback = stop, next
+		h.id, _ = a["id"].(string)
+	}
+	return result
+}
+
+// Bound the conflict view across many retries. Inspect shows the full text.
+// The display limit never applies to user input.
+func (h *reviewHistory) retry(feedback string, check fields) fields {
+	const limit = 16 << 10
+	result := fields{}
+	if h.preview && len(feedback) > limit {
+		n := limit
+		for !utf8.RuneStart(feedback[n]) {
+			n--
+		}
+		feedback = strings.Clone(feedback[:n])
+		result["feedback_truncated"] = true
+	}
+	if check["diagnostics_incomplete"] == true {
+		result["feedback_incomplete"] = true
+	}
+	result["feedback"] = feedback
+	return result
 }

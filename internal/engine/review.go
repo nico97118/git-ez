@@ -18,6 +18,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
+	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 // interactiveReview keeps the admitted stop and revision history together.
@@ -32,6 +33,7 @@ type interactiveReview struct {
 	decisions         []resolver.ArbitrationDecision
 	previous          []resolver.ProposalEvidence
 	feedback          string
+	feedbackFrom      string
 	automatic         int
 	pending           *editedProposal
 	rejectedAdditions map[string]*git.Fingerprint
@@ -76,7 +78,7 @@ func (r *interactiveReview) reviewConflicts(stopID string, round int) (outcome e
 			return e
 		}
 		record := a.Review
-		record.Feedback = new(r.feedback)
+		record.FeedbackFrom = r.feedbackFrom
 		reopen := s.journal.Reopener(a.Artifacts)
 		defer func() {
 			if cleanupUncertain(outcome) || s.ctx.Err() != nil {
@@ -188,13 +190,7 @@ func (r *interactiveReview) resolve(a *proposalAttempt, edited *editedProposal) 
 			return resolver.Decision{}, errors.Join(resolveErr, s.ctx.Err())
 		}
 	}
-	var evidence any = decision
-	if edited == nil {
-		record.Origin, record.Resolution = "model", &decision
-	} else {
-		evidence = map[string]string{"origin": record.Origin, "parent_review_id": record.ParentReviewID, "edited_path": record.EditedPath}
-	}
-	if e = j.JSON("decision.json", evidence); e != nil || cleanupUncertain(resolveErr) {
+	if e = record.SaveDecision(decision); e != nil || cleanupUncertain(resolveErr) {
 		return resolver.Decision{}, errors.Join(resolveErr, e)
 	}
 	if e = s.journal.Save(); e != nil {
@@ -267,6 +263,7 @@ func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) 
 			return before.Path == after.Path && git.SameFingerprint(before.Fingerprint, after.Fingerprint)
 		}) {
 			check.evidence.ProposalUnchanged = new(bool)
+			record.Check(*check.evidence)
 			return revisionProposal{}, stopped("Validation changed proposal files; review requires a check that preserves the proposal")
 		}
 	}
@@ -307,7 +304,18 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 	if edited != nil {
 		history.Decision = nil
 	}
-	if edited == nil && p.check.evidence.Failed() && r.automatic < s.engine.Config.ValidationAttempts {
+	retry := edited == nil && p.check.evidence.Failed() && r.automatic < s.engine.Config.ValidationAttempts
+	diagnostic := validation.Diagnostic{Message: p.check.diagnostic}
+	if retry {
+		diagnostic.Instruction = string(j.Redact([]byte("Previous check failed. Correct the resolution:\n")))
+	}
+	if diagnostic.Message != "" {
+		if err := record.SaveDiagnostic(diagnostic); err != nil {
+			s.diagnosticWarning(p.check.evidence, "diagnostic")
+			record.Check(*p.check.evidence)
+		}
+	}
+	if retry {
 		s.engine.Report.DiagnosticStyle(termstyle.Warning, "git-ez: Check failed · Revising proposal")
 		record.Decide("automatic_retry")
 		if m := journal.ExecutionFrom(s.ctx); m != nil {
@@ -315,7 +323,8 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 			m.Summary.Resolution.ValidationDrivenRevisions++
 			m.Summary.Resolution.RejectedProposals++
 		}
-		r.feedback = "Previous check failed. Correct the resolution:\n" + p.check.diagnostic
+		r.feedback = diagnostic.Feedback()
+		r.feedbackFrom = record.ID
 		r.rememberAdditions(p.files)
 		r.previous = append(r.previous, history)
 		return review.ProposalRevise, s.journal.Save()
@@ -338,6 +347,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 		r.automatic = 0
 		r.feedback = string(s.journal.Redact([]byte(user)))
 		history.UserFeedback = r.feedback
+		r.feedbackFrom = record.ID
 		r.rememberAdditions(p.files)
 		r.previous = append(r.previous, history)
 		return action, nil
@@ -473,7 +483,8 @@ func (r *interactiveReview) present(a *proposalAttempt, p revisionProposal, edit
 
 	action, user, e := s.interaction.ReviewProposal(s.ctx, reviewOut, proposal)
 	record.Decide(string(action))
-	record.UserFeedback = new(string(s.journal.Redact([]byte(user))))
+	// Save filters the manifest. runRevision filters the resolver input separately.
+	record.UserFeedback = &user
 	if saveErr := s.journal.Save(); saveErr != nil {
 		return action, "", errors.Join(e, saveErr)
 	}

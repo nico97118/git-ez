@@ -63,7 +63,7 @@ proposal evidence precedes staging. After the stop, the engine verifies captured
 hashes, publishes per-file patch references atomically in `files.json`, then
 removes redundant copies through the held proposal directory. Interactive
 revisions keep access to earlier complete proposals until review ends.
-Every assisted run starts with the `jsonl-v1` layout. At each closed stop,
+Every assisted run starts with the `jsonl-v2` layout. At each closed stop,
 the engine consolidates working directories into shared
 JSONL streams. The run manifest publishes byte ranges and hashes. The reader
 resolves each reference independently so a previous stop can be consolidated
@@ -80,6 +80,11 @@ successful proposal check leaves the final check at `not_reached`.
 The journal publishes linked sessions and reviews in one checkpoint.
 The manifest and execution report use the same execution summary. A late
 mandatory checkpoint failure updates the outcome while preserving timing.
+A review references its filtered decision by digest and its predecessor
+by ID. The engine prepares each failed check diagnostic once, including
+the instruction for an automatic retry. The journal stores those parts
+together outside the manifest. Both audit views verify and read the same
+message. Check previews only enter review metadata when a stream was lost.
 The manifest writer and reader share a 16 MiB limit per metadata document.
 This bounds the JSON materialized by the reader. It does not bound the
 combined check streams. Oversized updates fail before replacing the last

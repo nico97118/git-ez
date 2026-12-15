@@ -387,8 +387,7 @@ func (s *session) resolveOnce(stages git.Conflicts, round int, state *conflictst
 	decision, resolveErr := s.propose(a, stop, 1)
 	if !failure.IsKind(resolveErr, failure.Arbitration) && !failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
 		review.Status = "proposed"
-		review.Origin, review.Resolution = "model", &decision
-		if e = child.JSON("decision.json", decision); e != nil {
+		if e = review.SaveDecision(decision); e != nil {
 			return errors.Join(e, resolveErr)
 		}
 	}

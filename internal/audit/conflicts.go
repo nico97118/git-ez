@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -190,18 +191,33 @@ func (v *conflictView) collect(root source, run fields, selector, view string) e
 		return nil
 	}
 	linked := map[string]bool{}
+	history := reviewHistory{preview: true}
 	for _, item := range array(run["reviews"]) {
 		a := object(item)
 		if a["stop_id"] != stop || !slices.Contains(array(a["conflict_ids"]), any(cid)) {
 			continue
 		}
-		record := pick(a, "id", "attempt", "status", "decision", "application", "origin", "parent_review_id", "parent_artifacts", "edited_path", "feedback", "user_feedback", "paths", "error", "started_at", "decided_at", "staged_at")
-		record["validation"] = pick(object(a["validation"]), "status", "returncode", "command")
+		record := pick(a, "id", "attempt", "status", "decision", "application", "origin", "parent_review_id", "parent_artifacts", "edited_path", "feedback_from_review_id", "paths", "inherited_paths", "error", "started_at", "decided_at", "staged_at")
+		check := pick(object(a["validation"]), "status", "returncode", "command", "diagnostics_incomplete")
+		record["validation"] = check
 		if s, ok := a["session"].(string); ok {
 			linked[s] = true
 		}
 		record["assessment_status"] = "no_decision"
-		decision := object(a["resolution"])
+		evidence := group(root, a, "proposals.jsonl")
+		messages := history.messages(evidence)
+		maps.Copy(record, pick(messages, "feedback", "feedback_truncated", "feedback_incomplete", "user_feedback"))
+		if messages["diagnostic_unavailable"] == true {
+			check["diagnostics_incomplete"] = true
+			v.Diagnostics = append(v.Diagnostics, "validation_diagnostic_unavailable")
+		}
+		if messages["feedback_incomplete"] == true && messages["feedback"] == nil {
+			v.Diagnostics = append(v.Diagnostics, "review_feedback_unavailable")
+		}
+		decision, err := evidence.decision()
+		if err != nil {
+			v.Diagnostics = append(v.Diagnostics, "proposal_decision_unavailable")
+		}
 		if a["origin"] == "user_edit" {
 			record["assessment_status"] = "not_evaluated"
 		} else if why, _ := decision["rationale"].(string); why != "" {
@@ -225,7 +241,6 @@ func (v *conflictView) collect(root source, run fields, selector, view string) e
 		}
 		if view != "timeline" && a["application"] != "staged" {
 			if _, ok := a["artifacts"].(string); ok {
-				evidence := group(root, a, "proposals.jsonl")
 				raw, err := evidence.read("files.json", metadataLimit)
 				if err != nil {
 					v.Diagnostics = append(v.Diagnostics, "proposal_evidence_unavailable")
@@ -395,6 +410,12 @@ func (v conflictView) render(out io.Writer) error {
 					r.line("%s · %s", k, s)
 				}
 			}
+			if a["feedback_truncated"] == true {
+				r.line("[Feedback preview truncated]")
+			}
+			if paths := array(a["inherited_paths"]); len(paths) > 0 {
+				r.line("Unchanged additions from rejected proposal · %s", text(paths))
+			}
 			if check := object(a["validation"]); len(check) > 0 {
 				r.line("Review check · %s", text(check))
 			}
@@ -461,7 +482,8 @@ func BrowseConflicts(ctx context.Context, g git.Client, id, path *string, in io.
 			if a["origin"] == "user_edit" || a["application"] != "staged" {
 				continue
 			}
-			for _, entry := range array(object(a["resolution"])["conflicts"]) {
+			decision, _ := group(s.root, a, "proposals.jsonl").decision()
+			for _, entry := range array(decision["conflicts"]) {
 				f := object(entry)
 				if score, ok := f["confidence"].(json.Number); ok {
 					scores[text(f["conflict_id"])] = score.String()

@@ -243,6 +243,23 @@ all examples are validated using the existing test dependency graph. No real or
 paid model is required. Unsupported paths must remain explicit in the
 [audit guide](../audit/execution-summary.md#read-the-report-in-ci).
 
+Compare the manifest and execution report after quitting review with a
+passed or failed proposal check. Require the same ID, completion time and
+interruption outcome. The final check must remain unreached. Exercise
+repeated checks with large stdout and stderr. Verify that conflict details
+remain readable and that an oversized manifest preserves the previous
+checkpoint. A damaged linked decision must never supply confidence scores.
+Read schema-4 directories and exported archives in the `jsonl-v2` layout.
+Compare confidence, user feedback and automatic retry
+diagnostics in both `audit conflicts` and the attempt sections of
+`audit inspect`. Set `ez.toolOutputBytes` below the check output size.
+Require agreement with the actual resolver input, including redaction.
+Damage the diagnostic beyond the displayed preview and confirm the reader
+withholds it. A failed diagnostic write must warn without changing the
+check result or the next resolver input. Verify explicit null entries
+for confirmed deletions and absent entries before verification. Verify
+that a mismatched layout fails explicitly for both directories and archives.
+
 ### Audit storage benchmark
 
 Run `python3 scripts/benchmark-audit.py --binary /absolute/path/to/git-ez --stops 50`

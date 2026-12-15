@@ -245,10 +245,11 @@ logical layout on disk. The portable copy of the report uses a relative
 
 ### Reading the shared journals
 
-Detailed audit commands require a schema-4 manifest with `"layout": "jsonl-v1"`.
+Detailed audit commands require a schema-4 manifest with `"layout": "jsonl-v2"`.
 This applies to directories and ZIP archives, including copies opened with
-`--path`. A missing or unknown layout fails explicitly. git-ez leaves existing
-files untouched. The standalone execution summary has its own schema.
+`--path`. A missing or different layout fails explicitly. Use the version of
+git-ez that produced an older `jsonl-v1` audit to inspect it. No files are
+converted. The standalone execution summary has its own schema.
 The ZIP reader opens entries on demand without extracting the directory.
 There is one `events.jsonl` stream for the run. Its byte offsets refer to
 uncompressed data. Reading a late session decompresses the preceding bytes
@@ -345,7 +346,25 @@ unmerged paths.
 - **Outcome.** The exit code, Git completion and final validation describe
   different outcomes. A final check can fail after Git completes integration.
   Standalone `resolve` can succeed after staging while Git still needs to
-  continue. `final_validation` is separate from checks run during proposal review.
+  continue. If review stops after a proposal check, `final_validation` stays
+  `not_reached`. The check result belongs to `detail.reviews[].validation`
+  in the conflict view, including when reading an exported archive.
+- **Review evidence.** The `inherited_paths` field identifies unchanged
+  additions carried over from a rejected proposal. The
+  `feedback_from_review_id` link identifies the earlier review that
+  requested a revision at the same stop. For a failed proposal check,
+  `validation.json` retains the filtered diagnostic and any automatic
+  retry instruction. The reader verifies `diagnostic_sha256` before
+  using either part. The check's raw streams can contain output beyond
+  the resolver's input window.
+
+  `audit inspect` shows the full recorded message for each attempt.
+  `audit conflicts` previews up to 16 KiB of each automatic retry message.
+  `feedback_truncated` indicates a shortened preview. This display limit
+  does not alter the resolver input, user feedback or other attempts.
+  `feedback_incomplete` indicates missing or damaged evidence, or a retry
+  based on incomplete check output. A missing diagnostic never changes
+  the check result.
 - **Conflicts and retries.** The report counts engine-observed conflict stops and
   distinct paths per stop. A path can recur at later rebase stops. Native
   `rerere` may bypass the observed boundary, so exact reuse and manual-origin
@@ -405,7 +424,9 @@ Human edits link to the previous review through `parent_review_id`. An edited
 revision has no model assessment, even if only a supporting file changed.
 The interactive warning about low confidence refers to the original proposal.
 
-A verified index entry includes its mode and blob ID (null for deletion).
+A verified index entry includes its mode and blob ID. A verified deletion
+has an explicit JSON `null` in `index_entry` or `integrated_entry`.
+An absent field alone does not establish a deletion.
 For a verified merge, cherry-pick or revert, compare it with the recorded
 commit entry. A difference may have an additional integration diff. A rebase
 can advance several commits at once, so an advanced stop does not identify
@@ -413,7 +434,10 @@ the final tip as its resolution. Standalone resolve and stash conflict
 resolution do not publish resolution commits. An audit warning at 80% of
 either export limit leaves Git's result unchanged.
 
-The optional `resolution.conflicts` array maps each conflict ID at a stop to
+Each decision is stored once in the proposal's `decision.json`.
+Both audit views verify `decision_sha256` before displaying a score.
+
+The decision's optional `conflicts` array maps each conflict ID at a stop to
 a declared strategy, rationale, confidence and risks. An absent array means
 only a proposal score is available. The automatic threshold still applies to
 the proposal. A local score is neither a test result nor a calibrated probability.

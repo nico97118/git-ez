@@ -155,6 +155,7 @@ func renderSource(root source, run savedRun, verbose bool, out io.Writer, color 
 		r.line("- %s (stop %s; application %s)", text(c["path"]), text(c["stop_id"]), text(c["application"]))
 	}
 	reviews := array(d["reviews"])
+	history := reviewHistory{}
 	for i, item := range reviews {
 		a := object(item)
 		if len(a) == 0 {
@@ -163,7 +164,11 @@ func renderSource(root source, run savedRun, verbose bool, out io.Writer, color 
 		}
 		r.styledLine(termstyle.Heading, "\n## Attempt %s — stop %s", text(a["attempt"]), text(a["stop_id"]))
 		r.line("Status: %s; decision: %s; application: %s", text(a["status"]), text(a["decision"]), text(a["application"]))
-		decision := object(a["resolution"])
+		evidence := group(root, a, "proposals.jsonl")
+		decision, decisionErr := evidence.decision()
+		if decisionErr != nil {
+			r.line("Proposal decision unavailable or damaged.")
+		}
 		if a["origin"] == "user_edit" {
 			r.line("Human edit of %s (%s). Model confidence unavailable for this revision.", text(a["parent_artifacts"]), text(a["edited_path"]))
 		} else if rationale, ok := decision["rationale"].(string); ok && strings.TrimSpace(rationale) != "" {
@@ -199,7 +204,19 @@ func renderSource(root source, run savedRun, verbose bool, out io.Writer, color 
 		if a["paths"] != nil {
 			r.line("Proposed paths: %s", text(a["paths"]))
 		}
-		for _, key := range []string{"feedback", "user_feedback", "validation_diagnostic", "error", "restoration", "capture_error"} {
+		messages := history.messages(evidence)
+		if messages["diagnostic_unavailable"] == true {
+			r.line("Validation diagnostic unavailable or damaged.")
+		}
+		if messages["feedback_incomplete"] == true {
+			r.line("Review feedback incomplete or unavailable.")
+		}
+		for _, key := range []string{"feedback", "user_feedback", "validation_diagnostic"} {
+			if messages[key] != nil {
+				r.line("%s: %s", key, text(messages[key]))
+			}
+		}
+		for _, key := range []string{"error", "restoration", "capture_error"} {
 			if a[key] != nil {
 				r.line("%s: %s", key, text(a[key]))
 			}
@@ -209,7 +226,6 @@ func renderSource(root source, run savedRun, verbose bool, out io.Writer, color 
 		}
 		if directory, ok := a["artifacts"].(string); ok {
 			r.line("Proposal evidence: %s", directory)
-			evidence := group(root, a, "proposals.jsonl")
 			if raw, err := evidence.read("diff-capture.json", metadataLimit); err == nil {
 				var capture map[string]any
 				if json.Unmarshal(raw, &capture) == nil && capture["truncated"] == true {

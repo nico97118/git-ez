@@ -120,7 +120,7 @@ func openAuditDirectory(common, id string, create bool) (*Journal, error) {
 	return &Journal{Directory: directory, root: held, directories: identities}, nil
 }
 
-const AuditLayout = "jsonl-v1"
+const AuditLayout = "jsonl-v2"
 
 func initRun(view map[string]any, id string) {
 	view["id"] = id

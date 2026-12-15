@@ -31,12 +31,15 @@ func (s *session) validate(attempt *proposalAttempt) (*validation.Result, error)
 	destination := s.journal
 	if attempt != nil {
 		destination = attempt.Artifacts
-		attempt.Validation = v
+		attempt.Check(*v)
 	} else {
 		s.journal.FinalCheck(v)
 	}
 	if e := s.journal.Save(); e != nil {
 		v.Status = validation.NotStarted
+		if attempt != nil {
+			attempt.Check(*v)
+		}
 		return v, e
 	}
 	stdout := newDiagnostic(destination, "validation.stdout")
@@ -107,6 +110,9 @@ func (s *session) validate(attempt *proposalAttempt) (*validation.Result, error)
 		if s.journal.Persistent() {
 			s.engine.Report.Detail("  Retained diagnostics (may be incomplete): %s", s.journal.Directory)
 		}
+	}
+	if attempt != nil {
+		attempt.Check(*v)
 	}
 	if saveErr := s.journal.Save(); saveErr != nil {
 		return v, errors.Join(e, saveErr)

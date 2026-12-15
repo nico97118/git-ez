@@ -152,6 +152,5 @@ func (s *session) checkProposal(a *proposalAttempt) (proposalCheck, error) {
 		}
 		check.diagnostic = string(s.journal.Redact([]byte(diagnostic)))
 	}
-	a.ValidationDiagnostic = &check.diagnostic
 	return check, nil
 }

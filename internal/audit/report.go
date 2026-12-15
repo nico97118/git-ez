@@ -7,13 +7,13 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"github.com/nico97118/git-ez-go/internal/journal"
 	"io"
 	"os"
 	"path"
 	"sort"
 	"strings"
 
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
@@ -104,9 +104,58 @@ func renderTo(run savedRun, verbose bool, out io.Writer, color termstyle.Color) 
 	defer root.Close()
 	return renderSource(root, run, verbose, out, color)
 }
+
 func renderSource(root source, run savedRun, verbose bool, out io.Writer, color termstyle.Color) error {
 	r := &report{out: out, color: color}
 	d := run.data
+	r.header(d)
+	sessions := make(map[string][]fields)
+	for _, item := range array(d["sessions"]) {
+		session := object(item)
+		name, _ := session["artifacts"].(string)
+		sessions[name] = append(sessions[name], session)
+	}
+	reviews := array(d["reviews"])
+	history := reviewHistory{}
+	for i, item := range reviews {
+		a := object(item)
+		if len(a) == 0 {
+			r.line("Malformed attempt record %d.", i+1)
+			continue
+		}
+		r.styledLine(termstyle.Heading, "\n## Attempt %s — stop %s", text(a["attempt"]), text(a["stop_id"]))
+		r.line("Status: %s; decision: %s; application: %s", text(a["status"]), text(a["decision"]), text(a["application"]))
+		evidence := group(root, a, "proposals.jsonl")
+		r.decision(evidence)
+		name, _ := a["session"].(string)
+		r.agentSessions(root, name, sessions[name])
+		r.reviewDetails(a, history.messages(evidence))
+		if _, ok := a["artifacts"].(string); ok {
+			r.proposalFiles(evidence, verbose)
+		}
+	}
+	if len(reviews) == 0 {
+		r.line("No resolution attempt was recorded.")
+	}
+	if d["validation"] != nil {
+		r.line("\nFinal/run validation (not automatically attributable to every attempt): %s", text(d["validation"]))
+	}
+	if d["audit_errors"] != nil {
+		r.line("Audit diagnostics: %s", text(d["audit_errors"]))
+	}
+	if verbose {
+		r.styledLine(termstyle.Heading, "\n## Recorded manifest")
+		r.line("%s", text(d))
+		r.styledLine(termstyle.Heading, "\n## Saved agent and proposal artifacts")
+		r.walk(root, "")
+	} else {
+		r.line("\nUse audit inspect for saved model/tool events, configuration, instructions and artifacts.")
+	}
+	r.line("Files: %s", run.directory)
+	return r.err
+}
+
+func (r *report) header(d fields) {
 	r.styledLine(termstyle.Heading, "# git-ez — resolution journal\n")
 	r.line("Run: %s", text(d["id"]))
 	r.styledLine(statusStyle(text(d["status"])), "Recorded status: %s", text(d["status"]))
@@ -154,163 +203,143 @@ func renderSource(root source, run savedRun, verbose bool, out io.Writer, color 
 		c := object(item)
 		r.line("- %s (stop %s; application %s)", text(c["path"]), text(c["stop_id"]), text(c["application"]))
 	}
-	reviews := array(d["reviews"])
-	history := reviewHistory{}
-	for i, item := range reviews {
-		a := object(item)
-		if len(a) == 0 {
-			r.line("Malformed attempt record %d.", i+1)
-			continue
-		}
-		r.styledLine(termstyle.Heading, "\n## Attempt %s — stop %s", text(a["attempt"]), text(a["stop_id"]))
-		r.line("Status: %s; decision: %s; application: %s", text(a["status"]), text(a["decision"]), text(a["application"]))
-		evidence := group(root, a, "proposals.jsonl")
-		decision, decisionErr := evidence.decision()
-		if decisionErr != nil {
-			r.line("Proposal decision unavailable or damaged.")
-		}
-		if a["origin"] == "user_edit" {
-			r.line("Human edit of %s (%s). Model confidence unavailable for this revision.", text(a["parent_artifacts"]), text(a["edited_path"]))
-		} else if rationale, ok := decision["rationale"].(string); ok && strings.TrimSpace(rationale) != "" {
-			r.line("Confidence: %s", text(decision["confidence"]))
-			r.line("Rationale: %s", rationale)
-		} else {
-			r.line("No valid finish decision recorded; confidence is unavailable.")
-		}
-		sessionPath, _ := a["session"].(string)
-		if sessionPath != "" {
-			found := false
-			for _, item := range array(d["sessions"]) {
-				session := object(item)
-				if session["artifacts"] == sessionPath {
-					found = true
-					if session["status"] == "running" {
-						r.line("Incomplete agent session; published counters do not establish completion or liveness.")
-					}
-					r.line("Agent session: %s; status %s; model requests %s; tool calls %s", sessionPath, text(session["status"]), text(session["model_calls"]), text(session["tool_calls"]))
-					if session["runtime"] == "genkit" {
-						if _, err := group(root, session, "sessions.jsonl").read("session.json", metadataLimit); err != nil {
-							r.line("Agent session summary unavailable or incomplete.")
-						}
-					}
-				}
-			}
-			if !found {
-				r.line("Agent session reference is incomplete: %s", sessionPath)
-			}
-		} else {
-			r.line("No direct agent-session link recorded for this attempt; inspect saved sessions with audit inspect.")
-		}
-		if a["paths"] != nil {
-			r.line("Proposed paths: %s", text(a["paths"]))
-		}
-		messages := history.messages(evidence)
-		if messages["diagnostic_unavailable"] == true {
-			r.line("Validation diagnostic unavailable or damaged.")
-		}
-		if messages["feedback_incomplete"] == true {
-			r.line("Review feedback incomplete or unavailable.")
-		}
-		for _, key := range []string{"feedback", "user_feedback", "validation_diagnostic"} {
-			if messages[key] != nil {
-				r.line("%s: %s", key, text(messages[key]))
-			}
-		}
-		for _, key := range []string{"error", "restoration", "capture_error"} {
-			if a[key] != nil {
-				r.line("%s: %s", key, text(a[key]))
-			}
-		}
-		if a["validation"] != nil {
-			r.line("Validation: %s", text(a["validation"]))
-		}
-		if directory, ok := a["artifacts"].(string); ok {
-			r.line("Proposal evidence: %s", directory)
-			if raw, err := evidence.read("diff-capture.json", metadataLimit); err == nil {
-				var capture map[string]any
-				if json.Unmarshal(raw, &capture) == nil && capture["truncated"] == true {
-					r.line("Incomplete proposal diff capture; this is not complete approval evidence.")
-				}
-			}
-			worktree := func() {
-				r.line("Proposed worktree diff:")
-				if evidence.record == nil && evidence.err == nil {
-					r.artifact(root, directory+"/worktree.diff", verbose)
-					return
-				}
-				raw, err := evidence.read("worktree.diff", 64<<20)
-				if err != nil {
-					r.line("Capture unavailable.")
-					return
-				}
-				if !verbose && len(raw) > 8192 {
-					raw = raw[:8192]
-					r.line("[Preview truncated]")
-				}
-				r.line("%s", string(raw))
-			}
-			raw, e := evidence.read("files.json", metadataLimit)
-			if e != nil {
-				worktree()
-				r.line("File capture unavailable.")
-			} else {
-				var fileItems []any
-				if json.Unmarshal(raw, &fileItems) != nil || fileItems == nil {
-					worktree()
-					r.line("Malformed file capture.")
-				} else {
-					if len(fileItems) == 0 || object(fileItems[0])["patch"] == nil {
-						worktree()
-					}
-					for _, item := range fileItems {
-						file := object(item)
-						if file["truncated"] == true || file["capture_error"] != nil {
-							r.line("Incomplete file capture: %s", text(file["path"]))
-						}
-						if patch := object(file["patch"]); len(patch) > 0 {
-							r.line("Proposed change to %s (base %s):", text(file["path"]), text(patch["base"]))
-							if raw, ok := proposalPatch(evidence, patch); ok {
-								if verbose || len(raw) <= 4096 {
-									r.line("%s", raw)
-								} else {
-									r.line("%s (%d bytes, use verbose output)", text(patch["file"]), len(raw))
-								}
-							} else {
-								r.line("Proposal patch unavailable or changed.")
-							}
-						} else if reference, ok := file["artifact"].(string); ok {
-							if _, err := evidence.read(reference, 0); err != nil {
-								r.line("File artifact unavailable or unsafe: %s", reference)
-							}
-						} else if file["state"] == "file" {
-							r.line("File artifact reference unavailable: %s", text(file["path"]))
-						}
-						r.line("Captured file: %s (%s)", text(file["path"]), text(file["state"]))
-					}
-				}
-			}
-		}
-	}
-	if len(reviews) == 0 {
-		r.line("No resolution attempt was recorded.")
-	}
-	if d["validation"] != nil {
-		r.line("\nFinal/run validation (not automatically attributable to every attempt): %s", text(d["validation"]))
-	}
-	if d["audit_errors"] != nil {
-		r.line("Audit diagnostics: %s", text(d["audit_errors"]))
-	}
-	if verbose {
-		r.styledLine(termstyle.Heading, "\n## Recorded manifest")
-		r.line("%s", text(d))
-		r.styledLine(termstyle.Heading, "\n## Saved agent and proposal artifacts")
-		r.walk(root, "")
-	} else {
-		r.line("\nUse audit inspect for saved model/tool events, configuration, instructions and artifacts.")
-	}
-	r.line("Files: %s", run.directory)
-	return r.err
 }
+
+func (r *report) decision(evidence evidenceGroup) {
+	a := evidence.item
+	decision, decisionErr := evidence.decision()
+	if decisionErr != nil {
+		r.line("Proposal decision unavailable or damaged.")
+	}
+	if a["origin"] == "user_edit" {
+		r.line("Human edit of %s (%s). Model confidence unavailable for this revision.", text(a["parent_artifacts"]), text(a["edited_path"]))
+	} else if rationale, ok := decision["rationale"].(string); ok && strings.TrimSpace(rationale) != "" {
+		r.line("Confidence: %s", text(decision["confidence"]))
+		r.line("Rationale: %s", rationale)
+	} else {
+		r.line("No valid finish decision recorded; confidence is unavailable.")
+	}
+}
+
+func (r *report) agentSessions(root source, sessionPath string, sessions []fields) {
+	if sessionPath == "" {
+		r.line("No direct agent-session link recorded for this attempt; inspect saved sessions with audit inspect.")
+		return
+	}
+	if len(sessions) == 0 {
+		r.line("Agent session reference is incomplete: %s", sessionPath)
+		return
+	}
+	for _, session := range sessions {
+		if session["status"] == "running" {
+			r.line("Incomplete agent session; published counters do not establish completion or liveness.")
+		}
+		r.line("Agent session: %s; status %s; model requests %s; tool calls %s", sessionPath, text(session["status"]), text(session["model_calls"]), text(session["tool_calls"]))
+		if session["runtime"] == "genkit" {
+			if _, err := group(root, session, "sessions.jsonl").read("session.json", metadataLimit); err != nil {
+				r.line("Agent session summary unavailable or incomplete.")
+			}
+		}
+	}
+}
+
+func (r *report) reviewDetails(a, messages fields) {
+	if a["paths"] != nil {
+		r.line("Proposed paths: %s", text(a["paths"]))
+	}
+
+	if messages["diagnostic_unavailable"] == true {
+		r.line("Validation diagnostic unavailable or damaged.")
+	}
+	if messages["feedback_incomplete"] == true {
+		r.line("Review feedback incomplete or unavailable.")
+	}
+	for _, key := range []string{"feedback", "user_feedback", "validation_diagnostic"} {
+		if messages[key] != nil {
+			r.line("%s: %s", key, text(messages[key]))
+		}
+	}
+	for _, key := range []string{"error", "restoration", "capture_error"} {
+		if a[key] != nil {
+			r.line("%s: %s", key, text(a[key]))
+		}
+	}
+	if a["validation"] != nil {
+		r.line("Validation: %s", text(a["validation"]))
+	}
+}
+
+func (r *report) proposalFiles(evidence evidenceGroup, verbose bool) {
+	r.line("Proposal evidence: %s", evidence.id)
+	if raw, err := evidence.read("diff-capture.json", metadataLimit); err == nil {
+		var capture map[string]any
+		if json.Unmarshal(raw, &capture) == nil && capture["truncated"] == true {
+			r.line("Incomplete proposal diff capture; this is not complete approval evidence.")
+		}
+	}
+	raw, err := evidence.read("files.json", metadataLimit)
+	if err != nil {
+		r.worktreeDiff(evidence, verbose)
+		r.line("File capture unavailable.")
+		return
+	}
+	var files []any
+	if json.Unmarshal(raw, &files) != nil || files == nil {
+		r.worktreeDiff(evidence, verbose)
+		r.line("Malformed file capture.")
+		return
+	}
+	if len(files) == 0 || object(files[0])["patch"] == nil {
+		r.worktreeDiff(evidence, verbose)
+	}
+	for _, item := range files {
+		file := object(item)
+		r.proposalFile(evidence, file, verbose)
+		r.line("Captured file: %s (%s)", text(file["path"]), text(file["state"]))
+	}
+}
+
+func (r *report) proposalFile(evidence evidenceGroup, file fields, verbose bool) {
+	if file["truncated"] == true || file["capture_error"] != nil {
+		r.line("Incomplete file capture: %s", text(file["path"]))
+	}
+	if patch := object(file["patch"]); len(patch) > 0 {
+		r.line("Proposed change to %s (base %s):", text(file["path"]), text(patch["base"]))
+		raw, ok := proposalPatch(evidence, patch)
+		if !ok {
+			r.line("Proposal patch unavailable or changed.")
+		} else if verbose || len(raw) <= 4096 {
+			r.line("%s", raw)
+		} else {
+			r.line("%s (%d bytes, use verbose output)", text(patch["file"]), len(raw))
+		}
+	} else if reference, ok := file["artifact"].(string); ok {
+		if _, err := evidence.read(reference, 0); err != nil {
+			r.line("File artifact unavailable or unsafe: %s", reference)
+		}
+	} else if file["state"] == "file" {
+		r.line("File artifact reference unavailable: %s", text(file["path"]))
+	}
+}
+
+func (r *report) worktreeDiff(evidence evidenceGroup, verbose bool) {
+	r.line("Proposed worktree diff:")
+	if evidence.record == nil && evidence.err == nil {
+		r.artifact(evidence.root, evidence.id+"/worktree.diff", verbose)
+		return
+	}
+	raw, err := evidence.read("worktree.diff", 64<<20)
+	if err != nil {
+		r.line("Capture unavailable.")
+		return
+	}
+	if !verbose && len(raw) > 8192 {
+		raw = raw[:8192]
+		r.line("[Preview truncated]")
+	}
+	r.line("%s", string(raw))
+}
+
 func (r *report) walk(root source, prefix string) {
 	if r.err != nil {
 		return

@@ -79,6 +79,10 @@ The engine records the final status separately so that quitting after a
 successful proposal check leaves the final check at `not_reached`.
 The manifest and execution report use the same execution summary. A late
 mandatory checkpoint failure updates the outcome while preserving timing.
+The manifest writer and reader share a 16 MiB limit per metadata document.
+This bounds the JSON materialized by the reader. It does not bound the
+combined check streams. Oversized updates fail before replacing the last
+readable checkpoint. A separate limit applies to decoded HTTP responses.
 
 Validation output files are optional diagnostics. If storage fails, the
 engine warns and retains available redacted previews. The command result

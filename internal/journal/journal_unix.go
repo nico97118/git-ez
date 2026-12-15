@@ -25,6 +25,9 @@ import (
 	"github.com/nico97118/git-ez-go/internal/failure"
 )
 
+// MetadataLimit bounds individual metadata documents read by audit.
+const MetadataLimit int64 = 16 << 20
+
 type Journal struct {
 	Directory         string
 	View              map[string]any
@@ -229,22 +232,20 @@ func (j *Journal) publishFile(name string, b []byte, replace bool) error {
 	return nil
 }
 func (j *Journal) JSON(name string, v any) error {
-	b, e := json.MarshalIndent(v, "", "  ")
+	b, e := FilterJSON(v, j.secrets...)
 	if e != nil {
 		return failure.Wrap(failure.Audit, "Cannot encode required journal evidence", e)
 	}
-	// Redact values before encoding again so credentials containing quotes or
-	// backslashes cannot evade JSON-level string replacement.
-	var values any
-	decoder := json.NewDecoder(bytes.NewReader(b))
-	decoder.UseNumber()
-	if e = decoder.Decode(&values); e != nil {
-		return e
-	}
-	values = j.redactValue(values)
-	b, e = json.MarshalIndent(values, "", "  ")
-	if e != nil {
-		return e
+	if name == "run.json" {
+		if int64(len(b))+1 > MetadataLimit {
+			return failure.New(failure.Audit, "Audit manifest exceeds the 16 MiB metadata limit")
+		}
+	} else {
+		var indented bytes.Buffer
+		if e = json.Indent(&indented, b, "", "  "); e != nil {
+			return e
+		}
+		b = indented.Bytes()
 	}
 	return j.publish(name, append(b, '\n'))
 }

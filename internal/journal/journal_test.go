@@ -376,3 +376,21 @@ func TestScratchCheckpointStillRequiresWritableStorage(t *testing.T) {
 		t.Fatal("ignored failed safety checkpoint")
 	}
 }
+
+func TestOversizedManifestPreservesLastReadableCheckpoint(t *testing.T) {
+	j, err := journal.Scratch(t.TempDir(), map[string]any{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer j.Close()
+	if err = j.JSON("run.json", "previous"); err != nil {
+		t.Fatal(err)
+	}
+	if err = j.JSON("run.json", strings.Repeat("x", int(journal.MetadataLimit))); err == nil {
+		t.Fatal("oversized manifest published")
+	}
+	raw, err := os.ReadFile(filepath.Join(j.Directory, "run.json"))
+	if err != nil || string(raw) != "\"previous\"\n" {
+		t.Fatal(err, len(raw))
+	}
+}

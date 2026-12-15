@@ -25,7 +25,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-const metadataLimit int64 = 16 << 20
+const metadataLimit = journal.MetadataLimit
 
 type savedRun struct {
 	nativeOnly bool

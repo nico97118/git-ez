@@ -138,37 +138,33 @@ func (s *session) fileState(ctx context.Context) (map[string]*git.Fingerprint, e
 	return out, nil
 }
 
-func (s *session) validateToolPath(input any) error {
-	b, e := json.Marshal(input)
-	if e != nil {
-		return e
-	}
+func (s *session) validateToolPath(raw []byte) error {
 	var fields map[string]any
-	if e = json.Unmarshal(b, &fields); e != nil {
-		return e
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
 	}
 	for _, key := range []string{"filePath", "dirPath"} {
 		if path, ok := fields[key].(string); ok {
-			if _, e = s.g.SafePath(strings.TrimLeft(path, "/")); e != nil {
+			if _, e := s.g.SafePath(strings.TrimLeft(path, "/")); e != nil {
 				return fail("Filesystem access to metadata, symlinks or paths outside the worktree is forbidden")
 			}
 		}
 	}
 	return nil
 }
-func (s *session) retain(name string, b []byte) error {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	written, e := s.evidence.RawEvidence(name, b)
-	if e != nil {
-		s.fatal = e
-		return e
-	}
-	s.bytes += written
-	return nil
-}
 
-func (s *session) offloadResult(result *ai.MultipartToolResponse) error {
+// Redact before sizing or offloading the response returned to Genkit.
+func (s *session) filterToolResult(result *ai.MultipartToolResponse) error {
+	if result == nil {
+		return nil
+	}
+	clean, err := journal.FilterJSON(result, s.key())
+	if err != nil {
+		return s.abort(err)
+	}
+	if err = json.Unmarshal(clean, result); err != nil {
+		return s.abort(err)
+	}
 	b, e := json.Marshal(result)
 	if e != nil {
 		return e

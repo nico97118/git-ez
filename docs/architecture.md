@@ -37,6 +37,10 @@ estimator, byte/token conversion or compression algorithm.
 
 The adapter separates HTTP exchange from message conversion. The protocol
 restores provider fields and reads usage and tool identities from the wire.
+The transport checks the destination, applies credentials and bounds the
+response. A single request budget spans the attempt, including compression
+and recovery. Recovery consumes each context rejection once and lowers
+Genkit's input trigger only when there is history to retry.
 
 Three compatibility corrections remain isolated in the adapter:
 

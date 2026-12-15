@@ -4,8 +4,11 @@
 package agent
 
 import (
+	"context"
 	"fmt"
 	"strings"
+
+	"github.com/firebase/genkit/go/ai"
 )
 
 func (s *session) phaseLabel() string {
@@ -31,6 +34,26 @@ var toolActivities = map[string]toolActivity{
 	"submit_analysis":       {"Checking the submitted conflict analysis", "Checked the submitted conflict analysis"},
 	"request_arbitration":   {"Checking the arbitration request", "Received an arbitration decision"},
 	"finish":                {"Checking the submitted resolution", "Checked the submitted resolution"},
+}
+
+// Display only registered tool labels and redacted paths.
+func (s *session) runTool(ctx context.Context, p *ai.ToolParams, next ai.ToolNext) (*ai.MultipartToolResponse, error) {
+	name := p.Request.Name
+	activity, known := toolActivities[name]
+	if !known {
+		name = "filesystem tool"
+		activity = toolActivity{"Running a filesystem tool", "Filesystem tool completed"}
+	}
+	s.report.Detail("  Tool %d: %s", s.executed, name)
+	done := s.report.BeginTransient(ctx, activity.running)
+	result, e := next(ctx, p)
+	done()
+	if e != nil {
+		s.report.Info("  %s did not complete", activity.running)
+	} else if name != "execute" {
+		s.report.Detail("  %s", s.completedTool(name, activity.completed, p.Request.Input))
+	}
+	return result, e
 }
 
 func (s *session) completedTool(name, label string, input any) string {

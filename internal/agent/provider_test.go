@@ -475,7 +475,7 @@ func TestProviderResponseLimitAfterDecompression(t *testing.T) {
 			defer base.CloseIdleConnections()
 			key := "test-key"
 			s := &session{config: config.Config{Provider: "openai", AgentMaxTurns: 1, APIKey: &key}}
-			transport := &providerTransport{base: base, s: s, target: target}
+			transport := s.newTransport(base, target)
 			request, err := http.NewRequestWithContext(context.Background(), http.MethodPost, server.URL, strings.NewReader(`{"messages":[]}`))
 			if err != nil {
 				t.Fatal(err)

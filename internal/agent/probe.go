@@ -35,7 +35,7 @@ func Probe(ctx context.Context, c config.Config) (report json.RawMessage, compat
 			}
 			view["error"] = map[string]any{"type": fmt.Sprintf("%T", e), "status_code": statusCode, "message": "Provider protocol compatibility failed"}
 		}
-		view["model_calls"] = s.calls
+		view["model_calls"] = s.budget.models()
 		b, err := journal.FilterJSON(view, c.ResolvedAPIKey(nil))
 		if err != nil {
 			return json.RawMessage(`{"status":"failed","error":{"type":"capture_error"}}`), false

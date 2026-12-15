@@ -14,12 +14,15 @@ test -z "$(gofmt -l cmd internal scripts)"
 go vet ./...
 CGO_ENABLED=0 go test -timeout 15m ./...
 CGO_ENABLED=1 go test -race -timeout 20m ./...
-python3 scripts/build.py --output /tmp/git-ez-builds --evidence /tmp/git-ez-builds.json
+python3 scripts/build.py --output /tmp/git-ez-builds
 ```
 
 Race testing is supported on the configured Linux/macOS runners and FreeBSD amd64;
 FreeBSD arm64 is not supported by the Go race detector. Cross-compilation is a
-separate check. Normal Go tests use temporary Git repositories, self-process signal
+separate check. To inspect the modules linked into a binary, run
+`go version -m -json /tmp/git-ez-builds/git-ez-linux-amd64`.
+
+Normal Go tests use temporary Git repositories, self-process signal
 helpers, deterministic resolvers and local scripted HTTP/TLS providers. They do not
 invoke a real model, require credentials or modify global Git settings.
 

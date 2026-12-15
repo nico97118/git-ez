@@ -48,7 +48,7 @@ release qualification and Main CI keep their existing coverage.
 | Native Linux/macOS matrix | Git/toolchain verification, native vet, one complete verbose Go test invocation, one complete verbose race invocation, native CLI build, four focused CLI scenarios and native installer/manual qualification |
 | Compatibility Linux amd64 / Git 2.38.0 | Official source archive with pinned SHA-256, isolated installation and exact executable verification, native vet, complete normal/race Go suites and the same installed CLI/installer checks |
 | Native FreeBSD amd64 VM | Same native checks, grouped inside a single VM invocation as a non-root user with copyback disabled |
-| Six production compilation targets | Six named steps using the shared production build policy in `scripts/build.py` |
+| Six production compilation targets | One `scripts/build.py` invocation logs each target and stops on the first failure |
 
 Repository-wide formatting and module checks run once. Native vet stays on every
 platform that runs native tests because production source selection differs by OS.

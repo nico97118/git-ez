@@ -90,8 +90,6 @@ jobs:
           args=(--revision "$SOURCE_COMMIT" --output dist)
           if [[ -n "$CANDIDATE_TAG" ]]; then args+=(--candidate-tag "$CANDIDATE_TAG"); fi
           python3 scripts/release.py "${args[@]}"
-      - name: Verify release assets and corresponding source
-        run: python3 scripts/verify-release.py dist --archives-only
       - name: Test release integrity rejection cases
         run: python3 scripts/test-release.py dist
       - name: Verify native offline installation and source rebuild

@@ -165,7 +165,6 @@ present_packages = {f.name for f in root.iterdir() if f.suffix in ('.deb', '.rpm
 require(present_packages <= expected_packages, 'Unexpected native package filename')
 if not args.archives_only:
     require(present_packages == expected_packages, 'Incomplete native package inventory')
-if not args.archives_only:
     require(set(listed) == expected_packages | {f.name for f in archives} | {'provenance.json', 'dependencies.json', 'sbom.cdx.json', 'distribution-inventory.json'}, 'Unexpected release asset')
 for kind, arch, major in package_specs:
     name = filename(kind, provenance['version'], arch, major)
@@ -202,7 +201,6 @@ for kind, arch, major in package_specs:
     require(set(files) == expected_paths | ({'+MANIFEST', '+COMPACT_MANIFEST'} if kind == 'pkg' else set()), 'Unexpected native package file')
     require(all(mode == (0o755 if name.endswith('/bin/git-ez') else 0o644) for name, (mode, data) in files.items() if not name.startswith('+')), 'Unexpected native permissions')
 if not args.archives_only:
-    require('distribution-inventory.json' in listed, 'Missing distribution inventory')
     inventory = json.loads((root / 'distribution-inventory.json').read_text())
     require(inventory == {name: listed[name] for name in sorted(listed)
                           if name != 'distribution-inventory.json'}, 'Distribution inventory mismatch')

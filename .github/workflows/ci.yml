@@ -249,26 +249,8 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-          ref: ${{ inputs.revision || github.sha }}
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
         with:
           go-version-file: .go-version
-          cache: ${{ inputs.revision == '' }}
-      - name: Compile production Linux amd64
-        if: ${{ !cancelled() }}
-        run: python3 scripts/build.py --target linux/amd64 --output "$RUNNER_TEMP/builds" --evidence "$RUNNER_TEMP/linux-amd64.json"
-      - name: Compile production Linux arm64
-        if: ${{ !cancelled() }}
-        run: python3 scripts/build.py --target linux/arm64 --output "$RUNNER_TEMP/builds" --evidence "$RUNNER_TEMP/linux-arm64.json"
-      - name: Compile production FreeBSD amd64
-        if: ${{ !cancelled() }}
-        run: python3 scripts/build.py --target freebsd/amd64 --output "$RUNNER_TEMP/builds" --evidence "$RUNNER_TEMP/freebsd-amd64.json"
-      - name: Compile production FreeBSD arm64
-        if: ${{ !cancelled() }}
-        run: python3 scripts/build.py --target freebsd/arm64 --output "$RUNNER_TEMP/builds" --evidence "$RUNNER_TEMP/freebsd-arm64.json"
-      - name: Compile production macOS amd64
-        if: ${{ !cancelled() }}
-        run: python3 scripts/build.py --target darwin/amd64 --output "$RUNNER_TEMP/builds" --evidence "$RUNNER_TEMP/darwin-amd64.json"
-      - name: Compile production macOS arm64
-        if: ${{ !cancelled() }}
-        run: python3 scripts/build.py --target darwin/arm64 --output "$RUNNER_TEMP/builds" --evidence "$RUNNER_TEMP/darwin-arm64.json"
+      - name: Compile all production targets
+        run: python3 scripts/build.py --output "$RUNNER_TEMP/builds"

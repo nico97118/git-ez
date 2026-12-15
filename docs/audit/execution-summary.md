@@ -375,7 +375,7 @@ unmerged paths.
 - **Checks.** Validation counters count started user commands and their outcomes.
   Decision validation separately tracks the engine's rationale/confidence check.
   The summary excludes validation command text and captured output.
-- **Model calls.** Generation counts top-level requests through the adapter.
+- **Model calls.** Generation counts top-level Genkit calls, including context recovery.
   Model actions include tool-loop turns, nested compression and failed actions.
   These counts do not measure HTTP requests or provider retries. Summed action
   duration can exceed elapsed time if actions overlap. The configured model and

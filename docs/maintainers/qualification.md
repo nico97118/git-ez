@@ -226,7 +226,9 @@ as documented in [terminal behavior](../usage.md).
   If the nested checkout changes during review,
   stop and leave the nested changes available for manual recovery.
 - Change the repository model during interactive review. Analysis and all
-  revisions must use the model admitted for this invocation.
+  revisions must use the model admitted for this invocation. Include a small
+  context window and verify that each context retry lowers the trigger,
+  consumes the rejection once and stays inside the same request budget.
 - A successful HTTP response must fit the 16 MiB decoded body limit. Test the
   exact boundary and one byte over with a compressed local provider fixture.
 

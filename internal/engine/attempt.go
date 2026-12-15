@@ -4,7 +4,6 @@ package engine
 import (
 	"errors"
 
-	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 )
@@ -16,12 +15,13 @@ type proposalAttempt struct {
 	capture proposalCapture
 }
 
-func (s *session) newAttempt(stop resolver.Stop, stopID string, round int) (*proposalAttempt, error) {
+func (r *admittedStop) newAttempt() (*proposalAttempt, error) {
+	stop := r.stop
 	ids := make([]string, 0, len(stop.Conflicts))
 	for _, c := range stop.Conflicts {
 		ids = append(ids, c.ID)
 	}
-	review, err := s.logs.BeginReview(stopID, round, stop.HeadOID, ids)
+	review, err := r.session.logs.BeginReview(r.stopID, r.round, stop.HeadOID, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -41,7 +41,8 @@ func (s *session) propose(a *proposalAttempt, stop resolver.Stop, revision int) 
 }
 
 // Preserve the primary error even if capturing or publishing the failure fails.
-func (s *session) finishAttempt(a *proposalAttempt, stages git.Conflicts, baseline map[string]*git.Fingerprint, err *error) {
+func (r *admittedStop) finishAttempt(a *proposalAttempt, err *error) {
+	s := r.session
 	if *err == nil || a.Staged() {
 		return
 	}
@@ -50,7 +51,7 @@ func (s *session) finishAttempt(a *proposalAttempt, stages git.Conflicts, baseli
 		status = "interrupted"
 	}
 	if !cleanupUncertain(*err) {
-		if captureErr := s.captureFailedAttempt(&a.capture, a.Artifacts, stages, baseline); captureErr != nil {
+		if captureErr := s.captureFailedAttempt(&a.capture, a.Artifacts, r.stages, r.baseline); captureErr != nil {
 			a.CaptureError = "Failed proposal capture unavailable"
 			*err = errors.Join(*err, captureErr)
 		}

@@ -24,8 +24,6 @@ import (
 type interactiveReview struct {
 	*admittedStop
 	state             *conflictstate.State
-	stages            git.Conflicts
-	baseline          map[string]*git.Fingerprint
 	conflicts         map[string]resolver.Conflict
 	rebaseContext     string
 	decisions         []resolver.ArbitrationDecision
@@ -37,13 +35,13 @@ type interactiveReview struct {
 	rejectedAdditions map[string]*git.Fingerprint
 }
 
-func (r *interactiveReview) reviewConflicts(stopID string, round int) (outcome error) {
+func (r *interactiveReview) reviewConflicts() (outcome error) {
 	s := r.session
 	if s.interaction == nil {
 		s.interaction = review.NewInteraction(s.request.UI, s.engine.In, s.engine.Err)
 	}
 	r.conflicts = make(map[string]resolver.Conflict, len(r.stop.Conflicts))
-	if err := r.analyze(stopID, round); err != nil {
+	if err := r.analyze(); err != nil {
 		return err
 	}
 	for _, conflict := range r.stop.Conflicts {
@@ -67,7 +65,7 @@ func (r *interactiveReview) reviewConflicts(stopID string, round int) (outcome e
 		if edited == nil {
 			r.automatic++
 		}
-		a, e := s.newAttempt(r.stop, stopID, round)
+		a, e := r.newAttempt()
 		if e != nil {
 			return e
 		}
@@ -96,11 +94,11 @@ func (r *interactiveReview) reviewConflicts(stopID string, round int) (outcome e
 	}
 }
 
-func (r *interactiveReview) analyze(stopID string, round int) error {
+func (r *interactiveReview) analyze() error {
 	s := r.session
 	verify := r.verify
 	ask := func(ctx context.Context, origin string, attempt int, request resolver.ArbitrationRequest, verify func() error) (resolver.ArbitrationResponse, error) {
-		answer, err := s.interactiveArbitration(ctx, stopID, origin, round, attempt, request, verify)
+		answer, err := s.interactiveArbitration(ctx, r.stopID, origin, r.round, attempt, request, verify)
 		if err == nil {
 			r.decisions = append(r.decisions, resolver.ArbitrationDecision{
 				Question: string(s.journal.Redact([]byte(request.Question))), ArbitrationResponse: answer,
@@ -126,7 +124,7 @@ func (r *interactiveReview) analyze(stopID string, round int) error {
 			}
 			return nil
 		}
-		guidance, err := s.guideResolution(analyzer, r.stop, stopID, round, r.identity, verifyAnalysis, func(attempt int, request resolver.ArbitrationRequest) error {
+		guidance, err := s.guideResolution(analyzer, r.stop, r.stopID, r.round, r.identity, verifyAnalysis, func(attempt int, request resolver.ArbitrationRequest) error {
 			_, err := ask(s.ctx, "analysis", attempt, request, verifyAnalysis)
 			return err
 		})
@@ -287,7 +285,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 	s := r.session
 	j, record := a.Artifacts, a.Review
 	defer j.Close()
-	defer s.finishAttempt(a, r.stages, r.baseline, &err)
+	defer r.finishAttempt(a, &err)
 	p, err := r.prepare(a, edited)
 	if err != nil {
 		return "", err

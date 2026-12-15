@@ -12,6 +12,10 @@ import (
 // admittedStop owns the Git invariants shared by both approval policies.
 type admittedStop struct {
 	session        *session
+	stopID         string
+	round          int
+	stages         git.Conflicts
+	baseline       map[string]*git.Fingerprint
 	stop           resolver.Stop
 	records        map[string]*journal.Conflict
 	branch         string

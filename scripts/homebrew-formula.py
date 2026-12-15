@@ -4,19 +4,19 @@
 import argparse
 import json
 import pathlib
-import re
 import subprocess
 
 p = argparse.ArgumentParser()
 p.add_argument('directory', type=pathlib.Path)
+p.add_argument('--tag', help='Expected published release tag')
 p.add_argument('--output', required=True, type=pathlib.Path)
 a = p.parse_args()
 subprocess.run(['python3', str(pathlib.Path(__file__).with_name('verify-release.py')),
                 str(a.directory), '--publication'], check=True)
 metadata = json.loads((a.directory / 'provenance.json').read_text())
 tag = metadata['tag']
-if not re.fullmatch(r'v\d+\.\d+\.\d+', tag):
-    raise SystemExit('Homebrew git-ez accepts stable releases only; prereleases use archives/native packages')
+if a.tag and tag != a.tag:
+    raise SystemExit('Downloaded release does not match the requested tag')
 sums = dict((name, value) for value, name in
             (line.split('  ') for line in (a.directory / 'SHA256SUMS').read_text().splitlines()))
 from packaging.homebrew import render

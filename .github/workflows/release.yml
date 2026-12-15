@@ -1,9 +1,6 @@
 name: Release engineering
 on:
   workflow_call:
-    secrets:
-      HOMEBREW_APP_PRIVATE_KEY:
-        required: false
   workflow_dispatch:
     inputs:
       revision:
@@ -363,7 +360,5 @@ jobs:
     if: needs.plan.outputs.tag != '' && !contains(needs.plan.outputs.tag, '-') && vars.HOMEBREW_ENABLED == 'true'
     needs: [plan, publish]
     uses: ./.github/workflows/homebrew.yml
-    secrets:
-      HOMEBREW_APP_PRIVATE_KEY: ${{ secrets.HOMEBREW_APP_PRIVATE_KEY }}
     with:
       tag: ${{ needs.plan.outputs.tag }}

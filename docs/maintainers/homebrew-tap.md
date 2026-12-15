@@ -3,10 +3,9 @@
 The public [tap repository](https://github.com/nico97118/homebrew-tap)
 accepts a reviewed formula PR for each published stable version. Until the first
 formula lands, use release archives or native packages.
-Homebrew is currently deferred. Leave repository variable `HOMEBREW_ENABLED` unset
-or false: release qualification skips its four Homebrew checks and automatic
-post-publication formula preparation. Set it to `true` only when resuming this
-integration; `HOMEBREW_TAP_UPDATES_ENABLED` separately controls App-based tap PRs.
+Set `HOMEBREW_ENABLED=true` to qualify the local archives on Linux and
+macOS and prepare a formula after automatic stable publication.
+`HOMEBREW_TAP_UPDATES_ENABLED` separately controls the tap PR.
 
 ## Tap
 
@@ -48,13 +47,15 @@ GitHub settings; never commit it or include it in artifacts.
 
 After a stable release has passed protected publication and remote verification,
 `homebrew.yml` downloads/verifies its published assets, generates the formula,
-and qualifies its native macOS installation. With the enable variable false, it
-only retains `homebrew-formula`; the maintainer can submit that file in a PR.
+and qualifies its native macOS installation. With tap updates disabled it retains
+`homebrew-formula` for manual submission.
 
 Enable `HOMEBREW_TAP_UPDATES_ENABLED=true` only after configuring the tap, App,
-secrets, environment reviewers and tap checks. An update then requires environment
-approval, creates/updates an idempotent PR, refuses to displace a newer stable
-formula, and never merges automatically. Review the diff and checks before merge.
+environment secret and tap checks. Any reviewers configured on `release`
+must approve the job. The tap checkout uses its default branch. The bot
+pushes a `git-ez-vX.Y.Z` branch and opens a PR with GitHub CLI. A retry
+reuses a matching branch and PR. It stops on a conflicting formula or
+a newer installed version. Review and merge the PR in the tap.
 Prerelease publication and manual **release qualification** never invoke this job.
 The separate Homebrew workflow can be retriggered for an already published stable:
 

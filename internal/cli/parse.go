@@ -33,7 +33,6 @@ type Request struct {
 	Command, AuditCommand string
 	Target                *string
 	Continue, Interactive bool
-	Repo                  string
 	Check                 string
 	Onto                  *string
 	Rebase                options.Rebase
@@ -41,7 +40,6 @@ type Request struct {
 	RerereAutoupdate      options.Toggle
 	MergeFF               string
 	RecordConflict        bool
-	MessageParagraphs     []string
 	MessageFile           *string
 	RunID, AuditPath      *string
 	RunIDFile             string
@@ -69,7 +67,7 @@ var runPrefix = regexp.MustCompile(`^[0-9a-f]{8,32}$`)
 
 func continuationOption(name string) bool {
 	switch name {
-	case "help", "continue", "repo", "assume-yes", "quiet", "verbose", "run-id-file", "check", "ui", "record-conflict":
+	case "help", "continue", "assume-yes", "quiet", "verbose", "run-id-file", "check", "ui", "record-conflict":
 		return true
 	}
 	return false
@@ -82,7 +80,6 @@ func specs(command, subcommand string) []flagSpec {
 		return append(s, flagSpec{"version", "", 0})
 	}
 	if command == "audit" {
-		s = append(s, flagSpec{"repo", "", 1})
 		if subcommand == "export" {
 			return append(s, flagSpec{"output", "o", 1}, flagSpec{"latest", "", 0})
 		}
@@ -108,9 +105,9 @@ func specs(command, subcommand string) []flagSpec {
 	}
 	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"ui", "", 1}, flagSpec{"run-id-file", "", 1})
 	if command == "resolve" || command == "stash-pop" {
-		return append(s, flagSpec{"repo", "", 1})
+		return s
 	}
-	s = append(s, flagSpec{"continue", "", 0}, flagSpec{"repo", "", 1}, flagSpec{"check", "", 1}, flagSpec{"gpg-sign", "S", optionalValue}, flagSpec{"no-gpg-sign", "", 0}, flagSpec{"signoff", "", 0}, flagSpec{"no-signoff", "", 0}, flagSpec{"rerere-autoupdate", "", 0}, flagSpec{"no-rerere-autoupdate", "", 0})
+	s = append(s, flagSpec{"continue", "", 0}, flagSpec{"check", "", 1}, flagSpec{"gpg-sign", "S", optionalValue}, flagSpec{"no-gpg-sign", "", 0}, flagSpec{"signoff", "", 0}, flagSpec{"no-signoff", "", 0}, flagSpec{"rerere-autoupdate", "", 0}, flagSpec{"no-rerere-autoupdate", "", 0})
 	if command == "rebase" {
 		s = append(s, flagSpec{"onto", "", 1}, flagSpec{"empty", "", 1}, flagSpec{"force-rebase", "f", 0}, flagSpec{"no-ff", "", 0}, flagSpec{"ff", "", 0})
 		for _, name := range []string{"keep-base", "fork-point", "autosquash", "keep-empty", "reapply-cherry-picks"} {
@@ -133,7 +130,7 @@ func longFlag(name string, spec []flagSpec) (flagSpec, error) {
 	}
 	matches := []flagSpec{}
 	for _, s := range spec {
-		// Keep the existing --r abbreviation for resolve --repo.
+		// Require the full name for the run ID output file.
 		if s.name != "run-id-file" && strings.HasPrefix(s.name, name) {
 			matches = append(matches, s)
 		}
@@ -153,8 +150,8 @@ func Parse(args []string) (Request, error) {
 // When completing a prefix, leave the current command context unnormalized
 // and skip the checks that require a complete invocation.
 func parse(args []string, optionsEnded *bool) (Request, error) {
-	r := Request{Repo: ".", UI: options.UIAuto}
-	var unknown []string
+	r := Request{UI: options.UIAuto}
+	var unknown, paragraphs []string
 	literal := false
 	apply := func(name, value string) error {
 		enable := options.Enabled
@@ -184,8 +181,6 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 				return usage("--check requires a non-empty shell command")
 			}
 			r.Check = value
-		case "repo":
-			r.Repo = pathArgument(value)
 		case "onto":
 			r.Onto = &value
 		case "empty":
@@ -226,9 +221,9 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 			if r.MessageFile != nil {
 				return usage("--message and --file are mutually exclusive")
 			}
-			r.MessageParagraphs = append(r.MessageParagraphs, value)
+			paragraphs = append(paragraphs, value)
 		case "file":
-			if len(r.MessageParagraphs) > 0 {
+			if len(paragraphs) > 0 {
 				return usage("--message and --file are mutually exclusive")
 			}
 			value = pathArgument(value)
@@ -450,7 +445,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 		return r, nil
 	}
 	if r.Command == "audit" {
-		return r, nil
+		return r.prepareAudit()
 	}
 	if r.Command == "stash" {
 		return r, usage("stash requires the pop subcommand")
@@ -462,38 +457,40 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 		if r.Target != nil {
 			return r, usage("--continue cannot be combined with a target")
 		}
-		if r.Onto != nil || r.Rebase.Present() || r.Commit.Present() || r.MergeFF != "" || r.RerereAutoupdate.Present() || r.MessageFile != nil || len(r.MessageParagraphs) > 0 {
-			return r, usage("--continue only accepts --repo, --assume-yes, --quiet, --verbose, --run-id-file, --ui, --check and merge's --record-conflict")
+		if r.Onto != nil || r.Rebase.Present() || r.Commit.Present() || r.MergeFF != "" || r.RerereAutoupdate.Present() || r.MessageFile != nil || len(paragraphs) > 0 {
+			return r, usage("--continue only accepts --assume-yes, --quiet, --verbose, --run-id-file, --ui, --check and merge's --record-conflict")
 		}
 	} else if r.Target == nil {
 		return r, usage("A target or --continue is required")
 	}
-	return r, nil
+	if r.MessageFile != nil && *r.MessageFile == "-" {
+		return r, usage("--file requires a message file; standard input is unsupported")
+	}
+	if len(paragraphs) > 0 {
+		message := strings.Join(paragraphs, "\n\n")
+		r.Commit.Message = &message
+	}
+	if err := r.Commit.Validate(); err != nil {
+		return r, err
+	}
+	return r, r.Rebase.Validate()
 }
 
-// Prepare pins message-file content before any configuration/engine admission.
-// It deliberately performs no Git work and leaves engine-specific combinations
-// (such as --onto with --keep-base) for engine admission in Phase 3.
-func (r Request) Prepare() (Request, error) {
-	if r.Action != Run {
-		return r, nil
+func (r Request) prepareAudit() (Request, error) {
+	if r.AuditCommand == "" && (r.RunID != nil || r.Latest || r.AuditPath != nil || r.Format != "") {
+		r.AuditCommand = "show"
 	}
-	if r.Command == "audit" {
-		if r.AuditCommand == "" && (r.RunID != nil || r.Latest || r.AuditPath != nil || r.Format != "") {
-			r.AuditCommand = "show"
-		}
-		if r.View != "" && r.Conflict == "" {
-			return r, usage("--view requires a conflict number or ID")
-		}
-		if r.AuditCommand == "list" && (r.Latest || r.AuditPath != nil) {
-			return r, usage("audit list does not accept an execution selector")
-		}
-		if r.AuditCommand == "export" && (r.AuditPath != nil || r.Format != "") {
-			return r, usage("audit export requires a local execution")
-		}
-		if r.AuditCommand == "inspect" && r.Format != "" {
-			return r, usage("audit inspect only supports text")
-		}
+	if r.View != "" && r.Conflict == "" {
+		return r, usage("--view requires a conflict number or ID")
+	}
+	if r.AuditCommand == "list" && (r.Latest || r.AuditPath != nil) {
+		return r, usage("audit list does not accept an execution selector")
+	}
+	if r.AuditCommand == "export" && (r.AuditPath != nil || r.Format != "") {
+		return r, usage("audit export requires a local execution")
+	}
+	if r.AuditCommand == "inspect" && r.Format != "" {
+		return r, usage("audit inspect only supports text")
 	}
 	if r.Latest && (r.RunID != nil || r.AuditPath != nil) {
 		return r, usage("--latest cannot be combined with --path or a run identifier")
@@ -504,31 +501,27 @@ func (r Request) Prepare() (Request, error) {
 	if r.AuditPath != nil && r.RunID != nil {
 		return r, usage("--path and a run identifier are mutually exclusive")
 	}
-	if r.MessageFile != nil {
-		if *r.MessageFile == "-" {
-			return r, usage("--file requires a message file; standard input is unsupported")
-		}
-		b, e := os.ReadFile(*r.MessageFile)
-		if e != nil {
-			return r, failure.Wrap(failure.Precondition, "Cannot read merge message file", e)
-		}
-		if !utf8.Valid(b) {
-			return r, usage("Merge message file must be UTF-8")
-		}
-		text := strings.ReplaceAll(strings.ReplaceAll(string(b), "\r\n", "\n"), "\r", "\n")
-		r.Commit.Message = &text
-	} else if len(r.MessageParagraphs) > 0 {
-		message := strings.Join(r.MessageParagraphs, "\n\n")
-		r.Commit.Message = &message
-	}
-	if e := r.Commit.Validate(); e != nil {
-		return r, e
-	}
-	if e := r.Rebase.Validate(); e != nil {
-		return r, e
-	}
 	return r, nil
 }
+
+// ReadMessageFile pins the message after worktree discovery and before
+// configuration or any change to the repository.
+func (r *Request) ReadMessageFile() error {
+	if r.MessageFile == nil {
+		return nil
+	}
+	b, err := os.ReadFile(*r.MessageFile)
+	if err != nil {
+		return failure.Wrap(failure.Precondition, "Cannot read merge message file", err)
+	}
+	if !utf8.Valid(b) {
+		return usage("Merge message file must be UTF-8")
+	}
+	text := strings.ReplaceAll(strings.ReplaceAll(string(b), "\r\n", "\n"), "\r", "\n")
+	r.Commit.Message = &text
+	return r.Commit.Validate()
+}
+
 func pathArgument(value string) string {
 	prefix := ""
 	if strings.HasPrefix(value, "/") {
@@ -569,9 +562,6 @@ func (q Request) ContinuationArgs() []string {
 	}
 	if !q.Interactive {
 		args = append(args, "--assume-yes")
-	}
-	if q.Repo != "." {
-		args = append(args, "--repo", q.Repo)
 	}
 	if q.Check != "" {
 		args = append(args, "--check="+q.Check)

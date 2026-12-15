@@ -79,19 +79,17 @@ func browseConflicts(ctx context.Context, g git.Client, q cli.Request, streams c
 }
 
 func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Streams) (int, error) {
-	g, err := git.New(q.Repo)
-	if err != nil {
-		return 2, failure.Wrap(failure.Precondition, "Cannot open repository directory", err)
-	}
+	g := git.Client{Dir: "."}
 	switch q.Command {
 	case "probe":
 		return runProbe(ctx, g, q, streams)
 	case "audit":
 		if q.AuditPath == nil {
-			g, err = g.Root(ctx)
+			root, err := g.Root(ctx)
 			if err != nil {
 				return 2, err
 			}
+			g = root
 		}
 		return runAudit(ctx, g, q, streams)
 	}
@@ -99,6 +97,9 @@ func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Str
 	// Discover the worktree before loading model settings or starting a report.
 	en, err := engine.New(ctx, g, config.Defaults(), a.Resolver)
 	if err != nil {
+		return 2, err
+	}
+	if err := q.ReadMessageFile(); err != nil {
 		return 2, err
 	}
 	return a.executeWithReport(ctx, en, q, streams)

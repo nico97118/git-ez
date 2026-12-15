@@ -60,10 +60,6 @@ func RunCLI(ctx context.Context, args []string, version string, streams Streams,
 		}
 		return 0
 	}
-	r, e = r.Prepare()
-	if e != nil {
-		return diagnostic(streams.Err, e)
-	}
 	if e = ctx.Err(); e != nil {
 		return diagnostic(streams.Err, e)
 	}
@@ -115,20 +111,20 @@ func helpText(r Request, color termstyle.Color) string {
 	fmt.Fprintf(&b, "%s %s", color.Text(termstyle.Heading, "usage:"), path)
 	switch r.Command {
 	case "":
-		fmt.Fprintf(&b, " {%s} ...\n\nLocal Git integration with traceable AI conflict resolution.\n", strings.Join(commands, ","))
+		fmt.Fprintf(&b, " {%s} ...\n\nLocal Git integration with traceable AI conflict resolution.\nUse git -C <directory> ez <command> to run in another worktree.\n", strings.Join(commands, ","))
 	case "audit":
 		if r.AuditCommand == "" {
 			b.WriteString(" [run-id] [show|inspect|conflicts|export] [arguments] [options]\n       git ez audit list [options]\n\nUse a full ID or a unique prefix of at least eight characters. Omit it for the latest finalized execution. Without arguments, browse audits on a terminal or show the latest summary.\n")
 		} else if r.AuditCommand == "conflicts" {
-			b.WriteString(" [NUMBER-OR-ID] [--ui=auto|plain|rich] [--view summary|diff|timeline] [--repo DIRECTORY] [--latest | --path directory-or-file.audit] [--format text|json]\n")
+			b.WriteString(" [NUMBER-OR-ID] [--ui=auto|plain|rich] [--view summary|diff|timeline] [--latest | --path directory-or-file.audit] [--format text|json]\n")
 		} else if r.AuditCommand == "show" {
-			b.WriteString(" [--repo DIRECTORY] [--latest | --path directory-or-file.audit] [--format text|json]\n")
+			b.WriteString(" [--latest | --path directory-or-file.audit] [--format text|json]\n")
 		} else if r.AuditCommand == "inspect" {
-			b.WriteString(" [--repo DIRECTORY] [--latest | --path directory-or-file.audit]\n")
+			b.WriteString(" [--latest | --path directory-or-file.audit]\n")
 		} else if r.AuditCommand == "export" {
-			b.WriteString(" [--repo DIRECTORY] [--latest] [--output file.audit]\n")
+			b.WriteString(" [--latest] [--output file.audit]\n")
 		} else {
-			b.WriteString(" [--repo DIRECTORY] [--ui=auto|plain|rich] [--format text|json]\n")
+			b.WriteString(" [--ui=auto|plain|rich] [--format text|json]\n")
 		}
 	case "completion":
 		fmt.Fprintf(&b, " {%s}\n\nPrint a shell completion script.\n", strings.Join(completionShells, ","))
@@ -143,7 +139,7 @@ func helpText(r Request, color termstyle.Color) string {
 	case "probe":
 		b.WriteString(" [--format text|json]\n\nWrite a readable compatibility report to stdout; use --format=json for JSON. Diagnostics use stderr.\n")
 	default:
-		fmt.Fprintf(&b, " [options] <target> [--check SHELL-COMMAND]\n       %s --continue [--repo DIRECTORY] [--assume-yes] [--ui=auto|plain|rich] [--quiet] [--verbose] [--run-id-file PATH] [--check SHELL-COMMAND]", path)
+		fmt.Fprintf(&b, " [options] <target> [--check SHELL-COMMAND]\n       %s --continue [--assume-yes] [--ui=auto|plain|rich] [--quiet] [--verbose] [--run-id-file PATH] [--check SHELL-COMMAND]", path)
 		if r.Command == "merge" {
 			b.WriteString(" [--record-conflict]")
 		}

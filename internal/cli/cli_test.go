@@ -37,7 +37,7 @@ func TestCheckOptionContext(t *testing.T) {
 		want string
 	}{
 		{[]string{"--check", "echo", "merge", "main"}, "--check is only supported"},
-		{[]string{"merge", "--repo", "--check", "feature"}, "--repo requires a value"},
+		{[]string{"merge", "--file", "--check", "feature"}, "--file requires a value"},
 		{[]string{"merge", "main", "--c", "tool"}, "Ambiguous option --c"},
 		{[]string{"merge", "main", "--check="}, "--check requires a non-empty shell command"},
 		{[]string{"merge", "main", "--check", ""}, "--check requires a non-empty shell command"},
@@ -47,8 +47,8 @@ func TestCheckOptionContext(t *testing.T) {
 			t.Errorf("Parse(%q) error = %v, want %q", tc.args, err, tc.want)
 		}
 	}
-	r, err := Parse([]string{"merge", "--repo=--check", "-m--check", "main", "--check=tool --help", "--verbose"})
-	if err != nil || r.Repo != "--check" || !reflect.DeepEqual(r.MessageParagraphs, []string{"--check"}) ||
+	r, err := Parse([]string{"merge", "--run-id-file=--check", "-m--check", "main", "--check=tool --help", "--verbose"})
+	if err != nil || r.RunIDFile != "--check" || r.Commit.Message == nil || *r.Commit.Message != "--check" ||
 		r.Check != "tool --help" || !r.Verbose || r.Action != Run {
 		t.Fatalf("option values changed: %+v, %v", r, err)
 	}
@@ -94,7 +94,7 @@ func TestSupportedSyntaxAndPresence(t *testing.T) {
 			if e != nil {
 				t.Fatal(e)
 			}
-			if *r.Target != "main" || r.Repo != "." || r.Commit.Signing.Key != "key" || r.Commit.Signoff != options.Disabled || r.RerereAutoupdate != options.Disabled {
+			if *r.Target != "main" || r.Commit.Signing.Key != "key" || r.Commit.Signoff != options.Disabled || r.RerereAutoupdate != options.Disabled {
 				t.Fatalf("bad options %+v", r)
 			}
 			plain, e := Parse([]string{op, "main"})
@@ -113,8 +113,7 @@ func TestSupportedSyntaxAndPresence(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	r, e = r.Prepare()
-	if e != nil || r.MergeFF != "ff" || r.Commit.Log.Int64() != 20 || *r.Commit.Message != "first\n\nsecond" {
+	if r.MergeFF != "ff" || r.Commit.Log.Int64() != 20 || *r.Commit.Message != "first\n\nsecond" {
 		t.Fatalf("merge fields %+v %v", r, e)
 	}
 }
@@ -128,15 +127,15 @@ func TestUnsupportedArgumentsAndContinuationRestrictions(t *testing.T) {
 		})
 	}
 	for _, op := range []string{"rebase", "merge", "cherry-pick"} {
-		r, e := Parse([]string{op, "--continue", "--check", "cmd --", "--repo", "path"})
+		r, e := Parse([]string{op, "--continue", "--check", "cmd --"})
 		if e != nil || !r.Continue || !r.Interactive || r.Target != nil {
 			t.Fatalf("valid continuation %+v %v", r, e)
 		}
 	}
 }
 func TestResolveSyntax(t *testing.T) {
-	r, err := Parse([]string{"resolve", "--repo", "path", "--quiet", "--verbose"})
-	if err != nil || r.Command != "resolve" || r.Repo != "path" || !r.Interactive || r.Quiet || !r.Verbose || r.Target != nil {
+	r, err := Parse([]string{"resolve", "--quiet", "--verbose"})
+	if err != nil || r.Command != "resolve" || !r.Interactive || r.Quiet || !r.Verbose || r.Target != nil {
 		t.Fatal(r, err)
 	}
 	for _, args := range [][]string{{"main"}, {"--", "main"}, {"--continue"}, {"--check", "true"}, {"--onto", "base"}} {
@@ -157,7 +156,7 @@ func TestManCommand(t *testing.T) {
 	if code != 0 || out.String() != string(manual.Page()) || !strings.Contains(out.String(), ".TH GIT-EZ 1") || diagnostics.Len() != 0 {
 		t.Fatalf("man: %d %q %q", code, out.String()[:min(len(out.String()), 40)], diagnostics.String())
 	}
-	for _, args := range [][]string{{"man", "extra"}, {"man", "--verbose"}, {"man", "--repo", "path"}} {
+	for _, args := range [][]string{{"man", "extra"}, {"man", "--verbose"}} {
 		var errOut bytes.Buffer
 		code := RunCLI(context.Background(), args, "test", Streams{Err: &errOut}, nil)
 		if code == 0 || errOut.Len() == 0 {
@@ -188,11 +187,7 @@ func TestHelpVersionAndEmptyChecks(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"merge", "main", "--check"}, {"merge", "main", "--log=-1"}, {"merge", "main", "-F", "-"}, {"audit", "show", "run", "--path", "copy"}, {"audit", "show", "--path", "copy", "--format=json"}} {
-		r, e := Parse(args)
-		if e == nil {
-			_, e = r.Prepare()
-		}
-		if e == nil {
+		if _, e := Parse(args); e == nil {
 			t.Fatalf("preflight should fail %v", args)
 		}
 	}
@@ -206,7 +201,7 @@ func TestMessagePinningAndTextPolicy(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	r, e = r.Prepare()
+	e = r.ReadMessageFile()
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -220,12 +215,11 @@ func TestMessagePinningAndTextPolicy(t *testing.T) {
 		if e != nil {
 			t.Fatal(e)
 		}
-		if _, e = r.Prepare(); e == nil {
+		if e = r.ReadMessageFile(); e == nil {
 			t.Fatal("invalid message accepted")
 		}
 	}
-	r, _ = Parse([]string{"merge", "main", "-m", "title\x00body"})
-	if _, e = r.Prepare(); e == nil {
+	if _, e = Parse([]string{"merge", "main", "-m", "title\x00body"}); e == nil {
 		t.Fatal("NUL paragraph accepted")
 	}
 }
@@ -290,7 +284,7 @@ func TestMessageFilePreservesPhysicalParentSemantics(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		r, err = r.Prepare()
+		err = r.ReadMessageFile()
 		if err != nil || r.Commit.Message == nil || *r.Commit.Message != "intended" {
 			t.Fatal(r, err)
 		}
@@ -352,10 +346,16 @@ func TestProbeFormatIsExplicitAndScoped(t *testing.T) {
 	}
 }
 
-func TestResolveRunIDFilePreservesRepoAbbreviation(t *testing.T) {
-	q, err := Parse([]string{"resolve", "--r", "checkout", "--run-id-file", "id"})
-	if err != nil || q.Repo != "checkout" || q.RunIDFile != "id" {
-		t.Fatal(q, err)
+func TestRepositorySelectionBelongsToGit(t *testing.T) {
+	for _, args := range [][]string{
+		{"merge", "topic", "--repo", "checkout"}, {"rebase", "--continue", "--repo=checkout"},
+		{"resolve", "--repo", "checkout"}, {"resolve", "--r", "checkout"},
+		{"stash", "pop", "--repo=checkout"}, {"audit", "--repo", "checkout", "show"},
+		{"audit", "list", "--repo=checkout"},
+	} {
+		if _, err := Parse(args); err == nil {
+			t.Errorf("accepted obsolete option in %q", args)
+		}
 	}
 }
 
@@ -392,19 +392,12 @@ func TestUIMode(t *testing.T) {
 func TestAuditRunPrecedesCommand(t *testing.T) {
 	for _, args := range []string{"abcdef01", "abcdef01 show", "abcdef01 inspect", "abcdef01 conflicts 2 --view diff", "abcdef01 export"} {
 		q, err := Parse(strings.Fields("audit " + args))
-		if err == nil {
-			q, err = q.Prepare()
-		}
 		if err != nil || q.RunID == nil || *q.RunID != "abcdef01" || q.AuditCommand == "" {
 			t.Fatal(args, q, err)
 		}
 	}
 	for _, args := range []string{"show abcdef01", "abcdef0 show", "abcdef01 list", "abcdef01 conflicts --latest", "abcdef01 conflicts --path copy", "conflict --conflict 1", "conflicts --view diff", "conflicts 1 2"} {
-		q, err := Parse(strings.Fields("audit " + args))
-		if err == nil {
-			_, err = q.Prepare()
-		}
-		if err == nil {
+		if _, err := Parse(strings.Fields("audit " + args)); err == nil {
 			t.Fatal(args)
 		}
 	}
@@ -412,13 +405,13 @@ func TestAuditRunPrecedesCommand(t *testing.T) {
 
 func TestContinuationArgsRoundTrip(t *testing.T) {
 	for _, mode := range []string{"plain", "rich"} {
-		args := []string{"merge", "topic", "--repo", "a path", "--record-conflict", "--verbose", "--check=echo ok", "--ui=" + mode, "--run-id-file", "new-id"}
+		args := []string{"merge", "topic", "--record-conflict", "--verbose", "--check=echo ok", "--ui=" + mode, "--run-id-file", "new-id"}
 		start, err := Parse(args)
 		if err != nil {
 			t.Fatal(err)
 		}
 		resume, err := Parse(start.ContinuationArgs())
-		if err != nil || !resume.Continue || resume.Target != nil || resume.UI != start.UI || !resume.RecordConflict || !resume.Verbose || resume.Check != start.Check || resume.Repo != start.Repo || !resume.Interactive || slices.Contains(start.ContinuationArgs(), "new-id") {
+		if err != nil || !resume.Continue || resume.Target != nil || resume.UI != start.UI || !resume.RecordConflict || !resume.Verbose || resume.Check != start.Check || !resume.Interactive || slices.Contains(start.ContinuationArgs(), "new-id") {
 			t.Fatal(resume, err)
 		}
 	}

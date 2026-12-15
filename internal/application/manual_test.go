@@ -46,7 +46,8 @@ func TestResolveLeavesNativeRebaseAtItsCurrentStop(t *testing.T) {
 			text := "combined\n"
 			f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Combine both changes", Confidence: .95}}
 			var out, diagnostics bytes.Buffer
-			args := []string{"resolve", "--repo", g.Dir}
+			t.Chdir(g.Dir)
+			args := []string{"resolve"}
 			if tc.input == "" {
 				args = append(args, "--assume-yes")
 			}
@@ -91,7 +92,8 @@ func TestResolveWithoutConflictsDoesNotRequireModelConfiguration(t *testing.T) {
 	g := testutil.Repo(t)
 	testutil.Must(t, g, "config", "ez.timeout", "invalid")
 	var diagnostics bytes.Buffer
-	code := cli.RunCLI(context.Background(), []string{"resolve", "--repo", g.Dir}, "test", cli.Streams{Err: &diagnostics}, application.Application{})
+	t.Chdir(g.Dir)
+	code := cli.RunCLI(context.Background(), []string{"resolve"}, "test", cli.Streams{Err: &diagnostics}, application.Application{})
 	if code != 2 || !strings.Contains(diagnostics.String(), "No unmerged index entries") {
 		t.Fatal(code, diagnostics.String())
 	}

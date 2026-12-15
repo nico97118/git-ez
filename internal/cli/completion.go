@@ -74,11 +74,9 @@ func completionCandidates(words []string) []string {
 				if prefix != "" && strings.Trim(prefix, "0123456789abcdef") == "" {
 					ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 					defer cancel()
-					if g, err := git.New(r.Repo); err == nil {
-						if dir, err := g.GitDir(ctx); err == nil {
-							ids, _ := audit.RunIDs(dir)
-							candidates = append(candidates, ids...)
-						}
+					if dir, err := (git.Client{Dir: "."}).GitDir(ctx); err == nil {
+						ids, _ := audit.RunIDs(dir)
+						candidates = append(candidates, ids...)
 					}
 				}
 			}

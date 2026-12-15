@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     linked_id = failed['execution_summary']['execution_id']
     main_id = main['execution_summary']['execution_id']
     assert report(repo)['execution_summary']['execution_id'] == main_id
-    assert report(repo, '--repo', str(linked))['execution_summary']['execution_id'] == linked_id
+    assert json.loads(run(repo, '-C', str(linked), 'ez', 'audit', 'show', '--format=json'))['execution_summary']['execution_id'] == linked_id
     assert linked_id in run(linked, 'ez', 'audit', 'show', '--format=text')
     assert linked_id in run(linked, 'ez', 'audit')
     assert report(linked, linked_id[:8]) == report(linked, linked_id)

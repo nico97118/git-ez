@@ -59,6 +59,9 @@ Homebrew distribution is reserved for stable releases.
 
 ## Quick start
 
+Run git-ez in your working tree or a subdirectory. To work elsewhere,
+use Git's `-C` option, for example `git -C /path/to/worktree ez merge main`.
+
 Configuration uses native Git settings, including normal local/global precedence.
 Configure a provider/model before starting an integration. Example for local Ollama:
 
@@ -177,7 +180,7 @@ git ez audit list --format=json
 git ez audit conflicts
 git ez audit conflicts 1
 git ez audit conflicts 1 --format=json
-git ez audit show --repo /path/to/worktree
+git -C /path/to/worktree ez audit show
 git ez audit export --output result.audit
 git ez audit show --path result.audit
 git ez audit inspect

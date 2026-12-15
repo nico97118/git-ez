@@ -14,6 +14,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/pager"
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
@@ -68,7 +69,7 @@ func (s *session) diagnosticWarning(v *validation.Result, stream string) {
 	v.Incomplete = true
 	v.Warnings = append(v.Warnings, warning)
 	if s.engine.Err != nil {
-		fmt.Fprintln(s.engine.Err, "git-ez: warning:", warning)
+		terminal.AuditWarning(s.engine.Err, warning)
 	}
 }
 

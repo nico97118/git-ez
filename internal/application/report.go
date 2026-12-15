@@ -26,29 +26,24 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 			return
 		}
 		if q.Command == "resolve" || q.Command == "stash-pop" {
-			report.Highlight(termstyle.Success, "git-ez: Resolutions staged.")
+			report.Success("git-ez: Resolutions staged.")
 			report.Info("  Review staged changes with git diff --cached.")
 			if q.Command == "stash-pop" {
 				report.Info("  Git kept the stash entry. Inspect git status and git stash list before dropping it.")
 			}
 		} else if r.FinalValidation == validation.Passed {
-			report.Highlight(termstyle.Success, "git-ez: %s completed · Final check passed", name)
+			report.Success("git-ez: %s completed · Final check passed", name)
 		} else {
-			report.Highlight(termstyle.Success, "git-ez: %s completed successfully.", name)
+			report.Success("git-ez: %s completed successfully.", name)
 		}
 		report.Detail("  %s resolved (%s)", terminal.Count(r.ConflictSets, "conflict set"), terminal.Count(r.ConflictFiles, "file occurrence"))
 		report.Detail("  Resolution time: %.1fs", r.ResolutionTime.Seconds())
-		if total := r.TokensInput + r.TokensOutput; total > 0 {
-			report.Detail("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
-		}
-		return
-	}
-	if journal.Classify(err).Code == "record_conflict_failed" {
+	} else if journal.Classify(err).Code == "record_conflict_failed" {
 		report.DiagnosticStyle(termstyle.Failure, "git-ez: Could not record the conflict and resolution commits. Native merge: %s.", r.ResultOID)
 	} else if r.Integrated {
 		switch r.FinalValidation {
 		case validation.Interrupted:
-			report.DiagnosticStyle(termstyle.Warning, "git-ez: %s completed · Final check interrupted", name)
+			report.Warning("git-ez: %s completed · Final check interrupted", name)
 		case validation.TimedOut:
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check timed out", name)
 		case validation.NotStarted:
@@ -56,11 +51,11 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 		case validation.Failed:
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check failed", name)
 		default:
-			report.DiagnosticStyle(termstyle.Warning, "git-ez: %s completed · Verification failed", name)
+			report.Warning("git-ez: %s completed · Verification failed", name)
 		}
 	} else if r.ConflictSets > 0 {
 		if errors.Is(err, context.Canceled) {
-			report.DiagnosticStyle(termstyle.Warning, "git-ez: Conflict resolution interrupted.")
+			report.Warning("git-ez: Conflict resolution interrupted.")
 		} else if journal.Classify(err).Code != "user_quit" {
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: Unable to resolve conflicts.")
 		}
@@ -70,7 +65,7 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 	if total := r.TokensInput + r.TokensOutput; total > 0 {
 		report.Detail("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
 	}
-	if q.Command != "resolve" && q.Command != "stash-pop" && !r.Integrated && !failure.IsKind(err, failure.Cleanup) {
+	if err != nil && q.Command != "resolve" && q.Command != "stash-pop" && !r.Integrated && !failure.IsKind(err, failure.Cleanup) {
 		continuationHint(ctx, g, c, q, diagnostics)
 	}
 }

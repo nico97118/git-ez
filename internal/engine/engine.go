@@ -8,7 +8,6 @@ package engine
 import (
 	"context"
 	"errors"
-	"fmt"
 	"io"
 	"os"
 	"strings"
@@ -108,7 +107,7 @@ func (e Engine) Run(ctx context.Context, q Request) (result Result, err error) {
 	defer func() {
 		if s != nil && s.logs != nil {
 			if closeErr := errors.Join(s.logs.Close(), s.patches.Close()); closeErr != nil && e.Err != nil {
-				fmt.Fprintln(e.Err, "git-ez: warning: incomplete audit log close")
+				terminal.AuditWarning(e.Err, "incomplete audit log close")
 			}
 		}
 		if x := recover(); x != nil {
@@ -134,7 +133,7 @@ func (e Engine) Run(ctx context.Context, q Request) (result Result, err error) {
 		if s != nil && s.journal != nil {
 			defer s.journal.Close()
 			if e.Err != nil && s.journal.NearArchiveLimit() {
-				fmt.Fprintln(e.Err, "git-ez: warning: audit reached 80% of an export limit (256 MiB or 10000 files); export may fail")
+				terminal.AuditWarning(e.Err, "audit reached 80% of an export limit (256 MiB or 10000 files); export may fail")
 			}
 			if finishErr := s.finishOutcome(&result, err); finishErr != nil {
 				err = errors.Join(err, finishErr)

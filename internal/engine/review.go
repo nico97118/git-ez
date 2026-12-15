@@ -17,6 +17,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/pager"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
@@ -220,7 +221,7 @@ func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) 
 	if e != nil {
 		return revisionProposal{}, e
 	}
-	s.engine.Report.Detail("git-ez: Validating proposal...")
+	s.engine.Report.Detail(terminal.Validating)
 	if edited == nil {
 		if e = s.validateDecision(decision); e != nil {
 			return revisionProposal{}, e
@@ -316,7 +317,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 		}
 	}
 	if retry {
-		s.engine.Report.DiagnosticStyle(termstyle.Warning, "git-ez: Check failed · Revising proposal")
+		s.engine.Report.Warning(terminal.Revising)
 		record.Decide("automatic_retry")
 		if m := journal.ExecutionFrom(s.ctx); m != nil {
 			m.Summary.Resolution.AutomaticRetries++

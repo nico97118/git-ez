@@ -35,7 +35,7 @@ const (
 
 // Interaction presents decisions while the engine owns their effects.
 type Interaction interface {
-	ReviewAnalysis(context.Context, io.Writer, *resolver.Analysis, termstyle.Color, func(string) string) (AnalysisDecision, string, error)
+	ReviewAnalysis(context.Context, io.Writer, *resolver.Analysis, func(string) string) (AnalysisDecision, string, error)
 	RequestArbitration(context.Context, io.Writer, resolver.ArbitrationRequest, func(string) string) (resolver.ArbitrationResponse, error)
 	ReviewProposal(context.Context, io.Writer, Proposal) (ProposalDecision, string, error)
 }
@@ -69,8 +69,8 @@ func RichAvailable(mode options.UIMode, in io.Reader, out io.Writer) bool {
 	return mode == options.UIRich && termstyle.IsTTY(in) && termstyle.Capable(out)
 }
 
-func (i interaction) ReviewAnalysis(ctx context.Context, out io.Writer, analysis *resolver.Analysis, color termstyle.Color, display func(string) string) (AnalysisDecision, string, error) {
-	action, guidance, err := PromptAnalysis(ctx, i.input, out, analysis, color, display)
+func (i interaction) ReviewAnalysis(ctx context.Context, out io.Writer, analysis *resolver.Analysis, display func(string) string) (AnalysisDecision, string, error) {
+	action, guidance, err := PromptAnalysis(ctx, i.input, out, analysis, termstyle.For(out), display)
 	if errors.Is(err, errPromptAborted) {
 		return AnalysisStop, "", nil
 	}

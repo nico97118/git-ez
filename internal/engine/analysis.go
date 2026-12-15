@@ -4,7 +4,6 @@ package engine
 
 import (
 	"errors"
-	"fmt"
 	"io"
 	"time"
 
@@ -13,7 +12,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
-	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop, stopID string, round int, position *position, verify func() error, arbitrate func(int, resolver.ArbitrationRequest) error) (_ *resolver.Guidance, err error) {
@@ -21,29 +19,20 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 	if out == nil {
 		out = io.Discard
 	}
-	color := termstyle.For(out)
 	display := func(value string) string { return review.SafeText(string(s.journal.Redact([]byte(value)))) }
-
+	var progress, oid string
 	if position != nil {
-
-		if _, err = fmt.Fprintf(out, "Rebasing commit %s — %.7s\n\n", s.rebaseProgress(position), position.OID); err != nil {
-			return nil, err
-		}
+		progress, oid = s.rebaseProgress(position), position.OID
 	}
-	if _, err = fmt.Fprintln(out, color.Text(termstyle.Warning, "Conflict detected — "+terminal.Count(len(stop.Conflicts), "file"))); err != nil {
+	if err := terminal.AnalysisHeader(out, progress, oid, stop.Conflicts, display); err != nil {
 		return nil, err
-	}
-	for _, conflict := range stop.Conflicts {
-		if _, err = fmt.Fprintln(out, "  "+display(conflict.Path)); err != nil {
-			return nil, err
-		}
 	}
 	for attempt := 1; ; attempt++ {
 		if err := verify(); err != nil {
 			return nil, err
 		}
 		start := time.Now()
-		done := s.engine.Report.Begin(s.ctx, "Preparing conflict analysis")
+		done := s.engine.Report.Begin(s.ctx, terminal.Analyzing)
 		current := stop
 		current.Retain = s.retainEvidence(stopID, round, attempt, nil)
 		analysis, analysisErr := analyzer.Analyze(s.ctx, current)
@@ -60,7 +49,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		if analysisErr == nil {
 			result = &analysis
 		}
-		action, guidance, inputErr := s.interaction.ReviewAnalysis(s.ctx, out, result, color, display)
+		action, guidance, inputErr := s.interaction.ReviewAnalysis(s.ctx, out, result, display)
 		if action == review.AnalysisArbitrate {
 			inputErr = arbitrate(attempt, *result.Arbitration)
 		}

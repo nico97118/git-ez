@@ -75,9 +75,13 @@ func (r *Reporter) Highlight(style termstyle.Style, format string, args ...any) 
 	if r == nil || r.level == Quiet {
 		return
 	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.line(style, fmt.Sprintf(format, args...))
+	r.DiagnosticStyle(style, format, args...)
+}
+func (r *Reporter) Success(format string, args ...any) {
+	r.Highlight(termstyle.Success, format, args...)
+}
+func (r *Reporter) Warning(format string, args ...any) {
+	r.DiagnosticStyle(termstyle.Warning, format, args...)
 }
 func (r *Reporter) Detail(format string, args ...any) {
 	if r == nil || r.level != Verbose {

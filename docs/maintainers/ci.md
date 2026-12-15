@@ -33,7 +33,7 @@ keep their existing names so GitHub can record them as skipped.
 
 Go sources, toolchain files, scripts, workflows, the installed manual, audit
 fixtures and unrecognized paths select full CI. Deleting a packaged document or
-a website entry file also selects full CI. Classification uses the PR's
+a website entry file also selects full CI. Documentation classification uses the PR's
 three-dot diff with rename detection disabled. It runs the classifier from the
 PR base commit, so a change to the classifier is itself reviewed with full CI.
 If classification is unavailable, CI uses the full path. Manual dispatch,
@@ -116,6 +116,11 @@ requires `man` plus its formatter. Missing prerequisites must fail qualification
 See [CONTRIBUTING](../../CONTRIBUTING.md). No tracked development hooks are added.
 
 ## Release gates and hosted validation
+
+A PR from this repository's `release-please--branches--main` branch gets
+lightweight checks only when the merge changes exactly `CHANGELOG.md` and
+`cmd/git-ez/release-version.json` as regular files. CI checks the proposal
+and documentation. Other branches and forks changing the manifest get full CI.
 
 Manual CI dispatch runs the same native checks as full PR CI. Release engineering
 calls this reusable workflow with the exact packaged commit and

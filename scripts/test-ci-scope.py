@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 git-ez contributors
 # SPDX-License-Identifier: GPL-3.0-only
 
-"""Regression checks for the documentation-only CI classification."""
+"""Regression checks for the lightweight PR checks."""
 
 from pathlib import Path
 import subprocess
@@ -23,6 +23,8 @@ class ScopeTests(unittest.TestCase):
         self.write("docs/index.html", "old")
         self.write("docs/assets/terminal-player.js", "old")
         self.write("docs/usage.md", "old")
+        self.write("CHANGELOG.md", "old")
+        self.write("cmd/git-ez/release-version.json", "old")
         self.base = self.commit()
 
     def git(self, *args):
@@ -44,12 +46,27 @@ class ScopeTests(unittest.TestCase):
             return self.git("commit-tree", tree, "-p", self.base, "-m", "change")
         return self.git("commit-tree", tree, "-m", "base")
 
-    def scope(self, head):
+    def scope(self, head, release=False):
         result = subprocess.check_output(
-            [sys.executable, CLASSIFIER, self.base, head], cwd=self.root, text=True,
+            [sys.executable, CLASSIFIER, self.base, head, str(release).lower()], cwd=self.root, text=True,
         ).strip()
         self.assertIn(result, {"false", "true"})
         return result
+
+    def test_release_requires_exactly_two_modified_regular_files(self):
+        self.write("CHANGELOG.md")
+        self.assertEqual(self.scope(self.commit(), release=True), "false")
+        self.write("cmd/git-ez/release-version.json")
+        head = self.commit()
+        self.assertEqual(self.scope(head), "false")
+        self.assertEqual(self.scope(head, release=True), "true")
+        self.write("docs/usage.md")
+        self.assertEqual(self.scope(self.commit(), release=True), "false")
+        self.write("docs/usage.md", "old")
+        manifest = self.root / "cmd/git-ez/release-version.json"
+        manifest.unlink()
+        manifest.symlink_to("../../README.md")
+        self.assertEqual(self.scope(self.commit(), release=True), "false")
 
     def test_only_prose_and_site_changes_use_light_checks(self):
         for name in ("README.md", "docs/index.html", "docs/assets/terminal-player.js", "docs/maintainers/new guide.md"):

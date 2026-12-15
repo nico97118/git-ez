@@ -6,13 +6,10 @@ Retain LICENSE, NOTICE and all third-party terms.
 
 Normal builds and tests must be autonomous.
 
-Maintain `CHANGELOG.md` in English. Every functional change must include a concise
-entry under `Unreleased` in the same commit: features, behavior changes, bug fixes,
-compatibility changes, configuration/default changes and provider changes. Describe
-the user-visible effect, not the implementation or a list of commits. Group entries
-under Added, Changed, Deprecated, Removed, Fixed or Security; omit empty categories.
-Pure refactoring, test-only changes and documentation-only edits need no entry
-unless they change documented behavior or compatibility guarantees.
+Release Please generates `CHANGELOG.md` from landed Conventional Commits.
+Write concise English subjects that explain the effect on users. Describe
+incompatible changes and migration steps in a `BREAKING CHANGE:` footer.
+Leave changelog and manifest updates to the release PR.
 
 When a change affects installation, configuration, commands, platform support
 or documentation links shown on the website, check `docs/index.html` and update
@@ -28,11 +25,9 @@ Use SemVer for release versions and prefix release tags with `v`, for example
 `v0.1.0` or `v0.1.0-rc.1`. See [release engineering](docs/maintainers/release-engineering.md)
 for prerelease policy and release approval.
 
-When preparing a release, move the applicable `Unreleased` entries into a section
-for the exact release version and publication date (YYYY-MM-DD), leave a fresh
-`Unreleased` section and update comparison/release links. Use that versioned section
-as the basis for the English GitHub release notes, retaining required source and
-license information. Preserve released history except for factual corrections.
+Review the generated comparison link and notes before merging a release.
+Keep released history intact and retain required source and license information
+in the GitHub release notes.
 
 Keep native Git orchestration in the engine and Genkit in the agent adapter.
 The resolver investigates/proposes edits; the engine owns admission, immutable

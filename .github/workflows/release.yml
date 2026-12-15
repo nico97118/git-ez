@@ -1,71 +1,43 @@
 name: Release engineering
 on:
   workflow_call:
+    inputs:
+      release_id:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+      revision:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       revision:
-        description: Full source commit SHA (defaults to the selected workflow commit)
+        description: Optional full commit SHA for read-only qualification
         type: string
-      stage:
-        description: Resume staging a merged, CI-qualified Release Please PR
-        type: boolean
-        default: false
 permissions:
   contents: read
 env:
   GOTOOLCHAIN: local
   GOTELEMETRY: 'off'
 jobs:
-  plan:
-    name: Verify release source and eligibility
-    if: >-
-      (github.event_name == 'workflow_dispatch' && (!inputs.stage || github.ref == 'refs/heads/main')) ||
-      (github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.RELEASE_STAGING_ENABLED == 'true')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    permissions:
-      contents: read
-      actions: read
-      pull-requests: read
-    outputs:
-      revision: ${{ steps.candidate.outputs.revision }}
-      tag: ${{ steps.candidate.outputs.tag }}
-      pr: ${{ steps.candidate.outputs.pr }}
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - id: candidate
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REVISION: ${{ inputs.revision || github.sha }}
-          STAGE: ${{ github.event_name == 'push' || inputs.stage }}
-        run: |
-          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
-          if [[ "$STAGE" == true ]]; then
-            candidate=$(python3 scripts/release_candidate.py --sha "$REVISION")
-            if [[ -z "$candidate" ]]; then
-              echo 'No eligible Release Please PR for this commit.'
-              exit 1
-            fi
-            printf '%s\n' "$candidate" >> "$GITHUB_OUTPUT"
-          fi
-          echo "revision=$REVISION" >> "$GITHUB_OUTPUT"
-          echo "Qualifying commit $REVISION" >> "$GITHUB_STEP_SUMMARY"
-
   build:
     name: Build and verify release archives
-    needs: plan
-    if: needs.plan.outputs.revision != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 50
     outputs:
       commit: ${{ steps.source.outputs.commit }}
     steps:
+      - name: Require an exact source commit
+        env:
+          REVISION: ${{ inputs.revision }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && -z "$REVISION" ]]; then exit 0; fi
+          [[ "$REVISION" =~ ^[0-9a-f]{40}$ ]]
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ needs.plan.outputs.revision }}
+          ref: ${{ inputs.revision || github.sha }}
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
@@ -82,7 +54,7 @@ jobs:
       - name: Package selected commit
         env:
           SOURCE_COMMIT: ${{ steps.source.outputs.commit }}
-          CANDIDATE_TAG: ${{ needs.plan.outputs.tag }}
+          CANDIDATE_TAG: ${{ inputs.tag }}
         run: |
           args=(--revision "$SOURCE_COMMIT" --output dist)
           if [[ -n "$CANDIDATE_TAG" ]]; then args+=(--candidate-tag "$CANDIDATE_TAG"); fi
@@ -270,60 +242,24 @@ jobs:
           if-no-files-found: error
           retention-days: 30
   qualification:
-    name: Complete native release qualification
-    needs: plan
-    if: needs.plan.outputs.revision != ''
+    name: Native release qualification
     uses: ./.github/workflows/ci.yml
     with:
-      include_macos_arm: true
-      revision: ${{ needs.plan.outputs.revision }}
-  stage:
-    name: Create the tag and verified draft
-    if: needs.plan.outputs.tag != '' && vars.RELEASE_STAGING_ENABLED == 'true'
-    needs: [plan, build, qualification, assets]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    concurrency:
-      group: stage-${{ needs.plan.outputs.tag }}
-      cancel-in-progress: false
-    environment: release-staging
-    permissions:
-      contents: write
-      issues: write
-      pull-requests: write
-    steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
-        with:
-          name: release-assets
-          path: dist
-      - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
-      - name: Create or complete the verified draft
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
-          SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
-          RELEASE_PR: ${{ needs.plan.outputs.pr }}
-        run: |
-          bash scripts/stage-release.sh draft
-          echo "Verified draft for $RELEASE_TAG at $SOURCE_COMMIT." >> "$GITHUB_STEP_SUMMARY"
-      - name: Explain manual publication
-        if: vars.RELEASE_PUBLICATION_ENABLED != 'true'
-        run: echo "Automatic publication is disabled. Review the draft in GitHub Releases." >> "$GITHUB_STEP_SUMMARY"
-
+      revision: ${{ inputs.revision || github.sha }}
   publish:
-    name: Publish the verified draft
-    if: vars.RELEASE_PUBLICATION_ENABLED == 'true'
-    needs: [plan, build, stage]
+    name: Prepare and verify the GitHub release
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      inputs.tag != '' && (vars.RELEASE_MODE == 'draft' || vars.RELEASE_MODE == 'automatic')
+    needs: [build, qualification, assets]
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     concurrency:
-      group: publish-${{ needs.plan.outputs.tag }}
+      group: release-${{ inputs.tag }}
       cancel-in-progress: false
     environment: release
+    outputs:
+      published: ${{ steps.release.outputs.published }}
     permissions:
       contents: write
     steps:
@@ -336,29 +272,35 @@ jobs:
           name: release-assets
           path: dist
       - run: sudo apt-get update && sudo apt-get install -y libarchive-tools
-      - name: Publish the verified draft
+      - name: Upload missing assets and verify GitHub digests
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ needs.plan.outputs.tag }}
+          RELEASE_MODE: ${{ vars.RELEASE_MODE }}
+          RELEASE_TAG: ${{ inputs.tag }}
           SOURCE_COMMIT: ${{ needs.build.outputs.commit }}
-        run: bash scripts/stage-release.sh publish
+          RELEASE_ID: ${{ inputs.release_id }}
+        run: |
+          bash scripts/stage-release.sh "$RELEASE_MODE"
+          if [[ "$RELEASE_MODE" == automatic ]]; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Verified $RELEASE_TAG at $SOURCE_COMMIT ($RELEASE_MODE)." >> "$GITHUB_STEP_SUMMARY"
 
   # Publications made with GITHUB_TOKEN do not trigger release events in other workflows.
   refresh-release-pr:
     name: Refresh Release Please after publication
-    needs: [plan, publish]
-    if: vars.RELEASE_PLEASE_ENABLED == 'true' && needs.plan.outputs.tag != ''
+    needs: publish
+    if: needs.publish.outputs.published == 'true' && vars.RELEASE_PLEASE_ENABLED == 'true'
     permissions:
       contents: write
       issues: write
       pull-requests: write
     uses: ./.github/workflows/release-please.yml
-    with:
-      published_tag: ${{ needs.plan.outputs.tag }}
 
   homebrew:
-    if: needs.plan.outputs.tag != '' && !contains(needs.plan.outputs.tag, '-') && vars.HOMEBREW_ENABLED == 'true'
-    needs: [plan, publish]
+    if: needs.publish.outputs.published == 'true' && !contains(inputs.tag, '-') && vars.HOMEBREW_ENABLED == 'true'
+    needs: publish
     uses: ./.github/workflows/homebrew.yml
     with:
-      tag: ${{ needs.plan.outputs.tag }}
+      tag: ${{ inputs.tag }}

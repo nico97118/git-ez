@@ -1,26 +1,45 @@
-name: Release Please
+name: Release preparation
 on:
-  push:
-    branches: [main]
   release:
     types: [published]
   workflow_call:
     inputs:
-      published_tag:
-        type: string
-        required: true
+      create_draft:
+        description: Let Release Please process merged release PRs on a main push
+        type: boolean
+        default: false
+    outputs:
+      release_created:
+        value: ${{ jobs.prepare.outputs.release_created }}
+      release_id:
+        value: ${{ jobs.prepare.outputs.release_id }}
+      sha:
+        value: ${{ jobs.prepare.outputs.sha }}
+      tag:
+        value: ${{ jobs.prepare.outputs.tag }}
   workflow_dispatch:
+    inputs:
+      version:
+        description: Version for the selected branch (e.g. 1.0.0 or 0.4.0-beta.1). Leave blank to refresh its release PR.
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
-  group: release-please-main
+  group: release-please-${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
   cancel-in-progress: false
 jobs:
   prepare:
-    name: Prepare the next release PR
+    name: Prepare a proposal or a draft
     if: >-
-      vars.RELEASE_PLEASE_ENABLED == 'true' &&
-      (github.ref == 'refs/heads/main' || (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v')))
+      (github.ref_type == 'branch' && !inputs.version) ||
+      (github.event_name == 'release' && startsWith(github.event.release.tag_name, 'v') &&
+       vars.RELEASE_PLEASE_ENABLED == 'true')
+    outputs:
+      release_created: ${{ steps.draft.outputs.release_created }}
+      release_id: ${{ steps.draft.outputs.id }}
+      sha: ${{ steps.draft.outputs.sha }}
+      tag: ${{ steps.draft.outputs.tag_name }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -28,27 +47,65 @@ jobs:
       pull-requests: write
       issues: write
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          # A release event points to a tag. Always read policy and notes from main.
-          ref: refs/heads/main
-          persist-credentials: false
-      - name: Check the published release baseline
-        id: policy
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PUBLISHED_TAG: ${{ github.event.release.tag_name || inputs.published_tag }}
-        run: |
-          python3 scripts/release_candidate.py --check-baseline="$PUBLISHED_TAG" >> "$GITHUB_OUTPUT"
-      - name: Create or refresh the release PR
-        if: steps.policy.outputs.ready == 'true'
-        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+      - name: Create a draft from a merged release PR
+        id: draft
+        if: github.ref == 'refs/heads/main' && inputs.create_draft
+        uses: &release_please googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
           target-branch: main
           manifest-file: cmd/git-ez/release-version.json
+          skip-github-pull-request: true
+      # Without a tag, the release commit alone could immediately propose itself again.
+      - name: Refresh the release PR
+        if: vars.RELEASE_PLEASE_ENABLED == 'true' && steps.draft.outputs.release_created != 'true'
+        uses: *release_please
+        with:
+          target-branch: ${{ github.event_name == 'workflow_dispatch' && github.ref_name || 'main' }}
+          manifest-file: cmd/git-ez/release-version.json
           skip-github-release: true
-      - name: Move the curated entries into the release section
-        if: steps.policy.outputs.ready == 'true'
+
+  promote:
+    name: Request a version through a separate PR
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && inputs.version != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      TARGET: ${{ inputs.version }}
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ github.ref }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate the requested version against the selected branch
+        run: |
+          if [[ "$(git rev-parse HEAD)" != "$GITHUB_SHA" ]]; then
+            echo "The selected branch has advanced. Run the request again." >&2
+            exit 1
+          fi
+          python3 - <<'PYTHON'
+          import os
+          from pathlib import Path
+          from scripts.packaging.version import MANIFEST, manifest_version, parse
+
+          if parse(os.environ["TARGET"]) <= parse(manifest_version(Path(MANIFEST).read_text())):
+              raise SystemExit("Request a version newer than the selected branch's version")
+          PYTHON
+          if git show-ref --verify --quiet "refs/tags/v$TARGET"; then
+            echo "Tag v$TARGET already exists." >&2
+            exit 1
+          fi
+      - name: Propose a Release-As footer
         env:
           GH_TOKEN: ${{ github.token }}
-        run: python3 scripts/release_candidate.py --update-release-pr
+        run: |
+          branch="release-request/$TARGET-$GITHUB_RUN_ID"
+          title="chore(release): request $TARGET"
+          trailer="Release-As: $TARGET"
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit --allow-empty -m "$title" -m "$trailer"
+          git -c 'credential.helper=!gh auth git-credential' push origin "HEAD:refs/heads/$branch"
+          gh pr create --base "$GITHUB_REF_NAME" --head "$branch" --title "$title" --body "$trailer" >> "$GITHUB_STEP_SUMMARY"

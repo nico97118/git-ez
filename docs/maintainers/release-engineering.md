@@ -65,191 +65,146 @@ for as long as needed to satisfy that provision, including after binary mirrorin
 No time-limited written source offer or automatically generated GitHub source archive
 is substituted for the complete archive. See [GPL section 6](https://www.gnu.org/licenses/gpl-3.0.html#section6).
 
-## CI choices and boundaries
-
-`ci.yml` runs deterministic formatting, vet, module verification/tidy, unit and
-integration tests, scripted native-provider fixtures, race detection where supported,
-and installed CLI review/audit/signal/path tests. Complete normal/race suites run
-on each configured native platform, with Go's package-level parallelism.
-Native CI uses Linux amd64/arm64 and FreeBSD amd64. Releases also use Apple silicon. Separate quality
-and dependency jobs run pinned actionlint and govulncheck;
-a build job exposes all six targets as named steps. See the
-[CI organization](ci.md). Dependency caching is an acceleration only;
-`go.sum` verification remains required. Real-model inference is never a CI step.
-
-FreeBSD options considered: Cirrus CI introduces another hosted service/account;
-a self-hosted runner requires maintenance and is unsuitable for untrusted PRs;
-a QEMU FreeBSD VM on a hosted Linux runner provides a native FreeBSD kernel without
-new paid infrastructure. The pinned MIT-licensed `vmactions/freebsd-vm` action is
-selected, with non-root tests and copyback disabled in ordinary CI. Release packaging enables copyback to
-retain newly generated pkg files and qualification evidence. Its VM image and pkg repository
-are not content-addressed here: OS/package supply-chain inputs remain mutable.
-A version guard fails if installed Git is below 2.38 or Go cannot build the module.
-This is qualification, not a hermetic build claim. Ordinary CI uses amd64;
-release packaging uses amd64 and aarch64 VMs for both 14.4 and 15.1. Race detection is unavailable there.
-Runner labels/platforms must be reviewed when GitHub retires images.
-See [runner inventory](https://github.com/actions/runner-images) and
-[FreeBSD action](https://github.com/vmactions/freebsd-vm).
-
 ## From Release Please to publication
 
-All actions are pinned by commit SHA. PR and qualification builds use read-only
-tokens and do not receive release credentials. Release qualification uses the
-exact landed source commit, without restoring PR Go caches. The release workflow
-takes artifacts only from its own build and qualification jobs.
+See [CI triggers](ci.md#workflow-triggers) for when each workflow runs and
+[release policy](release-policy.md) for channel rules.
 
-1. Use Conventional Commit PR titles and squash by default. Rebase is also
-   supported. Preserve `BREAKING CHANGE:` and `Release-As:` in the landed
-   commit message when applicable. Release Please uses SemVer and creates only
-   the release PR. The bootstrap is `v0.1.0-alpha.2`. New series start at
-   `alpha.1` automatically. See the [versioning matrix](#versioning-matrix)
-   for automatic increments and [Promote release](#promoting-a-release)
-   for channel changes.
-2. Review the manifest and curated changelog in the bot's release PR.
-   Release Please proposes the version. The same workflow moves the existing
-   Keep a Changelog entries from `Unreleased` into that version's section and
-   updates the links. It preserves the editorial text and the released history.
-   For a manual repair, run
-   `python3 scripts/release_candidate.py --prepare-changelog YYYY-MM-DD`
-   on the release branch before merging. The release PR contains only the
-   version manifest `cmd/git-ez/release-version.json` and `CHANGELOG.md`.
-   Both staging and recovery require this manifest at the selected SHA and
-   reject a tree that also contains the obsolete root manifest.
-3. Merge the PR. With staging enabled, **Main CI** looks up the merged bot PR
-   after the Linux smoke test. A match calls **Release engineering** in the
-   same run. It rechecks the exact merge SHA, bot identity, labels, file list,
-   manifest and changelog. The successful `Landed commit smoke` job for a push
-   of this SHA to `main` is the prerequisite. Keep that job name in sync with
-   `scripts/release_candidate.py`. Waiting for the entire caller would deadlock.
-4. Packaging and native qualification run in parallel, including macOS ARM
-   tests and archive checks. Intel macOS uses compilation and static checks.
-   When both paths succeed, the `stage` job uses `release-staging` to create the tag and fill
-   the draft. It verifies the tag target, compares existing assets before
-   uploading missing files and verifies the downloaded checksum inventory.
-5. Review the draft, its target, release notes, assets and prerelease flag.
-   With `RELEASE_PUBLICATION_ENABLED` unset or false, publish the reviewed
-   draft manually in GitHub Releases. This path needs no `release` deployment
-   and does not trigger the automatic Homebrew update. With publication enabled,
-   the `publish` job uses the `release` environment to reverify and publish
-   that draft. Prereleases stay outside the stable Homebrew path.
-   If publication moves to another date, correct the changelog date on `main`.
+1. Review the [release checklist](release-policy.md#development-on-main).
+   CI checks the two changed files, manifest format and latest changelog entry.
+   Release Please can overwrite manual edits. Merge the proposal in one commit.
+2. After **Main CI** passes, Release Please creates a draft with the PR
+   notes and applies `autorelease: tagged`. This label records draft creation.
+   GitHub creates the remote Git tag only on publication. Subsequent pushes
+   can already open or update the next proposal.
+3. **Release engineering** uses the draft ID, tag and SHA from Release Please.
+   The build checks the tag against the manifest at that SHA.
+   Packaging and [full native qualification](ci.md#release-gates-and-hosted-validation)
+   run in parallel on the landed commit with read-only tokens and no PR build cache.
+4. Only then can the job in the `release` environment upload the qualified
+   files to that ID. It checks the source on `main`, validates the draft and
+   compares its notes with the committed changelog. It adds the GPL source
+   notice once and compares every file, including
+   `SHA256SUMS`, with GitHub's SHA-256 digests before publication.
+
+### Proposals during qualification
+
+A PR opened before the previous tag exists is provisional. Release Please
+can include changes or a `Release-As` footer from the pending draft. Wait for
+the published tag and post-publication refresh before merging. Review the
+updated notes even if the PR checks pass.
+For example, after tagging `v0.3.0`, a lone fix can change a provisional
+`0.4.0` proposal to `0.3.1`. If no releasable commits remain, Release Please
+can leave an obsolete PR open. Close it instead of merging or rerunning
+its old checks. The next releasable change can start a fresh PR.
 
 ### Versioning matrix
 
-Release Please considers the commits that landed on `main` since the last
-release. With squash merges, the final squash message determines the type.
-The bot groups changes into one proposal and uses the highest applicable
-increment. For example, two fixes and a feature after `0.2.0` produce a
-single proposal for `0.3.0-alpha.1`.
+Release Please makes one proposal from commits since the published tag.
 
-| Current version | Patch (`fix`, `perf`, `revert`) | Feature (`feat`) | Breaking change (`!` or `BREAKING CHANGE:`) |
+| Published | Fix, perf or revert | Feature | Breaking change |
 |---|---|---|---|
-| `0.2.0` | `0.2.1-alpha.1` | `0.3.0-alpha.1` | `0.3.0-alpha.1` |
+| `0.2.0` | `0.2.1` | `0.3.0` | `0.3.0` |
 | `0.2.0-alpha.1` | `0.2.0-alpha.2` | `0.2.0-alpha.2` | `0.2.0-alpha.2` |
-| `0.2.0-beta.1` | `0.2.0-beta.2` | `0.2.0-beta.2` | `0.2.0-beta.2` |
-| `0.2.0-rc.2` | `0.2.0-rc.3` | `0.2.0-rc.3` | `0.2.0-rc.3` |
-| `0.2.1-alpha.1` | `0.2.1-alpha.2` | `0.3.0-alpha.1` | `0.3.0-alpha.1` |
-| `1.2.0` | `1.2.1-alpha.1` | `1.3.0-alpha.1` | `2.0.0-alpha.1` |
+| `1.0.0-beta.1` | `1.0.0-beta.2` | `1.0.0-beta.2` | `1.0.0-beta.2` |
+| `1.2.0` | `1.2.1` | `1.3.0` | `2.0.0` |
+| `1.3.0-beta.2` | `1.3.0-beta.3` | `1.3.0-beta.3` | `2.0.0-beta.2` |
+| `1.2.1-rc.1` | `1.2.1-rc.2` | `1.3.0-rc.1` | `2.0.0-rc.1` |
 
-These examples use Release Please 17.6.0 with the repository's
-[configuration](../../release-please-config.json). The prerelease strategy
-uses the configured suffix verbatim after a stable version. The numeric
-suffix in `alpha.1` is required by native packaging and manual promotion.
-Before 1.0, breaking changes request a minor increment. During a prerelease
-with a nonzero patch number, a feature can move the proposal to a new minor
-series, as shown above. Check the proposed version before merging.
-
+The [single Release Please configuration](../../release-please-config.json)
+uses `versioning: prerelease` without a default `prerelease-type`. This keeps
+stable versions stable and increments an active prerelease. Release Please
+marks all 0.x drafts as prereleases on GitHub. Staging clears that flag for
+unsuffixed tags before manual or automatic publication. Release Please
+17.6.0 can carry the channel and counter into a new series, as shown above.
 Ordinary `docs`, `ci`, `refactor`, `build`, `test` and `chore` commits alone
-do not trigger a release. Scope alone does not change this rule. For example,
-`fix(deps)` triggers a patch and `chore(deps)` normally does not. A breaking
-change marker can make an otherwise ignored commit eligible. A landed
-`Release-As:` footer overrides automatic version selection. Use the manual
-workflow below for routine channel changes.
+do not trigger a proposal. A breaking change or an explicit version can.
+
+For the [first major](release-policy.md#development-on-main), include a
+footer such as `Release-As: 1.0.0` or `Release-As: 1.0.0-beta.1` after a
+blank line in the landed commit.
 
 ### Promoting a release
 
-In **Actions → Promote release → Run workflow**, select `main` and choose the
-next channel. The workflow reads the published version from the manifest.
-It needs no empty commit, version input or `Release-As:` footer.
+In **Actions → Release preparation → Run workflow**, choose the target
+branch under **Use workflow from**. That branch must contain this workflow.
+Leave `version` blank to refresh the release PR. To request a specific
+version, enter it without the `v` tag prefix. No pending PR is required.
 
-| Published version | Select | Proposed version |
+Use `MAJOR.MINOR.PATCH`, optionally followed by `-alpha.N`, `-beta.N` or
+`-rc.N` with a positive counter. git-ez accepts this subset of SemVer
+without leading zeros or build metadata. The version must be newer than
+the version on the selected branch. Tags are shared across branches, so
+the requested tag must be unused.
+
+1. Merge the `release-request/…` PR, preserving its `Release-As` trailer.
+   Its empty commit lets you promote an unchanged beta. You can also put
+   the trailer in an ordinary PR.
+2. On `main`, Release Please refreshes the release PR automatically. On
+   another branch, run the workflow again on that branch with `version`
+   blank. Review the release PR before merging. Only `main` starts
+   automatic qualification and publication.
+
+For example, request a patch on an existing maintenance branch and then
+refresh the proposal after the request PR has merged.
+
+```sh
+gh workflow run release-please.yml --ref release/1.2 -f version=1.2.4
+# After merging the request into release/1.2
+gh workflow run release-please.yml --ref release/1.2
+```
+
+| Published | Enter in `version` | Result |
 |---|---|---|
-| `0.2.0-alpha.12` | `beta` | `0.2.0-beta.1` |
-| `0.2.0-beta.3` | `rc` | `0.2.0-rc.1` |
-| `0.2.0-rc.2` | `stable` | `0.2.0` |
+| `0.3.0` | `0.4.0-beta.1` | Start a beta for the next minor |
+| `0.4.0-beta.1` | `0.4.0` | Promote the beta to stable |
+| `0.4.0` | `1.0.0-rc.1` | Start the first major explicitly |
+| `1.0.0-rc.1` | `1.0.0-rc.2` | Qualify changes since the first RC |
 
-Only adjacent transitions in the same version series are allowed. The source
-tag must be on main and the target tag must be unused. Beta and RC include
-the current changes on main. Stable requires the published RC tree to match
-main except for `CHANGELOG.md` and `cmd/git-ez/release-version.json`. This
-includes CI and documentation files. If anything else changed, qualify another
-RC first. The PR check and release qualification repeat the comparison.
-
-Review the PR linked in the workflow summary. It contains one bot commit
-updating the manifest and dated changelog. When `Unreleased` is empty,
-the release notes link to the promoted version. Merging the PR starts the
-usual qualification and rebuilds artifacts with the selected version.
-The workflow itself never tags, merges or publishes.
-
-**Existing release PRs.** The workflow reuses the Release Please branch
-and replaces a generated increment such as `alpha.2` with the selected
-promotion. It checks the bot, pending label, generated file contents and
-expected branch SHA before replacing the branch head with a lease. An
-existing PR keeps its number and receives a new title and description.
-Review the new diff and checks again. Hand-edited release files, unrelated
-changes or a different pending series require maintainer review.
-
-**Recovery.** Release Please and promotions share a concurrency group.
-Automatic updates pause while the bot PR contains the promotion marker.
-If main advances, rerun the same selection to regenerate the proposal.
-To abandon it, close the PR and dispatch **Release Please** on main.
-If GitHub requests approval for checks on a bot PR, approve the runs
-after reviewing the changes.
+The last `Release-As` since publication pins the exact version even after
+breaking changes. Land a newer footer to change it. After publication,
+regular versioning resumes. Check [RC integrity](release-policy.md#development-on-main)
+before requesting stable.
 
 ### Activation and recovery
 
-Environment names alone do not enforce approvals. Configure required reviewers
-and restrict `release-staging` to `main` before automating draft creation.
-For automated publication, configure reviewers on `release` and allow `main`
-there too. A tags-only rule blocks this job because creating a tag does not
-change the workflow ref. The optional Homebrew tap PR also uses `release`.
-See [Homebrew setup](homebrew-tap.md) for manual tag dispatch.
+Allow GitHub Actions to create PRs. Keep default permissions read-only.
+Set `RELEASE_PLEASE_ENABLED=true` and run **Release preparation** on `main`.
+Approve checks on the bot PR if prompted. Require **Conventional PR title**
+alongside the existing checks. Use squash or rebase for linear history.
 
-Keep the existing required CI checks and add **Conventional PR title** after
-verifying it runs on Release Please PRs. Keep squash and rebase enabled and
-disable merge commits when configuring linear history.
+Allow `main` in the `release` environment and configure reviewers if needed.
+This protects the upload and automatic publication job. Maintainers with
+write access can publish an unfinished draft in the UI. Wait for successful
+qualification, the source notice and all verified assets before publishing.
+Set the repository variable `RELEASE_MODE` before merging the workflow
+change. It replaces `RELEASE_STAGING_ENABLED` and `RELEASE_PUBLICATION_ENABLED`.
 
-Allow GitHub Actions to create pull requests in the repository settings.
-Release Please uses the repository's `GITHUB_TOKEN` and creates the PR as
-`github-actions[bot]`. Keep default workflow permissions read-only. The bot job
-requests the write permissions it needs. Enable `RELEASE_PLEASE_ENABLED` and
-dispatch Release Please on `main`. Approve the required workflow runs on the bot
-PR if GitHub puts them in an approval-required state. Enable
-`RELEASE_STAGING_ENABLED` only after a nonpublishing qualification rehearsal and
-review of the environment settings. With staging disabled, a manual dispatch
-with `stage=true` rehearses candidate selection and qualification without
-creating a tag or draft. `RELEASE_PUBLICATION_ENABLED` enables the
-separate publication job. Verify the environment rules before enabling it.
-Release Please pauses while the version in the manifest has yet to be published.
-Publishing the current version resumes preparation without waiting for another
-push. A manual publication triggers `release.published`, including for prereleases.
-Automated publication uses `GITHUB_TOKEN`, which suppresses downstream release
-events, so the successful `publish` job is followed by a direct call to the
-same Release Please workflow. Homebrew runs independently for stable tags only.
+| Value | After a release PR lands on main |
+|---|---|
+| `disabled` or unset | Run Main CI without starting release engineering. |
+| `draft` | Create a draft, qualify and upload for manual publication. |
+| `automatic` | Create a draft, qualify, upload, verify and publish. |
 
-Both paths read the manifest from `main`, ignore unrelated tags and confirm
-publication through the releases API. Pushes and manual dispatches share the
-same concurrency group and publication check. If the refresh fails, dispatch
-**Release Please** on `main` to retry without republishing the release.
-A new PR requires releasable changes since the published version.
+Start with `draft` to check GitHub digests and approval rules. After manual
+stable publication, [dispatch Homebrew](homebrew-tap.md#enable-and-operate).
 
-For runner failures, rerun failed jobs in the same qualification run. For an
-incomplete draft, rerun staging in that same run to reuse the original build
-and its provenance. Release assets are retained for 30 days. A new
-`workflow_dispatch` with `stage=true` on `main` rechecks the merged PR and the successful
-smoke job and starts a fresh qualification. Use it when no draft assets need to be
-reused. If previously uploaded files differ from a fresh build, the workflow
-fails before uploading missing files. It does not replace assets or move tags.
+- **Qualification failed** — Leave the draft unpublished. Retry failed jobs
+  for a runner failure. For a software defect, review the fix and reconcile
+  the manifest and changelog before abandoning the draft. Never retarget it.
+- **Publication failed** — Use **Re-run failed jobs** to reuse the qualified
+  assets for up to 30 days. Wait for any missing GitHub digest. A retry
+  uploads only missing files and never moves a tag or replaces an asset.
+  Published releases are checked read-only.
+- **Artifacts expired** — Keep the draft unpublished. A manual qualification
+  at its exact SHA can rebuild the files for inspection. Recovery after the
+  retry window is manual. Verify the source, GPL notice and every digest
+  before publishing, or abandon the draft and reconcile the release files.
+- **Next PR missing** — Check for releasable commits since the latest
+  tag and confirm `RELEASE_PLEASE_ENABLED=true`. Manual publication triggers
+  `release.published`. Automated publication calls **Release preparation**
+  directly because `GITHUB_TOKEN` suppresses that event. Retry preparation
+  on `main` without republishing.
 
 For local native archive qualification, run
 `python3 scripts/check-package.py /tmp/git-ez-release --evidence /tmp/package-check.json`.
@@ -327,16 +282,12 @@ payload inspection on the release verifier (not on the installing user's host).
 Generation, static verification, manager installation and native execution are
 separate results. A generated workflow is not evidence of a successful hosted run.
 
-Release-only jobs add two Linux native package runners, four FreeBSD VMs, one macOS ARM
-archive/rebuild runner, and one lightweight consolidation job. Packaging uses no
-new product compilation. Native lifecycle tests use explicitly nonpublishable
-script fixtures for upgrade/downgrade/reinstall behavior, followed by execution of
-the actual distributed binary. Ordinary PRs add shell/Python/Ruby policy checks
-and installer fixtures; they do not generate native packages or start more VMs.
-CI wall time has not yet been measured on GitHub; VM startup, package downloads
-and cold offline rebuilds are expected to dominate the added release work.
-All existing draft-upload, remote verification, approval and publication controls
-remain in place. A failure in any package gate prevents final publication.
+FreeBSD packaging uses the pinned MIT-licensed
+[FreeBSD VM action](https://github.com/vmactions/freebsd-vm) on Linux.
+The VM image and pkg repository can change. Ordinary CI disables copyback.
+Release jobs copy back packages and qualification evidence. See
+[CI coverage](ci.md#jobs-and-meaningful-steps) and the
+[runner inventory](https://github.com/actions/runner-images).
 
 ## Homebrew handoff
 
@@ -345,65 +296,21 @@ The generated formula is a workflow artifact, separate from the release.
 
 ## Exact asset inventory
 
-Every format below belongs to the **same** release, together with Complete
-Corresponding Source. The formula is a post-publication workflow artifact destined
-for the tap, not a release asset. No already published alpha.1 asset is changed.
+Stable releases and prereleases each ship 20 files. Check `SHA256SUMS` for
+the exact filenames and [package policy](#package-policy-and-build-tools)
+for the native version formats.
 
-Stable `v0.1.0` (20 assets):
-
-```text
-git-ez_v0.1.0_linux_amd64.tar.gz
-git-ez_v0.1.0_linux_arm64.tar.gz
-git-ez_v0.1.0_darwin_amd64.tar.gz
-git-ez_v0.1.0_darwin_arm64.tar.gz
-git-ez_v0.1.0_freebsd_amd64.tar.gz
-git-ez_v0.1.0_freebsd_arm64.tar.gz
-git-ez_0.1.0_amd64.deb
-git-ez_0.1.0_arm64.deb
-git-ez-0.1.0-1.x86_64.rpm
-git-ez-0.1.0-1.aarch64.rpm
-git-ez-0.1.0-freebsd14-amd64.pkg
-git-ez-0.1.0-freebsd14-arm64.pkg
-git-ez-0.1.0-freebsd15-amd64.pkg
-git-ez-0.1.0-freebsd15-arm64.pkg
-git-ez_v0.1.0_source.tar.gz
-SHA256SUMS
-provenance.json
-dependencies.json
-sbom.cdx.json
-distribution-inventory.json
-```
-
-Prerelease `v0.1.0-alpha.2` (20 assets; no tap update):
-
-```text
-git-ez_v0.1.0-alpha.2_linux_amd64.tar.gz
-git-ez_v0.1.0-alpha.2_linux_arm64.tar.gz
-git-ez_v0.1.0-alpha.2_darwin_amd64.tar.gz
-git-ez_v0.1.0-alpha.2_darwin_arm64.tar.gz
-git-ez_v0.1.0-alpha.2_freebsd_amd64.tar.gz
-git-ez_v0.1.0-alpha.2_freebsd_arm64.tar.gz
-git-ez_0.1.0.alpha.2_amd64.deb
-git-ez_0.1.0.alpha.2_arm64.deb
-git-ez-0.1.0.alpha.2-1.x86_64.rpm
-git-ez-0.1.0.alpha.2-1.aarch64.rpm
-git-ez-0.1.0alpha2-freebsd14-amd64.pkg
-git-ez-0.1.0alpha2-freebsd14-arm64.pkg
-git-ez-0.1.0alpha2-freebsd15-amd64.pkg
-git-ez-0.1.0alpha2-freebsd15-arm64.pkg
-git-ez_v0.1.0-alpha.2_source.tar.gz
-SHA256SUMS
-provenance.json
-dependencies.json
-sbom.cdx.json
-distribution-inventory.json
-```
+| Files | Contents |
+|---|---|
+| 7 archives | Linux, macOS and FreeBSD for amd64 and arm64, plus Complete Corresponding Source |
+| 8 packages | Two DEBs, two RPMs and four FreeBSD packages across both supported ABIs |
+| 5 metadata files | `SHA256SUMS`, `provenance.json`, `dependencies.json`, `sbom.cdx.json`, `distribution-inventory.json` |
 
 ## Nonpublishing qualification from a work branch
 
-Select the workflow ref and pass its full source commit SHA. Leave `stage`
-unset or false. This path retains artifacts and qualification evidence without
-creating a tag, draft, or tap PR.
+Run **Release engineering** on the work branch. Optionally enter a full
+commit SHA in `revision`. Manual runs build and test without creating a
+tag, draft or tap PR.
 
 ```sh
 gh workflow run release.yml --repo nico97118/git-ez --ref WORK_BRANCH -f revision=FULL_SHA

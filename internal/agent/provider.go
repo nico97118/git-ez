@@ -7,7 +7,6 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -101,7 +100,7 @@ func (s *session) model(ctx context.Context) (*genkit.Genkit, ai.ModelRef, error
 		genkit.RegisterAction(g, action)
 		return g, ai.NewModelRef("git-ez/"+s.config.Model, chatConfig{RequestConfig: compat_oai.RequestConfig{Extra: s.config.RequestOptions}, MaxCompletionTokens: int64(s.config.ModelMaxOutputTokens)}), nil
 	}
-	tr.native, e = nativeOptions(s)
+	tr.native, e = nativeOptions(s.config, s.record)
 	if e != nil {
 		return nil, ai.ModelRef{}, e
 	}
@@ -111,18 +110,6 @@ func (s *session) model(ctx context.Context) (*genkit.Genkit, ai.ModelRef, error
 	cfg := ollama.GenerateContentConfig{NumCtx: &s.config.ModelContextTokens, NumPredict: &s.config.ModelMaxOutputTokens}
 	return g, ai.NewModelRef("ollama/"+s.config.Model, cfg), nil
 }
-func number(v any) (int, bool) {
-	switch n := v.(type) {
-	case int:
-		return n, true
-	case float64:
-		return int(n), float64(int(n)) == n
-	case json.Number:
-		x, e := n.Int64()
-		return int(x), e == nil
-	}
-	return 0, false
-}
 func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, error) {
 	s := t.s
 	r := original.Clone(original.Context())
@@ -130,45 +117,10 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 		return nil, s.abort(fail("Provider attempted a different endpoint"))
 	}
 	defer r.Body.Close()
-	decoder := json.NewDecoder(r.Body)
-	decoder.UseNumber()
-	var request map[string]any
-	if e := decoder.Decode(&request); e != nil {
-		return nil, s.abort(fail("Provider request encoding failed"))
-	}
-	messages, ok := request["messages"].([]any)
-	if !ok {
-		return nil, fail("Provider messages are required")
-	}
-	if s.config.Provider == "ollama" {
-		if e := restoreOllamaThinking(r.Context(), messages); e != nil {
-			return nil, s.abort(e)
-		}
-		var e error
-		messages, e = restoreOllamaTools(r.Context(), messages)
-		if e != nil {
-			return nil, s.abort(e)
-		}
-	}
-	if s.permanent != "" {
-		anchored := false
-		if len(messages) > 0 {
-			first, _ := messages[0].(map[string]any)
-			anchored = first["role"] == "system" && first["content"] == s.permanent
-		}
-		if !anchored {
-			messages = append([]any{map[string]any{"role": "system", "content": s.permanent}}, messages...)
-		}
-	}
-	request["messages"] = messages
-	if t.native != nil {
-		for k, v := range t.native {
-			request[k] = v
-		}
-	}
-	raw, e := json.Marshal(request)
+	protocol := providerProtocol{provider: s.config.Provider, mission: s.permanent, native: t.native}
+	request, raw, e := protocol.prepare(r.Context(), r.Body)
 	if e != nil {
-		return nil, fail("Cannot encode provider request")
+		return nil, s.abort(e)
 	}
 	s.mu.Lock()
 	if s.calls >= s.config.AgentMaxTurns {
@@ -241,51 +193,16 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 		_ = s.record("model_body_failure", map[string]any{"number": index, "received_bytes": len(data), "duration_seconds": time.Since(started).Seconds(), "reason": "response_too_large"})
 		return nil, s.abort(fail(fmt.Sprintf("Model response exceeds the %d MiB limit", maxModelResponseBytes>>20)))
 	}
-	var result any
-	decode := json.NewDecoder(bytes.NewReader(data))
-	decode.UseNumber()
-	if e = decode.Decode(&result); e != nil {
-		return nil, fail("Malformed provider response")
-	}
-	if e = s.record("model_http_response", map[string]any{"number": index, "duration_seconds": time.Since(started).Seconds(), "response": result}); e != nil {
+	reply, e := protocol.decode(data, request, index)
+	if e != nil {
 		return nil, e
 	}
-	if object, ok := result.(map[string]any); ok {
-		// Genkit synthesizes absent refs. The compatibility probe must still
-		// verify the provider's actual OpenAI wire identity, as Python did.
-		s.missingWireToolReference = false
-		if s.config.Provider == "openai" {
-			choices, _ := object["choices"].([]any)
-			for _, choice := range choices {
-				item, _ := choice.(map[string]any)
-				message, _ := item["message"].(map[string]any)
-				calls, _ := message["tool_calls"].([]any)
-				for _, call := range calls {
-					value, _ := call.(map[string]any)
-					ref, _ := value["id"].(string)
-					if ref == "" {
-						s.missingWireToolReference = true
-					}
-				}
-			}
-		}
-		inTokens, outTokens := 0, 0
-		reported := false
-		if usage, ok := object["usage"].(map[string]any); ok {
-			reported = true
-			inTokens, _ = number(usage["prompt_tokens"])
-			outTokens, _ = number(usage["completion_tokens"])
-		}
-		if t.native != nil {
-			_, reported = object["prompt_eval_count"]
-			inTokens, _ = number(object["prompt_eval_count"])
-			outTokens, _ = number(object["eval_count"])
-		}
-		candidates := 1
-		if n, ok := number(request["n"]); ok && n > 0 {
-			candidates = n
-		}
-		if e = s.record("resource_usage", map[string]any{"number": index, "reported": reported, "input_tokens": inTokens, "output_tokens": outTokens, "candidate_count": candidates}); e != nil {
+	if e = s.record("model_http_response", map[string]any{"number": index, "duration_seconds": time.Since(started).Seconds(), "response": reply.value}); e != nil {
+		return nil, e
+	}
+	if reply.usage != nil {
+		s.missingWireToolReference = reply.missingReference
+		if e = s.record("resource_usage", reply.usage); e != nil {
 			return nil, e
 		}
 	}
@@ -293,84 +210,6 @@ func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, e
 	response.ContentLength = int64(len(data))
 	return response, nil
 }
-func nativeOptions(s *session) (map[string]any, error) {
-	values := map[string]any{"num_ctx": s.config.ModelContextTokens, "num_predict": s.config.ModelMaxOutputTokens}
-	if nested, ok := s.config.RequestOptions["options"]; ok {
-		m, ok := nested.(map[string]any)
-		if !ok {
-			return nil, fail("Ollama request_options.options must be an object")
-		}
-		for k, v := range m {
-			values[k] = v
-		}
-	}
-	for k, v := range s.config.RequestOptions {
-		if k != "options" {
-			values[k] = v
-		}
-	}
-	if v, ok := values["think"]; ok {
-		values["reasoning"] = v
-		delete(values, "think")
-	}
-	generation := map[string]bool{}
-	for _, key := range strings.Fields("mirostat mirostat_eta mirostat_tau num_ctx num_gpu num_thread num_predict repeat_last_n repeat_penalty temperature seed stop tfs_z top_k top_p") {
-		generation[key] = true
-	}
-	opts := map[string]any{}
-	wire := map[string]any{}
-	for key, value := range values {
-		if !generation[key] && !localOption[key] && key != "reasoning" && key != "keep_alive" && key != "logprobs" && key != "top_logprobs" {
-			return nil, fail("Unsupported Ollama generation option: " + key)
-		}
-		normalized, e := nativeValue(key, value)
-		if e != nil {
-			return nil, e
-		}
-		value = normalized
-		if localOption[key] {
-			if e = s.record("provider_local_option", map[string]any{"name": key, "value": value}); e != nil {
-				return nil, e
-			}
-			continue
-		}
-		if value == nil {
-			continue
-		}
-		switch {
-		case generation[key]:
-			opts[key] = value
-		case key == "reasoning":
-			if value != nil {
-				switch value.(type) {
-				case bool, string:
-					wire["think"] = value
-				default:
-					return nil, fail("Invalid Ollama reasoning option")
-				}
-			}
-		case key == "keep_alive" || key == "logprobs" || key == "top_logprobs":
-			wire[key] = value
-		default:
-			return nil, fail("Unsupported Ollama generation option: " + key)
-		}
-	}
-	if value, ok := wire["top_logprobs"]; ok {
-		n, ok := number(value)
-		if !ok || n < 1 {
-			return nil, fail("top_logprobs must be positive")
-		}
-		if enabled, exists := wire["logprobs"]; exists && enabled == false {
-			return nil, fail("top_logprobs conflicts with logprobs=false")
-		}
-		wire["logprobs"] = true
-	}
-	wire["options"] = opts
-	return wire, nil
-}
-
-// The pinned OpenAI reference explicitly supplies a non-secret local sentinel
-// when no selected credential exists. Ollama remains unauthenticated in that case.
 func (s *session) authorizationKey() string {
 	key := s.key()
 	if key == "" && s.config.Provider == "openai" {

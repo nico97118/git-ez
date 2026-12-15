@@ -36,7 +36,7 @@ func TestPinnedOllamaOptionNormalization(t *testing.T) {
 			e := c.Validate()
 			if e == nil {
 				s := session{config: c}
-				wire, e = nativeOptions(&s)
+				wire, e = nativeOptions(s.config, s.record)
 			}
 			if tc.Error != "" {
 				if e == nil {

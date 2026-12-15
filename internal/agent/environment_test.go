@@ -37,7 +37,7 @@ func TestNativeReferenceOllamaOptionsAndMetadata(t *testing.T) {
 	c := config.Defaults()
 	c.RequestOptions = map[string]any{"options": map[string]any{"num_predict": "512", "temperature": "0.2"}, "top_logprobs": 2, "reasoning": "low", "name": "local name", "tags": []any{"tag"}, "metadata": map[string]any{"label": "test"}, "disable_streaming": "tool_calling", "verbose": false, "cache": false, "custom_get_token_ids": nil, "rate_limiter": nil, "output_version": "v1"}
 	s := session{config: c}
-	wire, e := nativeOptions(&s)
+	wire, e := nativeOptions(s.config, s.record)
 	if e != nil {
 		t.Fatal(e)
 	}
@@ -50,7 +50,7 @@ func TestNativeReferenceOllamaOptionsAndMetadata(t *testing.T) {
 	}
 	c.RequestOptions["logprobs"] = false
 	s.config = c
-	if _, e = nativeOptions(&s); e == nil {
+	if _, e = nativeOptions(s.config, s.record); e == nil {
 		t.Fatal("inconsistent logprobs accepted")
 	}
 }

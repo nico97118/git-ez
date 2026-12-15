@@ -35,6 +35,9 @@ permanent policy and authoritative mission remain anchored. Nested summarization
 requests count against the actual model-request policy. There is no custom token
 estimator, byte/token conversion or compression algorithm.
 
+The adapter separates HTTP exchange from message conversion. The protocol
+restores provider fields and reads usage and tool identities from the wire.
+
 Three compatibility corrections remain isolated in the adapter:
 
 * Genkit's pinned native Ollama converter flattens reasoning into visible content;

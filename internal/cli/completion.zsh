@@ -1,21 +1,16 @@
 # SPDX-FileCopyrightText: 2026 git-ez contributors
 # SPDX-License-Identifier: GPL-3.0-only
 
-_git-ez () {
+_git_ez_matches () {
 	emulate -L zsh
-	local -i start=2 end=$CURRENT index
+	local -i start=$1 end=$2 index
+	shift 2
 	local candidates
 	local -a prefix matches
-	# Zsh's native Git completion shifts "ez" to the first word.
-	# Git's contrib shim keeps "git" and supplies the subcommand index.
-	if [[ $words[1] == git ]]; then
-		start=$((__git_cmd_idx + 2))
-		end=$((cword + 1))
-	fi
 	for (( index=start; index<end; index++ )); do
 		prefix+=("${(Q)words[index]}")
 	done
-	candidates=$(command git-ez __complete "${prefix[@]}" "${(Q)PREFIX}")
+	candidates=$(command "$@" __complete "${prefix[@]}" "${(Q)PREFIX}" 2>/dev/null)
 	if [[ -n $candidates ]]; then
 		matches=("${(@f)candidates}")
 		compadd -- "${matches[@]}"
@@ -23,9 +18,22 @@ _git-ez () {
 	return 0
 }
 
-# Git's contrib Zsh completion dispatches through the Bash hook.
+# Zsh's native Git completion shifts "ez" to the first word and keeps
+# Git's parsed options in opt_args. Let Git apply the directory change.
+_git-ez () {
+	if (( $+opt_args[-C] )); then
+		# _arguments escapes colons and backslashes in opt_args.
+		local dir=${opt_args[-C]//\\\\/\\}
+		dir=${dir//\\:/:}
+		_git_ez_matches 2 "$CURRENT" git -C "${(Q)dir}" ez
+	else
+		_git_ez_matches 2 "$CURRENT" git-ez
+	fi
+}
+
+# Git's contrib shim keeps "git" and supplies the subcommand index.
 _git_ez () {
-	_git-ez
+	_git_ez_matches $((__git_cmd_idx + 2)) $((cword + 1)) git-ez
 	_ret=0
 }
 

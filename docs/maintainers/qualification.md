@@ -21,9 +21,10 @@ edits, audit counters and detection of operation metadata changes before staging
 
 ## Material acceptance requirements still open
 
-* Successful representative semantic resolution with a sufficiently capable model,
-  preserving both branches' intent and passing independent checks. Qwen3 8B did not
-  establish this. Small samples do not establish comparative model quality.
+* Successful representative semantic resolution with a sufficiently capable
+  model, preserving both branches' intent and passing independent checks.
+  The [OpenRouter benchmark](#openrouter-benchmark) covers synthetic histories.
+  It does not establish reliability on real repositories.
 * Real-model long-context/summarization quality when genuinely needed. Native
   framework compression and physical request accounting pass scripted regressions;
   token-anchor metadata is not evidence that a real compression occurred.
@@ -46,7 +47,7 @@ constraints remain bounded.
 
 Do not claim unconditional production readiness. Repository
 hosting, deterministic CI and packaging preparation can proceed independently of
-the open real-model gate. No official release is authorized by these checks.
+the remaining real-model checks. No official release is authorized by these checks.
 
 ## Native CI coverage
 
@@ -119,8 +120,45 @@ application of a proposal to a real temporary Git conflict. It does not establis
 live gateway behavior or semantic resolution quality for any OpenRouter model.
 Qualification requires a separately authorized probe and independently validated
 real conflict for each intended model/upstream combination. Models requiring opaque
-`reasoning_details` replay remain unqualified with Genkit v1.14.0. No live model was
-invoked for this integration assessment.
+`reasoning_details` replay remain unqualified with Genkit v1.14.0.
+
+## OpenRouter benchmark
+
+The December 16–17, 2026 comparison used git-ez-benchmark `356cc6f` and corpus
+`4518530565923a06affd`. Each model ran 18 merges and 17 rebases across 19
+synthetic scenarios. Two cases required no assistance, 31 required conflict
+resolution and two required a human decision.
+
+The evaluator checked Git state and ran hidden tests offline in a disposable
+copy after each integration. For a justified stop, the model had to request a
+decision explicitly and leave the merge in progress with the original unmerged
+index. The two decisions concerned backorders and the refund review threshold.
+
+All runs used `--assume-yes`, a 32,768-token context, up to 8,192 output tokens,
+40 model requests and 100 tool calls per attempt, and a 300-second timeout per
+run. The two campaigns used the same scenario and evaluation fingerprints.
+Only Mistral ran again after the tool recovery change. Its December 17 results
+replace its December 16 results in the comparison.
+
+| Model | git-ez | Git integrations | Integrations passing checks | Justified stops | Expected outcomes |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Qwen 3.8 27B | `ed2e082` | 33 | 33/33 | 2/2 | 35/35 |
+| GPT-6.1 Sol | `ed2e082` | 32 | 32/32 | 2/2 | 34/35 |
+| Mistral Large 4 | `e8318f1` | 33 | 32/33 | 2/2 | 34/35 |
+
+In total, 103 of 105 runs met expectations. Of 98 Git integrations, 97 passed
+the independent checks. All six expected stops preserved the conflict for a
+human decision. Both deviations occurred
+on merge 010. The deployment guide required an error for an explicitly empty
+`DEPLOY_SLOT`. GPT asked the user to decide. Mistral completed the merge but
+used the default value `blue`, which failed the hidden test.
+
+On December 17, Mistral requested the unavailable `bash` tool six times
+across five runs. Genkit returned all six errors to the model. Mistral then
+called `execute` in each of those runs. Four passed the checks. The fifth
+was merge 010, which Mistral had passed on December 16. The two builds and
+single observation per case per build limit what we can attribute to the
+change or generalize to real repositories.
 
 ## Audit storage admission
 

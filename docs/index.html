@@ -817,11 +817,12 @@ git ez audit inspect</pre
         </p>
         <p>
           <span
-            data-fr="Pour mesurer la qualité des résolutions, le benchmark sépare la résolution par le modèle de l’évaluation du résultat. Des tests cachés vérifient ensuite le code hors réseau, dans une copie jetable du dépôt."
-            data-en="To measure resolution quality, the benchmark separates the model’s attempt from evaluation. Hidden tests then check the resulting code offline in a disposable copy of the repository."
-            >To measure resolution quality, the benchmark separates the model’s
-            attempt from evaluation. Hidden tests then check the resulting code
-            offline in a disposable copy of the repository.</span
+            data-fr="Sur 35 cas synthétiques par modèle, le benchmark vérifie deux comportements. Des tests cachés évaluent les intégrations hors réseau dans une copie du dépôt. Quand une décision humaine est nécessaire, le modèle doit la demander et laisser le conflit intact dans l’index Git."
+            data-en="The benchmark checks two behaviors across 35 synthetic cases per model. Hidden tests evaluate integrations offline in a copy of the repository. When a decision requires human input, the model must ask for it and preserve the conflict in the Git index."
+            >The benchmark checks two behaviors across 35 synthetic cases per
+            model. Hidden tests evaluate integrations offline in a copy of the
+            repository. When a decision requires human input, the model must ask
+            for it and preserve the conflict in the Git index.</span
           >
         </p>
         <div class="doclinks">
@@ -833,6 +834,14 @@ git ez audit inspect</pre
               data-fr="Guide de qualification"
               data-en="Qualification guide"
               >Qualification guide</span
+            ></a
+          >
+          <a
+            href="https://github.com/nico97118/git-ez/blob/main/docs/maintainers/qualification.md#openrouter-benchmark"
+            target="_blank"
+            rel="noopener"
+            ><span data-fr="Résultats du benchmark" data-en="Benchmark results"
+              >Benchmark results</span
             ></a
           >
         </div>

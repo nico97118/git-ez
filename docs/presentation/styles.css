@@ -238,7 +238,7 @@ pre {
   height: 0.95em;
   border-left: 1px solid var(--neutral);
 }
-[data-layout="data"] .bars .bar {
+.slide-body > .bars .bar {
   margin-bottom: 1.25em;
 }
 [data-layout="intro"] .slide-body > :is(h2, p) {
@@ -391,32 +391,24 @@ pre {
   min-width: 4rem;
   accent-color: var(--green);
 }
-.bars .bar,
-.track,
-.grid .bar {
+.bars .bar {
   display: flex;
   height: 0.55em;
   margin: 0.3em 0 0.7em;
   background: var(--line);
   position: relative;
 }
-.track {
-  margin: 0 0 0.65em;
-}
-.track em {
-  position: absolute;
-  left: 90.91%;
-  inset-block: -0.3em;
-  border-left: 2px dashed var(--amber);
-}
 .bars p {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr auto;
   gap: 0.25em 1em;
   margin: 0;
 }
-[data-layout="data"] .bars p b {
+.slide-body > .bars p {
+  grid-template-columns: 1fr auto 1fr;
+}
+.bars p b {
+  text-align: right;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }
@@ -583,6 +575,13 @@ hr {
   .grid,
   .grid.three {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .slide-body > .bars p {
+    grid-template-columns: 1fr auto;
+  }
+  .bars p span + span {
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .demo-results th,
   .demo-results td {

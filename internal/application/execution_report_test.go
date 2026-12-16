@@ -141,7 +141,7 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	g := testutil.Conflicted(t)
 	testutil.Must(t, g, "merge", "--abort")
 	testutil.Must(t, g, "config", "ez.model", "fixture")
-	linked := filepath.Join(t.TempDir(), "assisted worktree")
+	linked := filepath.Join(t.TempDir(), "team's assisted worktree")
 	testutil.Must(t, g, "worktree", "add", "-b", "assisted", linked)
 	gitdir := testutil.Must(t, g, "-C", linked, "rev-parse", "--absolute-git-dir")
 	text := "combined\n"
@@ -159,7 +159,7 @@ func TestExecutionReportLinksAssistedAudit(t *testing.T) {
 	report := readExecutionReport(t, app, id)
 	if report.AuditPath == nil || *report.AuditPath != filepath.Join(gitdir, "ez", "audits", id, "evidence.audit") ||
 		report.Summary.Conflicts.Encountered != 1 || report.Summary.Conflicts.ResolvedByLLM != 1 ||
-		!strings.Contains(diagnostics.String(), "View audit: git ez audit "+id+" show\n") {
+		!strings.Contains(diagnostics.String(), "View audit: git -C "+shellQuote(report.Worktree)+" ez audit "+id+" show\n") {
 		t.Fatalf("%+v\n%s", report, diagnostics.String())
 	}
 	if _, err := os.Stat(*report.AuditPath); err != nil {
@@ -357,7 +357,7 @@ func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
 			if code := cli.RunCLI(context.Background(), args, "test", streams, app); code == 0 {
 				t.Fatal("expected interrupted review")
 			}
-			if !strings.Contains(diagnostics.String(), "git ez merge --continue --record-conflict") {
+			if !strings.Contains(diagnostics.String(), gitAt(g.Dir)+" ez merge --continue --record-conflict") {
 				t.Fatal(diagnostics.String())
 			}
 			report := readExecutionReport(t, app, "--latest")

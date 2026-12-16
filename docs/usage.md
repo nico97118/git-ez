@@ -12,8 +12,12 @@ Run `git ez` in the worktree or a subdirectory. To select another directory,
 use `git -C /path/to/worktree ez merge main`. Git changes directory before
 starting git-ez, so relative paths such as `--file`, `--run-id-file` and
 `audit export --output` resolve from that directory. Use absolute paths to
-keep files outside the checkout. Run any suggested continuation or audit
-command in the same worktree.
+keep files outside the checkout. Suggested audit and recovery commands
+include the absolute worktree root with `git -C`, so you can run them from
+your original directory. If the path contains a secret, a backslash or
+characters that cannot be displayed safely on one line, Git-Ez omits these
+commands. Return to the affected worktree to inspect its state or look up
+the printed audit ID.
 
 Integration, resolution and local audit commands require a Git worktree.
 Outside a worktree they exit with status 2 before loading model settings or
@@ -87,7 +91,7 @@ git-ez: Validating proposal...
 git-ez: Conflict set resolved (24.3s)
 Successfully rebased and updated refs/heads/topic.
 git-ez: Rebase completed successfully.
-git-ez: View audit: git ez audit <id> show
+git-ez: View audit: git -C /path/to/worktree ez audit <id> show
 ```
 
 In verbose mode, statistics cover assistance in the current invocation, including new stops adopted
@@ -203,7 +207,7 @@ from each nonempty output stream and links to the audit.
   stderr:
   make: *** [test] Error 1
 git-ez: Rebase completed · Final check failed
-git-ez: View audit: git ez audit <id> show
+git-ez: View audit: git -C /path/to/worktree ez audit <id> show
 ```
 
 Git completion and validation success are separate facts. An unsuccessful final

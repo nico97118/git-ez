@@ -11,6 +11,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/resolver"
+	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/testutil"
 	"os"
 	"path/filepath"
@@ -18,6 +19,10 @@ import (
 	"testing"
 	"time"
 )
+
+func gitAt(dir string) string {
+	return terminal.Command([]string{"git", "-C", dir})
+}
 
 func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", "'\"'\"'") + "'"
@@ -213,6 +218,27 @@ func TestUnavailableServicesAndMissingResolverFailExplicitly(t *testing.T) {
 	}
 }
 
+func TestInterruptedMergeOmitsCommandsForUnsafeWorktreePath(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "merge", "--abort")
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	linked := filepath.Join(t.TempDir(), "tab\tproject")
+	testutil.Must(t, g, "worktree", "add", "-b", "linked", linked)
+	t.Chdir(linked)
+	var diag bytes.Buffer
+	app := application.Application{Resolver: interruptedResolver{}}
+	args := []string{"merge", "feature", "-y", "--run-id-file", "run-id"}
+	code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &bytes.Buffer{}, Err: &diag}, app)
+	id, err := os.ReadFile("run-id")
+	if err != nil || code != 1 || !strings.Contains(diag.String(), "merge is still in progress") ||
+		!strings.Contains(diag.String(), "Audit ID in the affected worktree: "+strings.TrimSpace(string(id))) ||
+		strings.Contains(diag.String(), "git -C") || strings.Contains(diag.String(), "--abort") {
+		t.Fatal(code, err, diag.String())
+	}
+}
+
 type interruptedResolver struct{}
 
 func (interruptedResolver) Resolve(_ context.Context, s resolver.Stop) (resolver.Decision, error) {
@@ -245,7 +271,7 @@ func TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy(t *tes
 				if interactive {
 					expected = 130
 				}
-				if code != expected || !strings.Contains(diag.String(), "git ez "+op+" --continue") || !strings.Contains(diag.String(), "git "+op+" --continue") || strings.Contains(diag.String(), "synthetic") || !strings.Contains(diag.String(), "<redacted>") {
+				if code != expected || !strings.Contains(diag.String(), gitAt(g.Dir)+" ez "+op+" --continue") || !strings.Contains(diag.String(), gitAt(g.Dir)+" "+op+" --continue") || strings.Contains(diag.String(), "synthetic") || !strings.Contains(diag.String(), "<redacted>") {
 					t.Fatal(code, out.String(), diag.String())
 				}
 				raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
@@ -304,7 +330,7 @@ func TestInterruptedFinalValidationDoesNotRecommendContinuingCompletedGit(t *tes
 			if native {
 				expected = 130
 			}
-			if !<-done || code != expected || !strings.Contains(diag.String(), "Merge completed · Final check interrupted") || strings.Contains(out.String(), "Git integration completed:") || strings.Contains(diag.String(), "git ez merge --continue") {
+			if !<-done || code != expected || !strings.Contains(diag.String(), "Merge completed · Final check interrupted") || strings.Contains(out.String(), "Git integration completed:") || strings.Contains(diag.String(), "ez merge --continue") {
 				t.Fatal(code, out.String(), diag.String())
 			}
 			active, err := g.Active(context.Background())

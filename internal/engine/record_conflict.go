@@ -19,7 +19,7 @@ func (s *session) captureRawMerge(target string) error {
 		return err
 	}
 	if !found {
-		return stopped("--record-conflict requires the native AUTO_MERGE tree; resolve any conflicts and use git merge --continue")
+		return stopped("--record-conflict requires the native AUTO_MERGE tree")
 	}
 	s.rawMergeTree = tree
 	return nil

@@ -63,7 +63,11 @@ func (a Application) executeWithReport(ctx context.Context, en *engine.Engine, q
 	}
 	if exitCode != 0 || (!q.Quiet && data.result.ResolverCalls > 0) {
 		report := terminal.New(streams.Err, terminal.Default, data.secret)
-		report.Highlight(termstyle.Heading, "git-ez: View audit: git ez audit %s show", id)
+		if prefix := gitPrefix(en.Git.Dir, data.secret); prefix != "" {
+			report.Highlight(termstyle.Heading, "git-ez: View audit: %s ez audit %s show", prefix, id)
+		} else {
+			report.Highlight(termstyle.Heading, "git-ez: Audit ID in the affected worktree: %s", id)
+		}
 	}
 	return code, err
 }

@@ -13,6 +13,17 @@ import (
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
+func TestGitPrefixRequiresAnUnalteredPath(t *testing.T) {
+	for _, root := range []string{"/tmp/team's key'word", "/tmp/tab\tproject", "/tmp/line\nbreak", "/tmp/dir\u202e", `/tmp/two\\slashes`} {
+		if got := gitPrefix(root, "key'word"); got != "" {
+			t.Errorf("unsafe command for %q: %s", root, got)
+		}
+	}
+	if got := gitPrefix("/tmp/team's worktree"); got != `git -C '/tmp/team'"'"'s worktree'` {
+		t.Fatal(got)
+	}
+}
+
 func TestNativeRecoveryHintRedactsCredentialsBeforeShellQuoting(t *testing.T) {
 	g := testutil.Conflicted(t)
 	direct := "native'credential"
@@ -32,7 +43,7 @@ func TestNativeRecoveryHintRedactsCredentialsBeforeShellQuoting(t *testing.T) {
 		cancel()
 		continuationHint(ctx, g, c, q, &out)
 		text := out.String()
-		if !strings.Contains(text, "git ez merge --continue --assume-yes '--check=validate path'\"'\"'s --token") || strings.Contains(text, direct) || strings.Contains(text, environment) || strings.Contains(text, "native'\"'\"'credential") || strings.Contains(text, "environment") {
+		if !strings.Contains(text, gitPrefix(g.Dir)+" ez merge --continue --assume-yes '--check=validate path'\"'\"'s --token") || strings.Contains(text, direct) || strings.Contains(text, environment) || strings.Contains(text, "native'\"'\"'credential") || strings.Contains(text, "environment") {
 			t.Fatal(text)
 		}
 		if loaded && strings.Contains(text, configured) {
@@ -49,7 +60,8 @@ func TestRecordConflictHintWithoutNativeTree(t *testing.T) {
 	testutil.Must(t, g, "update-ref", "-d", "AUTO_MERGE")
 	var out bytes.Buffer
 	continuationHint(context.Background(), g, config.Defaults(), cli.Request{Command: "merge", RecordConflict: true}, &out)
-	if strings.Contains(out.String(), "git ez merge --continue") || !strings.Contains(out.String(), "AUTO_MERGE") {
+	if strings.Contains(out.String(), "ez merge --continue") || !strings.Contains(out.String(), "AUTO_MERGE") ||
+		!strings.Contains(out.String(), gitPrefix(g.Dir)+" merge --continue") {
 		t.Fatal(out.String())
 	}
 }

@@ -191,7 +191,7 @@ func (s *session) continueNative() (Result, error) {
 				return s.result, err
 			}
 			if !resolved {
-				return s.result, bad("--record-conflict found no evidence of a merge conflict in the index; use git merge --continue to finish the merge")
+				return s.result, bad("--record-conflict found no evidence of a merge conflict in the index")
 			}
 		}
 		if e = s.captureRawMerge(base); e != nil {

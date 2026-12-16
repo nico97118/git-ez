@@ -40,7 +40,6 @@ func (report *Reporter) Arbitration(stop error, request resolver.ArbitrationRequ
 	for _, option := range request.Options {
 		report.Diagnostic("  %s: %s", option.Label, option.Consequence)
 	}
-	report.Diagnostic("Inspect the current working tree and index with git status.")
 }
 
 func (r *Reporter) Resolving(set, files int, model, provider string) {

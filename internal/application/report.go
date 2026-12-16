@@ -27,9 +27,14 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 		}
 		if q.Command == "resolve" || q.Command == "stash-pop" {
 			report.Success("git-ez: Resolutions staged.")
-			report.Info("  Review staged changes with git diff --cached.")
-			if q.Command == "stash-pop" {
-				report.Info("  Git kept the stash entry. Inspect git status and git stash list before dropping it.")
+			prefix := gitPrefix(g.Dir, c.ResolvedAPIKey(nil))
+			if prefix != "" {
+				report.Info("  Review staged changes with %s diff --cached.", prefix)
+				if q.Command == "stash-pop" {
+					report.Info("  Git kept the stash entry. Inspect %s status and %s stash list before dropping it.", prefix, prefix)
+				}
+			} else if q.Command == "stash-pop" {
+				report.Info("  Git kept the stash entry. Review staged changes in the affected worktree before dropping it.")
 			}
 		} else if r.FinalValidation == validation.Passed {
 			report.Success("git-ez: %s completed · Final check passed", name)
@@ -60,7 +65,9 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: Unable to resolve conflicts.")
 		}
 		report.Diagnostic("  The working tree and index were left in their current state.")
-		report.Diagnostic("  Inspect the current state with git status.")
+		if prefix := gitPrefix(g.Dir, c.ResolvedAPIKey(nil)); prefix != "" {
+			report.Diagnostic("  Inspect the current state with %s status.", prefix)
+		}
 	}
 	if total := r.TokensInput + r.TokensOutput; total > 0 {
 		report.Detail("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))

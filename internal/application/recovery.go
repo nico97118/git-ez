@@ -25,23 +25,60 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 	if err != nil || !active {
 		return
 	}
+	secrets := recoverySecrets(ctx, g, c)
+	prefix := gitPrefix(g.Dir, secrets...)
+	if prefix == "" {
+		fmt.Fprintf(out, "%s is still in progress. Inspect the affected worktree before continuing or aborting there. Its path cannot be shown safely.\n", q.Command)
+		return
+	}
 	if q.Command == "cherry-pick" || q.Command == "revert" {
 		sequencer, err := g.HasMarker(ctx, "sequencer")
 		if err != nil {
 			return
 		}
 		if sequencer {
-			fmt.Fprintf(out, "A Git sequence is still in progress. Inspect it and use native Git in the repository:\n  git %s --continue\nTo abort the sequence:\n  git %s --abort\n", q.Command, q.Command)
+			fmt.Fprintf(out, "A Git sequence is still in progress. To continue it:\n  %s %s --continue\nTo abort the sequence:\n  %s %s --abort\n", prefix, q.Command, prefix, q.Command)
 			return
 		}
 	}
 	if q.Command == "merge" && q.RecordConflict {
 		if _, found, err := g.AutoMergeTree(ctx); err != nil || !found {
-			fmt.Fprintln(out, "Cannot resume --record-conflict without the native AUTO_MERGE tree. Native git merge --continue will omit the separate conflict commit.")
+			fmt.Fprintf(out, "Cannot resume --record-conflict without the native AUTO_MERGE tree. To continue without the separate conflict commit:\n  %s merge --continue\n", prefix)
 			return
 		}
 	}
-	args := append([]string{"git", "ez"}, q.ContinuationArgs()...)
+	fmt.Fprintf(out, "%s is still in progress. Review the current changes and stage any remaining resolutions, then resume with:\n  %s ez %s\n", q.Command, prefix, hintCommand(q.ContinuationArgs(), secrets))
+	fmt.Fprintf(out, "Or use native Git:\n  %s %s --continue\nTo abort the operation:\n  %s %s --abort\n", prefix, q.Command, prefix, q.Command)
+}
+
+// Return no command if displaying the root could change the directory
+// selected by -C. Even single-quoted backslashes can change meaning in Fish.
+func gitPrefix(root string, secrets ...string) string {
+	if root == "" || strings.ContainsAny(root, "\n\\") || review.SafeText(root) != root {
+		return ""
+	}
+	prefix := terminal.Command([]string{"git", "-C", root})
+	for _, secret := range secrets {
+		if secret != "" && (strings.Contains(root, secret) || strings.Contains(prefix, secret)) {
+			return ""
+		}
+	}
+	return prefix
+}
+
+func hintCommand(args, secrets []string) string {
+	for i, arg := range args {
+		for _, secret := range secrets {
+			if secret != "" {
+				arg = strings.ReplaceAll(arg, secret, "<redacted>")
+			}
+		}
+		args[i] = arg
+	}
+	return review.SafeText(terminal.Command(args))
+}
+
+func recoverySecrets(ctx context.Context, g git.Client, c config.Config) []string {
 	lookup := func(key string) (string, bool) {
 		if g.Env == nil {
 			return os.LookupEnv(key)
@@ -69,13 +106,5 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 	if value, ok := lookup(keyEnv); ok {
 		secrets = append(secrets, value)
 	}
-	for i, arg := range args {
-		for _, secret := range secrets {
-			if secret != "" {
-				arg = strings.ReplaceAll(arg, secret, "<redacted>")
-			}
-		}
-		args[i] = arg
-	}
-	fmt.Fprintf(out, "%s is still in progress. Review the current changes and stage any remaining resolutions, then resume with:\n  %s\nOr use native Git in the repository:\n  git %s --continue\nTo abort the operation:\n  git %s --abort\n", q.Command, review.SafeText(terminal.Command(args)), q.Command, q.Command)
+	return secrets
 }

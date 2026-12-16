@@ -61,7 +61,7 @@ func TestRevert(t *testing.T) {
 				want = strings.TrimSpace(merged)
 				if code == 0 || testutil.Must(t, g, "ls-files", "--unmerged") == "" ||
 					testutil.Must(t, g, "rev-parse", "REVERT_HEAD") != target ||
-					!strings.Contains(diagnostics.String(), "git ez revert --continue") {
+					!strings.Contains(diagnostics.String(), gitAt(g.Dir)+" ez revert --continue") {
 					t.Fatalf("rejected proposal lost its revert state: %d %s %s", code, &out, &diagnostics)
 				}
 				testutil.Write(t, g, "file.txt", merged)

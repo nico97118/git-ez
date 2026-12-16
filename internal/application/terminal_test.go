@@ -101,7 +101,7 @@ func TestInteractiveTerminalReviewIsOnStderrAndQuietStillReviews(t *testing.T) {
 				if strings.Count(s, "Resolution stopped by user") != 1 {
 					t.Fatal(s)
 				}
-				for _, want := range []string{"left in their current state", "git status", "git ez merge --continue", "git merge --abort"} {
+				for _, want := range []string{"left in their current state", gitAt(g.Dir) + " status", gitAt(g.Dir) + " ez merge --continue", gitAt(g.Dir) + " merge --abort"} {
 					if !strings.Contains(s, want) {
 						t.Fatal(want, s)
 					}
@@ -140,11 +140,11 @@ func TestTerminalFailuresReportActualGitState(t *testing.T) {
 				t.Fatal(err)
 			}
 			if kind == "invalid-proposal" {
-				if !active || !strings.Contains(s, "Unable to resolve conflicts") || !strings.Contains(s, "merge is still in progress") || !strings.Contains(s, "git ez merge --continue --quiet") {
+				if !active || !strings.Contains(s, "Unable to resolve conflicts") || !strings.Contains(s, "merge is still in progress") || !strings.Contains(s, gitAt(g.Dir)+" ez merge --continue --quiet") {
 					t.Fatal(s)
 				}
 			} else {
-				if active || strings.Contains(s, "git ez merge --continue") {
+				if active || strings.Contains(s, "ez merge --continue") {
 					t.Fatal(s)
 				}
 				for _, want := range []string{"Merge completed · Final check failed", "Exit code: 7", "retained-check-diagnostic"} {

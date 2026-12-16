@@ -43,27 +43,19 @@ creating an execution report. Provider probes and reading an audit with
 Integration commands (`merge`, `rebase`, `cherry-pick`, `revert`, including `--continue`, and `stash pop`)
 accept `--quiet`/`-q` and `--verbose`/`-v`. Both control git-ez reporting. Quiet additionally passes native `--quiet` to
 initial merge/rebase commands and direct `commit` calls used by assisted
-resolution. Verbose is not forwarded to Git. The last verbosity option wins. Pass one shell command string to `--check` on commit-producing integration commands.
+resolution. Verbose is not forwarded to Git. The last verbosity option wins.
 Probe uses `--format=text` (the default)
 or `--format=json` to select its stdout report.
 
-Default output reports conflict sets, configured provider/model, resolution
-attempts, proposal validation and user checks. Verbose output additionally
-reports actual model-request completion, locally registered tool names and
-reported token counts when supplied by the framework/provider. Token counts are
-observations, not estimates or progress measurements. Tool arguments, tool
-results, hidden reasoning, provider response bodies and credentials are not
-printed by the reporter. Framework console logging is disabled in the executable;
-local audit evidence remains the diagnostic source.
+Default output identifies the provider and model at the first conflict set
+and reports resolution attempts, diagnostic command exit codes or timeouts,
+and user checks. A capable terminal shows the current model request or tool
+activity on a temporary line.
 
-Assistance progress identifies the model, provider and phase. A capable
-terminal shows the current request number and elapsed time on a temporary line.
-Redirected output keeps completed actions and phase lines.
-Completed actions remain in the transcript, with worktree paths for file reads
-and edits and exit status or timeout for diagnostic commands. Known, exact Git
-diagnostics have descriptive labels. Raw commands, other tool arguments and
-tool output stay out of progress messages. Use `--verbose` for registered tool
-names, model request outcomes and reported token counts.
+Use `--verbose` for tool names, paths of files read or edited, proposal
+validation, model request outcomes and reported token counts. The progress
+reporter omits raw tool payloads, hidden reasoning and provider responses.
+Framework console logging is disabled in the executable.
 
 Quiet suppresses assistance progress, timings and successful assisted summaries.
 Errors, warnings, recovery advice, check-failure diagnostics and interactive
@@ -75,19 +67,14 @@ exit status. Rebase can retain quiet mode from its initial invocation; adding
 `--quiet` only when resuming cannot force an already active operation to be quiet.
 Native hooks and tools can still print their own messages.
 
-Example (native output abbreviated, durations illustrative):
+Example of an automatic rebase (native output abbreviated, duration illustrative)
 
 ```text
-$ git ez rebase main
+$ git ez rebase main --assume-yes
 CONFLICT (content): Merge conflict in src/network.c
 git-ez: Resolving conflict set 1 (1 file)
   Model: qwen3:8b (ollama)
-git-ez: Resolution attempt 1
-git-ez: Preparing resolution proposal...
-git-ez: Model for resolution proposal: qwen3:8b (ollama)
-  Read "src/network.c"
-  Edited "src/network.c"
-git-ez: Validating proposal...
+git-ez: Resolution attempt 1 · Preparing proposal...
 git-ez: Conflict set resolved (24.3s)
 Successfully rebased and updated refs/heads/topic.
 git-ez: Rebase completed successfully.
@@ -122,9 +109,10 @@ requires a human decision, it opens the arbitration prompt. Choose a listed
 option, enter an instruction with `g`, or leave the conflict for native Git
 with `q`. If analysis fails, use `r` to retry or `p` to generate without analysis.
 
-The guidance stays with this conflict set through proposal revisions. The
-existing review and validation still apply before staging. Use `--assume-yes` (`-y`) to start with resolution and apply eligible proposals
-without prompting.
+The guidance stays with this conflict set through proposal revisions.
+Use `--assume-yes` (`-y`) to skip preliminary analysis and apply eligible
+proposals without prompting. Both modes verify the proposal and Git state
+before staging and check the resulting index before continuing.
 
 Use `--ui=rich` for inline menus and multiline guidance on a compatible terminal,
 or `--ui=plain` for text prompts, including with a screen reader. The default,
@@ -193,8 +181,26 @@ in their current state. This can include partial edits or staged entries. Use
 `git status` to inspect the result, then continue or abort any active operation
 with native Git.
 
-When supplied, `--check` runs on each proposal before interactive review and
-staging. Both review modes show the result, including in quiet mode. The command
+### When does `--check` run?
+
+Pass one shell command string to `--check` with `merge`, `rebase`, `cherry-pick`
+or `revert`. The option is unavailable with `resolve` and `stash pop`.
+
+| Mode | Before staging | After Git completes integration |
+| --- | --- | --- |
+| Interactive (default) | On each proposal, including manual edits | Once |
+| Automatic (`--assume-yes`) | No proposal check | Once |
+
+The final check also runs after a clean integration. If Git stops before
+completion, the final check remains `not_reached`.
+
+In interactive mode, a failed check can trigger a model revision before
+you see the proposal. The default `ez.validationAttempts=3` allows the
+initial proposal and up to two retries. Set it to `1` to review the first
+failure. Requesting a revision with feedback starts a new set of attempts.
+When you edit a file yourself, the check runs again and returns to review.
+
+Both plain and rich review show the result, including in quiet mode. The command
 appears in the review on success and in the logs on failure. Without `--check`, the review states that no user check was requested.
 After a failed check, review displays a short excerpt. Press `l` to open the
 command and retained stdout and stderr in Git's pager. With paging disabled,
@@ -210,9 +216,10 @@ git-ez: Rebase completed · Final check failed
 git-ez: View audit: git -C /path/to/worktree ez audit <id> show
 ```
 
-Git completion and validation success are separate facts. An unsuccessful final
-check retains its failure exit status and never recommends continuing completed
-Git integration. Other failures offer continuation only after observing an active
+Git completion and validation success are separate facts. In this example,
+the check exits with status 2. Git-ez returns 1 and leaves the completed
+rebase in place.
+Other failures offer continuation only after observing an active
 matching Git operation. Cleanup uncertainty suppresses automatic recovery advice;
 inspect the reported retained state. Unsupported cherry-pick and revert sequences receive
 native Git advice only. Audit paths appear only for retained audits.

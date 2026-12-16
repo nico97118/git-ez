@@ -39,7 +39,8 @@ the newer native cherry-pick `--empty` option.
 
 ## Platforms and qualification
 
-The pinned release SDK is Go **1.27.4** (`.go-version`). Build flags explicitly use
+The release build uses the Go SDK pinned in [`.go-version`](../.go-version).
+Build flags explicitly use
 `GOAMD64=v1`, `GOARM64=v8.0` and `CGO_ENABLED=0`.
 
 | Target | Upstream/runtime expectation | Qualification limit |

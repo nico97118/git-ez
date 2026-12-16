@@ -104,20 +104,21 @@ git ez revert COMMIT --check 'go test ./...'
 git ez stash pop
 ```
 
-Pass a single shell command to `--check`. Git-Ez runs it with `/bin/sh -c`.
-By default, review covers the whole proposal: accept,
-revise with feedback, or quit. Validation feedback can trigger another attempt.
-When a failed check reaches interactive review, git-ez shows a warning and
-allows explicit approval. Revisions start from the original
+Pass a single shell command to `--check`. Git-Ez runs it with `/bin/sh -c`
+after Git completes the integration, even if there were no conflicts.
+In interactive mode, Git-Ez also checks each proposal before review.
+A failed check can trigger another attempt. If the check still fails,
+you can accept the whole proposal despite the warning, request a revision
+with feedback, or stop. Revisions start from the original
 tracked conflict state. When assistance stops or fails, the working tree and index
 are left in their current state, including edits from the last attempt. Use
 `git status` to decide how to proceed with native Git.
 
 Use `--assume-yes` (`-y`) to apply eligible proposals automatically in scripts.
-Final validation can fail after native Git has completed;
-the command reports failure and retains the actual native result. Missing optional
-validation output causes a warning, not a false check failure. Mandatory proposal
-evidence and integrity checks still precede staging.
+In this mode Git-Ez runs `--check` only after integration. If final validation
+fails, Git-Ez reports failure and leaves the completed Git result in place.
+Missing validation output causes a warning without changing the check result.
+Mandatory proposal evidence and integrity checks still precede staging.
 
 Use `git ez merge <target> --record-conflict` to record a conflicted merge as
 two commits. The merge commit contains Git's `AUTO_MERGE` snapshot, including

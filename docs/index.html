@@ -366,15 +366,15 @@ git ez stash pop</pre
             >
             <code>--assume-yes</code>
             <span
-              data-fr="pour accepter automatiquement et"
-              data-en="to accept automatically and"
-              >to accept automatically and</span
+              data-fr="pour accepter automatiquement les propositions admissibles. L’option"
+              data-en="to accept eligible proposals automatically. The"
+              >to accept eligible proposals automatically. The</span
             >
             <code>--check</code>
             <span
-              data-fr="pour exécuter votre commande de validation."
-              data-en="to run your validation command."
-              >to run your validation command.</span
+              data-fr="lance votre commande à la fin de merge, rebase, cherry-pick ou revert. En mode interactif, elle vérifie aussi chaque proposition avant la revue."
+              data-en="option runs your command after Git completes a merge, rebase, cherry-pick or revert. In interactive mode, it also checks each proposal before review."
+              >option runs your command after Git completes a merge, rebase, cherry-pick or revert. In interactive mode, it also checks each proposal before review.</span
             >
           </p>
           <p
@@ -688,11 +688,12 @@ git ez audit inspect</pre
           </div>
           <p class="context">
             <span
-              data-fr="Le premier check échoue sur le stock réservé. L’utilisateur ouvre les logs avec l, consulte le diff, puis demande une révision. Après le nouveau check, il accepte la proposition corrigée."
-              data-en="The first check fails on reserved stock. Open the logs with l, inspect the diff, then request a revision. The user accepts the corrected proposal after the new check passes."
-              >The first check fails on reserved stock. Open the logs with l,
-              inspect the diff, then request a revision. The user accepts the
-              corrected proposal after the new check passes.</span
+              data-fr="La démo fixe ez.validationAttempts à 1 pour montrer le premier échec avant toute correction automatique. L’utilisateur ouvre les logs avec l, consulte le diff et demande une révision. Il accepte la correction après la réussite du contrôle."
+              data-en="The demo sets ez.validationAttempts to 1 to show the first failure before any automatic retry. The user opens the logs with l, inspects the diff and requests a revision. Once the check passes, the user accepts the fix."
+              >The demo sets ez.validationAttempts to 1 to show the first failure
+              before any automatic retry. The user opens the logs with l, inspects
+              the diff and requests a revision. Once the check passes, the user
+              accepts the fix.</span
             >
           </p>
         </div>

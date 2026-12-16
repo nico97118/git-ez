@@ -1,6 +1,6 @@
 .\" SPDX-FileCopyrightText: 2026 git-ez contributors
 .\" SPDX-License-Identifier: GPL-3.0-only
-.TH GIT-EZ 1 "" "git-ez" "Git Manual"
+.TH GIT-EZ 1 "December 17, 2026" "git-ez" "Git Manual"
 .SH NAME
 git-ez \- AI-assisted native Git integration
 .SH SYNOPSIS
@@ -59,8 +59,8 @@ git-ez stages accepted resolutions and retains the stash entry for review.
 .TP
 .BR --assume-yes ", " -y
 Apply eligible conflict proposals automatically. By default, git-ez shows an
-analysis and asks for approval before applying each proposal. Validation and
-proposal integrity checks apply in both modes.
+analysis and asks for approval before applying each proposal. Both modes
+verify the proposal and the resulting index.
 The ez.minConfidence setting is a threshold for automatic acceptance.
 Interactive review warns below that threshold and allows explicit approval.
 If preliminary analysis or resolution requires a human decision, interactive
@@ -76,16 +76,22 @@ prompts. Rich uses text prompts when input or the prompt output is redirected
 or the terminal lacks the required capabilities.
 .TP
 .BI --check " shell-command"
-Validate during rebase, merge, cherry-pick or revert by running one command string with
-/bin/sh -c. For example, use --check 'go test ./...'.
+Run a command with /bin/sh -c after Git finishes a rebase, merge,
+cherry-pick or revert, even when there were no conflicts.
+For example, use --check 'go test ./...'.
+Interactive mode also checks each proposal before staging. A failed
+check can trigger a revision before review. The initial proposal counts
+toward the ez.validationAttempts limit. With --assume-yes, only the final
+check runs.
 .TP
 .BI --run-id-file " path"
 Write the execution report identifier to a new file after publishing the report.
 Use a distinct path for each invocation.
 .TP
 .B --continue
-Continue an existing native operation. Assistance eligibility follows the current
-Git operation state; unrelated native failures remain manual recovery tasks.
+Continue an existing native operation.
+Assistance eligibility follows the current Git operation state.
+Unrelated native failures remain manual recovery tasks.
 .TP
 .B --record-conflict
 For merge or merge continuation, record the native AUTO_MERGE snapshot in a
@@ -99,23 +105,26 @@ A failed check or an error creating the pair leaves the native merge in place.
 Suppress git-ez progress and successful assisted summaries. Also request native
 quiet mode for initial merge/rebase and direct assisted commit calls. Native
 cherry-pick and --continue output remain under Git control: cherry-pick has no
-documented quiet option and native --continue rejects --quiet. Interactive review,
-errors and warnings remain visible.
+documented quiet option and native --continue rejects --quiet.
+Interactive review, errors and warnings remain visible.
 .TP
 .B --verbose, -v
 Include model request, tool-name and reported-token metadata. Integration
 verbosity options use the last one specified. Verbose is not forwarded to Git.
-Audit show retains its existing verbose evidence behavior.
+Use
+.B git ez audit inspect
+to read the detailed assistance journal.
 .SH TERMINAL OUTPUT
 Native Git stdout and stderr retain their routing. Native-only success adds no
 git-ez summary. Progress, assisted summaries, reviews and recovery advice use
 stderr. Help, version, audit results and probe reports use stdout.
 .PP
 Capable stderr terminals receive elapsed-time spinners that also show the
-cumulative token count once the provider reports usage; pipes and dumb
-terminals receive stage lines without animation. No colors are used, including
-when NO_COLOR is set. Model tokens, reasoning and tool payloads are not
-streamed.
+cumulative token count once the provider reports usage. Pipes and dumb
+terminals receive stage lines without animation. Set NO_COLOR to a nonempty
+value to disable git-ez interface colors on capable terminals.
+Git controls diff colors. Model tokens, reasoning and tool payloads are
+not streamed.
 .PP
 Review shows captured diffs, the model's rationale and self-reported confidence,
 and user check results. The audit also records the model confidence.
@@ -142,8 +151,9 @@ Stage any edits you make to the resolution and invoke
 Repeat at later stops if needed.
 .SH PROBE
 .B git ez probe
-prints a readable provider/model and compatibility-check report. Checks not reached
-are marked NOT RUN. Compatibility does not establish conflict-resolution quality.
+prints a readable provider/model and compatibility-check report.
+Checks not reached are marked NOT RUN.
+Compatibility does not establish conflict-resolution quality.
 The command invokes the configured model and can incur provider charges.
 .PP
 Use
@@ -151,7 +161,8 @@ Use
 for the original structured JSON report, including on protocol failure.
 .B --format=text
 explicitly selects the default human format. Reports use stdout; diagnostics use
-stderr. Configuration errors may prevent any report. Exit codes remain unchanged.
+stderr. Configuration errors may prevent any report.
+Exit codes remain unchanged.
 .SH CONFIGURATION
 Use native Git configuration under
 .BR ez.* .
@@ -166,7 +177,8 @@ for keys, defaults, credentials and TLS configuration.
 opens an interactive list of saved operations on a compatible terminal.
 Press Enter for the execution summary or i for the detailed assistance journal
 when available. Press c to select a conflict, then Enter for details, d for
-the diff or t for the timeline. Escape returns to the audit list. Press q to exit.
+the diff or t for the timeline.
+Escape returns to the audit list. Press q to exit.
 .B git ez audit conflicts --ui=rich
 opens this conflict picker directly on a compatible terminal.
 .B git ez audit list
@@ -181,7 +193,8 @@ this compact report.
 selects the most recently finalized report for the current worktree.
 Bare audit uses this same report with
 .B --ui=plain
-or when streams are redirected. Reports are stored in that worktree\(aqs Git directory.
+or when streams are redirected.
+Reports are stored in that worktree\(aqs Git directory.
 .B git ez audit ID show --format=json
 writes the selected execution report to stdout without a pager.
 .B git ez audit conflicts
@@ -209,7 +222,8 @@ opens its assistance journal.
 .B git ez completion zsh
 print scripts for completing Git-Ez commands and options. Load the script
 after Git completion for Bash or after compinit for Zsh. Fish 4.0.2 or newer
-delegates to the git-ez completion through its built-in Git completion. See docs/installation.md for setup examples.
+delegates to the git-ez completion through its built-in Git completion.
+See docs/installation.md for setup examples.
 .SH MANUAL PAGE
 .B git ez man
 prints this manual page in roff format to stdout. The page is embedded in the

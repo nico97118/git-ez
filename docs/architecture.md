@@ -83,6 +83,12 @@ by digest.
 [Proposal storage](audit/execution-summary.md#proposal-storage) describes the
 fallback and the scope of each patch.
 
+The engine runs a configured `--check` at two points. Interactive review
+checks the proposal before staging and can send a failure back to the
+resolver for revision. Automatic approval skips this step. Both modes run
+the final check after native integration completes, including clean runs.
+The resolver can also run its own diagnostics while preparing a proposal.
+
 A proposal check writes its streams in the attempt directory. Only the final
 check writes streams at the run root. Both produce a `validation.Result`.
 The engine records the final status separately so that quitting after a
@@ -127,9 +133,9 @@ proposal and check boundaries; the agent adapter reports at native model/tool
 hooks. Reporting returns no policy decisions or errors into the resolution flow.
 No event bus, provider-specific renderer or new persistent state is introduced.
 The application formats the existing structured result with small presentation
-statistics. Review continues to render immutable captured evidence and verify its
-hashes; hiding raw evidence manifests/self-confidence from the terminal does not
-remove them from the journal. Native lifecycle commands mirror their original
+statistics. Review verifies the hashes of captured evidence and displays
+the model's self-reported confidence. The raw evidence manifests stay in
+the journal. Native lifecycle commands mirror their original
 streams while preserving the captures used by the engine. See
 [terminal behavior](usage.md) for output contracts and timing definitions.
 

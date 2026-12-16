@@ -22,7 +22,7 @@ the continuation needs assisted resolution.
 | timeout | 120 | Command/request time control in seconds, 0.1–3600 |
 | minConfidence | 0.8 | Minimum model confidence for automatic acceptance with `--assume-yes` (0–1). Interactive review warns below this threshold and allows explicit approval. |
 | maxFileBytes | 131072 | Eligible automatic text-file policy, 1–10000000 |
-| validationAttempts | 3 | Independent check/repair policy, 1–1000 |
+| validationAttempts | 3 | Maximum model attempts before interactive review when `--check` keeps failing, including the first proposal (1–1000). Set to 1 to review the first failure. |
 | maxRounds | 100 | Integration conflict-stop budget, 1–10000 |
 | modelContextTokens | 65536 | Declared model context capacity, 4096–2000000; keep it at or below what the provider actually accepts |
 | modelMaxOutputTokens | 8192 | Output reservation/default generation capacity, 1–128000 and below context capacity |
@@ -32,7 +32,7 @@ the continuation needs assisted resolution.
 
 After an automatic conflict resolution, git-ez adds
 `Git-Ez: assisted conflict resolution by <model>` to the affected rebase,
-cherry-pick, or merge commit. The trailer travels with the commit and exposes
+cherry-pick, revert or merge commit. The trailer travels with the commit and exposes
 the configured model identifier to anyone with access to it. Disable it for a
 repository with `git config ez.commitTrailer false`. Git can discard the trailer
 if a later autosquash step replaces the commit message.

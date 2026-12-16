@@ -126,7 +126,13 @@ through its direct destination path even if that directory is not on PATH.
 
 The binary prints shell scripts for Bash, Fish and Zsh. Once loaded, they complete
 Git-Ez commands and options for both `git ez` and `git-ez`. The scripts use the
-shell's existing Git completion when invoked as `git ez`.
+shell's existing Git completion when invoked as `git ez`. With
+`git -C /path/to/worktree ez audit`, type the first few characters of an
+execution ID and press Tab to complete it from that worktree. This requires
+the shell's Git completion to pass the directory to Git-Ez. For example,
+Zsh's native Git completion supports a single `-C`. If your Git completion
+does not handle `-C`, change into the worktree first.
+Regenerate and reload saved completion scripts after upgrading.
 
 For Bash, load the Git project's `git-completion.bash` first, then load the
 Git-Ez script. Replace the first path with the location used by your Git

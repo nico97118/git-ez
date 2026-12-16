@@ -242,31 +242,14 @@ const dictionary = {
   scénarios: "scenarios",
   "cas merge/rebase": "merge/rebase cases",
   "langages/templates": "languages/templates",
-  "31 cas avec conflit attendu · 2 contrôles sans conflit":
-    "31 expected-conflict cases · 2 clean controls",
-  "Même terrain. Même arbitre. Trois modèles.":
-    "Same playing field. Same referee. Three models.",
-  "33 cas × 3 configurations = 99 exécutions":
-    "33 cases × 3 configurations = 99 runs",
-  "température 0 · contexte 32 768 · sortie max. 4 096":
-    "temperature 0 · context 32,768 · max output 4,096",
-  "99 exécutions. 96 réussites.": "99 runs. 96 successes.",
-  "Réussite fonctionnelle parmi les évaluables":
-    "Functional success among evaluable runs",
   "Vous vous souvenez du scénario C++ ?": "Remember the C++ scenario?",
   Cas: "Case",
   Résolution: "Resolution",
   Fonctionnel: "Functional",
-  "008 rebase : les huit contrôles fonctionnels échouent.":
-    "008 rebase: all eight functional checks fail.",
   "Plus rapide ou moins gourmand ?": "Faster or more token-efficient?",
   "Durée médiane des succès": "Median successful duration",
   "Tokens médians complets": "Median complete token counts",
-  "Couverture tokens : GPT et Qwen 33/33, Gemini 31/33. Coût financier non mesuré.":
-    "Token coverage: GPT and Qwen 33/33, Gemini 31/33. Monetary cost not measured.",
   "Ne pas croire le LLM. Le mesurer.": "Do not just trust the LLM. Measure it.",
-  "96/99 : un signal encourageant, pas une garantie.":
-    "96/99: an encouraging signal, not a guarantee.",
   "Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.":
     "Synthetic corpus · no difficulty 5 · one repetition per case · no proof of production robustness.",
   "Prochaine étape : enrichir le corpus et répéter les campagnes.":
@@ -386,20 +369,14 @@ const dictionary = {
     "Delay increases between attempts; the budget must account for the actual computed delay.",
   "Reconstitution pédagogique, pas le diff exact. Le contrôle doit utiliser le délai calculé et non le délai de base.":
     "Illustration, not the exact diff. Check the computed delay, not the base delay.",
-  "Le contrôle négatif base-delay-budget illustre ce piège. Le rapport ne prouve pas que Gemini a commis précisément cette erreur.":
-    "Negative control base-delay-budget illustrates this trap. The report does not establish that Gemini made this exact mistake.",
   "Corpus synthétique, difficultés 1 à 4.":
     "Synthetic corpus, difficulty levels 1–4.",
   "Une seule répétition par cas et modèle. Identifiants exacts dans le rapport.":
     "One repetition per case and model. Exact identifiers in the report.",
   "Succès bout en bout sur tous les essais planifiés, y compris les contrôles sans conflit.":
     "End-to-end success across all planned runs, including clean controls.",
-  "008 merge : index non résolu, retry.cpp et retry.hpp. 009 rebase : résolution interrompue. Cause précise du 008 rebase non établie.":
-    "008 merge: unresolved index, retry.cpp and retry.hpp. 009 rebase: resolution interrupted. Exact cause of 008 rebase failure not established.",
   "Durées des succès uniquement ; tokens sur mesures complètes. Comparaison descriptive, pas de supériorité statistique.":
     "Successful durations only; tokens from complete measurements. Descriptive comparison, not statistical superiority.",
-  "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.":
-    "Source: report.html, December 5, 2026 campaign, corpus a8f4248db4a1f0ee7ed2, binary 1dfc56e75fae96c9a622.",
 };
 let language = "en";
 const keys = Object.keys(dictionary).sort((a, b) => b.length - a.length),

@@ -811,6 +811,30 @@ requested &gt;= minimum
   };
 }
 {
+  // Only integrations that passed the independent checks count toward the score.
+  const casesPerModel = 35;
+  const results = [
+    { model: "Qwen 3.8 27B", validated: 33, arbitration: 2, seconds: 27.01, tokens: 63071 },
+    { model: "GPT-6.1 Sol", validated: 32, arbitration: 2, seconds: 33.29, tokens: 26261 },
+    { model: "Mistral Large 4", validated: 32, arbitration: 2, seconds: 39.10, tokens: 61037 },
+  ];
+  const bar = (value, max, color) =>
+    `<div class="bar"><i style="width:${100 * value / max}%;background:var(--${color})"></i></div>`;
+  const scores = results.map(({ model, validated, arbitration }) => {
+    const passed = validated + arbitration;
+    const percent = (100 * passed / casesPerModel).toLocaleString("en", { maximumFractionDigits: 1 });
+    return `<p><span>${model}</span>
+      <span data-en="${validated} validated integrations, ${arbitration}/2 justified stops">${validated} intégrations validées, ${arbitration}/2 arrêts justifiés</span>
+      <b data-en="${passed}/${casesPerModel} (${percent}%)">${passed}/${casesPerModel} (${percent.replace(".", ",")} %)</b></p>
+      ${bar(passed, casesPerModel, passed === casesPerModel ? "green" : "amber")}`;
+  }).join("");
+  function medians(field, unit, color) {
+    const max = Math.max(...results.map(row => row[field]));
+    return results.map(row => {
+      const label = lang => `${row[field].toLocaleString(lang, { minimumFractionDigits: field === "seconds" ? 2 : 0 })}${unit}`;
+      return `<p>${row.model} <b data-en="${label("en")}">${label("fr")}</b></p>${bar(row[field], max, color)}`;
+    }).join("");
+  }
   const slides = [
     {
       title: "Construction du corpus",
@@ -836,19 +860,19 @@ requested &gt;= minimum
         <rect x="100" y="246" width="600" height="58" rx="5" stroke="var(--line)" fill="var(--surface)"/>
         <text x="400" y="268" text-anchor="middle" fill="var(--muted)" font-size="13" data-en="EXPECTED BEHAVIOR">COMPORTEMENT ATTENDU</text>
         <text x="400" y="291" text-anchor="middle" font-size="18" font-weight="600" fill="var(--text)"><tspan fill="var(--green)">Intention A</tspan><tspan> + </tspan><tspan fill="var(--blue)">Intention B</tspan><tspan data-en=" + their interactions"> + leurs interactions</tspan></text>
-      </svg><p class="annotation" data-en="Synthetic Git histories · Functional expectations defined before resolution">Historiques Git synthétiques · Attentes fonctionnelles définies avant la résolution</p>`,
-      note: "Construire des historiques Git synthétiques et définir les attentes avant la résolution.",
+      </svg><p class="annotation" data-en="Before each run, we define which rules to preserve or which decision requires human input.">Pour chaque cas, on définit à l’avance les règles à préserver ou la décision à laisser à l’utilisateur.</p>`,
+      note: "Cet exemple combine deux intentions compatibles. Si une branche accepte les commandes hors stock et que l’autre les interdit, le modèle doit demander un arbitrage.",
     },
     {
       title: "Composition du corpus",
       layout: "data",
       body: `<svg class="technical-diagram" viewBox="0 0 760 340" role="img" aria-labelledby="corpus-title" font-family="system-ui,sans-serif"><title id="corpus-title" data-en="Corpus composition">Composition du corpus</title>
-        <rect x="8" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="128" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">17</text><text x="128" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Scenarios">Scénarios</text>
-        <rect x="260" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="380" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">33</text><text x="380" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Merge/rebase cases">Cas merge/rebase</text>
+        <rect x="8" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="128" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">19</text><text x="128" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Scenarios">Scénarios</text>
+        <rect x="260" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="380" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">35</text><text x="380" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Merge/rebase cases">Cas merge/rebase</text>
         <rect x="512" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="632" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">11</text><text x="632" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Language/template families">Familles de langages/templates</text>
         <text x="8" y="98" font-size="15" font-weight="600" fill="var(--text)" data-en="Difficulty levels">Niveaux de difficulté</text><text x="410" y="98" font-size="15" font-weight="600" fill="var(--text)" data-en="Languages &amp; templates">Langages et templates</text>
         <text x="8" y="122" font-size="12" font-weight="600" fill="var(--neutral)" data-en="Level 1">Niveau 1</text><text x="372" y="122" text-anchor="end" font-size="12" fill="var(--text)">2</text><rect x="8" y="128" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="128" width="80.89" height="5" rx="2.5" fill="var(--neutral)"/><text x="8" y="148" font-size="11" fill="var(--muted)" data-en="Clean integration &amp; textual overlap">Intégration propre et chevauchements textuels</text>
-        <text x="8" y="167" font-size="12" font-weight="600" fill="var(--blue)" data-en="Level 2">Niveau 2</text><text x="372" y="167" text-anchor="end" font-size="12" fill="var(--text)">4</text><rect x="8" y="173" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="173" width="161.78" height="5" rx="2.5" fill="var(--blue)"/><text x="8" y="193" font-size="11" fill="var(--muted)" data-en="Behavioral changes &amp; renames">Évolutions fonctionnelles et renommages</text>
+        <text x="8" y="167" font-size="12" font-weight="600" fill="var(--blue)" data-en="Level 2">Niveau 2</text><text x="372" y="167" text-anchor="end" font-size="12" fill="var(--text)">6</text><rect x="8" y="173" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="173" width="242.67" height="5" rx="2.5" fill="var(--blue)"/><text x="8" y="193" font-size="11" fill="var(--muted)" data-en="Behavior changes, renames and human decisions">Évolutions fonctionnelles, renommages et arbitrages</text>
         <text x="8" y="212" font-size="12" font-weight="600" fill="var(--amber)" data-en="Level 3">Niveau 3</text><text x="372" y="212" text-anchor="end" font-size="12" fill="var(--text)">9</text><rect x="8" y="218" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="218" width="364.00" height="5" rx="2.5" fill="var(--amber)"/><text x="8" y="238" font-size="11" fill="var(--muted)" data-en="API migrations &amp; semantic interactions">Migrations API et interactions sémantiques</text>
         <text x="8" y="257" font-size="12" font-weight="600" fill="var(--red)" data-en="Level 4">Niveau 4</text><text x="372" y="257" text-anchor="end" font-size="12" fill="var(--text)">2</text><rect x="8" y="263" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="263" width="80.89" height="5" rx="2.5" fill="var(--red)"/><text x="8" y="283" font-size="11" fill="var(--muted)" data-en="Successive conflicts &amp; complex histories">Conflits successifs et historiques complexes</text>
         <rect x="410" y="110" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="128" font-size="12" text-anchor="middle" fill="var(--text)">Python</text>
@@ -862,8 +886,8 @@ requested &gt;= minimum
         <rect x="410" y="238" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="256" font-size="12" text-anchor="middle" fill="var(--text)">PHP</text>
         <rect x="582" y="238" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="665" y="256" font-size="12" text-anchor="middle" fill="var(--text)">POSIX Shell</text>
         <rect x="410" y="270" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="288" font-size="12" text-anchor="middle" fill="var(--text)">HTML / Jinja2</text>
-        <path d="M8 309H752" stroke="var(--line)"/><text x="190" y="330" text-anchor="middle" font-size="12" fill="var(--amber)" data-en="31 expected-conflict cases">31 cas avec conflit attendu</text><text x="570" y="330" text-anchor="middle" font-size="12" fill="var(--green)" data-en="2 clean integration controls">2 contrôles sans conflit</text></svg>`,
-      note: "Corpus synthétique, difficultés 1 à 4.",
+        <path d="M8 309H752" stroke="var(--line)"/><text x="127" y="330" text-anchor="middle" font-size="12" fill="var(--amber)" data-en="31 conflicts to resolve">31 conflits à résoudre</text><text x="380" y="330" text-anchor="middle" font-size="12" fill="var(--blue)" data-en="2 cases requiring human input">2 arbitrages nécessaires</text><text x="633" y="330" text-anchor="middle" font-size="12" fill="var(--green)" data-en="2 clean integrations">2 intégrations sans conflit</text></svg>`,
+      note: "Les 19 scénarios donnent 18 merges et 17 rebases. Les scénarios 018 et 019 demandent de trancher une politique de commande hors stock et de fixer un seuil de remboursement.",
     },
     {
       title: "Séparer résolution et évaluation",
@@ -921,67 +945,52 @@ requested &gt;= minimum
     {
       title: "Peut-on faire confiance à nos tests ?",
       layout: "diagram",
-      body: `<svg class="technical-diagram" viewBox="0 0 720 320" role="img" font-family="system-ui,sans-serif" text-anchor="middle"><defs><marker id="qualification32-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--neutral)"/></marker></defs><rect x="235" y="5" width="250" height="42" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="31" font-size="15" fill="var(--text)" font-weight="600" data-en="Prepared scenarios">Scénarios préparés</text><path d="M360 47V60H180V78" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><path d="M360 60H540V78" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="15" y="79" width="330" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="180" y="109" font-size="26" fill="var(--text)" font-weight="600">33</text><text x="180" y="134" font-size="15" fill="var(--text)" data-en="Known-correct integrations">Intégrations correctes connues</text><text x="180" y="152" font-size="12" fill="var(--muted)" data-en="Preserve both intentions">Préservent les deux intentions</text><path d="M180 169V187" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="15" y="188" width="330" height="55" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="180" y="209" font-size="15" fill="var(--text)" font-weight="600" data-en="Must pass">Doivent réussir</text><text x="180" y="228" font-size="12" fill="var(--muted)" data-en="All mandatory checks">Tous les contrôles obligatoires</text><rect x="375" y="79" width="330" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="540" y="109" font-size="26" fill="var(--text)" font-weight="600">86</text><text x="540" y="134" font-size="15" fill="var(--text)" data-en="Known-incorrect integrations">Intégrations incorrectes connues</text><text x="540" y="152" font-size="12" fill="var(--muted)" data-en="Native sides or targeted semantic errors">Choix d’un côté ou erreurs ciblées</text><path d="M540 169V187" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="375" y="188" width="330" height="55" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="540" y="209" font-size="15" fill="var(--text)" font-weight="600" data-en="Must fail">Doivent échouer</text><text x="540" y="228" font-size="12" fill="var(--muted)" data-en="Detected by functional checks">Détectées par les tests fonctionnels</text><path d="M180 243V258H540V243" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><path d="M360 258V273" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="180" y="274" width="360" height="42" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.3"/><text x="360" y="301" font-size="18" fill="var(--green)" font-weight="600" data-en="119 controls successfully qualified">119 contrôles qualifiés avec succès</text></svg><p class="annotation" data-en="No git-ez. No LLM. Deterministic qualification.">Sans git-ez ni LLM. Qualification déterministe.</p>`,
-      note: "Qualification documentée du corpus, distincte des résultats des modèles.",
+      body: `<svg class="technical-diagram" viewBox="0 0 720 320" role="img" font-family="system-ui,sans-serif" text-anchor="middle"><defs><marker id="qualification32-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--neutral)"/></marker></defs><rect x="235" y="5" width="250" height="42" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="31" font-size="15" fill="var(--text)" font-weight="600" data-en="Prepared scenarios">Scénarios préparés</text><path d="M360 47V60H180V78" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><path d="M360 60H540V78" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="15" y="79" width="330" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="180" y="109" font-size="26" fill="var(--text)" font-weight="600">35</text><text x="180" y="134" font-size="15" fill="var(--text)" data-en="Reference outcomes">Résultats de référence</text><text x="180" y="152" font-size="12" fill="var(--muted)" data-en="33 integrations and 2 stops for human input">33 intégrations et 2 arrêts pour arbitrage</text><path d="M180 169V187" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="15" y="188" width="330" height="55" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="180" y="209" font-size="15" fill="var(--text)" font-weight="600" data-en="Must pass">Doivent réussir</text><text x="180" y="228" font-size="12" fill="var(--muted)" data-en="All mandatory checks">Tous les contrôles obligatoires</text><rect x="375" y="79" width="330" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="540" y="109" font-size="26" fill="var(--text)" font-weight="600">90</text><text x="540" y="134" font-size="15" fill="var(--text)" data-en="Known-incorrect integrations">Intégrations incorrectes connues</text><text x="540" y="152" font-size="12" fill="var(--muted)" data-en="Native sides or targeted semantic errors">Choix d’un côté ou erreurs ciblées</text><path d="M540 169V187" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="375" y="188" width="330" height="55" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="540" y="209" font-size="15" fill="var(--text)" font-weight="600" data-en="Must fail">Doivent échouer</text><text x="540" y="228" font-size="12" fill="var(--muted)" data-en="Detected by functional checks">Détectées par les tests fonctionnels</text><path d="M180 243V258H540V243" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><path d="M360 258V273" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#qualification32-arrow)"/><rect x="180" y="274" width="360" height="42" rx="5" fill="var(--surface)" stroke="var(--green)" stroke-width="1.3"/><text x="360" y="301" font-size="18" fill="var(--green)" font-weight="600" data-en="125 controls passed">125 contrôles validés</text></svg><p class="annotation" data-en="No git-ez. No LLM. Deterministic qualification.">Sans git-ez ni LLM. Qualification déterministe.</p>`,
+      note: "Avant les essais, vérifier que les tests acceptent les 35 résultats de référence et rejettent les 90 intégrations incorrectes. Pour un arbitrage, vérifier que la fusion reste ouverte et que l’index conserve les deux versions.",
     },
     {
-      title: "Même expérience, différents modèles",
+      title: "Trois modèles sur les mêmes 35 cas",
       layout: "diagram",
-      body: `<svg class="technical-diagram" viewBox="0 0 720 300" role="img" font-family="system-ui,sans-serif" text-anchor="middle"><defs><marker id="experiment33-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--neutral)"/></marker></defs><rect x="10" y="5" width="700" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="25" font-size="12" fill="var(--muted)" font-weight="600" data-en="CONTROLLED PARAMETERS · 5 DECEMBER 2026">PARAMÈTRES CONTRÔLÉS · 5 DÉCEMBRE 2026</text><rect x="20" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="100.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Corpus">Corpus</text><text x="100.5" y="72" font-size="11" fill="var(--muted)" data-en="33 integration cases">33 cas d’intégration</text><rect x="193" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="273.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="git-ez">git-ez</text><text x="273.5" y="72" font-size="11" fill="var(--muted)" data-en="v0.1.0-alpha.3">v0.1.0-alpha.3</text><rect x="366" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="446.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Environment">Environnement</text><text x="446.5" y="72" font-size="11" fill="var(--muted)" data-en="Same toolchains">Mêmes toolchains</text><rect x="539" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="619.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Evaluation">Évaluation</text><text x="619.5" y="72" font-size="11" fill="var(--muted)" data-en="Same hidden tests">Mêmes tests cachés</text><path d="M360 95V116H120V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116H600V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="10" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="120" y="163" font-size="15" fill="var(--blue)" font-weight="600">GPT-6.1 Sol</text><text x="120" y="190" font-size="20" fill="var(--text)" data-en="33 runs">33 exécutions</text><path d="M120 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="250" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="163" font-size="15" fill="var(--blue)" font-weight="600">Qwen 3.8 27B</text><text x="360" y="190" font-size="20" fill="var(--text)" data-en="33 runs">33 exécutions</text><path d="M360 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="490" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="600" y="163" font-size="15" fill="var(--blue)" font-weight="600">Gemini 3.8 Flash</text><text x="600" y="190" font-size="20" fill="var(--text)" data-en="33 runs">33 exécutions</text><path d="M600 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><path d="M360 235V251" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="180" y="252" width="360" height="44" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="280" font-size="20" fill="var(--text)" font-weight="600" data-en="99 independent executions">99 exécutions indépendantes</text></svg><p class="annotation" data-en="OpenRouter · Temperature 0 · Context 32,768 · Max output 4,096 · One run per case and model">OpenRouter · Température 0 · Contexte 32 768 · Sortie max. 4 096 · Une exécution par cas et modèle</p>`,
-      note: "Une seule répétition par cas et modèle. Identifiants exacts dans le rapport.",
+      body: `<svg class="technical-diagram" viewBox="0 0 720 300" role="img" font-family="system-ui,sans-serif" text-anchor="middle"><defs><marker id="experiment33-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--neutral)"/></marker></defs><rect x="10" y="5" width="700" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="25" font-size="12" fill="var(--muted)" font-weight="600" data-en="16 AND 17 DECEMBER 2026">16 ET 17 DÉCEMBRE 2026</text><rect x="20" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="100.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Corpus">Corpus</text><text x="100.5" y="72" font-size="11" fill="var(--muted)" data-en="35 cases per model">35 cas par modèle</text><rect x="193" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="273.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Context">Contexte</text><text x="273.5" y="72" font-size="11" fill="var(--muted)" data-en="32,768 tokens">32 768 tokens</text><rect x="366" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="446.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Output limit">Sortie maximale</text><text x="446.5" y="72" font-size="11" fill="var(--muted)" data-en="8,192 tokens">8 192 tokens</text><rect x="539" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="619.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Evaluation">Évaluation</text><text x="619.5" y="72" font-size="11" fill="var(--muted)" data-en="Same hidden tests">Mêmes tests cachés</text><path d="M360 95V116H120V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116H600V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="10" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="120" y="163" font-size="15" fill="var(--blue)" font-weight="600">Qwen 3.8 27B</text><text x="120" y="190" font-size="16" fill="var(--text)">git-ez ed2e082</text><path d="M120 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="250" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="163" font-size="15" fill="var(--blue)" font-weight="600">GPT-6.1 Sol</text><text x="360" y="190" font-size="16" fill="var(--text)">git-ez ed2e082</text><path d="M360 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="490" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="600" y="163" font-size="15" fill="var(--blue)" font-weight="600">Mistral Large 4</text><text x="600" y="190" font-size="16" fill="var(--text)">git-ez e8318f1</text><path d="M600 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><path d="M360 235V251" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="180" y="252" width="360" height="44" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="280" font-size="20" fill="var(--text)" font-weight="600" data-en="105 runs in the comparison">105 exécutions retenues</text></svg><p class="annotation" data-en="We kept the December 16 OpenRouter results for Qwen and GPT. Only Mistral ran again on December 17, after the tool error fix.">Sur OpenRouter, nous avons conservé les résultats de Qwen et GPT du 16 décembre. Seul Mistral a été retesté le 17, après la correction des erreurs d’outil.</p>`,
+      note: "OpenRouter en mode --assume-yes. Contexte de 32 768 tokens, sortie limitée à 8 192 tokens, 300 secondes par exécution, 40 requêtes et 100 appels d’outils par tentative. Aucune température imposée. Les 35 nouveaux essais de Mistral remplacent ceux du 16 décembre.",
     },
     {
-      title: "99 exécutions. 96 réussites.",
+      title: "103 résultats conformes sur 105 exécutions",
       layout: "data",
-      body: `<div class='bars'><p>GPT-6.1 Sol <b>33/33 · 100%</b></p>
-        <div class='bar'><i style='width:100%;background:var(--green)'></i></div>
-        <p>Qwen 3.8 27B <b>33/33 · 100%</b></p>
-        <div class='bar'><i style='width:100%;background:var(--green)'></i></div>
-        <p>Gemini 3.8 Flash <b>30/33 · 90.9%</b></p>
-        <div class='bar'><i style='width:90.9%;background:var(--amber)'></i></div>
-        </div>
-        <p class='annotation'>Réussite fonctionnelle parmi les évaluables : GPT 33/33, Qwen 33/33, Gemini 30/31.</p>`,
-      note: "Succès bout en bout sur tous les essais planifiés, y compris les contrôles sans conflit.",
+      body: `<div class="bars">${scores}</div>
+        <p class="annotation" data-en="97 of 98 Git integrations passed the tests. All three models asked for a decision on both the backorder policy and the refund threshold.">Sur 98 intégrations Git, 97 ont passé les tests. Les trois modèles ont demandé un arbitrage sur les commandes hors stock et le seuil de remboursement.</p>`,
+      note: "Chaque modèle a réussi les deux cas sans conflit. Sur les 31 conflits à résoudre, Qwen en a résolu 31, GPT et Mistral 30 chacun. GPT s’est arrêté une fois de trop. Mistral a intégré une modification incorrecte. Les 105 audits sont valides.",
     },
     {
       title: "Temps d’exécution et consommation de tokens",
       layout: "data",
-      body: `<div class='grid'><div><b>Durée médiane des succès</b><p>GPT · 25.37 s</p>
-        <div class='bar'><i style='width:46.799483490130974%;background:var(--blue)'></i></div>
-        <p>Qwen · 14.77 s</p>
-        <div class='bar'><i style='width:27.245895591219334%;background:var(--blue)'></i></div>
-        <p>Gemini · 54.21 s</p>
-        <div class='bar'><i style='width:100%;background:var(--blue)'></i></div>
+      body: `<div class="grid">
+          <div class="bars"><b data-en="Median time for expected outcomes">Durée médiane des cas conformes</b>
+            ${medians("seconds", " s", "blue")}
+          </div>
+          <div class="bars"><b data-en="Median tokens per run">Tokens par exécution (médiane)</b>
+            ${medians("tokens", "", "green")}
+          </div>
         </div>
-        <div><b>Tokens médians complets</b><p>GPT · 23 973</p>
-        <div class='bar'><i style='width:34.81816069249986%;background:var(--green)'></i></div>
-        <p>Qwen · 50 556</p>
-        <div class='bar'><i style='width:73.42706094231104%;background:var(--green)'></i></div>
-        <p>Gemini · 68 852</p>
-        <div class='bar'><i style='width:100%;background:var(--green)'></i></div>
-        </div>
-        </div>
-        <p class='annotation'>Couverture tokens : GPT et Qwen 33/33, Gemini 31/33. Coût financier non mesuré.</p>`,
-      note: "Durées des succès uniquement ; tokens sur mesures complètes. Comparaison descriptive, pas de supériorité statistique.",
+        <p class="annotation" data-en="Time covers successful integrations and justified stops. Token counts cover all 35 runs per model, including failures.">Les durées incluent les intégrations réussies et les arrêts justifiés. Les tokens couvrent les 35 exécutions de chaque modèle, échecs compris.</p>`,
+      note: "Le rapport mesure le temps de résolution hors évaluation. Les médianes de durée portent sur 35 cas pour Qwen et 34 pour GPT et Mistral. Le merge 010 est exclu des durées de GPT et de Mistral.",
     },
     {
       title: "Qu’avons-nous appris ?",
       layout: "data",
       body: `<div style="display:grid;gap:0.9em;width:100%;max-width:76ch;margin-inline:auto">
         <section style="display:grid;gap:0.35em">
-          <h3 style="color:var(--green);margin:0 0 0.3em" data-en="Observed results">Résultats observés</h3>
-          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--green)" aria-hidden="true">✓</span><span data-en="Both branch intentions can be preserved through LLM-assisted resolution.">La résolution assistée par LLM peut préserver les intentions des deux branches.</span></div>
-          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--green)" aria-hidden="true">✓</span><span data-en="Successful integrations across multiple languages and conflict patterns.">Des intégrations réussies sur plusieurs langages et types de conflits.</span></div>
-          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--green)" aria-hidden="true">✓</span><span data-en="Different models can achieve comparable functional results.">Différents modèles peuvent obtenir des résultats fonctionnels comparables.</span></div>
+          <h3 style="color:var(--green);margin:0 0 0.3em" data-en="One empty setting, three decisions">Une variable vide, trois décisions</h3>
+          <div data-en="In merge 010, the deployment guide says to reject an explicitly empty DEPLOY_SLOT. Qwen applied the rule. GPT asked the user to decide.">Dans le merge 010, le guide de déploiement impose de rejeter une valeur vide de DEPLOY_SLOT. Qwen a appliqué la règle. GPT a demandé un arbitrage.</div>
+          <div data-en="Mistral used the default value, blue. Git completed the merge, but the hidden test caught the error.">Mistral a retenu la valeur par défaut, blue. Git a terminé la fusion, mais le test caché a détecté l’erreur.</div>
         </section>
         <section style="display:grid;gap:0.35em;border-top:1px solid var(--line);padding-top:0.85em">
-          <h3 style="color:var(--amber);margin:0 0 0.3em" data-en="Limits of the experiment">Limites de l’expérience</h3>
-          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--muted)" aria-hidden="true">•</span><span data-en="Small, synthetic corpus — not representative of real-world repositories.">Corpus réduit et synthétique — non représentatif des dépôts réels.</span></div>
-          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--muted)" aria-hidden="true">•</span><span data-en="Limited repetitions — model consistency remains unmeasured.">Peu de répétitions — la constance des modèles reste à mesurer.</span></div>
-          <div style="display:flex;gap:0.7em;align-items:baseline"><span style="color:var(--muted)" aria-hidden="true">•</span><span data-en="Passing functional tests does not establish semantic correctness in every case.">La réussite des tests fonctionnels ne garantit pas la correction sémantique dans tous les cas.</span></div>
+          <h3 style="color:var(--amber);margin:0 0 0.3em" data-en="How Mistral recovered from an unknown tool call">Comment Mistral a corrigé ses appels d’outil</h3>
+          <div data-en="In five runs, Genkit told Mistral that bash was unavailable. Mistral then used execute in all five. Four passed the tests. The fifth was merge 010.">Dans cinq exécutions, Genkit a signalé à Mistral que l’outil bash était indisponible. Mistral a ensuite utilisé execute dans les cinq cas. Quatre ont passé les tests. Le cinquième était le merge 010.</div>
         </section>
-        </div>`,
-      note: "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.",
+        </div>
+        <p class="annotation" data-en="The comparison uses two git-ez builds and one run per model and case. It cannot isolate the effect of the fix.">Avec deux versions de git-ez et un seul essai retenu par modèle et par cas, on ne peut pas isoler l’effet du correctif.</p>`,
+      note: "Corpus 4518530565923a06affd de git-ez-benchmark 356cc6f. Qwen et GPT proviennent de campaign-20261216T192551-036757cc8720, Mistral de campaign-20261217T213714-46c1cd512ee9. Les six erreurs sur bash ont été transmises au modèle. Mistral avait réussi le merge 010 le 16 décembre.",
     },
   ];
   function staticChapter(part, content, previous, next) {
@@ -1131,8 +1140,6 @@ const dictionary = {
   "Assistance probabiliste": "Probabilistic assistance",
   "Moteur git-ez": "git-ez engine",
   "Git natif": "Native Git",
-  "96 réussites sur 99 dans cette campagne.":
-    "96 successes out of 99 runs in this campaign.",
   "Les tests cachés restent hors de l’environnement du modèle. Les scénarios publics peuvent lui être connus.":
     "Hidden tests stay outside the model environment. The model may already know the public scenarios.",
   "Le journal local consigne les requêtes, les outils appelés, les décisions et les résultats.":
@@ -1143,7 +1150,6 @@ const dictionary = {
   Projeter: "Project",
   "Conclusions et limites": "Conclusions and limitations",
   "Temps d’exécution et consommation de tokens": "Runtime and token usage",
-  "Les trois échecs de la campagne": "The three failures in this run",
   "Protocole expérimental": "Experimental protocol",
   "Composition du corpus": "Corpus composition",
   "Vérifier le délai réellement calculé": "Checking the computed delay",
@@ -1295,7 +1301,6 @@ const dictionary = {
   "Scénarios complexes": "Complex scenarios",
   "Moins de promesses. Plus de qualification.":
     "Fewer promises. More evidence.",
-  "État de main au 5 décembre 2026.": "Main branch as of December 5, 2026.",
   "Un véritable dépôt. Un véritable conflit. Une résolution assistée.":
     "A real repository. A real conflict. Assisted resolution.",
   "Git reste maître de l’intégration. Vous restez maître de la décision.":
@@ -1335,8 +1340,6 @@ const dictionary = {
     "Before testing AI, test the tests.",
   "références correctes": "correct references",
   "contrôles négatifs": "negative controls",
-  "119 intégrations de contrôle qualifiées":
-    "119 qualified control integrations",
   "Les bonnes passent. Les mauvaises sont rejetées.":
     "Correct solutions pass. Incorrect ones are rejected.",
   "Déduire le stock réservé": "Deduct reserved stock",
@@ -1378,26 +1381,10 @@ const dictionary = {
   scénarios: "scenarios",
   "cas merge/rebase": "merge/rebase cases",
   "langages/templates": "languages/templates",
-  "31 cas avec conflit attendu · 2 contrôles sans conflit":
-    "31 expected-conflict cases · 2 clean controls",
-  "33 cas × 3 configurations = 99 exécutions":
-    "33 cases × 3 configurations = 99 runs",
-  "température 0 · contexte 32 768 · sortie max. 4 096":
-    "temperature 0 · context 32,768 · max output 4,096",
-  "99 exécutions. 96 réussites.": "99 runs. 96 successes.",
-  "Réussite fonctionnelle parmi les évaluables":
-    "Functional success among evaluable runs",
+  "103 résultats conformes sur 105 exécutions": "103 of 105 runs met expectations",
   Cas: "Case",
   Résolution: "Resolution",
   Fonctionnel: "Functional",
-  "008 rebase : les huit contrôles fonctionnels échouent.":
-    "008 rebase: all eight functional checks fail.",
-  "Durée médiane des succès": "Median successful duration",
-  "Tokens médians complets": "Median complete token counts",
-  "Couverture tokens : GPT et Qwen 33/33, Gemini 31/33. Coût financier non mesuré.":
-    "Token coverage: GPT and Qwen 33/33, Gemini 31/33. Monetary cost not measured.",
-  "96/99 : un signal encourageant, pas une garantie.":
-    "96/99: an encouraging signal, not a guarantee.",
   "Corpus synthétique · aucune difficulté 5 · une répétition par cas · pas de preuve de robustesse en production.":
     "Synthetic corpus · no difficulty 5 · one repetition per case · no proof of production robustness.",
   "Prochaine étape : enrichir le corpus et répéter les campagnes.":
@@ -1488,8 +1475,6 @@ const dictionary = {
     "Probe checks technical compatibility, not quality.",
   "Six cibles de compilation, distinguer qualification et disponibilité.":
     "Six build targets; distinguish qualification from availability.",
-  "État de main au 5 décembre 2026. Moins de promesses, plus de qualification.":
-    "Main as of December 5, 2026. Fewer promises, more evidence.",
   "Introduire le scénario C : stock disponible et minimum de commande. Les deux rebases utilisent une fixture, pas un modèle réel.":
     "Introduce the C scenario: available stock and minimum order quantity. Both rebases use a fixture, not a real model.",
   "Montrer le conflit natif, les trois fichiers, la proposition et la reprise de Git. Les trois contrôles finaux donnent 0, 0, 1.":
@@ -1502,12 +1487,8 @@ const dictionary = {
     "Present the three expectations before the demonstrations. The fixture demonstrates the user experience, not real model performance. These three checks do not cover all eight scenario tests.",
   "Rappeler les démonstrations de la partie II et la fuite mémoire de la partie I.":
     "Recall the Part II demos and Part I memory leak.",
-  "Construire des historiques Git synthétiques et définir les attentes avant la résolution.":
-    "Construct synthetic Git histories and define expectations before resolution.",
   "Les références et tests cachés ne sont pas montés pendant la résolution. Les fixtures publiques peuvent néanmoins être connues du modèle.":
     "References and hidden tests are not mounted during resolution. Public fixtures may nevertheless be known to the model.",
-  "Qualification documentée du corpus, distincte des résultats des modèles.":
-    "Documented corpus qualification, separate from model results.",
   "Reprendre le scénario C montré en partie II : migration d’API, niveau 3.":
     "Revisit the C scenario from Part II: API migration, level 3.",
   "La signature seule ne suffit pas : tous les appelants et les règles doivent rester cohérents.":
@@ -1518,23 +1499,9 @@ const dictionary = {
     "Delay increases between attempts; the budget must account for the actual computed delay.",
   "Reconstitution pédagogique, pas le diff exact. Le contrôle doit utiliser le délai calculé et non le délai de base.":
     "Illustration, not the exact diff. Check the computed delay, not the base delay.",
-  "Le contrôle négatif base-delay-budget illustre ce piège. Le rapport ne prouve pas que Gemini a commis précisément cette erreur.":
-    "Negative control base-delay-budget illustrates this trap. The report does not establish that Gemini made this exact mistake.",
-  "Corpus synthétique, difficultés 1 à 4.":
-    "Synthetic corpus, difficulty levels 1–4.",
-  "Une seule répétition par cas et modèle. Identifiants exacts dans le rapport.":
-    "One repetition per case and model. Exact identifiers in the report.",
-  "Succès bout en bout sur tous les essais planifiés, y compris les contrôles sans conflit.":
-    "End-to-end success across all planned runs, including clean controls.",
-  "008 merge : index non résolu, retry.cpp et retry.hpp. 009 rebase : résolution interrompue. Cause précise du 008 rebase non établie.":
-    "008 merge: unresolved index, retry.cpp and retry.hpp. 009 rebase: resolution interrupted. Exact cause of 008 rebase failure not established.",
-  "Durées des succès uniquement ; tokens sur mesures complètes. Comparaison descriptive, pas de supériorité statistique.":
-    "Successful durations only; tokens from complete measurements. Descriptive comparison, not statistical superiority.",
-  "Source : report.html, campagne du 5 décembre 2026, corpus a8f4248db4a1f0ee7ed2, binaire 1dfc56e75fae96c9a622.":
-    "Source: report.html, December 5, 2026 campaign, corpus a8f4248db4a1f0ee7ed2, binary 1dfc56e75fae96c9a622.",
 };
 Object.assign(dictionary, {"Périmètre d’intervention": "Investigation and resolution scope", "Cycle d’une résolution": "Resolution lifecycle", "Contrôles et limites": "Checks and limitations"});
-Object.assign(dictionary, {"Peut-on faire confiance à nos tests ?": "Can we trust our tests?", "Même expérience, différents modèles": "Same experiment, different models"});
+Object.assign(dictionary, {"Peut-on faire confiance à nos tests ?": "Can we trust our tests?", "Trois modèles sur les mêmes 35 cas": "Three models on the same 35 cases"});
 Object.assign(dictionary, {"Qu’avons-nous appris ?": "What did we learn?"});
 Object.assign(dictionary, {"Préserver les deux intentions": "Preserving both intentions"});
 const keys = Object.keys(dictionary).sort((a, b) => b.length - a.length);

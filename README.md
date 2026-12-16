@@ -19,14 +19,14 @@ git-ez asks a configured model to investigate the repository and propose edits.
 It independently checks the proposal, optionally runs your validation command,
 and records the additional LLM activity in a local audit journal.
 
-This is an integration tool, not a replacement for Git or a generic agent framework.
-Model output can be wrong. Semantic resolution quality remains an open acceptance
-requirement; unconditional production readiness is not claimed.
+Model output can be wrong. Review the proposed changes and run your project's
+tests. The [benchmark results](docs/maintainers/qualification.md#openrouter-benchmark)
+distinguish tested integrations from cases that require a human decision.
 
 ## Install
 
-**Experimental:** semantic resolution quality and full production readiness remain
-open acceptance requirements. Stable 0.x releases may introduce incompatible changes between minors.
+**Experimental.** The synthetic benchmark does not establish reliability on
+production repositories. Stable 0.x releases may introduce incompatible changes between minors.
 See the [release policy](docs/maintainers/release-policy.md) and
 [GitHub Releases](https://github.com/nico97118/git-ez/releases).
 

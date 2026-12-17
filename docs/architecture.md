@@ -35,6 +35,12 @@ permanent policy and authoritative mission remain anchored. Nested summarization
 requests count against the actual model-request policy. There is no custom token
 estimator, byte/token conversion or compression algorithm.
 
+Genkit's `SoftToolErrors` middleware returns an unknown tool error to the
+model alongside the results of valid calls in the same response. Each result
+keeps its call identity. The unknown call consumes budget without running a
+command. The model can correct it within the same attempt. An invalid human
+arbitration request or a failure to inspect Git state still stops the attempt.
+
 The adapter separates HTTP exchange from message conversion. The protocol
 restores provider fields and reads usage and tool identities from the wire.
 The transport checks the destination, applies credentials and bounds the

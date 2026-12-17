@@ -113,9 +113,10 @@ From the repository root, serve the static files in `docs/`:
 python3 -m http.server 8000 --bind 127.0.0.1 --directory docs
 ```
 
-Open [the showcase](http://127.0.0.1:8000/) or
+Open [the showcase](http://127.0.0.1:8000/),
+[the command manual](http://127.0.0.1:8000/man/) or
 [the presentation](http://127.0.0.1:8000/presentation/). To check relative paths
-under a prefix, serve the repository root and visit `/docs/` and
+under a prefix, serve the repository root and visit `/docs/`, `/docs/man/` and
 `/docs/presentation/` on the local server. Run `node --check` on any modified
 scripts. In the browser, check the language switch, provider tabs, command
 copying and demo playback on the showcase. In the presentation, check slide
@@ -123,7 +124,12 @@ navigation across parts, fullscreen mode, and playback position when switching
 languages. Speaker notes remain in the slide source and are excluded from the
 audience view.
 
-To regenerate the three terminal recordings shared by both pages, build
+Edit `internal/manual/git-ez.1` for both the installed manual and the website.
+Run `python3 scripts/render-man.py` with `mandoc` installed, then commit the
+generated `docs/man/index.html` alongside the source. The offline documentation
+check verifies the source digest without requiring `mandoc`.
+
+To regenerate the three terminal recordings shared by the showcase and presentation, build
 the current CLI and run the recorder on a Unix host with Git, Python 3 and a
 C compiler. It creates temporary repositories and uses a scripted provider
 on localhost.
@@ -136,4 +142,5 @@ python3 scripts/check-docs.py
 
 In [GitHub Pages settings](https://github.com/nico97118/git-ez/settings/pages),
 select **Deploy from a branch**, then **main** and **/docs**. GitHub Pages
-publishes changes to that branch at `/git-ez/` and `/git-ez/presentation/`.
+publishes the showcase at `/git-ez/`, the manual at `/git-ez/man/` and
+the presentation at `/git-ez/presentation/`.

@@ -4,6 +4,7 @@
 
 """Check local documentation destinations and static site resources offline."""
 
+from hashlib import sha256
 from html.parser import HTMLParser
 from pathlib import Path
 import re
@@ -49,7 +50,15 @@ def main() -> None:
                 if not target.exists():
                     failures.append(f"{source.relative_to(ROOT)}: missing {reference}")
 
-    for source in (ROOT / "docs/index.html", ROOT / "docs/presentation/index.html"):
+    manual = ROOT / "docs/man/index.html"
+    digest = sha256((ROOT / "internal/manual/git-ez.1").read_bytes()).hexdigest()
+    if not manual.is_file() or f'name="source-sha256" content="{digest}"' not in manual.read_text():
+        failures.append("Run python3 scripts/render-man.py to refresh the web manual.")
+
+    for source in (ROOT / "docs/index.html", ROOT / "docs/presentation/index.html", manual):
+        if not source.is_file():
+            failures.append(f"Missing page: {source.relative_to(ROOT)}")
+            continue
         page = HTMLLinks(source)
         base = PAGES_PREFIX + source.relative_to(ROOT / "docs").as_posix()
         for reference in page.references:
@@ -65,8 +74,12 @@ def main() -> None:
                     continue
                 route = unquote(urlsplit(urljoin(base, reference)).path)
                 target = ROOT / "docs" / route.removeprefix(PAGES_PREFIX)
-                if not route.startswith(PAGES_PREFIX) or not target.exists():
+                if target.is_dir():
+                    target /= "index.html"
+                if not route.startswith(PAGES_PREFIX) or not target.is_file():
                     failures.append(f"{source.relative_to(ROOT)}: unreachable at {reference}")
+                elif destination.fragment and unquote(destination.fragment) not in HTMLLinks(target).fragment_ids:
+                    failures.append(f"{source.relative_to(ROOT)}: missing {reference}")
 
     if failures:
         raise SystemExit("\n".join(failures))

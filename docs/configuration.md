@@ -27,8 +27,12 @@ the continuation needs assisted resolution.
 | modelContextTokens | 65536 | Declared model context capacity, 4096–2000000; keep it at or below what the provider actually accepts |
 | modelMaxOutputTokens | 8192 | Output reservation/default generation capacity, 1–128000 and below context capacity |
 | agentMaxTurns | 40 | Actual model requests, including nested summarization, 1–1000 |
-| agentMaxToolCalls | 100 | Tool execution policy, including grouped calls, 1–10000 |
+| agentMaxToolCalls | 100 | Tool requests per attempt, counting each call in a batch and requests for unknown tools, 1–10000 |
 | toolOutputBytes | 32768 | Preview/offloading window, 1024–1000000; complete retained artifacts are independent |
+
+If the model requests an unknown tool, it can use the error to correct its
+next call within the same attempt. This does not reset either budget. A final
+request for human arbitration can still stop the attempt at the tool limit.
 
 After an automatic conflict resolution, git-ez adds
 `Git-Ez: assisted conflict resolution by <model>` to the affected rebase,

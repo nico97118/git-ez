@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -147,6 +148,28 @@ func TestResolveSyntax(t *testing.T) {
 	code := RunCLI(context.Background(), []string{"resolve", "--help"}, "test", Streams{Out: &out, Err: &diagnostics}, nil)
 	if code != 0 || !strings.Contains(out.String(), "Resolve and stage existing conflicts") || diagnostics.Len() != 0 {
 		t.Fatal(code, out.String(), diagnostics.String())
+	}
+}
+
+func TestManualListsCLIOptions(t *testing.T) {
+	flags := regexp.MustCompile(`--[a-z][a-z0-9-]*|-[a-zA-Z]\b`).FindAllString(string(manual.Page()), -1)
+	check := func(command, subcommand string) {
+		for _, flag := range specs(command, subcommand) {
+			if !slices.Contains(flags, "--"+flag.name) {
+				t.Errorf("manual omits --%s for %s %s", flag.name, command, subcommand)
+			}
+			if flag.short != "" && !slices.Contains(flags, "-"+flag.short) {
+				t.Errorf("manual omits -%s for --%s", flag.short, flag.name)
+			}
+		}
+	}
+	check("", "")
+	for _, command := range commands {
+		check(command, "")
+	}
+	check("stash-pop", "")
+	for _, subcommand := range auditCommands {
+		check("audit", subcommand)
 	}
 }
 

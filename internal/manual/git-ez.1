@@ -5,19 +5,24 @@
 git-ez \- AI-assisted native Git integration
 .SH SYNOPSIS
 .B git ez
-.RI "rebase|merge|cherry-pick|revert target " [ options ]
+.RI "rebase|merge|cherry-pick|revert " target " [" options ]
 .br
 .B git ez
-.RI "rebase|merge|cherry-pick|revert --continue " [ options ]
+.RB "rebase|merge|cherry-pick|revert " --continue
+.RI [ options ]
 .br
 .B git ez stash pop
-.RI [ stash@{N} ] [ options ]
+.RI [ stash@{N} "] [" options ]
 .br
 .B git ez resolve
 .RI [ options ]
 .br
 .B git ez
-.RI "audit [ID] [show|inspect|conflicts|export] [arguments] " [ options ]
+.B audit
+.RI [ ID "] [show|inspect|conflicts|export] [" arguments "] [" options ]
+.br
+.B git ez audit list
+.RI [ options ]
 .br
 .B git ez probe
 .RI [ options ]
@@ -34,19 +39,19 @@ staging and native continuation.
 .PP
 Run integration, resolution and local audit commands in a Git worktree
 or one of its subdirectories. To select a different worktree, use
-.B git \-C directory ez command .
+.BR "git \-C directory ez command" .
 Relative file arguments use the selected directory.
 Provider probes and audit consultation with
 .B \-\-path
 also work outside a repository.
 .PP
 Use
-.B git-ez --help
-or
-.B git-ez COMMAND --help
-for the complete option list supplied by the installed executable. For nested
-commands, use e.g.
-.B git-ez audit show --help .
+.B git-ez --version
+to check the installed version.
+Pass
+.BR --help " or " -h
+to git-ez or a subcommand to list its options, for example
+.BR "git-ez audit show --help" .
 .SH REVERT AND STASH POP
 Revert accepts one non-merge commit. To continue after manually staging a
 resolution, use git ez revert --continue. Use native Git for revert sequences
@@ -56,6 +61,8 @@ Stash pop requires a clean checkout and defaults to stash@{0}.
 Git drops the selected stash entry after a clean pop. When a pop conflicts,
 git-ez stages accepted resolutions and retains the stash entry for review.
 .SH COMMON OPTIONS
+Merge, rebase, cherry-pick, revert, stash pop and resolve accept the
+following options unless otherwise noted.
 .TP
 .BR --assume-yes ", " -y
 Apply eligible conflict proposals automatically. By default, git-ez shows an
@@ -89,9 +96,35 @@ Write the execution report identifier to a new file after publishing the report.
 Use a distinct path for each invocation.
 .TP
 .B --continue
-Continue an existing native operation.
-Assistance eligibility follows the current Git operation state.
-Unrelated native failures remain manual recovery tasks.
+Resume a merge, rebase, cherry-pick or revert without a target.
+Git determines whether the operation can continue. Options that configure
+the initial Git operation cannot be changed here.
+.TP
+.BR --quiet ", " -q
+Suppress git-ez progress and successful assisted summaries. Also request native
+quiet mode for initial merge/rebase and direct assisted commit calls. Native
+cherry-pick and --continue output remain under Git control: cherry-pick has no
+documented quiet option and native --continue rejects --quiet.
+Interactive review, errors and warnings remain visible.
+.TP
+.BR --verbose ", " -v
+Include model request, tool-name and reported-token metadata. Integration
+verbosity options use the last one specified. Verbose is not forwarded to Git.
+Use
+.B git ez audit inspect
+to read the detailed assistance journal.
+.SH GIT OPTIONS
+These options apply when starting a merge, rebase, cherry-pick or revert.
+.TP
+.BR --gpg-sign [=key], " -S" [key], " --no-gpg-sign"
+Sign commits with the default or specified key, or disable signing.
+.TP
+.BR --signoff ", " --no-signoff
+Control the Signed-off-by trailer independently of commit signing.
+.TP
+.BR --rerere-autoupdate ", " --no-rerere-autoupdate
+Allow Git to stage resolutions reused by rerere, or leave them unstaged.
+.SH MERGE OPTIONS
 .TP
 .B --record-conflict
 For merge or merge continuation, record the native AUTO_MERGE snapshot in a
@@ -101,19 +134,53 @@ run on the resolved native merge first. If Git signed the native merge, git-ez
 signs the two commits using the native signing configuration or explicit key.
 A failed check or an error creating the pair leaves the native merge in place.
 .TP
-.B --quiet, -q
-Suppress git-ez progress and successful assisted summaries. Also request native
-quiet mode for initial merge/rebase and direct assisted commit calls. Native
-cherry-pick and --continue output remain under Git control: cherry-pick has no
-documented quiet option and native --continue rejects --quiet.
-Interactive review, errors and warnings remain visible.
+.BR --ff ", " --no-ff ", " --ff-only
+Allow a fast-forward, create a merge commit even when a fast-forward is
+possible, or refuse a merge that cannot fast-forward.
 .TP
-.B --verbose, -v
-Include model request, tool-name and reported-token metadata. Integration
-verbosity options use the last one specified. Verbose is not forwarded to Git.
-Use
-.B git ez audit inspect
-to read the detailed assistance journal.
+.BI "--message " text ", -m " text
+Set the merge message. Repeat to add paragraphs.
+.TP
+.BI "--file " path ", -F " path
+Read the merge message from a file.
+Standard input and combining this option with --message are unsupported.
+.TP
+.BR --log [=count], " --no-log"
+Include up to count commit subjects in the merge message (default 20
+with --log), or omit the shortlog.
+.TP
+.BI --cleanup= mode
+Choose strip, whitespace, verbatim, scissors or default for message cleanup.
+.TP
+.BR --verify-signatures ", " --no-verify-signatures
+Enable or disable signature verification of the commit being merged.
+.SH REBASE OPTIONS
+.TP
+.BI "--onto " newbase
+Replay the commits selected against the upstream onto a different base.
+.TP
+.BR --keep-base ", " --no-keep-base
+Use the unique merge base with the upstream as the starting point, or
+disable this behavior. Do not combine --keep-base with --onto.
+.TP
+.BR --fork-point ", " --no-fork-point
+Use or ignore the upstream reflog when selecting commits to replay.
+.TP
+.BR --force-rebase ", " -f ", " --no-ff ", " --ff
+Force replay instead of fast-forwarding eligible commits.
+Use --ff to allow fast-forwarding.
+.TP
+.BR --autosquash ", " --no-autosquash
+Enable or disable Git's automatic grouping of fixup and squash commits.
+.TP
+.BR --keep-empty ", " --no-keep-empty
+Keep or drop commits that were empty before the rebase.
+.TP
+.BI --empty= mode
+For commits that become empty during replay, choose drop, keep or stop.
+.TP
+.BR --reapply-cherry-picks ", " --no-reapply-cherry-picks
+Replay or skip clean cherry-picks already present upstream.
 .SH TERMINAL OUTPUT
 Native Git stdout and stderr retain their routing. Native-only success adds no
 git-ez summary. Progress, assisted summaries, reviews and recovery advice use
@@ -181,6 +248,7 @@ the diff or t for the timeline.
 Escape returns to the audit list. Press q to exit.
 .B git ez audit conflicts --ui=rich
 opens this conflict picker directly on a compatible terminal.
+.PP
 .B git ez audit list
 prints saved executions with conflict counts. Use --format=json for the
 versioned runs array with full IDs and journal availability. The list is
@@ -189,6 +257,7 @@ Consultation is offline and does not require provider credentials.
 Every dispatched integration in a usable repository saves a compact report on
 controlled exit if storage is available. Model-free operations create only
 this compact report.
+.PP
 .B git ez audit show
 selects the most recently finalized report for the current worktree.
 Bare audit uses this same report with
@@ -197,11 +266,14 @@ or when streams are redirected.
 Reports are stored in that worktree\(aqs Git directory.
 .B git ez audit ID show --format=json
 writes the selected execution report to stdout without a pager.
+.PP
 .B git ez audit conflicts
 lists assisted paths by conflict number and stop.
 .B git ez audit conflicts NUMBER-OR-ID
 shows the selected patch, attempts, model assessments, actions and Git outcome.
-Use --view diff or --view timeline to focus on one aspect.
+The default is --view summary. Use --view diff or --view timeline to focus
+on one aspect.
+.PP
 Place the full execution ID or a unique prefix of at least eight characters
 before the command. Alternatively use --latest or --path. Use --format=text
 (default) or --format=json. JSON bypasses the pager.
@@ -213,6 +285,7 @@ opens the detailed assistance journal for the specified ID or latest execution.
 writes a compressed .audit file for the selected finalized audit or the latest
 one. Use
 .BR --output " (" -o ") to set the destination."
+.PP
 .B git ez audit show --path file.audit
 reads the archive summary offline, with --format=json for structured output.
 .B git ez audit inspect --path file.audit

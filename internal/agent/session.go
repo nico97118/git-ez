@@ -203,7 +203,12 @@ func (s *session) generate(ctx context.Context, mission []byte) error {
 		options = append(options,
 			ai.WithTools(registered...),
 			ai.WithMaxTurns(s.config.AgentMaxTurns+1),
-			ai.WithUse(&middleware.Filesystem{RootDir: s.stop.Worktree, AllowWriteAccess: !s.analysisOnly}, s.recovery.compression(ref), s),
+			ai.WithUse(
+				&middleware.Filesystem{RootDir: s.stop.Worktree, AllowWriteAccess: !s.analysisOnly},
+				&middleware.SoftToolErrors{},
+				s.recovery.compression(ref),
+				s,
+			),
 		)
 
 		journal.ExecutionFrom(ctx).Generation()
@@ -254,7 +259,7 @@ func (s *session) resolutionTools(g *genkit.Genkit, artifact ai.ToolRef) []ai.To
 		}
 		changed, e := s.fileState(tc)
 		if e != nil {
-			return "", e
+			return "", s.abort(e)
 		}
 		if maps.EqualFunc(changed, s.initialFiles, git.SameFingerprint) {
 			return "", tool.Fail(tc, fail("Edit the worktree before finishing"))

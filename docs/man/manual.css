@@ -1,0 +1,100 @@
+header {
+  justify-content: space-between;
+  font-size: 14px;
+}
+.brand img {
+  margin-right: 6px;
+}
+main {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  gap: 3rem;
+  padding-block: 36px;
+}
+nav {
+  position: sticky;
+  top: 24px;
+  max-height: calc(100vh - 48px);
+  overflow: auto;
+  align-self: start;
+  display: grid;
+  gap: 7px;
+  font-size: 14px;
+}
+nav a {
+  color: var(--body-text);
+}
+nav a:hover,
+nav a:focus-visible {
+  color: var(--blue);
+}
+article {
+  overflow-wrap: anywhere;
+  color: var(--body-text);
+}
+h1 {
+  margin: 0;
+  font: 700 2rem var(--mono);
+  color: var(--text);
+}
+section {
+  padding: 24px 0;
+}
+h2 {
+  margin: 0 0 12px;
+  scroll-margin-top: 16px;
+  font: 600 0.9rem var(--mono);
+  letter-spacing: 0.06em;
+}
+#NAME {
+  display: none;
+}
+section:first-child {
+  padding-top: 0;
+}
+.permalink {
+  color: var(--green);
+}
+b {
+  color: var(--text);
+  font-family: var(--mono);
+  font-size: 0.93em;
+}
+dt {
+  margin: 20px 0 4px;
+  scroll-margin-top: 16px;
+  font-family: var(--mono);
+}
+dt b {
+  color: var(--blue);
+  white-space: nowrap;
+}
+#SYNOPSIS b {
+  white-space: nowrap;
+}
+dd,
+dl,
+section > :last-child {
+  margin: 0;
+}
+#SYNOPSIS + p {
+  font: 0.9rem/1.95 var(--mono);
+}
+:target {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+@media (max-width: 760px) {
+  main {
+    display: block;
+    padding-block: 20px;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    position: static;
+    max-height: none;
+    gap: 4px 16px;
+    margin-bottom: 24px;
+  }
+}

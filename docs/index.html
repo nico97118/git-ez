@@ -8,7 +8,7 @@
       name="description"
       content="Resolve merge, rebase, cherry-pick, revert and stash pop conflicts with Git and a model you configure."
     />
-    <link rel="stylesheet" href="styles.css?v=2" />
+    <link rel="stylesheet" href="styles.css?v=4" />
     <link rel="icon" href="assets/favicon.svg" />
     <script defer src="assets/casts.js"></script>
     <script defer src="assets/terminal-player.js"></script>
@@ -336,150 +336,69 @@ git ez probe</pre
             >
           </div>
         </div>
-        <div class="step">
-          <h3><span data-fr="Utilisation" data-en="Usage">Usage</span></h3>
-          <p>
-            <span
-              data-fr="Exécutez ces commandes dans votre dépôt. Pour en choisir un autre, utilisez par exemple"
-              data-en="Run these commands in your repository. To select another one, use a command such as"
-              >Run these commands in your repository. To select another one, use a command such as</span
-            >
-            <code>git -C /path/to/repo ez merge main</code>.
-          </p>
-          <div class="snippet">
-            <button class="copy" type="button" aria-label="Copy command">
-              <span data-fr="Copier" data-en="Copy">Copy</span>
-            </button>
-            <pre>
-git ez merge main
-git ez rebase main
-git ez cherry-pick COMMIT
-git ez revert COMMIT
-git ez stash pop</pre
-            >
-          </div>
-          <p>
-            <span
-              data-fr="La revue est interactive par défaut. Utilisez"
-              data-en="Review is interactive by default. Use"
-              >Review is interactive by default. Use</span
-            >
-            <code>--assume-yes</code>
-            <span
-              data-fr="pour accepter automatiquement les propositions admissibles. L’option"
-              data-en="to accept eligible proposals automatically. The"
-              >to accept eligible proposals automatically. The</span
-            >
-            <code>--check</code>
-            <span
-              data-fr="lance votre commande à la fin de merge, rebase, cherry-pick ou revert. En mode interactif, elle vérifie aussi chaque proposition avant la revue."
-              data-en="option runs your command after Git completes a merge, rebase, cherry-pick or revert. In interactive mode, it also checks each proposal before review."
-              >option runs your command after Git completes a merge, rebase, cherry-pick or revert. In interactive mode, it also checks each proposal before review.</span
-            >
-          </p>
+        <div class="step" id="usage">
+          <h3 data-fr="Utilisation" data-en="Usage">Usage</h3>
           <p
-            data-fr="Avec git ez merge --record-conflict, le résultat brut de la fusion et sa résolution sont enregistrés dans deux commits distincts."
-            data-en="With git ez merge --record-conflict, the raw conflicted merge and its resolution are recorded in separate commits."
+            data-fr="Lancez une commande depuis votre dépôt. Vous pouvez examiner chaque proposition avant de l’accepter."
+            data-en="Run a command from your repository. You can review each proposed change before accepting it."
           >
-            With git ez merge --record-conflict, the raw conflicted merge and its resolution are recorded in separate commits.
+            Run a command from your repository. You can review each proposed
+            change before accepting it.
           </p>
-          <p
-            data-fr="Utilisez --ui=rich pour les menus enrichis et la saisie multiligne sur un terminal compatible, ou --ui=plain pour les invites textuelles. Le mode auto utilise les invites textuelles pour la revue des conflits. Vous pouvez choisir le mode à chaque appel, y compris avec --continue."
-            data-en="Use --ui=rich for enhanced menus and multiline input on a compatible terminal, or --ui=plain for text prompts. Auto uses text prompts for conflict review. You can choose the mode for each invocation, including with --continue."
-          >
-            Use --ui=rich for enhanced menus and multiline input on a compatible terminal, or
-            --ui=plain for text prompts. Auto uses text prompts for conflict review. You can choose the mode
-            for each invocation, including with --continue.
-          </p>
-          <p
-            data-fr="La revue signale une confiance inférieure au seuil et vous laisse accepter la proposition. Avec --assume-yes, le seuil bloque l’acceptation automatique. En mode enrichi, choisissez le diff d’un fichier ou de tous les fichiers. Quittez le pager pour revenir à la même sélection. Entrée ouvre le diff global au début de la revue. Tab bascule entre les fichiers et les actions. Appuyez sur e pour ouvrir une copie du fichier sélectionné dans l’éditeur Git, ou sur c pour consulter les deux côtés d’un conflit."
-            data-en="Review warns when confidence falls below the threshold and lets you accept the proposal. With --assume-yes, the threshold blocks automatic acceptance. In rich mode, choose the diff for one file or all files. Quit the pager to return to the same selection. Enter opens the full diff when review starts. Press Tab to switch between files and actions. Press e to open a copy of the selected file in Git’s editor, or c to compare both sides of a conflict."
-          >
-            Review warns when confidence falls below the threshold and lets you accept the proposal.
-            With --assume-yes, the threshold blocks automatic acceptance.
-            In rich mode, choose the diff for one file or all files.
-            Quit the pager to return to the same selection. Enter opens the full diff when review starts. Press Tab to switch between files and actions.
-            Press e to open a copy of the selected file in Git’s editor, or c to compare both sides of a conflict.
-          </p>
-          <p
-            data-fr="En mode interactif, git-ez vous demande de trancher si l’analyse ou la résolution signale une décision nécessaire. Avec --assume-yes, l’assistance s’arrête."
-            data-en="In interactive mode, git-ez asks for a decision if analysis or resolution requires one. With --assume-yes, assistance stops."
-          >
-            In interactive mode, git-ez asks for a decision if analysis or
-            resolution requires one. With --assume-yes, assistance stops.
-          </p>
-          <p
-            data-fr="Si l’assistance s’arrête ou échoue, git-ez laisse le répertoire de travail et l’index dans leur état courant. Utilisez git status pour examiner les changements avant de reprendre avec Git."
-            data-en="If assistance stops or fails, git-ez leaves the working tree and index in their current state. Use git status to inspect the changes before resuming with Git."
-          >
-            If assistance stops or fails, git-ez leaves the working tree and
-            index in their current state. Use git status to inspect the changes
-            before resuming with Git.
-          </p>
-          <div class="snippet">
-            <button class="copy" type="button" aria-label="Copy command">
-              <span data-fr="Copier" data-en="Copy">Copy</span>
-            </button>
-            <pre>git ez rebase main --assume-yes --check 'make test'</pre>
-          </div>
-          <details>
-            <summary>
-              <span
-                data-fr="Résoudre un conflit Git déjà en cours"
-                data-en="Resolve an existing Git conflict"
-                >Resolve an existing Git conflict</span
-              >
-            </summary>
-            <div class="snippet">
-              <button class="copy" type="button" aria-label="Copy command">
-                <span data-fr="Copier" data-en="Copy">Copy</span>
-              </button>
-              <pre>
-git ez resolve
-git diff --cached
-git rebase --continue</pre
-              >
+          <dl class="examples">
+            <div>
+              <dt data-fr="Rejouer ma branche sur main" data-en="Rebase my branch onto main">Rebase my branch onto main</dt>
+              <dd class="snippet">
+                <pre>git ez rebase main</pre>
+                <button class="copy" type="button">
+                  <span data-fr="Copier" data-en="Copy">Copy</span>
+                </button>
+              </dd>
             </div>
-            <p>
-              <span
-                data-fr="Vérifiez le diff indexé, puis reprenez le rebase avec"
-                data-en="Review the staged diff, then resume the rebase with"
-                >Review the staged diff, then resume the rebase with</span
-              >
-              <code>git rebase --continue</code>.
-            </p>
-          </details>
-          <details>
-            <summary>
-              <span data-fr="Consulter l’audit" data-en="Inspect the audit"
-                >Inspect the audit</span
-              >
-            </summary>
-            <p>
-              <span data-fr="Appuyez sur c pour explorer les conflits, puis sur d pour le diff ou t pour la chronologie. En ligne de commande, placez l’identifiant de l’exécution avant conflicts et le numéro du conflit après. Retrouvez les actions du modèle, sa justification et les contrôles en texte ou en JSON."
-                    data-en="Press c to browse conflicts, then d for the diff or t for the timeline. On the command line, put the run ID before conflicts and the conflict number after it. Review model actions, rationale and checks in text or JSON."
-                >Press c to browse conflicts, then d for the diff or t for the timeline. On the command line, put the run ID before conflicts and the conflict number after it. Review model actions, rationale and checks in text or JSON.</span>
-            </p>
-            <p>
-              <span data-fr="À la fin de chaque arrêt, git-ez remplace les copies des propositions par des diffs vérifiés quand c’est possible. Les révisions restent consultables."
-                    data-en="After each stop, git-ez replaces proposal copies with verified diffs when possible. Earlier revisions remain available."
-                >After each stop, git-ez replaces proposal copies with verified diffs when possible. Earlier revisions remain available.</span>
-            </p>
-            <div class="snippet">
-              <button class="copy" type="button" aria-label="Copy command">
-                <span data-fr="Copier" data-en="Copy">Copy</span>
-              </button>
-              <pre>
-git ez audit
-git ez audit list --format=json
-git ez audit conflicts
-git ez audit conflicts 1
-git ez audit conflicts 1 --format=json
-git ez audit show
-git ez audit inspect</pre
-              >
+            <div>
+              <dt data-fr="Fusionner main dans ma branche" data-en="Merge main into my branch">Merge main into my branch</dt>
+              <dd class="snippet">
+                <pre>git ez merge main</pre>
+                <button class="copy" type="button">
+                  <span data-fr="Copier" data-en="Copy">Copy</span>
+                </button>
+              </dd>
             </div>
-          </details>
+            <div>
+              <dt data-fr="Résoudre un conflit en cours" data-en="Resolve an existing conflict">Resolve an existing conflict</dt>
+              <dd class="snippet">
+                <pre>git ez resolve</pre>
+                <button class="copy" type="button">
+                  <span data-fr="Copier" data-en="Copy">Copy</span>
+                </button>
+              </dd>
+            </div>
+            <div>
+              <dt data-fr="Consulter les opérations passées" data-en="Browse past operations">Browse past operations</dt>
+              <dd class="snippet">
+                <pre>git ez audit</pre>
+                <button class="copy" type="button">
+                  <span data-fr="Copier" data-en="Copy">Copy</span>
+                </button>
+              </dd>
+            </div>
+            <div>
+              <dt data-fr="Automatiser le rebase puis lancer les tests" data-en="Automate the rebase and run tests afterward">Automate the rebase and run tests afterward</dt>
+              <dd class="snippet">
+                <pre>git ez rebase main --assume-yes --check 'make test'</pre>
+                <button class="copy" type="button">
+                  <span data-fr="Copier" data-en="Copy">Copy</span>
+                </button>
+                <small
+                  data-fr="git-ez accepte les propositions admissibles sans confirmation. Les tests s’exécutent uniquement après le rebase. Un échec ne l’annule pas."
+                  data-en="git-ez accepts eligible proposals without prompting. Tests run only after the rebase. A failed test does not undo it."
+                >git-ez accepts eligible proposals without prompting. Tests run only after the rebase. A failed test does not undo it.</small>
+              </dd>
+            </div>
+          </dl>
+          <a href="man/">
+            <span data-fr="Manuel complet" data-en="Full manual">Full manual</span> →
+          </a>
         </div>
       </section>
       <section id="demos">
@@ -849,6 +768,7 @@ git ez audit inspect</pre
       <section id="documentation">
         <h2>Documentation</h2>
         <div class="doclinks">
+          <a href="man/" data-fr="Manuel complet" data-en="Full manual">Full manual</a>
           <a
             href="https://github.com/nico97118/git-ez/blob/main/docs/installation.md"
             target="_blank"

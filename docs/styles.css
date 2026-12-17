@@ -258,12 +258,11 @@ footer p {
   font-size: 13px;
   margin: 12px 0;
 }
-details {
-  margin-top: 12px;
+.examples dd {
+  margin: 6px 0 16px;
 }
-summary {
-  cursor: pointer;
-  color: var(--blue);
+.examples pre {
+  color: var(--green);
 }
 .warning {
   border-left: 2px solid var(--amber);

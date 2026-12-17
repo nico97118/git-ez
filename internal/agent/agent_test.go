@@ -191,6 +191,48 @@ func TestProductionProvidersExecuteNativeToolsThroughEngine(t *testing.T) {
 		})
 	}
 }
+
+func TestUnknownToolReturnsFeedbackAlongsideValidCall(t *testing.T) {
+	for _, tc := range []struct{ provider, key, validID, unknownID string }{
+		{"openai", "tool_call_id", "call-1-0", "call-1-1"},
+		{"ollama", "tool_name", "execute", "bash"},
+	} {
+		t.Run(tc.provider, func(t *testing.T) {
+			unknown := step{name: "bash", args: map[string]any{"command": "touch unexpected"}}
+			c, g, model, close := setup(t, tc.provider,
+				step{batch: []step{command("printf diagnostic"), unknown}},
+				read("file.txt"), write("file.txt", "combined\n"), finish(.95))
+			defer close()
+			result, err := runEngine(t, c, g)
+			if err != nil || !result.Integrated || result.ResolverCalls != 1 {
+				t.Fatal(result, err)
+			}
+			if _, err := os.Stat(filepath.Join(g.Dir, "unexpected")); !os.IsNotExist(err) {
+				t.Fatal("unknown tool ran as a shell command", err)
+			}
+			model.mu.Lock()
+			defer model.mu.Unlock()
+			if len(model.requests) != 4 {
+				t.Fatalf("got %d model requests, want 4", len(model.requests))
+			}
+			outputs := map[string]string{}
+			for _, raw := range model.requests[1]["messages"].([]any) {
+				m := raw.(map[string]any)
+				if m["role"] != "tool" {
+					continue
+				}
+				id, _ := m[tc.key].(string)
+				outputs[id], _ = m["content"].(string)
+			}
+			var feedback struct{ Error string }
+			if len(outputs) != 2 || !strings.Contains(outputs[tc.validID], "diagnostic") ||
+				json.Unmarshal([]byte(outputs[tc.unknownID]), &feedback) != nil || !strings.Contains(feedback.Error, "bash") {
+				t.Fatal("missing or misattributed tool feedback", outputs)
+			}
+		})
+	}
+}
+
 func TestTokenUsageIsAccumulatedIntoEvidenceAndResult(t *testing.T) {
 	c, g, f, close := setup(t, "openai", read("file.txt"), write("file.txt", "combined\n"), finish(.95))
 	defer close()
@@ -280,15 +322,26 @@ func TestFinishErrorsAndFeedback(t *testing.T) {
 	}
 }
 func TestHardBudgetsAndNoRetry(t *testing.T) {
-	for _, kind := range []string{"models", "tools", "429", "302"} {
+	for _, kind := range []string{"models", "tools", "unknown", "429", "302"} {
 		t.Run(kind, func(t *testing.T) {
 			c, g, f, close := setup(t, "openai", read("file.txt"), write("file.txt", "combined\n"), finish(.95))
 			defer close()
+			expectedRequests := 1
+			expectedTools := float64(0)
+			var reason string
 			switch kind {
 			case "models":
 				c.AgentMaxTurns = 1
-			case "tools":
+				expectedTools = 1
+				reason = "Actual model request limit exceeded"
+			case "tools", "unknown":
 				c.AgentMaxToolCalls = 1
+				expectedRequests = 2
+				expectedTools = 1
+				reason = "Tool request budget exceeded"
+				if kind == "unknown" {
+					f.steps[0] = step{name: "unknown", args: map[string]any{}}
+				}
 			case "429":
 				f.status = 429
 			case "302":
@@ -314,14 +367,10 @@ func TestHardBudgetsAndNoRetry(t *testing.T) {
 			if json.Unmarshal(sessionRaw, &session) != nil || session["status"] != "failed" {
 				t.Fatal(string(sessionRaw))
 			}
-			expectedTools := float64(0)
-			if kind == "models" || kind == "tools" {
-				expectedTools = 1
-			}
 			if session["tool_calls"] != expectedTools {
-				t.Fatal("wrong executed tool count", session)
+				t.Fatal("wrong tool request count", session)
 			}
-			if reason := map[string]string{"models": "Actual model request limit exceeded", "tools": "Tool request budget exceeded"}[kind]; reason != "" && !strings.Contains(string(sessionRaw), reason) {
+			if reason != "" && !strings.Contains(string(sessionRaw), reason) {
 				t.Fatal("wrong exhaustion reason", string(sessionRaw))
 			}
 			after, err := os.ReadFile(g.Dir + "/file.txt")
@@ -330,10 +379,6 @@ func TestHardBudgetsAndNoRetry(t *testing.T) {
 			}
 			f.mu.Lock()
 			defer f.mu.Unlock()
-			expectedRequests := 1
-			if kind == "tools" {
-				expectedRequests = 2
-			}
 			if len(f.requests) != expectedRequests {
 				t.Fatal("budget/retry", len(f.requests))
 			}
@@ -769,7 +814,7 @@ func TestArbitrationStopsAndPreservesCurrentState(t *testing.T) {
 		"question": "Should backorders be allowed?",
 	}}
 	for _, provider := range []string{"openai", "ollama"} {
-		for _, mode := range []string{"before_edit", "after_edit", "budget_exhausted", "batch", "invalid"} {
+		for _, mode := range []string{"before_edit", "after_edit", "budget_exhausted", "batch", "invalid", "invalid_schema"} {
 			t.Run(provider+"/"+mode, func(t *testing.T) {
 				steps := []step{request}
 				want := "arbitration_required"
@@ -784,11 +829,20 @@ func TestArbitrationStopsAndPreservesCurrentState(t *testing.T) {
 				case "invalid":
 					steps = []step{read("file.txt"), write("file.txt", "partial\n"), {name: request.name, args: map[string]any{"kind": "invalid"}}}
 					want = "failed"
+				case "invalid_schema":
+					bad := arbitrationQuestion("Allow backorders?")
+					bad.args["unexpected"] = "invalid"
+					steps = []step{command("printf diagnostic"), bad}
+					want = "failed"
 				}
 				c, g, model, closeServer := setup(t, provider, append(steps, finish(.99))...)
 				defer closeServer()
 				if mode == "budget_exhausted" {
 					c.AgentMaxToolCalls = 2
+				}
+				if mode == "invalid_schema" {
+					// Another turn would trigger a summary before the next model call.
+					model.tokenInput = c.ModelContextTokens - c.ModelMaxOutputTokens + 1
 				}
 				testutil.Must(t, g, "merge", "--abort")
 				target := testutil.Must(t, g, "rev-parse", "feature")

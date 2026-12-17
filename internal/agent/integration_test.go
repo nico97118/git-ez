@@ -237,6 +237,7 @@ func TestProductionResolverAnalysisQuitAndRecovery(t *testing.T) {
 		resolve     bool
 	}{
 		{"quit", "q\n", []step{submitAnalysis("")}, false},
+		{"read-only", "q\n", []step{write("unexpected", "forbidden"), submitAnalysis("")}, false},
 		{"retry", "r\n\na\n", []step{{text: "invalid analysis"}, submitAnalysis(""), read("file.txt"), write("file.txt", "combined\n"), finish(.95)}, true},
 		{"skip", "p\na\n", []step{{text: "invalid analysis"}, read("file.txt"), write("file.txt", "combined\n"), finish(.95)}, true},
 	} {
@@ -256,6 +257,9 @@ func TestProductionResolverAnalysisQuitAndRecovery(t *testing.T) {
 			}
 			if !scenario.resolve && (result.ResolverCalls != 0 || testutil.Must(t, g, "ls-files", "--unmerged") != before) {
 				t.Fatal("Quitting analysis changed the original conflict")
+			}
+			if _, err := os.Stat(filepath.Join(g.Dir, "unexpected")); !os.IsNotExist(err) {
+				t.Fatal("analysis wrote to the worktree", err)
 			}
 			raw, err := os.ReadFile(filepath.Join(result.Directory, "analysis.jsonl"))
 			if err != nil {

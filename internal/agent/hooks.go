@@ -138,6 +138,11 @@ func (s *session) wrapTool(ctx context.Context, p *ai.ToolParams, next ai.ToolNe
 	if check := s.guard(ctx); check != nil {
 		return nil, check
 	}
+	// Genkit can reject the schema before the arbitration handler runs.
+	// Wrapping that tool error would let SoftToolErrors start another turn.
+	if name == "request_arbitration" && e != nil {
+		return nil, s.abort(failure.New(failure.ArbitrationProtocol, "Invalid human arbitration request"))
+	}
 	if err := s.filterToolResult(result); err != nil {
 		return nil, err
 	}
@@ -147,13 +152,12 @@ func (s *session) wrapTool(ctx context.Context, p *ai.ToolParams, next ai.ToolNe
 // Validate the original input before adapting the native filesystem request.
 func (s *session) prepareTool(ctx context.Context, p *ai.ToolParams, actionID int) (*ai.ToolParams, error) {
 	name := p.Request.Name
+	if name == "request_arbitration" {
+		// Genkit checks the schema and the handler validates the decision request.
+		return p, nil
+	}
 	raw, err := json.Marshal(p.Request.Input)
 	switch name {
-	case "request_arbitration":
-		var request resolver.ArbitrationRequest
-		if err != nil || json.Unmarshal(raw, &request) != nil || request.Validate() != nil {
-			return nil, s.abort(failure.New(failure.ArbitrationProtocol, "Invalid human arbitration request"))
-		}
 	case "submit_analysis":
 		var analysis resolver.Analysis
 		decoder := json.NewDecoder(bytes.NewReader(raw))

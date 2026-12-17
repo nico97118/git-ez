@@ -97,6 +97,18 @@ platform jobs keep their normal Git. Release qualification reuses the entire CI
 workflow, so publication depends on the minimum-version job as well. Workflow
 validation alone is not an executed Linux qualification.
 
+## Tool error recovery
+
+Use scripted OpenAI-compatible and Ollama sessions to request a valid diagnostic
+and an unknown tool in one response. Verify that the next request carries the
+result and error separately, each linked to its original call. The unknown
+call must consume tool budget without executing a command. The model may
+correct its request within the same attempt. Analysis must remain read-only.
+
+Reject malformed arbitration requests even when Genkit detects the schema
+error before the handler runs. Verify that no further model request, including
+a context summary, follows the rejection.
+
 ## OpenRouter qualification
 
 OpenRouter is configured through the existing OpenAI-compatible provider; see the

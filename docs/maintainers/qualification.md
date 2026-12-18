@@ -264,8 +264,13 @@ as documented in [terminal behavior](../usage.md).
   `skip-worktree`, and interactive review must show their proposed contents.
   An unrelated native stage-0 symlink must stay outside the proposal.
 - In both modes, a check that rewrites proposal files must stop the integration
-  before staging. Verify restoration and filtered diagnostic feedback on
-  retry, timeout without retry and an unmerged index on automatic exhaustion.
+  before staging. The recorded diff must preserve the original proposal
+  and the audit must distinguish a passing command from a rejected change.
+  Verify filtered feedback on retry, no retry after timeout or a direct or
+  shell-reported signal, and an unmerged index on automatic exhaustion.
+- Only rebase continuation may carry a proposal check. Run it at a later
+  assisted conflict and preserve the manually staged resolution. Verify
+  recovery hints and completion follow the same rule.
 - Native continuation from interactive rebase `edit` and `break` stops must
   skip proposal checks. A model-free continuation must succeed even with
   invalid model or check timeout settings.

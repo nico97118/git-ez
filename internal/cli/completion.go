@@ -52,7 +52,10 @@ func completionCandidates(words []string) []string {
 	var candidates []string
 	if strings.HasPrefix(prefix, "-") && !optionsEnded {
 		for _, flag := range specs(r.Command, r.AuditCommand) {
-			if r.Continue && !continuationOption(flag.name) {
+			if flag.name == "continue" && r.Check != "" && !r.continuationOption("check") {
+				continue
+			}
+			if r.Continue && !r.continuationOption(flag.name) {
 				continue
 			}
 			candidates = append(candidates, "--"+flag.name)

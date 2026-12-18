@@ -127,13 +127,15 @@ func TestUnsupportedArgumentsAndContinuationRestrictions(t *testing.T) {
 			}
 		})
 	}
-	for _, op := range []string{"rebase", "merge", "cherry-pick"} {
-		r, e := Parse([]string{op, "--continue", "--check", "cmd --"})
-		if e != nil || !r.Continue || !r.Interactive || r.Target != nil {
-			t.Fatalf("valid continuation %+v %v", r, e)
+	for _, op := range []string{"merge", "cherry-pick", "revert"} {
+		for _, args := range [][]string{{op, "--continue", "--check", "false"}, {op, "--check=false", "--continue"}} {
+			if _, err := Parse(args); err == nil || !strings.Contains(err.Error(), "only supported for rebase") {
+				t.Fatal(args, err)
+			}
 		}
 	}
 }
+
 func TestResolveSyntax(t *testing.T) {
 	r, err := Parse([]string{"resolve", "--quiet", "--verbose"})
 	if err != nil || r.Command != "resolve" || !r.Interactive || r.Quiet || !r.Verbose || r.Target != nil {
@@ -333,9 +335,13 @@ func TestReportingFlagsAreLocalAndFollowCheck(t *testing.T) {
 	for _, op := range []string{"merge", "rebase", "cherry-pick"} {
 		for _, tail := range [][]string{{"main"}, {"--continue"}} {
 			args := append([]string{op, "--quiet"}, tail...)
-			args = append(args, "--check", "tool --quiet --verbose", "--verbose")
-			q, err := Parse(args)
-			if err != nil || !q.Verbose || q.Quiet || q.Check != "tool --quiet --verbose" {
+			check := ""
+			if tail[0] != "--continue" || op == "rebase" {
+				check = "tool --quiet --verbose"
+				args = append(args, "--check", check)
+			}
+			q, err := Parse(append(args, "--verbose"))
+			if err != nil || !q.Verbose || q.Quiet || q.Check != check {
 				t.Fatal(q, err)
 			}
 			q, err = Parse(append([]string{op, "-vq"}, tail...))
@@ -427,6 +433,20 @@ func TestAuditRunPrecedesCommand(t *testing.T) {
 }
 
 func TestContinuationArgsRoundTrip(t *testing.T) {
+	for _, op := range []string{"merge", "rebase", "cherry-pick", "revert"} {
+		start, err := Parse([]string{op, "topic", "--check=echo ok"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		resume, err := Parse(start.ContinuationArgs())
+		wantCheck := ""
+		if op == "rebase" {
+			wantCheck = start.Check
+		}
+		if err != nil || !resume.Continue || resume.Check != wantCheck {
+			t.Fatal(op, resume, err)
+		}
+	}
 	for _, mode := range []string{"plain", "rich"} {
 		args := []string{"merge", "topic", "--record-conflict", "--verbose", "--check=echo ok", "--ui=" + mode, "--run-id-file", "new-id"}
 		start, err := Parse(args)
@@ -434,7 +454,7 @@ func TestContinuationArgsRoundTrip(t *testing.T) {
 			t.Fatal(err)
 		}
 		resume, err := Parse(start.ContinuationArgs())
-		if err != nil || !resume.Continue || resume.Target != nil || resume.UI != start.UI || !resume.RecordConflict || !resume.Verbose || resume.Check != start.Check || !resume.Interactive || slices.Contains(start.ContinuationArgs(), "new-id") {
+		if err != nil || !resume.Continue || resume.Target != nil || resume.UI != start.UI || !resume.RecordConflict || !resume.Verbose || resume.Check != "" || !resume.Interactive || slices.Contains(start.ContinuationArgs(), "new-id") {
 			t.Fatal(resume, err)
 		}
 	}

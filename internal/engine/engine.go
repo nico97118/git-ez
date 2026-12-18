@@ -257,6 +257,9 @@ func validateRequest(q Request) error {
 		return e
 	}
 	if q.Continue {
+		if q.Operation != "rebase" && len(q.Validation) > 0 {
+			return bad("--check with --continue is only supported for rebase")
+		}
 		if q.Target != "" || q.Onto != nil || q.Commit.Present() || q.Rebase.Present() || q.MergeFF != "" || q.Rerere.Present() {
 			return bad("Continuation does not accept initial integration options")
 		}

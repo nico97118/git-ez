@@ -514,7 +514,7 @@ git ez probe</pre
               >Automatic rebase</span
             >
           </h3>
-          <p><code>git ez rebase main --assume-yes</code></p>
+          <p><code>git ez rebase main --assume-yes --check 'sh ./check-inventory.sh'</code></p>
           <div class="player" data-cast="0">
             <pre class="terminal" tabindex="0"></pre>
             <div class="controls">
@@ -554,10 +554,9 @@ git ez probe</pre
           </div>
           <p class="context">
             <span
-              data-fr="Git s’arrête sur un conflit dans trois fichiers, puis reprend le rebase après l’application de la proposition par git-ez."
-              data-en="Watch Git stop at a conflict in three files and resume the rebase after git-ez applies the proposal."
-              >Watch Git stop at a conflict in three files and resume the rebase
-              after git-ez applies the proposal.</span
+              data-fr="Le premier test révèle que la proposition ignore le stock réservé. Le modèle reçoit le diagnostic et corrige uniquement inventory.c. Les huit tests passent, puis Git reprend le rebase."
+              data-en="The first test catches a proposal that ignores held stock. The model receives the diagnostic and revises only inventory.c. All eight tests pass, then Git resumes the rebase."
+              >The first test catches a proposal that ignores held stock. The model receives the diagnostic and revises only inventory.c. All eight tests pass, then Git resumes the rebase.</span
             >
           </p>
         </div>
@@ -662,10 +661,9 @@ git ez probe</pre
           </div>
           <p class="context">
             <span
-              data-fr="Dans le sélecteur, Entrée ouvre le résumé du rebase et i ouvre le journal d’assistance. Quitter le pager ramène au même audit."
-              data-en="In the selector, Enter opens the rebase summary and i opens the assistance journal. Closing the pager returns to the same audit."
-              >In the selector, Enter opens the rebase summary and i opens the
-              assistance journal. Closing the pager returns to the same audit.</span
+              data-fr="Entrée affiche le bilan du rebase automatique. Un contrôle a échoué, le suivant a réussi. Le journal (i) montre le diagnostic transmis au modèle. La vue des conflits (c) permet de comparer les deux tentatives."
+              data-en="Press Enter for the automatic rebase summary. One check failed and the next passed. The journal (i) shows the diagnostic sent to the model. Open conflicts (c) to compare both attempts."
+              >Press Enter for the automatic rebase summary. One check failed and the next passed. The journal (i) shows the diagnostic sent to the model. Open conflicts (c) to compare both attempts.</span
             >
             <span
               data-fr="Après une résolution assistée, git-ez conserve un rapport local et regroupe les journaux et les diffs dans evidence.audit. Vous pouvez consulter un conflit sans extraire l’archive."

@@ -2,6 +2,15 @@
 
 Release Please generates new entries from Conventional Commits.
 
+## [0.3.1](https://github.com/nico97118/git-ez/compare/v0.3.0...v0.3.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **homebrew:** let brew infer the stable version from archive URLs ([04bfffb](https://github.com/nico97118/git-ez/commit/04bfffb7be77fad50df56d27df2295947bed1e64))
+* **release:** dispatch Homebrew independently on the published tag ([d2de732](https://github.com/nico97118/git-ez/commit/d2de7328aa6e71efe5085a69911d14c6aac59892))
+* **release:** explicitly mark stable publications as latest ([6d74871](https://github.com/nico97118/git-ez/commit/6d748711cde5b27bca2c077caa2d7903d78e682a))
+
 ## [0.3.0](https://github.com/nico97118/git-ez/compare/v0.2.0-alpha.1...v0.3.0) (2026-12-18)
 
 

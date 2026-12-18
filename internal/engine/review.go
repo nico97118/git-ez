@@ -19,9 +19,9 @@ import (
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
-// interactiveReview keeps the admitted stop and revision history together.
+// proposalLoop keeps the admitted stop and revision history together.
 // Each revision owns its own evidence and closes it before the next attempt.
-type interactiveReview struct {
+type proposalLoop struct {
 	*admittedStop
 	state             *conflictstate.State
 	conflicts         map[string]resolver.Conflict
@@ -35,21 +35,12 @@ type interactiveReview struct {
 	rejectedAdditions map[string]*git.Fingerprint
 }
 
-func (r *interactiveReview) reviewConflicts() (outcome error) {
+func (r *proposalLoop) run() (outcome error) {
 	s := r.session
-	if s.interaction == nil {
-		s.interaction = review.NewInteraction(s.request.UI, s.engine.In, s.engine.Err)
-	}
-	r.conflicts = make(map[string]resolver.Conflict, len(r.stop.Conflicts))
-	if err := r.analyze(); err != nil {
-		return err
-	}
-	for _, conflict := range r.stop.Conflicts {
-		r.conflicts[conflict.Path] = conflict
-	}
-	if identity := r.identity; identity != nil {
-		subject, _ := s.engine.Git.Text(s.ctx, "show", "-s", "--format=%s", "--no-notes", "--no-show-signature", identity.OID, "--")
-		r.rebaseContext = review.RebaseContext(s.rebaseProgress(identity), identity.OID, string(s.journal.Redact([]byte(subject))))
+	if s.request.Interactive {
+		if err := r.startReview(); err != nil {
+			return err
+		}
 	}
 	for revision := 1; ; revision++ {
 		edited := r.pending
@@ -94,7 +85,26 @@ func (r *interactiveReview) reviewConflicts() (outcome error) {
 	}
 }
 
-func (r *interactiveReview) analyze() error {
+func (r *proposalLoop) startReview() error {
+	s := r.session
+	if s.interaction == nil {
+		s.interaction = review.NewInteraction(s.request.UI, s.engine.In, s.engine.Err)
+	}
+	r.conflicts = make(map[string]resolver.Conflict, len(r.stop.Conflicts))
+	if err := r.analyze(); err != nil {
+		return err
+	}
+	for _, conflict := range r.stop.Conflicts {
+		r.conflicts[conflict.Path] = conflict
+	}
+	if identity := r.identity; identity != nil {
+		subject, _ := s.engine.Git.Text(s.ctx, "show", "-s", "--format=%s", "--no-notes", "--no-show-signature", identity.OID, "--")
+		r.rebaseContext = review.RebaseContext(s.rebaseProgress(identity), identity.OID, string(s.journal.Redact([]byte(subject))))
+	}
+	return nil
+}
+
+func (r *proposalLoop) analyze() error {
 	s := r.session
 	verify := r.verify
 	ask := func(ctx context.Context, origin string, attempt int, request resolver.ArbitrationRequest, verify func() error) (resolver.ArbitrationResponse, error) {
@@ -143,7 +153,10 @@ func (r *interactiveReview) analyze() error {
 	return nil
 }
 
-func (r *interactiveReview) collect() ([]string, []fileEvidence, error) {
+func (r *proposalLoop) collect() ([]string, []fileEvidence, error) {
+	if r.state == nil {
+		return r.session.proposalFiles(r.stop.Conflicts, r.baseline, nil)
+	}
 	extra, err := r.state.Changed()
 	if err != nil {
 		return nil, nil, err
@@ -159,7 +172,7 @@ type revisionProposal struct {
 	captured []review.ProposalFile
 }
 
-func (r *interactiveReview) resolve(a *proposalAttempt, edited *editedProposal) (resolver.Decision, error) {
+func (r *proposalLoop) resolve(a *proposalAttempt, edited *editedProposal) (resolver.Decision, error) {
 	s := r.session
 	record := a.Review
 	var e error
@@ -175,7 +188,9 @@ func (r *interactiveReview) resolve(a *proposalAttempt, edited *editedProposal) 
 	} else {
 		current := r.stop
 		current.ArbitrationDecisions = append([]resolver.ArbitrationDecision(nil), r.decisions...)
-		current.Review = &resolver.Review{Round: a.Number, Feedback: r.feedback, Previous: append([]resolver.ProposalEvidence{}, r.previous...)}
+		if s.request.Interactive || len(r.previous) > 0 {
+			current.Review = &resolver.Review{Round: a.Number, Feedback: r.feedback, Previous: append([]resolver.ProposalEvidence{}, r.previous...)}
+		}
 		decision, resolveErr = s.propose(a, current, len(r.previous)+1)
 		if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
 			return resolver.Decision{}, errors.Join(resolveErr, s.ctx.Err())
@@ -204,7 +219,7 @@ func (r *interactiveReview) resolve(a *proposalAttempt, edited *editedProposal) 
 	return decision, nil
 }
 
-func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) (revisionProposal, error) {
+func (r *proposalLoop) prepare(a *proposalAttempt, edited *editedProposal) (revisionProposal, error) {
 	s := r.session
 	record := a.Review
 	decision, e := r.resolve(a, edited)
@@ -216,6 +231,10 @@ func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) 
 		if e = s.validateDecision(decision); e != nil {
 			return revisionProposal{}, e
 		}
+	}
+	if !s.request.Interactive && decision.Confidence < s.engine.Config.MinConfidence {
+		record.Status = "low_confidence"
+		return revisionProposal{}, stopped("Resolver confidence below threshold; worktree preserved")
 	}
 	if e = r.verify(); e != nil {
 		return revisionProposal{}, e
@@ -238,14 +257,15 @@ func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) 
 			return revisionProposal{}, stopped("Worktree changed before the edited proposal could be reviewed")
 		}
 	}
-	check, err := s.checkProposal(a)
-	if err != nil {
-		return revisionProposal{}, err
-	}
-	if e = r.verify(); e != nil {
-		return revisionProposal{}, e
-	}
-	if len(s.request.Validation) > 0 {
+	var check proposalCheck
+	if s.request.Interactive && len(s.request.Validation) > 0 {
+		check, e = s.checkProposal(a)
+		if e != nil {
+			return revisionProposal{}, e
+		}
+		if e = r.verify(); e != nil {
+			return revisionProposal{}, e
+		}
 		_, after, err := r.collect()
 		if err != nil {
 			return revisionProposal{}, err
@@ -271,7 +291,7 @@ func (r *interactiveReview) prepare(a *proposalAttempt, edited *editedProposal) 
 
 // Restore only owns tracked paths. Never unlink new worktree files when a
 // proposal is rejected. Identify unchanged additions at the next review.
-func (r *interactiveReview) rememberAdditions(files []fileEvidence) {
+func (r *proposalLoop) rememberAdditions(files []fileEvidence) {
 	r.rejectedAdditions = make(map[string]*git.Fingerprint)
 	for _, file := range files {
 		_, existed := r.baseline[file.Path]
@@ -281,7 +301,7 @@ func (r *interactiveReview) rememberAdditions(files []fileEvidence) {
 	}
 }
 
-func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedProposal, revision int) (action review.ProposalDecision, err error) {
+func (r *proposalLoop) runRevision(a *proposalAttempt, edited *editedProposal, revision int) (action review.ProposalDecision, err error) {
 	s := r.session
 	j, record := a.Artifacts, a.Review
 	defer j.Close()
@@ -320,6 +340,13 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 		r.previous = append(r.previous, history)
 		return review.ProposalRevise, s.journal.Save()
 	}
+	if !s.request.Interactive {
+		record.Decide("automatic_accept")
+		if err := s.journal.Save(); err != nil {
+			return "", err
+		}
+		return review.ProposalAccept, r.applyApproved(a, p.files)
+	}
 	action, user, err := r.present(a, p, edited, revision)
 	if err != nil {
 		return action, err
@@ -347,7 +374,7 @@ func (r *interactiveReview) runRevision(a *proposalAttempt, edited *editedPropos
 	}
 }
 
-func (r *interactiveReview) buildProposal(a *proposalAttempt, p revisionProposal, edited *editedProposal, revision int) review.Proposal {
+func (r *proposalLoop) buildProposal(a *proposalAttempt, p revisionProposal, edited *editedProposal, revision int) review.Proposal {
 	s := r.session
 	j := a.Artifacts
 	selected, decision := p.selected, p.decision
@@ -395,7 +422,7 @@ func (r *interactiveReview) buildProposal(a *proposalAttempt, p revisionProposal
 	return proposal
 }
 
-func (r *interactiveReview) present(a *proposalAttempt, p revisionProposal, edited *editedProposal, revision int) (review.ProposalDecision, string, error) {
+func (r *proposalLoop) present(a *proposalAttempt, p revisionProposal, edited *editedProposal, revision int) (review.ProposalDecision, string, error) {
 	s := r.session
 	j, record := a.Artifacts, a.Review
 	selected, files, decision := p.selected, p.files, p.decision

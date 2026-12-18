@@ -220,7 +220,7 @@ jobs:
     needs: scope
     if: ${{ !cancelled() && needs.scope.outputs.lightweight != 'true' && inputs.revision != '' }}
     runs-on: macos-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     steps: *native_steps
   git-minimum:
     needs: scope

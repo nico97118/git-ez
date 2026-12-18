@@ -46,7 +46,7 @@ func (e *TimeoutError) Unwrap() error { return context.DeadlineExceeded }
 
 // Run always waits for the direct child. Managed commands additionally kill and
 // confirm termination of the owned process group before returning. Uncertainty
-// is a Cleanup failure: a caller must not restore files in that state.
+// is a Cleanup failure: callers must stop before retrying or staging.
 func Run(ctx context.Context, r Request) (result Result, err error) {
 	if len(r.Args) == 0 {
 		return result, failure.New(failure.Usage, "An executable is required")

@@ -66,6 +66,7 @@ type Analyzer interface {
 }
 
 type Review struct {
+	Paths    []string `json:"-"` // Complete proposal to revise in the worktree.
 	Round    int
 	Feedback string
 	Previous []ProposalEvidence

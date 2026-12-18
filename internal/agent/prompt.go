@@ -90,6 +90,10 @@ func (s *session) prepareMission(phasePolicy string) ([]byte, error) {
 			mission["replay_boundary_sha"] = stop.ReplayBoundaryOID
 		}
 	}
+	if stop.Review != nil && len(stop.Review.Paths) > 0 {
+		mission["revision_paths"] = stop.Review.Paths
+		mission["revision"] = "Revise the previous proposal in place. Inspect all revision_paths, including additions, deletions and any user edits. Keep useful changes, remove obsolete proposal edits and preserve unrelated work. The original conflict versions remain in the index."
+	}
 	if s.analysisOnly {
 		mission["task"] = "Analyze the admitted conflicts together and submit one concise strategy. Use read-only tools. Do not generate a diff. Include a structured arbitration request only when resolution requires a human decision."
 	}

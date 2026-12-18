@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="74b11b129867569c71dcd7d2cd56568f48b0d652ea15ba8c6c808e40b562dddb" />
+    <meta name="source-sha256" content="8350456a47556ae05dde53f5ba7cf36da74804facac634dcc4842f821335bd70" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -119,11 +119,13 @@
   <dd>Run one command with /bin/sh -c on each eligible proposal before staging.
       For example, use --check 'go test ./...'. A failed test can trigger a
       model revision for exit codes 1 through 125. The ez.validationAttempts
-      limit includes the first proposal. At the limit, --assume-yes stops before
-      staging. Interactive review allows explicit approval, another revision or
-      a stop. A manual edit runs the check again. No proposal means no check,
-      including on clean integrations. Use git ez rebase main &amp;&amp; make
-      test to test the completed result separately.</dd>
+      limit includes the first proposal. Each revision builds on the previous
+      proposal in the worktree, including additions. Approval covers the entire
+      result. At the limit, --assume-yes stops before staging. Interactive
+      review allows explicit approval, another revision or a stop. A manual edit
+      runs the check again. No proposal means no check, including on clean
+      integrations. Use git ez rebase main &amp;&amp; make test to test the
+      completed result separately.</dd>
   <dt id="run-id-file"><a class="permalink" href="#run-id-file"><b>--run-id-file</b><i>
     path</i></a></dt>
   <dd>Write the execution report identifier to a new file after publishing the

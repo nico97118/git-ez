@@ -196,7 +196,7 @@ if command:
       proposal,phase=divmod(number-start,3)
       name=('read_file','write_file','finish')[phase];arguments={'filePath':'file.txt'}
       if phase==1:
-       arguments['content'] = long_proposal if action in ('inspect', 'edit', 'plain-views') else 'bad\n' if action=='validation' and proposal==0 else 'combined\n'
+       arguments['content'] = long_proposal if action in ('inspect', 'edit', 'plain-views') else 'bad\n' if action in ('validation', 'revise') and proposal==0 else 'combined\n'
       if phase==2:arguments={'rationale':'Preserve both branch intents; independent checks requested where configured.','confidence':.95}
      if provider=='ollama':response={'model':'fixture','done':True,'done_reason':'stop','message':{'role':'assistant','content':'','tool_calls':[{'function':{'name':name,'arguments':arguments}}]},'prompt_eval_count':10,'eval_count':1}
      else:response={'id':'fixture','object':'chat.completion','model':'fixture','choices':[{'index':0,'finish_reason':'tool_calls','message':{'role':'assistant','content':'','tool_calls':[{'id':'call-'+str(number),'type':'function','function':{'name':name,'arguments':json.dumps(arguments)}}]}}],'usage':{'prompt_tokens':10,'completion_tokens':1}}

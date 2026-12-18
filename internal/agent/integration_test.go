@@ -213,6 +213,13 @@ func TestProductionResolverInteractiveRevisionAndValidationFeedback(t *testing.T
 				if !strings.Contains(string(wire), expected) || !strings.Contains(string(wire), "Previous") {
 					t.Fatal("review feedback/history absent from user message", string(wire))
 				}
+				if !strings.Contains(string(wire), "Revise the previous proposal in place") || !strings.Contains(string(wire), "revision_paths") {
+					t.Fatal("revision mission missing from model request")
+				}
+				readBack, _ := json.Marshal(f.requests[7]["messages"])
+				if !strings.Contains(string(readBack), strings.TrimSpace(first)) {
+					t.Fatal("revision could not read the previous proposal")
+				}
 				raw, e := os.ReadFile(filepath.Join(r.Directory, "run.json"))
 				if e != nil {
 					t.Fatal(e)

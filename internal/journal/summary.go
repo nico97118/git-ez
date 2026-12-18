@@ -231,7 +231,7 @@ func Classify(err error) *Failure {
 		f.Category = "interruption"
 		f.Code = "canceled"
 	case failure.IsKind(err, failure.Cleanup) && failure.IsKind(err, failure.Arbitration):
-		f.Category, f.Code, f.Stage = "internal", "arbitration_restoration_failed", "resolution"
+		f.Category, f.Code, f.Stage = "internal", "arbitration_cleanup_failed", "resolution"
 	case failure.IsKind(err, failure.Arbitration):
 		f.Category, f.Code, f.Stage = "arbitration", "arbitration_required", "resolution"
 	case errors.As(err, &classified):

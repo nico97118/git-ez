@@ -366,8 +366,9 @@ unmerged paths.
   check. If a command exits successfully but changes the proposal, its
   status stays `passed`, `proposal_unchanged` is false and the operation
   fails with `check_changed_proposal` before staging.
-- **Review evidence.** The `inherited_paths` field identifies unchanged
-  additions carried over from a rejected proposal. The
+- **Review evidence.** Each attempt lists the complete proposal in `paths`,
+  including changes retained from earlier attempts. Compare consecutive
+  file lists and patches to see which edits survived a revision. The
   `feedback_from_review_id` link identifies the earlier review that
   requested a revision at the same stop. For a failed proposal check,
   `validation.json` retains the filtered diagnostic and any automatic

@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -30,7 +31,6 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 		for _, choice := range []string{"accept", "stop", "eof", "revise", "low-confidence", "resolver-error"} {
 			t.Run(op+"/"+choice, func(t *testing.T) {
 				g, f := fixture(t)
-				initial := ""
 				var index string
 				calls := 0
 				rr := resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
@@ -40,10 +40,9 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 						t.Fatal(e)
 					}
 					if calls == 1 {
-						initial = string(content)
 						index = testutil.Must(t, g, "ls-files", "--stage")
-					} else if string(content) != initial {
-						t.Fatal("revision did not restore original conflict")
+					} else if string(content) != fmt.Sprintf("revision %d\n", calls-1) || testutil.Must(t, g, "ls-files", "--stage") != index {
+						t.Fatal("revision lost the last proposal or changed the conflict index")
 					}
 					if stop.Review == nil || stop.Review.Round != calls {
 						t.Fatal("missing authoritative review mission")
@@ -64,6 +63,9 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 						t.Fatal("checkout lock lost")
 					}
 					decision, e := f.Resolve(ctx, stop)
+					if choice == "revise" {
+						testutil.Write(t, g, "file.txt", fmt.Sprintf("revision %d\n", calls))
+					}
 					if choice == "low-confidence" {
 						decision.Confidence = .01
 					}
@@ -159,7 +161,11 @@ func TestReviewRejectsAndPreservesConcurrentMutation(t *testing.T) {
 				return raw
 			}
 			var mode os.FileMode
-			en.In = &reviewReader{reader: strings.NewReader("a\n"), action: func() {
+			answer := "a\n"
+			if kind == "new-file" || kind == "index" || kind == "metadata" {
+				answer = "r\ntry again\n"
+			}
+			en.In = &reviewReader{reader: strings.NewReader(answer), action: func() {
 				switch kind {
 				case "content":
 					testutil.Write(t, g, "file.txt", "concurrent\n")
@@ -201,8 +207,8 @@ func TestReviewRejectsAndPreservesConcurrentMutation(t *testing.T) {
 				mode = info.Mode()
 			}}
 			r, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
-			if e == nil || r.Integrated {
-				t.Fatal(r, e)
+			if e == nil || r.Integrated || len(f.Calls) != 1 {
+				t.Fatal(r, e, len(f.Calls))
 			}
 			if kind == "evidence" {
 				if raw := testutil.AuditFile(t, r.Directory, "proposals.jsonl", "proposal-0001", "file-0001.txt"); string(raw) != "combined\n" {
@@ -222,19 +228,28 @@ func TestReviewRejectsAndPreservesConcurrentMutation(t *testing.T) {
 		})
 	}
 }
-func TestAutomaticCheckRetriesRestoreAndAuditEachProposal(t *testing.T) {
+func TestAutomaticRevisionChecksAndAuditsTheEntireProposal(t *testing.T) {
 	g, f := fixture(t)
-	var marked string
+	testutil.Commit(t, g, "support.txt", "original\n", "support")
+	testutil.Must(t, g, "update-index", "--split-index")
+	var index string
 	en := newEngine(t, g, resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
-		raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
-		if err != nil {
-			t.Fatal(err)
-		}
 		if len(f.Calls) == 0 {
-			marked = string(raw)
-			testutil.Write(t, g, "support.txt", "shared across attempts\n")
-		} else if string(raw) != marked || stop.Review == nil || !strings.Contains(stop.Review.Feedback, "expected combined") || strings.Contains(stop.Review.Feedback, "synthetic-key") {
-			t.Fatal("retry missing original conflict or filtered diagnostic", stop.Review)
+			index = testutil.Must(t, g, "ls-files", "--stage")
+			testutil.Write(t, g, "support.txt", "retained\n")
+			testutil.Write(t, g, "temporary.txt", "discard\n")
+		} else {
+			raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
+			if err != nil || string(raw) != "wrong\n" || testutil.Must(t, g, "ls-files", "--stage") != index {
+				t.Fatal("lost the previous proposal or unmerged index", err)
+			}
+			if stop.Review == nil || !slices.Equal(stop.Review.Paths, []string{"file.txt", "support.txt", "temporary.txt"}) ||
+				!strings.Contains(stop.Review.Feedback, "expected combined") || strings.Contains(stop.Review.Feedback, "synthetic-key") {
+				t.Fatal("retry missing paths or filtered diagnostic", stop.Review)
+			}
+			if err := os.Remove(filepath.Join(g.Dir, "temporary.txt")); err != nil {
+				t.Fatal(err)
+			}
 		}
 		d, err := f.Resolve(ctx, stop)
 		if len(f.Calls) == 1 {
@@ -244,15 +259,54 @@ func TestAutomaticCheckRetriesRestoreAndAuditEachProposal(t *testing.T) {
 	}))
 	key := "synthetic-key"
 	en.Config.APIKey = &key
-	r := run(t, en, engine.Request{Operation: "merge", Target: "main", Validation: []string{"sh", "-c", "grep -qx combined file.txt || { echo expected combined synthetic-key >&2; exit 1; }"}})
+	r := run(t, en, engine.Request{Operation: "merge", Target: "main", Validation: []string{"sh", "-c", "grep -qx retained support.txt && test ! -f temporary.txt && grep -qx combined file.txt || { echo expected combined synthetic-key >&2; exit 1; }"}})
 	m := summary(t, r)
 	if !r.Integrated || len(f.Calls) != 2 || m.Validation.Executions != 2 || m.Validation.Passed != 1 || m.Validation.Failed != 1 || m.Resolution.AutomaticRetries != 1 || testutil.Must(t, g, "show", "HEAD:file.txt") != "combined" {
 		t.Fatal(r, m)
 	}
 	reviews := view(t, r)["reviews"].([]any)
 	first, last := reviews[0].(map[string]any), reviews[1].(map[string]any)
-	if last["inherited_paths"].([]any)[0] != "support.txt" || first["decision"] != "automatic_retry" || last["decision"] != "automatic_accept" || last["feedback_from_review_id"] != first["id"] {
+	if testutil.Must(t, g, "show", "HEAD:support.txt") != "retained" || testutil.Must(t, g, "ls-files", "--", "temporary.txt") != "" {
+		t.Fatal("staged files do not match the final proposal")
+	}
+	if fmt.Sprint(first["paths"]) != "[file.txt support.txt temporary.txt]" || fmt.Sprint(last["paths"]) != "[file.txt support.txt]" {
+		t.Fatal("attempts lost their distinct file sets", reviews)
+	}
+	patch := testutil.AuditFile(t, r.Directory, "proposals.jsonl", first["artifacts"].(string), "resolution-0001.diff")
+	if !bytes.Contains(patch, []byte("+wrong")) || bytes.Contains(patch, []byte("+combined")) {
+		t.Fatal("first proposal was overwritten", string(patch))
+	}
+	if first["decision"] != "automatic_retry" || last["decision"] != "automatic_accept" || last["feedback_from_review_id"] != first["id"] {
 		t.Fatal(reviews)
+	}
+}
+
+// Mutate the worktree after check verification and before the retry starts.
+type retryWriter func()
+
+func (mutate retryWriter) Write(p []byte) (int, error) {
+	if bytes.Contains(p, []byte(terminal.Revising)) {
+		mutate()
+	}
+	return len(p), nil
+}
+
+func TestAutomaticRevisionRejectsConcurrentChanges(t *testing.T) {
+	g, f := fixture(t)
+	en := newEngine(t, g, f)
+	en.Report = terminal.New(retryWriter(func() {
+		testutil.Write(t, g, "file.txt", "external edit\n")
+	}), terminal.Default, "")
+	r, err := en.Run(t.Context(), engine.Request{Operation: "merge", Target: "main", Validation: []string{"false"}})
+	if err == nil || !strings.Contains(err.Error(), "Worktree changed before the next revision") || r.Integrated || len(f.Calls) != 1 {
+		t.Fatal(r, err, len(f.Calls))
+	}
+	raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
+	if err != nil || string(raw) != "external edit\n" || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
+		t.Fatal("external edit or conflict index lost", err)
+	}
+	if reviews := view(t, r)["reviews"].([]any); len(reviews) != 1 || reviews[0].(map[string]any)["application"] != "not_staged" {
+		t.Fatal("unexpected attempt after concurrent mutation", reviews)
 	}
 }
 
@@ -261,19 +315,16 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 		t.Run(map[bool]string{true: "corrected", false: "fresh-budget"}[success], func(t *testing.T) {
 			g, f := fixture(t)
 			calls := 0
-			marked := ""
 			feedback := []string{}
 			en := newEngine(t, g, resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
 				calls++
 				raw, _ := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
-				if calls == 1 {
-					marked = string(raw)
-				} else if string(raw) != marked {
-					t.Fatal("retry did not restore baseline")
+				if calls > 1 && string(raw) != fmt.Sprintf("bad %d\n", calls-1) {
+					t.Fatal("revision did not start from the last proposal", string(raw))
 				}
 				feedback = append(feedback, stop.Review.Feedback)
 				d, e := f.Resolve(ctx, stop)
-				text := "bad\n"
+				text := fmt.Sprintf("bad %d\n", calls)
 				if success && calls == 2 {
 					text = "good\n"
 				}
@@ -366,7 +417,7 @@ func TestInteractiveCancellationStopsChildrenAndPreservesEdits(t *testing.T) {
 		t.Fatal("stop changed the proposal or allowed a late child write", string(raw))
 	}
 }
-func TestInteractiveCleanupUncertaintyRetainsSnapshotWithoutRestoration(t *testing.T) {
+func TestInteractiveCleanupUncertaintyPreservesCurrentState(t *testing.T) {
 	g, f := fixture(t)
 	head := testutil.Must(t, g, "rev-parse", "HEAD")
 	var index string
@@ -380,7 +431,7 @@ func TestInteractiveCleanupUncertaintyRetainsSnapshotWithoutRestoration(t *testi
 	}))
 	en.Out = io.Discard
 	r, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
-	if e == nil || !strings.Contains(e.Error(), "Backup retained at ") {
+	if !failure.IsKind(e, failure.Cleanup) || r.Integrated {
 		t.Fatal(r, e)
 	}
 	raw, _ := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
@@ -390,11 +441,6 @@ func TestInteractiveCleanupUncertaintyRetainsSnapshotWithoutRestoration(t *testi
 	info, err := os.Stat(g.Dir + "/file.txt")
 	if err != nil || info.Mode().Perm() != 0755 || index == "" || testutil.Must(t, g, "ls-files", "--stage") != index || testutil.Must(t, g, "rev-parse", "HEAD") != head {
 		t.Fatal("unsafe restoration or staging after cleanup uncertainty", err)
-	}
-	backup := strings.Split(strings.Split(e.Error(), "Backup retained at ")[1], "\n")[0]
-	t.Cleanup(func() { _ = os.RemoveAll(backup) })
-	if _, err := os.Stat(filepath.Join(backup, "index")); err != nil {
-		t.Fatal("snapshot lost", err)
 	}
 }
 
@@ -970,7 +1016,7 @@ func TestDecisionWriteFailurePreservesResolverError(t *testing.T) {
 	}
 }
 
-func TestRevisionIdentifiesInheritedAdditions(t *testing.T) {
+func TestReviewIncludesAdditionsFromEarlierRevisions(t *testing.T) {
 	for _, answer := range []string{"a", "q"} {
 		t.Run("answer="+answer, func(t *testing.T) {
 			g, f := fixture(t)
@@ -978,7 +1024,7 @@ func TestRevisionIdentifiesInheritedAdditions(t *testing.T) {
 			rr := resolverFunc(func(ctx context.Context, s resolver.Stop) (resolver.Decision, error) {
 				calls++
 				if calls == 1 {
-					testutil.Write(t, g, "from-first.txt", "only created in the rejected attempt\n")
+					testutil.Write(t, g, "from-first.txt", "created in the first proposal\n")
 				}
 				return f.Resolve(ctx, s)
 			})
@@ -987,17 +1033,17 @@ func TestRevisionIdentifiesInheritedAdditions(t *testing.T) {
 			en.Err = &out
 			en.In = strings.NewReader("r\ntry again\n" + answer + "\n")
 			result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
-			if (err == nil) != (answer == "a") || result.Integrated != (answer == "a") || !strings.Contains(out.String(), "[unchanged from rejected proposal]") || strings.Contains(out.String(), "Include unchanged files") {
+			if (err == nil) != (answer == "a") || result.Integrated != (answer == "a") || strings.Count(out.String(), "from-first.txt") != 2 {
 				t.Fatal(result, err, out.String())
 			}
-			if raw, err := os.ReadFile(filepath.Join(g.Dir, "from-first.txt")); err != nil || string(raw) != "only created in the rejected attempt\n" {
+			if raw, err := os.ReadFile(filepath.Join(g.Dir, "from-first.txt")); err != nil || string(raw) != "created in the first proposal\n" {
 				t.Fatal("lost file", err)
 			}
 			if got := testutil.Must(t, g, "ls-files", "--", "from-first.txt"); (got == "from-first.txt") != (answer == "a") {
 				t.Fatal(got)
 			}
 			second := view(t, result)["reviews"].([]any)[1].(map[string]any)
-			if second["inherited_paths"].([]any)[0] != "from-first.txt" {
+			if fmt.Sprint(second["paths"]) != "[file.txt from-first.txt]" {
 				t.Fatal(second)
 			}
 		})

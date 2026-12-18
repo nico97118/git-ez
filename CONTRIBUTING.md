@@ -38,8 +38,9 @@ invoke a real model, require credentials or modify global Git settings.
 
 Add regressions for observable behavior, using real Git for Git semantics and
 scripted providers for protocol behavior. Preserve the framework-independent resolver
-boundary. Test stdout/stderr failures independently from mandatory evidence loss;
-never permit acceptance after failed checks or restore files while cleanup is uncertain.
+boundary. Test stdout/stderr failures independently from mandatory evidence loss.
+Only explicit interactive approval can override a failed proposal check.
+Uncertain process cleanup must stop assistance before retry or staging.
 Use gofmt and explicit contexts/errors. Do not add a dependency without a concrete
 purpose and license review.
 See the [qualification status](docs/maintainers/qualification.md) for open acceptance requirements.

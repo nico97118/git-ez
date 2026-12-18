@@ -110,7 +110,8 @@ staging, including with `--assume-yes`. A failed test can send the diagnostic
 back to the model for another attempt. By default, the model gets up to
 three attempts. After the last failure, automatic mode stops with the index
 unresolved. In interactive mode you can accept despite the warning, request
-changes or stop. Revisions restore the original tracked conflict state.
+changes or stop. Each revision starts from the previous proposal, including
+new files. Approval covers the entire resulting proposal.
 Stopping leaves the current edits available for inspection with `git status`.
 
 A clean integration or manual continuation without a new

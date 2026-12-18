@@ -42,7 +42,7 @@ func TestUncertainPipeHelper(t *testing.T) {
 		t.Skip("subprocess helper")
 	}
 }
-func TestInheritedValidationPipeUncertaintyNeverRestoresOrRetries(t *testing.T) {
+func TestInheritedValidationPipeUncertaintyStopsBeforeRetry(t *testing.T) {
 	g, f := fixture(t)
 	marker := filepath.Join(t.TempDir(), "escaped-pid")
 	g.Env = testutil.SetEnv(g.Env, "EZ_PIPE_HELPER", "spawn")
@@ -79,14 +79,5 @@ func TestInheritedValidationPipeUncertaintyNeverRestoresOrRetries(t *testing.T) 
 	pid, readErr := strconv.Atoi(string(pidRaw))
 	if readErr != nil || syscall.Kill(pid, 0) != nil {
 		t.Fatal("fixture did not retain a live descendant", readErr)
-	}
-	parts := strings.Split(err.Error(), "Backup retained at ")
-	if len(parts) != 2 {
-		t.Fatal(err)
-	}
-	backup := parts[1]
-	t.Cleanup(func() { os.RemoveAll(backup) })
-	if _, readErr = os.Stat(filepath.Join(backup, "index")); readErr != nil {
-		t.Fatal("safety backup unavailable", readErr)
 	}
 }

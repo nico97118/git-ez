@@ -116,7 +116,7 @@ func (s *session) compactProposal(j *journal.Journal, stop resolver.Stop, record
 	}
 }
 
-// Use the pinned stop tree, even when review has already restored the worktree.
+// Use the pinned stop tree, even after later revisions have changed the worktree.
 func (s *session) supportingBase(head, path string) (*string, error) {
 	g := s.engine.Git
 	r, err := g.Checked(s.ctx, "ls-tree", "-z", head, "--", path)

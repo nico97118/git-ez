@@ -2,6 +2,100 @@
 
 Release Please generates new entries from Conventional Commits.
 
+## [0.3.0](https://github.com/nico97118/git-ez/compare/v0.2.0-alpha.1...v0.3.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **review:** Revisions retain tracked changes as well as additions. Review the complete resulting proposal before accepting. Audit consumers should compare paths and patches across reviews instead of reading inherited_paths.
+* **cli:** remove --check when continuing a merge, cherry-pick or revert. Run any manual validation separately before continuing. Rebase continuation still checks proposals at later conflicts.
+* **check:** --check no longer runs after integration or without a proposal. Use git ez rebase main && make test to test a completed rebase. Execution report and conflict view v2 remove final_validation. Read execution_summary.validation for counts and detail.reviews[].validation for individual results. Read v1 reports with the original executable.
+* **cli:** The --repo option has been removed. Replace git ez merge main --repo DIR with git -C DIR ez merge main. Relative file arguments now resolve from DIR. Use absolute paths to keep files in the original directory.
+* **audit:** Detailed audits require jsonl-v2. Use the git-ez version that produced a jsonl-v1 directory or archive to inspect it. Existing files are left untouched.
+* **audit:** Detailed audit readers require schema 4 with layout jsonl-v1. Existing files are left untouched.
+* **cli:** Move the run ID before show, inspect or export. Use a full ID or a unique prefix of at least eight characters.
+
+### Features
+
+* **agent:** tailor prompts to the active Git operation ([776a113](https://github.com/nico97118/git-ez/commit/776a1130bf7a888593906a8e4ee6302b5a047ec8))
+* **audit:** archive completed runs before publishing the local report ([0bf356a](https://github.com/nico97118/git-ez/commit/0bf356af39e56f32297817924186f48f8b486280))
+* **audit:** correlate model actions with conflict attempts ([1b37a46](https://github.com/nico97118/git-ez/commit/1b37a4672ae286fe6a12455dc92d30d95deafa24))
+* **audit:** enable run-wide JSONL storage for assisted commands ([3abe026](https://github.com/nico97118/git-ez/commit/3abe026c9b483cf74410db224a14542313aadda7))
+* **audit:** expose run and conflict views in text and JSON ([754de34](https://github.com/nico97118/git-ez/commit/754de34202c24efeef4a6414499b9e26abe7fce8))
+* **audit:** navigate runs and conflicts interactively ([4bceef8](https://github.com/nico97118/git-ez/commit/4bceef8507174f1a6f2b3e2843d97e8ffcd0432b))
+* **audit:** preserve observed conflicts and selected resolution patches ([172cf17](https://github.com/nico97118/git-ez/commit/172cf17b75b839274ad6b5bbcefe35ae6a4ca2bd))
+* **audit:** read and verify ZIP evidence without extracting the archive ([3edd0da](https://github.com/nico97118/git-ez/commit/3edd0da008353cfc325517a14839b31a6af050f4))
+* **audit:** read shared logs and legacy evidence per attempt ([28d6841](https://github.com/nico97118/git-ez/commit/28d68414e10193e818e4572aeff493963a9cfd60))
+* **audit:** record per-conflict model assessments ([877faf6](https://github.com/nico97118/git-ez/commit/877faf69dbc246bbd81bfc8ba9049034916352e5))
+* **audit:** verify staged resolutions and record integration outcomes ([cfcdb31](https://github.com/nico97118/git-ez/commit/cfcdb312704e157c3405943b08989ce6f2cb3f8c))
+* **check:** validate conflict proposals before staging in both modes ([6d32b09](https://github.com/nico97118/git-ez/commit/6d32b09210b1bc1b31f5925de265c13d4d1d02e5))
+* **cli:** introduce run-first audit command grammar ([684e6fa](https://github.com/nico97118/git-ez/commit/684e6fa3b7c59021499c2eb3317a71065422137b))
+* **cli:** reduce default resolution progress output ([3ecf83e](https://github.com/nico97118/git-ez/commit/3ecf83e4bf9d4f1b3257aff9dbc573761ab563db))
+* **merge:** record conflicts and resolutions separately ([e6b1590](https://github.com/nico97118/git-ez/commit/e6b1590815c4b0b54144762ef107a28756b91956))
+* resolve revert and stash pop conflicts ([b206872](https://github.com/nico97118/git-ez/commit/b206872b0a18fcb91fb95a525f525b8492aa9e46))
+* resolve revert and stash pop conflicts ([#28](https://github.com/nico97118/git-ez/issues/28)) ([b206872](https://github.com/nico97118/git-ez/commit/b206872b0a18fcb91fb95a525f525b8492aa9e46))
+* **revert:** resolve conflicts and continue reverts ([8f5c5fb](https://github.com/nico97118/git-ez/commit/8f5c5fbcf2f560f26ca3c2703ea76fc18532b5d2))
+* **review:** open check logs on demand ([229f69c](https://github.com/nico97118/git-ez/commit/229f69cb05740edef3798b6fc1ea2cb44bf2edf8))
+* **review:** open the full diff first in rich review ([eadb229](https://github.com/nico97118/git-ez/commit/eadb229618e493f0cd142305a3719dfe91ad2635))
+* **review:** revise conflict proposals in place ([1b70af3](https://github.com/nico97118/git-ez/commit/1b70af381ebb54d71ba1989e0344b826f633a166))
+* **review:** share an adaptive theme across rich prompts ([cecea1b](https://github.com/nico97118/git-ez/commit/cecea1b323714b3a21521b55f6afa073a79616e9))
+* **review:** show model and confidence together ([7b5dbd9](https://github.com/nico97118/git-ez/commit/7b5dbd9479de2b8ee750fde7571013b96fa717af))
+* **review:** streamline plain proposal review ([35cdb49](https://github.com/nico97118/git-ez/commit/35cdb499cd5e225541c4885a58c806ff5dc9c3a8))
+* **review:** summarize revisions after editor changes ([1429a17](https://github.com/nico97118/git-ez/commit/1429a171753a5bac0088f30a282ebd4549301900))
+* **stash:** resolve conflicts from stash pop ([dbd7a7b](https://github.com/nico97118/git-ez/commit/dbd7a7b9393ff5c510e8b7517d2a51db35536efc))
+* **terminal:** condense operation results and audit links ([3fd8a18](https://github.com/nico97118/git-ez/commit/3fd8a1885292cf3946f0af9356935d7ade15aca2))
+
+
+### Bug Fixes
+
+* **agent:** let models recover from unknown tool calls ([e8318f1](https://github.com/nico97118/git-ez/commit/e8318f1605aad25608cd3306ae76b6defcd60467))
+* **agent:** lower the compression threshold after context rejection ([234981a](https://github.com/nico97118/git-ez/commit/234981acd7f59bd3e2bd6449262429e78b2e8c18))
+* **audit:** derive command success independently of Git completion ([88bdd40](https://github.com/nico97118/git-ez/commit/88bdd400682054293f4621fa94de927bbe39a00e))
+* **audit:** distinguish human revisions from model proposals ([ada7e79](https://github.com/nico97118/git-ez/commit/ada7e79cf31982f1b7f34e2aa77646ea9e24c387))
+* **audit:** keep the previous manifest if an update exceeds 16 MiB ([5da542f](https://github.com/nico97118/git-ez/commit/5da542f271d98fee84e843cd8e2508a97c9bd5e8))
+* **audit:** open archives under /tmp and /var on macOS ([df11cde](https://github.com/nico97118/git-ez/commit/df11cde40c6b685bef87646ae8fc94ac281a95f2))
+* **audit:** preserve confidence scores and exact retry feedback ([3e6be77](https://github.com/nico97118/git-ez/commit/3e6be776a21fedb20fe530a64ef3936a1ec985be))
+* **cli:** preserve UI and conflict recording in continuation hints ([ab72305](https://github.com/nico97118/git-ez/commit/ab723050e414bd86d6630f2589183d69847de9e5))
+* **cli:** report missing worktrees before loading model settings ([5f5ac1c](https://github.com/nico97118/git-ez/commit/5f5ac1ccd7f55ff3656be085ce4d282d4dd58b61))
+* **cli:** reserve --continue --check for later rebase conflicts ([f0678d0](https://github.com/nico97118/git-ez/commit/f0678d0d70cbe5f561e5fbdf5a21b404ac3ba43a))
+* **cli:** target the active worktree in recovery and audit commands ([90de156](https://github.com/nico97118/git-ez/commit/90de1568a2b5623bc8a7e895e45342a301d70e6a))
+* **completion:** suggest audit IDs from the worktree selected by git -C ([fa382dc](https://github.com/nico97118/git-ez/commit/fa382dc9ae9fcb85216f0492df42d43316282f84))
+* **docs:** preserve the cursor column in terminal playback ([45fdccb](https://github.com/nico97118/git-ez/commit/45fdccb0030760b2d9deb22789260804ac56c357))
+* **engine:** include supporting file deletions before staging ([d037540](https://github.com/nico97118/git-ez/commit/d037540b960aa7a9be7a86dda9d65d90a4ffdfb1))
+* **engine:** keep the selected model consistent throughout a run ([bc8e9a6](https://github.com/nico97118/git-ez/commit/bc8e9a67819c939a874022bcd3213fbd779b347b))
+* **engine:** separate proposal checks from final validation ([80c2971](https://github.com/nico97118/git-ez/commit/80c29715b7363b9456f8424d258abfced2241a18))
+* **engine:** unify proposal attempts and preserve failures during audit writes ([a930438](https://github.com/nico97118/git-ez/commit/a930438a9c67803b510618301d8e518937e0d954))
+* **engine:** verify the approved index and Git state before continuation ([bdb7e8f](https://github.com/nico97118/git-ez/commit/bdb7e8f1818c54cc38e2b39a9d8b40ba68bcb111))
+* **git:** preserve whitespace in repository paths ([824df7b](https://github.com/nico97118/git-ez/commit/824df7b33e90d4028c9ecbd6f0e164183676ad46))
+* **git:** resolve the native AUTO_MERGE ref exactly ([1e33b8c](https://github.com/nico97118/git-ez/commit/1e33b8c02d53b99c253c88c20e465977191db446))
+* **merge:** preserve long resolution messages and report finalization failures ([5072d3b](https://github.com/nico97118/git-ez/commit/5072d3b9a3d3a4cfc53e598c9a22c17b50b85465))
+* **merge:** verify conflict evidence before recording a continuation ([9ed84eb](https://github.com/nico97118/git-ez/commit/9ed84eb363ac1241b0917af354e291bf6a71c967))
+* **presentation:** translate the full rebase introduction on slide 14 ([c779496](https://github.com/nico97118/git-ez/commit/c7794961cc74ad0031008cfbff82726daf8ed837))
+* **proposal:** share file checks and respect supporting file marker widths ([e4a46c9](https://github.com/nico97118/git-ez/commit/e4a46c9237d94d1f08f27f0b732f5ade39cb1f22))
+* **review:** allow explicit approval after a failed check ([452dff1](https://github.com/nico97118/git-ez/commit/452dff111b358ebac88276a83683749d56a17972))
+* **review:** allow explicit approval below the confidence threshold ([9242993](https://github.com/nico97118/git-ez/commit/924299398dc8f866a6e29fe6556bf02315f68bdf))
+* **review:** flag new files left unchanged after a rejected proposal ([eb5d272](https://github.com/nico97118/git-ez/commit/eb5d2720539b33f0d2171d31898cc934030b68bf))
+* **review:** show check results before approval ([4f28125](https://github.com/nico97118/git-ez/commit/4f281252793a9d77977bd0dac5662e45190a3505))
+* **validation:** report proposal and final checks separately ([fd6db40](https://github.com/nico97118/git-ez/commit/fd6db40da303abfca74e57e98627b75c13911813))
+
+
+### Performance Improvements
+
+* **audit:** deduplicate repeated messages in session journals ([e825b3c](https://github.com/nico97118/git-ez/commit/e825b3cd10843f7e4cb387e4b4435c96c196436a))
+* **audit:** publish conflicts without duplicating review metadata ([634e8a5](https://github.com/nico97118/git-ez/commit/634e8a5616771b8b8b4a06a43bc5e9066527865e))
+* **audit:** retain verified proposal diffs and report storage usage ([6c25db5](https://github.com/nico97118/git-ez/commit/6c25db5a305fe48e23dba6ce224f77958b1c3e19))
+
+
+### Miscellaneous Chores
+
+* **release:** request 0.3.0 ([f8bc2b3](https://github.com/nico97118/git-ez/commit/f8bc2b3649094deb1535b3f03538373aab990834))
+
+
+### Code Refactoring
+
+* **audit:** require the shared JSONL layout for detailed evidence ([6e8f515](https://github.com/nico97118/git-ez/commit/6e8f51500f5ce7788f368e7c3844c71ddb342c72))
+* **cli:** use git -C to select another worktree ([573fc13](https://github.com/nico97118/git-ez/commit/573fc133baae29dc5bfd8bb6109e5b15ac3a1a36))
+
 ## [Development notes through 2026-12-14](https://github.com/nico97118/git-ez/compare/v0.2.0-alpha.1...013d52be03ca6caf4c342ab58a8a6cc75272a51e)
 
 These notes cover work after v0.2.0-alpha.1 up to the switch to generated

@@ -246,11 +246,8 @@ func (s *session) resolveOnce(stages git.Conflicts) (err error) {
 	if err := r.recordConflicts(); err != nil {
 		return err
 	}
-	if state != nil {
-		review := interactiveReview{admittedStop: r, state: state}
-		return review.reviewConflicts()
-	}
-	return r.resolveAutomatically()
+	loop := proposalLoop{admittedStop: r, state: state}
+	return loop.run()
 }
 
 func (s *session) admitStop(stages git.Conflicts, state *conflictstate.State) (*admittedStop, error) {
@@ -399,65 +396,6 @@ func (r *admittedStop) recordConflicts() error {
 		s.journal.AddConflict(record)
 	}
 	return s.journal.Save()
-}
-
-func (r *admittedStop) resolveAutomatically() (err error) {
-	s, stop := r.session, r.stop
-	a, e := r.newAttempt()
-	if e != nil {
-		return e
-	}
-	child, review := a.Artifacts, a.Review
-	defer child.Close()
-	defer func() { s.compactProposal(child, stop, r.records, review, a.capture, err) }()
-	defer r.finishAttempt(a, &err)
-	if e = s.journal.Save(); e != nil {
-		return e
-	}
-	decision, resolveErr := s.propose(a, stop, 1)
-	arbitration := failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol)
-	if !arbitration {
-		review.Status = "proposed"
-		if e = review.SaveDecision(decision); e != nil {
-			return errors.Join(e, resolveErr)
-		}
-	}
-	if e = s.journal.Save(); e != nil {
-		return errors.Join(e, resolveErr)
-	}
-	if arbitration {
-		return errors.Join(resolveErr, s.ctx.Err())
-	}
-	if ctxErr := s.ctx.Err(); ctxErr != nil {
-		return errors.Join(ctxErr, resolveErr)
-	}
-	if resolveErr != nil {
-		return failure.Wrap(failure.Execution, "Resolver failed; worktree preserved", resolveErr)
-	}
-	s.engine.Report.Detail(terminal.Validating)
-	if e = s.validateDecision(decision); e != nil {
-		return e
-	}
-	if decision.Confidence < s.engine.Config.MinConfidence {
-		review.Status = "low_confidence"
-		return stopped("Resolver confidence below threshold; worktree preserved")
-	}
-	if e = s.guard(stop.HeadOID, r.branch, r.index, r.identity); e != nil {
-		return e
-	}
-	selected, evidence, e := s.proposalFiles(stop.Conflicts, r.baseline, nil)
-	if e != nil {
-		return e
-	}
-	_, e = s.captureReview(a, selected, evidence)
-	if e != nil {
-		return e
-	}
-	review.Decide("automatic_accept")
-	if e = s.journal.Save(); e != nil {
-		return e
-	}
-	return r.applyApproved(a, evidence)
 }
 
 type validationCapture struct {

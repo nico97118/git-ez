@@ -69,8 +69,10 @@ func TestAmendContinuationTransfersOnlyNewConflict(t *testing.T) {
 				}
 				return f.Resolve(ctx, stop)
 			})
-			result, err := en.Run(ctx, engine.Request{Operation: "rebase", Continue: true})
-			if err != nil || !result.Integrated || result.ResolverCalls != 1 || len(f.Calls) != 1 {
+			result, err := en.Run(ctx, engine.Request{Operation: "rebase", Continue: true,
+				Validation: []string{"sh", "-c", "git show HEAD:file.txt | grep -qx manual && grep -qx combined file.txt"},
+			})
+			if err != nil || !result.Integrated || result.ResolverCalls != 1 || len(f.Calls) != 1 || summary(t, result).Validation.Passed != 1 {
 				t.Fatal(result, err, len(f.Calls))
 			}
 			if testutil.Must(t, g, "rev-parse", "HEAD^") != base || testutil.Must(t, g, "show", "-s", "--format=%B", "HEAD") != "replacement title\n\nGit-Ez: assisted conflict resolution by deterministic" {

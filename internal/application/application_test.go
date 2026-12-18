@@ -158,7 +158,7 @@ func TestNativeContinuationIgnoresUnusedCheckSettings(t *testing.T) {
 	testutil.Must(t, g, "config", "ez.timeout", "invalid")
 	t.Chdir(g.Dir)
 	var diagnostics bytes.Buffer
-	args := []string{"merge", "--continue", "--check", "exit 17"}
+	args := []string{"merge", "--continue"}
 	if code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &diagnostics, Err: &diagnostics}, application.Application{}); code != 0 {
 		t.Fatalf("exit %d: %s", code, diagnostics.String())
 	}
@@ -244,7 +244,10 @@ func TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy(t *tes
 				if interactive {
 					expected = 130
 				}
-				if code != expected || !strings.Contains(diag.String(), gitAt(g.Dir)+" ez "+op+" --continue") || !strings.Contains(diag.String(), gitAt(g.Dir)+" "+op+" --continue") || strings.Contains(diag.String(), "synthetic") || !strings.Contains(diag.String(), "<redacted>") {
+				hints := diag.String()
+				if code != expected || !strings.Contains(hints, gitAt(g.Dir)+" ez "+op+" --continue") ||
+					!strings.Contains(hints, gitAt(g.Dir)+" "+op+" --continue") || strings.Contains(hints, "synthetic") ||
+					strings.Contains(hints, "--check=") != (op == "rebase") || (op == "rebase" && !strings.Contains(hints, "<redacted>")) {
 					t.Fatal(code, out.String(), diag.String())
 				}
 				raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))

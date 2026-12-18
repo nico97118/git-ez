@@ -26,6 +26,10 @@ func TestGitPrefixRequiresAnUnalteredPath(t *testing.T) {
 
 func TestNativeRecoveryHintRedactsCredentialsBeforeShellQuoting(t *testing.T) {
 	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "merge", "--abort")
+	if result, err := g.Run(t.Context(), "rebase", "feature"); err != nil || result.ExitCode == 0 {
+		t.Fatal("expected a rebase conflict", result, err)
+	}
 	direct := "native'credential"
 	environment := "environment'credential"
 	configured := "selected'credential"
@@ -37,13 +41,13 @@ func TestNativeRecoveryHintRedactsCredentialsBeforeShellQuoting(t *testing.T) {
 		if loaded {
 			c.APIKey = &configured
 		}
-		q := cli.Request{Command: "merge", Continue: true, Check: "validate path's --token \"" + direct + "\" --env \"" + environment + "\" --selected \"" + configured + "\""}
+		q := cli.Request{Command: "rebase", Continue: true, Check: "validate path's --token \"" + direct + "\" --env \"" + environment + "\" --selected \"" + configured + "\""}
 		var out bytes.Buffer
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
 		continuationHint(ctx, g, c, q, &out)
 		text := out.String()
-		if !strings.Contains(text, gitPrefix(g.Dir)+" ez merge --continue --assume-yes '--check=validate path'\"'\"'s --token") || strings.Contains(text, direct) || strings.Contains(text, environment) || strings.Contains(text, "native'\"'\"'credential") || strings.Contains(text, "environment") {
+		if !strings.Contains(text, gitPrefix(g.Dir)+" ez rebase --continue --assume-yes '--check=validate path'\"'\"'s --token") || strings.Contains(text, direct) || strings.Contains(text, environment) || strings.Contains(text, "native'\"'\"'credential") || strings.Contains(text, "environment") {
 			t.Fatal(text)
 		}
 		if loaded && strings.Contains(text, configured) {

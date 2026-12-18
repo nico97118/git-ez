@@ -45,7 +45,7 @@ func TestRecordConflict(t *testing.T) {
 				testutil.Write(t, g, "caller.txt", adapted)
 				testutil.Must(t, g, "add", "file.txt", "caller.txt")
 				testutil.Write(t, g, ".git/MERGE_MSG", "Merge upstream\n\n"+strings.Repeat("Long merge message line\n", 10000))
-				q.Target, q.Continue, q.Validation = "", true, []string{"false"}
+				q.Target, q.Continue, q.Validation = "", true, nil
 			}
 			en := newEngine(t, g, f)
 			en.Config.ValidationAttempts = 1

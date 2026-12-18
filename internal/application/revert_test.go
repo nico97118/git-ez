@@ -66,7 +66,7 @@ func TestRevert(t *testing.T) {
 				}
 				testutil.Write(t, g, "file.txt", merged)
 				testutil.Must(t, g, "add", "file.txt")
-				code = cli.RunCLI(context.Background(), []string{"revert", "--continue", "--check", "test \"$(cat file.txt)\" = resolved"}, "test", streams, app)
+				code = cli.RunCLI(context.Background(), []string{"revert", "--continue"}, "test", streams, app)
 			}
 			if code != 0 || testutil.Must(t, g, "status", "--porcelain") != "" ||
 				testutil.Must(t, g, "rev-parse", "HEAD^") != before || testutil.Must(t, g, "show", "HEAD:file.txt") != want {

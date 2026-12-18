@@ -238,35 +238,32 @@ func TestNativeContinuationOwnershipAndTransfer(t *testing.T) {
 		}
 	}
 }
-func TestManualContinuationSkipsProposalChecks(t *testing.T) {
+func TestManualContinuationRejectsUnusedCheckBeforeAdvancingGit(t *testing.T) {
 	for _, op := range []string{"merge", "cherry-pick"} {
-		for _, check := range []bool{false, true} {
-			t.Run(op+map[bool]string{true: "-check", false: "-native"}[check], func(t *testing.T) {
-				g, f := fixture(t)
-				r, e := g.Run(context.Background(), op, "main")
-				if e != nil || r.ExitCode == 0 {
-					t.Fatal(r, e)
-				}
-				testutil.Write(t, g, "file.txt", "manual\n")
-				testutil.Must(t, g, "add", "file.txt")
-				q := engine.Request{Operation: op, Continue: true}
-				if check {
-					q.Validation = []string{"false"}
-				}
-				r2, e := newEngine(t, g, f).Run(context.Background(), q)
-				if e != nil || len(f.Calls) > 0 {
-					t.Fatal(r2, e)
-				}
-				if check && !r2.Integrated {
-					t.Fatal("no completion metadata")
-				}
-				if !check && (r2.NativeStatus == nil || *r2.NativeStatus != 0) {
-					t.Fatal(r2)
-				}
-			})
-		}
+		t.Run(op, func(t *testing.T) {
+			g, f := fixture(t)
+			ctx := t.Context()
+			before := testutil.Must(t, g, "rev-parse", "HEAD")
+			r, err := g.Run(ctx, op, "main")
+			if err != nil || r.ExitCode == 0 {
+				t.Fatal(r, err)
+			}
+			testutil.Write(t, g, "file.txt", "manual\n")
+			testutil.Must(t, g, "add", "file.txt")
+			en := newEngine(t, g, f)
+			q := engine.Request{Operation: op, Continue: true, Validation: []string{"false"}}
+			if _, err := en.Run(ctx, q); err == nil || testutil.Must(t, g, "rev-parse", "HEAD") != before {
+				t.Fatal("invalid continuation advanced Git", err)
+			}
+			q.Validation = nil
+			result, err := en.Run(ctx, q)
+			if err != nil || len(f.Calls) != 0 || !result.Integrated || result.NativeStatus == nil || *result.NativeStatus != 0 || testutil.Must(t, g, "show", "HEAD:file.txt") != "manual" {
+				t.Fatal(result, err)
+			}
+		})
 	}
 }
+
 func TestProposalCheckStopsBeforeStaging(t *testing.T) {
 	for _, kind := range []string{"failure", "dirty", "head", "target", "timeout", "missing", "not-executable", "signal", "child-signal"} {
 		t.Run(kind, func(t *testing.T) {

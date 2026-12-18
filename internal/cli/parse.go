@@ -65,9 +65,11 @@ var commands = []string{"rebase", "merge", "cherry-pick", "revert", "stash", "re
 var auditCommands = []string{"list", "show", "inspect", "export", "conflicts"}
 var runPrefix = regexp.MustCompile(`^[0-9a-f]{8,32}$`)
 
-func continuationOption(name string) bool {
+func (r Request) continuationOption(name string) bool {
 	switch name {
-	case "help", "continue", "assume-yes", "quiet", "verbose", "run-id-file", "check", "ui", "record-conflict":
+	case "check":
+		return r.Command == "rebase"
+	case "help", "continue", "assume-yes", "quiet", "verbose", "run-id-file", "ui", "record-conflict":
 		return true
 	}
 	return false
@@ -457,8 +459,11 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 		if r.Target != nil {
 			return r, usage("--continue cannot be combined with a target")
 		}
+		if r.Check != "" && !r.continuationOption("check") {
+			return r, usage("--check with --continue is only supported for rebase")
+		}
 		if r.Onto != nil || r.Rebase.Present() || r.Commit.Present() || r.MergeFF != "" || r.RerereAutoupdate.Present() || r.MessageFile != nil || len(paragraphs) > 0 {
-			return r, usage("--continue only accepts --assume-yes, --quiet, --verbose, --run-id-file, --ui, --check and merge's --record-conflict")
+			return r, usage("--continue only accepts --assume-yes, --quiet, --verbose, --run-id-file, --ui, rebase's --check and merge's --record-conflict")
 		}
 	} else if r.Target == nil {
 		return r, usage("A target or --continue is required")
@@ -563,7 +568,7 @@ func (q Request) ContinuationArgs() []string {
 	if !q.Interactive {
 		args = append(args, "--assume-yes")
 	}
-	if q.Check != "" {
+	if q.Check != "" && q.continuationOption("check") {
 		args = append(args, "--check="+q.Check)
 	}
 	if q.UI == options.UIPlain || q.UI == options.UIRich {

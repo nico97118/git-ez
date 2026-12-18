@@ -209,7 +209,9 @@ The audit flags unchanged additions from a rejected attempt.
 
 No proposal means no check. This includes clean integrations, conflicts
 resolved entirely by Git and manual staging followed by `--continue`.
-A later assisted rebase stop can still run the check supplied on continuation.
+Only `rebase --continue` accepts `--check`, for proposals at later stops.
+Remove `--check` when resuming a merge, cherry-pick or revert. If you want
+to test a manual resolution, run the command yourself before continuing.
 
 To run tests once on the completed result, use `git ez rebase main && make test`.
 That test runs outside git-ez and cannot prevent `merge --record-conflict`

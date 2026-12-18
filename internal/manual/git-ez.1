@@ -85,7 +85,8 @@ or the terminal lacks the required capabilities.
 .BI --check " shell-command"
 Run one command with /bin/sh -c on each eligible proposal before staging.
 For example, use --check 'go test ./...'. A failed test can trigger a model
-revision. The ez.validationAttempts limit includes the first proposal.
+revision for exit codes 1 through 125. The ez.validationAttempts limit
+includes the first proposal.
 At the limit, --assume-yes stops before staging. Interactive review allows
 explicit approval, another revision or a stop. A manual edit runs the
 check again. No proposal means no check, including on clean integrations.
@@ -99,6 +100,8 @@ Use a distinct path for each invocation.
 Resume a merge, rebase, cherry-pick or revert without a target.
 Git determines whether the operation can continue. Options that configure
 the initial Git operation cannot be changed here.
+Only rebase --continue accepts --check. It checks proposals at later
+conflicts after Git advances past the manually resolved stop.
 .TP
 .BR --quiet ", " -q
 Suppress git-ez progress and successful assisted summaries. Also request native

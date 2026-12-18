@@ -12,24 +12,21 @@ import (
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/resolver"
-	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 type RunInfo struct {
 	Operation, Branch, Before string
 	Target, Onto, Worktree    string
 	Provider, Model           string
-	CheckStatus               validation.Status
 	Pin                       resolver.Pin
 	Interactive               bool
 	MinConfidence             float64
-	Validation                []string
 }
 
 func StartRun(dir string, r RunInfo, secret string) (*Journal, error) {
 	view := map[string]any{
 		"operation": r.Operation, "branch": r.Branch, "before_oid": r.Before, "target": r.Target, "target_oid": nullable(r.Pin.OID), "target_ref": nullable(r.Pin.Reference),
-		"worktree": r.Worktree, "reviews": []*Review{}, "validation": map[string]any{"command": r.Validation, "status": r.CheckStatus},
+		"worktree": r.Worktree, "reviews": []*Review{},
 		"min_confidence": r.MinConfidence, "interactive": r.Interactive, "provider": r.Provider, "model": r.Model,
 	}
 	if r.Onto != "" {
@@ -52,7 +49,6 @@ func (j *Journal) RecordMerge(raw, resolved string) {
 	}
 	j.Integrated(resolved)
 }
-func (j *Journal) FinalCheck(check *validation.Result) { j.View["validation"] = check }
 func (j *Journal) Arbitration(stopID, origin string, round, attempt int, request resolver.ArbitrationRequest, disposition string, response resolver.ArbitrationResponse) {
 	record := map[string]any{
 		"id": ID(), "stop_id": stopID, "round": round, "origin": origin,

@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -48,7 +49,7 @@ func prepareRun(t *testing.T) (string, string, journal.ExecutionReport) {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(j.Directory, "run.json")
-	return gitdir, j.Directory, journal.ExecutionReport{SchemaVersion: 1, AuditPath: &manifest, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: filepath.Base(j.Directory)}}
+	return gitdir, j.Directory, journal.ExecutionReport{SchemaVersion: journal.ExecutionReportVersion, AuditPath: &manifest, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: filepath.Base(j.Directory)}}
 }
 
 func TestPublicationAndTargetedReads(t *testing.T) {
@@ -372,5 +373,30 @@ func TestLargeDeflatedRange(t *testing.T) {
 	cancel()
 	if err = section(a, "large", span, archiveLimit, visit); err == nil {
 		t.Fatal("cancelled stream opened")
+	}
+}
+
+func TestLatestSkipsUnsupportedReportsWithoutHidingCorruption(t *testing.T) {
+	gitdir := t.TempDir()
+	publish := func(version int) string {
+		t.Helper()
+		id := journal.ID()
+		report := journal.ExecutionReport{SchemaVersion: version, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: id}}
+		if err := journal.PublishExecutionReport(gitdir, report); err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	old := publish(1)
+	current := publish(journal.ExecutionReportVersion)
+	if _, err := loadExecution(gitdir, old); !errors.Is(err, errReportVersion) {
+		t.Fatal(err)
+	}
+	if report, err := latestExecution(gitdir); err != nil || report.Summary.ExecutionID != current {
+		t.Fatal(report, err)
+	}
+	publish(0)
+	if _, err := latestExecution(gitdir); err == nil {
+		t.Fatal("ignored malformed report")
 	}
 }

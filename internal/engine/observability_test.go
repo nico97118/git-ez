@@ -108,7 +108,7 @@ func TestNativeOnlySummaryRemainsTransient(t *testing.T) {
 	}
 }
 
-func TestSummaryFailureAfterAcceptanceAndAfterIntegration(t *testing.T) {
+func TestSummaryDistinguishesFailedCheckFromFailedCommit(t *testing.T) {
 	for _, kind := range []string{"git", "validation"} {
 		t.Run(kind, func(t *testing.T) {
 			g, f := fixture(t)
@@ -126,16 +126,16 @@ func TestSummaryFailureAfterAcceptanceAndAfterIntegration(t *testing.T) {
 				t.Fatal("expected failure")
 			}
 			s := summary(t, r)
-			if s.Outcome.Status != "failed" || s.Outcome.ExitCode != failure.ExitCode(err) || s.Outcome.Failure.Category != kind || s.Resolution.AcceptedProposals != 1 {
+			if s.Outcome.Status != "failed" || s.Outcome.ExitCode != failure.ExitCode(err) || s.Outcome.Failure.Category != kind || (s.Resolution.AcceptedProposals == 1) != (kind == "git") {
 				t.Fatal(s)
 			}
-			if s.Outcome.IntegrationCompleted != (kind == "validation") {
+			if s.Outcome.IntegrationCompleted {
 				t.Fatal(s.Outcome)
 			}
 			if kind == "git" && s.Conflicts.ResolvedByLLM != 0 {
 				t.Fatal("accepted proposal claimed integrated resolution")
 			}
-			if kind == "validation" && (s.Validation.Executions != 1 || s.Validation.Failed != 1) {
+			if kind == "validation" && (s.Validation.Executions != 3 || s.Validation.Failed != 3) {
 				t.Fatal(s.Validation)
 			}
 		})

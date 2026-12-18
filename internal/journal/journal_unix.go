@@ -275,7 +275,7 @@ func (j *Journal) Save() error {
 		})
 	}
 	// Persist only the intervention view. Orchestration diagnostics stay transient.
-	keep := []string{"layout", "id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "reviews", "sessions", "arbitrations", "validation", "audit_errors", "execution_summary"}
+	keep := []string{"layout", "id", "schema_version", "created_at", "finished_at", "status", "integrated", "error", "operation", "branch", "worktree", "target", "before_oid", "target_oid", "target_ref", "onto_oid", "result_oid", "provider", "model", "min_confidence", "interactive", "reviews", "sessions", "arbitrations", "audit_errors", "execution_summary"}
 	if _, duplicate := j.View["conflicts"]; duplicate || slices.Contains(j.conflicts, nil) {
 		return failure.New(failure.Audit, "Invalid conflict metadata in audit")
 	}

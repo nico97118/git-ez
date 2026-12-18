@@ -222,7 +222,7 @@ func (s *session) resolve(stages git.Conflicts) (err error) {
 
 func (s *session) resolveOnce(stages git.Conflicts) (err error) {
 	var state *conflictstate.State
-	if s.request.Interactive {
+	if s.request.Interactive || len(s.request.Validation) > 0 {
 		state, err = conflictstate.New(s.ctx, s.engine.Git)
 		if err != nil {
 			return err

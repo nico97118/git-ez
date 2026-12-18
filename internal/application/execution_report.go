@@ -21,7 +21,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
-	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 type reportData struct {
@@ -43,7 +42,7 @@ func (a Application) executeWithReport(ctx context.Context, en *engine.Engine, q
 	}
 	ctx, metrics := journal.WithExecution(ctx, a.Version)
 	metrics.Summary.Operation = journal.OperationSummary{Type: q.Command, Continuation: q.Continue, Interactive: q.Interactive}
-	data := reportData{result: engine.Result{FinalValidation: validation.Initial(q.Check != "")}}
+	data := reportData{}
 	code, err := runOperation(ctx, en, q, streams, &data)
 	exitCode := cli.ExecutionExitCode(q, code, err)
 
@@ -82,8 +81,7 @@ func saveExecution(parent context.Context, g git.Client, data reportData, metric
 	result := data.result
 	id := journal.ID()
 	report := journal.ExecutionReport{
-		SchemaVersion: 1, Worktree: g.Dir,
-		FinalValidation:   result.FinalValidation,
+		SchemaVersion: journal.ExecutionReportVersion, Worktree: g.Dir,
 		ActiveIntegration: result.ActiveIntegration, UnmergedPaths: result.UnmergedPaths,
 	}
 	if result.Directory != "" {

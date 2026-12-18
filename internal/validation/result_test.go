@@ -8,7 +8,7 @@ func TestOnlyUnsuccessfulChecksRequireReview(t *testing.T) {
 	if absent.Failed() {
 		t.Fatal("missing check")
 	}
-	for _, status := range []Status{NotRequested, NotReached, Running, Passed, Failed, Interrupted, TimedOut, NotStarted} {
+	for _, status := range []Status{Running, Passed, Failed, Interrupted, TimedOut, NotStarted} {
 		result := Result{Status: status}
 		want := status == Failed || status == Interrupted || status == TimedOut || status == NotStarted
 		if result.Failed() != want {

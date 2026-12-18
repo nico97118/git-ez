@@ -20,7 +20,7 @@ func TestStashPop(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_EDITOR", "true")
 
-	for _, scenario := range []string{"clean", "conflict", "rejected", "untracked-collision"} {
+	for _, scenario := range []string{"clean", "conflict", "failed-check", "rejected", "untracked-collision"} {
 		t.Run(scenario, func(t *testing.T) {
 			g := testutil.Repo(t)
 			testutil.Commit(t, g, "file.txt", "base\n", "base")
@@ -64,6 +64,9 @@ func TestStashPop(t *testing.T) {
 			streams := cli.Streams{Out: &out, Err: &diagnostics}
 			app := application.Application{Resolver: fake}
 			t.Chdir(g.Dir)
+			if scenario == "failed-check" || scenario == "clean" {
+				args = append(args, "--check", "false")
+			}
 			code := cli.RunCLI(context.Background(), append(args, "-y"), "test", streams, app)
 			if testutil.Must(t, g, "rev-parse", "HEAD") != before {
 				t.Fatal("stash pop changed HEAD")
@@ -79,7 +82,10 @@ func TestStashPop(t *testing.T) {
 				testutil.Must(t, g, "rev-parse", "refs/stash@{1}") != target {
 				t.Fatal("stash list changed after a conflict")
 			}
-			if scenario == "rejected" || scenario == "untracked-collision" {
+			if scenario == "failed-check" && len(fake.Calls) != 3 {
+				t.Fatal(len(fake.Calls), diagnostics.String())
+			}
+			if scenario == "failed-check" || scenario == "rejected" || scenario == "untracked-collision" {
 				if code == 0 || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
 					t.Fatalf("native failure lost its unresolved state: %d %s %s", code, &out, &diagnostics)
 				}

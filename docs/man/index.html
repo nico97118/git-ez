@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="c94a257ee7d742448ff415ee02f1f60b20f054c761c3a19a85a3f14741d9f55d" />
+    <meta name="source-sha256" content="b4e076de367b4909609783358918c170afc7e25ee904ba217ec897098b69adff" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -116,12 +116,14 @@
       redirected or the terminal lacks the required capabilities.</dd>
   <dt id="check"><a class="permalink" href="#check"><b>--check</b><i>
     shell-command</i></a></dt>
-  <dd>Run a command with /bin/sh -c after Git finishes a rebase, merge,
-      cherry-pick or revert, even when there were no conflicts. For example, use
-      --check 'go test ./...'. Interactive mode also checks each proposal before
-      staging. A failed check can trigger a revision before review. The initial
-      proposal counts toward the ez.validationAttempts limit. With --assume-yes,
-      only the final check runs.</dd>
+  <dd>Run one command with /bin/sh -c on each eligible proposal before staging.
+      For example, use --check 'go test ./...'. A failed test can trigger a
+      model revision. The ez.validationAttempts limit includes the first
+      proposal. At the limit, --assume-yes stops before staging. Interactive
+      review allows explicit approval, another revision or a stop. A manual edit
+      runs the check again. No proposal means no check, including on clean
+      integrations. Use git ez rebase main &amp;&amp; make test to test the
+      completed result separately.</dd>
   <dt id="run-id-file"><a class="permalink" href="#run-id-file"><b>--run-id-file</b><i>
     path</i></a></dt>
   <dd>Write the execution report identifier to a new file after publishing the
@@ -170,11 +172,11 @@
   <dt id="record-conflict"><a class="permalink" href="#record-conflict"><b>--record-conflict</b></a></dt>
   <dd>For merge or merge continuation, record the native AUTO_MERGE snapshot in
       a merge commit and the full resolution in its child. Merge continuation
-      requires conflict evidence in the index. Hooks and final validation run on
-      the resolved native merge first. If Git signed the native merge, git-ez
-      signs the two commits using the native signing configuration or explicit
-      key. A failed check or an error creating the pair leaves the native merge
-      in place.</dd>
+      requires conflict evidence in the index. Git runs its hooks on the
+      resolved native merge. Git-ez creates the pair without another check. If
+      Git signed the native merge, git-ez signs the two commits using the native
+      signing configuration or explicit key. An error creating the pair leaves
+      the native merge in place.</dd>
   <dt id="ff"><a class="permalink" href="#ff"><b>--ff</b>, <b>--no-ff</b>,
     <b>--ff-only</b></a></dt>
   <dd>Allow a fast-forward, create a merge commit even when a fast-forward is
@@ -248,13 +250,8 @@
 <p class="Pp">Review shows captured diffs, the model's rationale and
     self-reported confidence, and user check results. The audit also records the
     model confidence. Check output is captured; failure shows bounded excerpts
-    and retained diagnostic locations when available. A final check failure does
-    not undo completed Git integration and never recommends continuing an
-    already completed operation.</p>
-<p class="Pp">The former Status/Git integration completed/Journal stdout block
-    is replaced by human summaries on stderr. Scripts parsing those strings must
-    adapt; exit-code, explicit probe JSON and offline audit contracts are
-    unchanged. See docs/usage.md for examples and statistics definitions.</p>
+    and retained diagnostic locations when available. The audit records checks
+    per proposal. See docs/usage.md for examples and statistics definitions.</p>
 </section>
 <section class="Sh">
 <h2 class="Sh" id="RESOLVE"><a class="permalink" href="#RESOLVE">RESOLVE</a></h2>
@@ -312,9 +309,15 @@
     selected patch, attempts, model assessments, actions and Git outcome. The
     default is --view summary. Use --view diff or --view timeline to focus on
     one aspect.</p>
-<p class="Pp">Place the full execution ID or a unique prefix of at least eight
-    characters before the command. Alternatively use --latest or --path. Use
-    --format=text (default) or --format=json. JSON bypasses the pager.</p>
+<p class="Pp">For show, inspect, conflicts and export, place the full execution
+    ID or a unique prefix of at least eight lowercase hexadecimal characters
+    before the command, or use --latest. List accepts no execution selector.</p>
+<p class="Pp">Show, inspect and conflicts also accept --path instead of an ID or
+    --latest to read a directory or a .audit archive. Export requires a local
+    execution.</p>
+<p class="Pp">List, show and conflicts support --format=text (default) and
+    --format=json. JSON bypasses the pager. With --path, show requires a .audit
+    archive for JSON output. Inspect produces text only.</p>
 <p class="Pp"><b>git ez audit inspect</b> opens the detailed assistance journal
     for the specified ID or latest execution.</p>
 <p class="Pp"><b>git ez audit export</b> writes a compressed .audit file for the

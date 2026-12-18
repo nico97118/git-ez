@@ -101,22 +101,24 @@ git ez merge main --check 'go test ./...'
 git ez rebase main --check 'go test ./...'
 git ez cherry-pick COMMIT --check 'go test ./...'
 git ez revert COMMIT --check 'go test ./...'
-git ez stash pop
+git ez stash pop --check 'go test ./...'
+git ez resolve --check 'go test ./...'
 ```
 
-Pass a single shell command to `--check`. Git-Ez runs it with `/bin/sh -c`
-after Git completes the integration, even if there were no conflicts.
-In interactive mode, Git-Ez also checks each proposal before review.
-A failed check can trigger another attempt. If the check still fails,
-you can accept the whole proposal despite the warning, request a revision
-with feedback, or stop. Revisions start from the original
-tracked conflict state. When assistance stops or fails, the working tree and index
-are left in their current state, including edits from the last attempt. Use
-`git status` to decide how to proceed with native Git.
+Git-Ez runs `--check` with `/bin/sh -c` on each eligible proposal before
+staging, including with `--assume-yes`. A failed test can send the diagnostic
+back to the model for another attempt. By default, the model gets up to
+three attempts. After the last failure, automatic mode stops with the index
+unresolved. In interactive mode you can accept despite the warning, request
+changes or stop. Revisions restore the original tracked conflict state.
+Stopping leaves the current edits available for inspection with `git status`.
 
-Use `--assume-yes` (`-y`) to apply eligible proposals automatically in scripts.
-In this mode Git-Ez runs `--check` only after integration. If final validation
-fails, Git-Ez reports failure and leaves the completed Git result in place.
+A clean integration or manual continuation without a new
+proposal runs no check. To test the completed result, use
+`git ez rebase main && make test`. For both checks, use
+`git ez rebase main --check 'make test' && make test`.
+The external test runs outside the git-ez audit.
+
 Missing validation output causes a warning without changing the check result.
 Mandatory proposal evidence and integrity checks still precede staging.
 
@@ -126,9 +128,10 @@ text conflict markers. Its child contains the complete resolution, including
 edits to supporting files. Review it with `git show HEAD`. A clean merge or fast
 forward behaves as usual.
 
-Hooks and the final check run on the native resolved merge before git-ez
-creates these two commits. A failed check or an error creating the pair leaves
-the native merge in place. If Git signed the native merge, git-ez signs both
+Git runs its hooks on the native resolved merge. Git-Ez then creates the
+pair without another test, including after explicit approval of a failed
+proposal check. An error creating the pair leaves the native merge in place.
+If Git signed the native merge, git-ez signs both
 new commits using the same Git signing configuration or explicit key.
 After a manual resolution, stage the edits and resume with
 `git ez merge --continue --record-conflict`. This requires Git's native
@@ -214,7 +217,9 @@ the runs. Open the picker directly with `git ez audit conflicts --ui=rich`. `git
 prints the execution table. Use `git ez audit show` for the latest summary
 and `git ez audit inspect` for its assistance journal.
 Use `--run-id-file` and `git ez audit <id> show --format=json` to identify the
-exact invocation in CI. See the [execution report contract](docs/audit/execution-summary.md).
+exact invocation in CI. The [version 2 report](docs/audit/execution-summary.md)
+and conflict view replace `final_validation` with proposal check counts and
+individual results. Use the original executable to read version 1 reports.
 
 **LLM shell commands run with your privileges and are not OS-sandboxed.** Use trusted
 repositories and endpoints, inspect proposed changes and validate independently.

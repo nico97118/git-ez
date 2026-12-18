@@ -64,8 +64,8 @@ and the corresponding protocol/freshness regressions pass without it. Do not for
 a second generic harness or tune prompts to compensate for one weak model.
 
 `internal/process` manages child processes. Uncertain cleanup stops assistance and
-preserves the revision snapshot for inspection. Exchange of proposals during
-interactive review can reset the tracked conflict state between attempts. Ending
+preserves the revision snapshot for inspection. Revisions restore the
+tracked conflict state before each new model attempt. Ending
 assistance leaves the current worktree and index as they are.
 `internal/journal` separates transient engine safety checkpoints from
 atomic schema-4 LLM evidence. A private checkpoint stores only its scope, ID
@@ -77,8 +77,8 @@ Git commands initiated by the LLM are. Proposed, accepted, staged and integrated
 are distinct states. Failed and interrupted attempts remain inspectable. Mandatory
 proposal evidence precedes staging. After the stop, the engine verifies captured
 hashes, publishes per-file patch references atomically in `files.json`, then
-removes redundant copies through the held proposal directory. Interactive
-revisions keep access to earlier complete proposals until review ends.
+removes redundant copies through the held proposal directory. Revisions
+keep access to earlier complete proposals until the conflict stop ends.
 Every assisted run starts with the `jsonl-v2` layout. At each closed stop,
 the engine consolidates working directories into shared
 JSONL streams. The run manifest publishes byte ranges and hashes. The reader
@@ -89,16 +89,18 @@ by digest.
 [Proposal storage](audit/execution-summary.md#proposal-storage) describes the
 fallback and the scope of each patch.
 
-The engine runs a configured `--check` at two points. Interactive review
-checks the proposal before staging and can send a failure back to the
-resolver for revision. Automatic approval skips this step. Both modes run
-the final check after native integration completes, including clean runs.
-The resolver can also run its own diagnostics while preparing a proposal.
+Interactive and automatic resolution share the same proposal loop. After
+admission the engine captures the original proposal before running any
+configured `--check`. It then verifies the Git state and compares proposal
+fingerprints again. The engine
+retains the result and diagnostic streams with that attempt. On a failed
+test it can restore the conflict and request a correction within the
+configured budget. Automatic mode stops at the limit. Interactive review
+allows an explicit override. A user edit is checked again before review.
 
-A proposal check writes its streams in the attempt directory. Only the final
-check writes streams at the run root. Both produce a `validation.Result`.
-The engine records the final status separately so that quitting after a
-successful proposal check leaves the final check at `not_reached`.
+Native completion still requires Git integrity checks. No user command runs
+between completion and publication of a recorded merge conflict.
+
 The journal publishes linked sessions and reviews in one checkpoint.
 The manifest and execution report use the same execution summary. A late
 mandatory checkpoint failure updates the outcome while preserving timing.

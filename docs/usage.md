@@ -1,8 +1,7 @@
 # Using git-ez
 
 Git-ez keeps native Git stdout and stderr on their original streams. When Git
-succeeds without model assistance, git-ez adds no success summary. An explicitly
-requested `--check` still reports its execution and failures. Native
+succeeds without model assistance, git-ez adds no success summary. Native
 `--continue` retains Git's editor, input and exit status; assistance only resumes
 at a verified subsequent rebase conflict.
 
@@ -89,9 +88,8 @@ without counting revision attempts again. A path conflicted at two stops counts
 twice. Successful summaries count only operations that completed successfully.
 Resolution time is wall time spent handling those conflict sets, including model
 and tool execution, proposal checks, revisions, user review and applicable
-restoration. It excludes initial Git execution, subsequent Git continuation and
-final validation. Tokens used is the cumulative model token count reported by
-the provider for the invocation, input and output, including compression
+restoration. It excludes initial Git execution and subsequent Git continuation.
+Tokens used is the cumulative model token count reported by the provider for the invocation, input and output, including compression
 requests; it appears only when the provider reports usage. On a terminal, the
 active spinner also shows this cumulative count while the operation runs.
 Waiting for a model is shown only around actual model calls; resolver setup
@@ -183,43 +181,48 @@ with native Git.
 
 ### When does `--check` run?
 
-Pass one shell command string to `--check` with `merge`, `rebase`, `cherry-pick`
-or `revert`. The option is unavailable with `resolve` and `stash pop`.
+Use `--check` with `merge`, `rebase`, `cherry-pick`, `revert`, `resolve` or
+`stash pop`. Git-ez runs one shell command in the worktree root on the
+proposed files before staging. The index still contains unmerged entries.
+Choose a test that can run in that state and leaves the proposal unchanged.
 
-| Mode | Before staging | After Git completes integration |
-| --- | --- | --- |
-| Interactive (default) | On each proposal, including manual edits | Once |
-| Automatic (`--assume-yes`) | No proposal check | Once |
+```sh
+git ez rebase main --assume-yes --check 'make test'
+```
 
-The final check also runs after a clean integration. If Git stops before
-completion, the final check remains `not_reached`.
+When git-ez retries a failed check automatically, the model receives a
+filtered, bounded diagnostic to revise the proposal. The default
+`ez.validationAttempts=3` allows the initial proposal and two retries.
+Only exit codes 1 through 125 trigger automatic retries.
+Git-ez skips retries for timeouts, launch failures and signals. A shell can
+report a child signal as 128 plus its number. Git-ez preserves the exit code
+and skips retries even if the command returned that high code deliberately.
+With `--assume-yes`, a failed check with no retries left stops the operation.
+The proposed edits remain available for inspection.
+Interactive review lets you approve despite a failure, request changes or
+stop. Feedback starts a fresh budget. Editing a file reruns the check and
+returns to review.
 
-In interactive mode, a failed check can trigger a model revision before
-you see the proposal. The default `ez.validationAttempts=3` allows the
-initial proposal and up to two retries. Set it to `1` to review the first
-failure. Requesting a revision with feedback starts a new set of attempts.
-When you edit a file yourself, the check runs again and returns to review.
+Revisions restore tracked files. New files remain in the worktree and can
+be staged with the next accepted proposal, including in automatic mode.
+The audit flags unchanged additions from a rejected attempt.
+
+No proposal means no check. This includes clean integrations, conflicts
+resolved entirely by Git and manual staging followed by `--continue`.
+A later assisted rebase stop can still run the check supplied on continuation.
+
+To run tests once on the completed result, use `git ez rebase main && make test`.
+That test runs outside git-ez and cannot prevent `merge --record-conflict`
+from publishing the pair. A failed external test leaves the commits in place.
 
 Both plain and rich review show the result, including in quiet mode. The command
 appears in the review on success and in the logs on failure. Without `--check`, the review states that no user check was requested.
 After a failed check, review displays a short excerpt. Press `l` to open the
 command and retained stdout and stderr in Git's pager. With paging disabled,
 the output is printed in the terminal. If capture is incomplete, the view
-shows the available preview. A final check failure prints a short excerpt
-from each nonempty output stream and links to the audit.
+shows the available preview.
 
-```text
-  Exit code: 2
-  stderr:
-  make: *** [test] Error 1
-git-ez: Rebase completed · Final check failed
-git-ez: View audit: git -C /path/to/worktree ez audit <id> show
-```
-
-Git completion and validation success are separate facts. In this example,
-the check exits with status 2. Git-ez returns 1 and leaves the completed
-rebase in place.
-Other failures offer continuation only after observing an active
+Failures offer continuation only after observing an active
 matching Git operation. Cleanup uncertainty suppresses automatic recovery advice;
 inspect the reported retained state. Unsupported cherry-pick and revert sequences receive
 native Git advice only. Audit paths appear only for retained audits.

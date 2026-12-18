@@ -6,6 +6,7 @@ package audit
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -124,6 +125,8 @@ func readExecution(root *os.Root, gitdir, id string) (journal.ExecutionReport, e
 	return readExecutionAt(root, journal.AuditDir(gitdir, id), id)
 }
 
+var errReportVersion = errors.New("unsupported execution report version")
+
 func readExecutionAt(root *os.Root, directory, id string) (journal.ExecutionReport, error) {
 	var report journal.ExecutionReport
 	raw, err := read(root, journal.ExecutionReportName, metadataLimit)
@@ -136,8 +139,11 @@ func readExecutionAt(root *os.Root, directory, id string) (journal.ExecutionRepo
 	if id == "" {
 		id = report.Summary.ExecutionID
 	}
-	if report.SchemaVersion != 1 || report.Summary.SchemaVersion != 1 || !journal.IsExecutionID(id) || report.Summary.ExecutionID != id {
+	if report.SchemaVersion < 1 || report.Summary.SchemaVersion != 1 || !journal.IsExecutionID(id) || report.Summary.ExecutionID != id {
 		return report, fmt.Errorf("Invalid execution report for %s", id)
+	}
+	if report.SchemaVersion != journal.ExecutionReportVersion {
+		return report, fmt.Errorf("%w %d for %s", errReportVersion, report.SchemaVersion, id)
 	}
 	if report.AuditPath != nil {
 		path := filepath.Join(directory, "run.json")
@@ -149,8 +155,7 @@ func readExecutionAt(root *os.Root, directory, id string) (journal.ExecutionRepo
 	return report, nil
 }
 
-// RunIDs reads directory names only. Full selectors bypass discovery.
-func RunIDs(gitdir string) ([]string, error) {
+func runIDs(gitdir string) ([]string, error) {
 	root, err := openAuditPath(journal.AuditDir(gitdir, ""))
 	if err != nil {
 		return nil, err
@@ -179,36 +184,53 @@ func RunIDs(gitdir string) ([]string, error) {
 	return ids, nil
 }
 
-func ResolvePrefix(gitdir, prefix string) (string, error) {
-	ids, err := RunIDs(gitdir)
+// MatchingRunIDs excludes incompatible reports from both completion and
+// prefix resolution. A journal may exist before its report is published.
+func MatchingRunIDs(ctx context.Context, gitdir, prefix string) ([]string, error) {
+	ids, err := runIDs(gitdir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	match := ""
+	var matches []string
 	for _, id := range ids {
 		if !strings.HasPrefix(id, prefix) {
 			continue
 		}
-		if match != "" {
-			return "", fmt.Errorf("Ambiguous audit ID %s, use a longer prefix", prefix)
+		if err := ctx.Err(); err != nil {
+			return nil, err
 		}
-		match = id
+		if _, err := loadExecution(gitdir, id); errors.Is(err, errReportVersion) {
+			continue
+		}
+		matches = append(matches, id)
 	}
-	if match == "" {
+	return matches, nil
+}
+
+func ResolvePrefix(ctx context.Context, gitdir, prefix string) (string, error) {
+	matches, err := MatchingRunIDs(ctx, gitdir, prefix)
+	if err != nil {
+		return "", err
+	}
+	switch len(matches) {
+	case 0:
 		return "", fmt.Errorf("No audit matches %s", prefix)
+	case 1:
+		return matches[0], nil
+	default:
+		return "", fmt.Errorf("Ambiguous audit ID %s, use a longer prefix", prefix)
 	}
-	return match, nil
 }
 
 func latestExecution(gitdir string) (journal.ExecutionReport, error) {
 	var selected journal.ExecutionReport
-	ids, err := RunIDs(gitdir)
+	ids, err := runIDs(gitdir)
 	if err != nil {
 		return selected, err
 	}
 	for _, id := range ids {
 		report, err := loadExecution(gitdir, id)
-		if os.IsNotExist(err) {
+		if os.IsNotExist(err) || errors.Is(err, errReportVersion) {
 			continue
 		}
 		if err != nil {
@@ -231,11 +253,15 @@ func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool
 		return json.NewEncoder(out).Encode(report)
 	}
 	s := report.Summary
-	_, err := fmt.Fprintf(out, "%s %s\nOperation: %s\nStatus: %s (exit %d)\nIntegration completed: %t\nFinal validation: %s\nConflicts: %d observed, %d resolved by the model, %d unconfirmed\n",
+	_, err := fmt.Fprintf(out, "%s %s\nOperation: %s\nStatus: %s (exit %d)\nIntegration completed: %t\nConflicts: %d observed, %d resolved by the model, %d unconfirmed\n",
 		color.Text(termstyle.Heading, "Audit ID:"), review.SafeText(s.ExecutionID), review.SafeText(s.Operation.Type),
 		color.Text(statusStyle(s.Outcome.Status), review.SafeText(s.Outcome.Status)),
-		s.Outcome.ExitCode, s.Outcome.IntegrationCompleted, color.Text(statusStyle(string(report.FinalValidation)), review.SafeText(string(report.FinalValidation))),
+		s.Outcome.ExitCode, s.Outcome.IntegrationCompleted,
 		s.Conflicts.Encountered, s.Conflicts.ResolvedByLLM, s.Conflicts.Unresolved)
+	if v := s.Validation; err == nil && v.Executions > 0 {
+		_, err = fmt.Fprintf(out, "Proposal checks: %d started, %d passed, %d failed, %d timed out, %d interrupted\n",
+			v.Executions, v.Passed, v.Failed, v.TimedOut, v.Interrupted)
+	}
 	return err
 }
 

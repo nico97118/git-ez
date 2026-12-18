@@ -51,7 +51,7 @@ func (r *Reporter) Resolving(set, files int, model, provider string) {
 	}
 }
 
-func (report *Reporter) FailedCheck(destination io.Writer, command string, check *validation.Result, directory string) {
+func (report *Reporter) FailedCheck(destination io.Writer, command string, check *validation.Result) {
 	report.Detail("  Command: %s", command)
 	if code := check.ReturnCode; code != nil && *code >= 0 {
 		report.Diagnostic("  Exit code: %d", *code)
@@ -66,9 +66,6 @@ func (report *Reporter) FailedCheck(destination io.Writer, command string, check
 			fmt.Fprintln(destination, review.DiagnosticPreview(preview))
 		}
 	}
-	if directory != "" {
-		report.Detail("  Retained diagnostics (may be incomplete): %s", directory)
-	}
 }
 
 func (r *Reporter) Checking(ctx context.Context, command string) func() {
@@ -80,7 +77,6 @@ func (r *Reporter) Preparing(ctx context.Context, attempt int) func() {
 }
 
 const (
-	Checked    = "git-ez: Check passed."
 	Resolved   = "git-ez: Conflict set resolved (%.1fs)"
 	Revising   = "git-ez: Check failed · Revising proposal"
 	Analyzing  = "Preparing conflict analysis"

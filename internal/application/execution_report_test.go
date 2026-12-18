@@ -47,9 +47,9 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 		diagnostics string
 		readErr     error
 	}
-	run := func(dir, file string, fail bool) invocation {
+	run := func(dir, file string, check bool) invocation {
 		args := []string{"-test.run=^TestExecutionReportHandoffAcrossLinkedWorktrees$", "--", "merge", "feature", "--run-id-file", file}
-		if fail {
+		if check {
 			args = append(args, "--check", "false")
 		}
 		cmd := exec.CommandContext(t.Context(), os.Args[0], args...)
@@ -67,26 +67,26 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	linkedRun := make(chan invocation, 1)
 	go func() { linkedRun <- run(linked, second, true) }()
 	a, b := run(g.Dir, first, false), <-linkedRun
-	if a.readErr != nil || b.readErr != nil || a.code != 0 || b.code == 0 ||
+	if a.readErr != nil || b.readErr != nil || a.code != 0 || b.code != 0 ||
 		a.id == b.id || !journal.IsExecutionID(a.id) || !journal.IsExecutionID(b.id) {
 		t.Fatalf("main: %+v\nlinked: %+v", a, b)
 	}
 	for _, tc := range []struct {
-		dir, selector, id, final string
-		code                     int
+		dir, selector, id string
+		code              int
 	}{
-		{g.Dir, a.id, a.id, "not_requested", a.code},
-		{linked, b.id, b.id, "failed", b.code},
-		{g.Dir, "", a.id, "not_requested", a.code},
-		{linked, "--latest", b.id, "failed", b.code},
+		{g.Dir, a.id, a.id, a.code},
+		{linked, b.id, b.id, b.code},
+		{g.Dir, "", a.id, a.code},
+		{linked, "--latest", b.id, b.code},
 	} {
 		t.Chdir(tc.dir)
 		report := readExecutionReport(t, app, tc.selector)
 		usage := report.Summary.LLM.Usage["total_tokens"]
-		if report.SchemaVersion != 1 || report.Summary.ExecutionID != tc.id || report.Summary.Outcome.ExitCode != tc.code ||
+		if report.SchemaVersion != 2 || report.Summary.ExecutionID != tc.id || report.Summary.Outcome.ExitCode != tc.code ||
 			!report.Summary.Outcome.IntegrationCompleted || report.AuditPath != nil ||
 			report.ResultOID == nil || *report.ResultOID != target ||
-			string(report.FinalValidation) != tc.final || report.UnmergedPaths == nil || *report.UnmergedPaths != 0 ||
+			report.Summary.Validation.Executions != 0 || report.UnmergedPaths == nil || *report.UnmergedPaths != 0 ||
 			usage.Status != "complete" || usage.Value == nil || *usage.Value != 0 {
 			t.Fatalf("%s: %+v", tc.selector, report)
 		}
@@ -132,6 +132,31 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	archived := roundTripAuditArchive(t, app, a.id, false)
 	if archived.AuditPath != nil || archived.Summary.Outcome.ExitCode != a.code {
 		t.Fatalf("%+v", archived)
+	}
+}
+
+func TestAuditPrefixSkipsUnsupportedReports(t *testing.T) {
+	g := testutil.Repo(t)
+	t.Chdir(g.Dir)
+	gitdir := testutil.Must(t, g, "rev-parse", "--absolute-git-dir")
+	const prefix = "abcdef01"
+	current := prefix + strings.Repeat("0", 24)
+	old := prefix + strings.Repeat("1", 24)
+	for id, version := range map[string]int{current: journal.ExecutionReportVersion, old: 1} {
+		report := journal.ExecutionReport{SchemaVersion: version, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: id}}
+		if err := journal.PublishExecutionReport(gitdir, report); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	app := application.Application{Version: "test"}
+	var out, diagnostics bytes.Buffer
+	streams := cli.Streams{Out: &out, Err: &diagnostics}
+	if code := cli.RunCLI(t.Context(), []string{"__complete", "audit", prefix}, "test", streams, app); code != 0 || out.String() != current+"\n" {
+		t.Error(code, out.String(), diagnostics.String())
+	}
+	if got := readExecutionReport(t, app, prefix).Summary.ExecutionID; got != current {
+		t.Fatalf("prefix selected %s, want %s", got, current)
 	}
 }
 
@@ -336,7 +361,7 @@ func TestResolveSuccessMatchesJournal(t *testing.T) {
 	}
 }
 
-func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
+func TestReviewQuitPreservesProposalCheckInExport(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	for _, check := range []string{"true", "false"} {
@@ -384,8 +409,8 @@ func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
 				}
 				type validation struct{ Status string }
 				var response struct {
-					Detail struct {
-						Final   validation `json:"final_validation"`
+					Version int `json:"schema_version"`
+					Detail  struct {
 						Reviews []struct{ Validation validation }
 					}
 				}
@@ -393,12 +418,12 @@ func TestReviewQuitReportsFinalCheckNotReached(t *testing.T) {
 				if check == "false" {
 					want = "failed"
 				}
-				if err := json.Unmarshal(out.Bytes(), &response); err != nil || response.Detail.Final.Status != string(report.FinalValidation) || len(response.Detail.Reviews) != 1 || response.Detail.Reviews[0].Validation.Status != want {
+				if err := json.Unmarshal(out.Bytes(), &response); err != nil || bytes.Contains(out.Bytes(), []byte(`"final_validation"`)) || response.Version != 2 || len(response.Detail.Reviews) != 1 || response.Detail.Reviews[0].Validation.Status != want {
 					t.Fatal(err, out.String())
 				}
 			}
 			counts := report.Summary.Validation
-			if report.FinalValidation != "not_reached" || report.Summary.Outcome.Status != "interrupted" || counts.Executions != 1 ||
+			if report.Summary.Outcome.Status != "interrupted" || counts.Executions != 1 ||
 				(check == "true" && counts.Passed != 1) || (check == "false" && counts.Failed != 1) {
 				t.Fatalf("report %+v, diagnostics %s", report, diagnostics.String())
 			}

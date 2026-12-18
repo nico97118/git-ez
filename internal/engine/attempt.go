@@ -8,7 +8,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
-// A proposalAttempt owns one child journal. Interactive revisions close the
+// A proposalAttempt owns one child journal. Revisions close the
 // handle between attempts but defer compaction until the conflict stop ends.
 type proposalAttempt struct {
 	*journal.Review

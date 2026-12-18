@@ -47,11 +47,14 @@ func TestResolveLeavesNativeRebaseAtItsCurrentStop(t *testing.T) {
 			f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Combine both changes", Confidence: .95}}
 			var out, diagnostics bytes.Buffer
 			t.Chdir(g.Dir)
-			args := []string{"resolve"}
+			args := []string{"resolve", "--check", "grep -qx combined file.txt && git ls-files -u | grep -q file.txt && echo checked >> .git/checks"}
 			if tc.input == "" {
 				args = append(args, "--assume-yes")
 			}
 			code := cli.RunCLI(ctx, args, "test", cli.Streams{In: strings.NewReader(tc.input), Out: &out, Err: &diagnostics}, application.Application{Resolver: f})
+			if data, err := os.ReadFile(".git/checks"); err != nil || string(data) != "checked\n" {
+				t.Fatal(string(data), err, diagnostics.String())
+			}
 			if len(f.Calls) != 1 || f.Calls[0].HeadOID != head || f.Calls[0].Branch != "feature" {
 				t.Fatal(f.Calls, diagnostics.String())
 			}

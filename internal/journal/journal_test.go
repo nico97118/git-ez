@@ -246,7 +246,7 @@ func TestScratchRefusesUnsafeAuditStorage(t *testing.T) {
 func TestPublishExecutionReportPreservesPublishedID(t *testing.T) {
 	gitdir := t.TempDir()
 	id := journal.ID()
-	report := journal.ExecutionReport{SchemaVersion: 1, Summary: journal.Summary{ExecutionID: id}}
+	report := journal.ExecutionReport{SchemaVersion: journal.ExecutionReportVersion, Summary: journal.Summary{ExecutionID: id}}
 	if err := journal.PublishExecutionReport(gitdir, report); err != nil {
 		t.Fatal(err)
 	}
@@ -255,7 +255,7 @@ func TestPublishExecutionReportPreservesPublishedID(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report.FinalValidation = "failed"
+	report.Worktree = "changed"
 	if err := journal.PublishExecutionReport(gitdir, report); !errors.Is(err, os.ErrExist) {
 		t.Fatalf("publishing the same ID: %v", err)
 	}

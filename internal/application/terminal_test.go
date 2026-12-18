@@ -114,7 +114,7 @@ func TestInteractiveTerminalReviewIsOnStderrAndQuietStillReviews(t *testing.T) {
 func TestTerminalFailuresReportActualGitState(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	for _, kind := range []string{"invalid-proposal", "final-check"} {
+	for _, kind := range []string{"invalid-proposal", "proposal-check"} {
 		t.Run(kind, func(t *testing.T) {
 			g := testutil.Conflicted(t)
 			testutil.Must(t, g, "merge", "--abort")
@@ -126,7 +126,7 @@ func TestTerminalFailuresReportActualGitState(t *testing.T) {
 			f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Unverified model claim", Confidence: .95}}
 			t.Chdir(g.Dir)
 			args := []string{"merge", "feature", "--quiet", "-y"}
-			if kind == "final-check" {
+			if kind == "proposal-check" {
 				args = append(args, "--check", "printf retained-check-diagnostic >&2; exit 7")
 			}
 			var out, diag bytes.Buffer
@@ -144,10 +144,10 @@ func TestTerminalFailuresReportActualGitState(t *testing.T) {
 					t.Fatal(s)
 				}
 			} else {
-				if active || strings.Contains(s, "ez merge --continue") {
+				if !active || !strings.Contains(s, "ez merge --continue") {
 					t.Fatal(s)
 				}
-				for _, want := range []string{"Merge completed · Final check failed", "Exit code: 7", "retained-check-diagnostic"} {
+				for _, want := range []string{"Unable to resolve conflicts", "Exit code: 7", "retained-check-diagnostic"} {
 					if !strings.Contains(s, want) {
 						t.Fatal(want, s)
 					}
@@ -188,14 +188,16 @@ func TestNativeSuccessIsTransparentForEachOperation(t *testing.T) {
 func TestCheckCommandRedactsCredentialsBeforeQuoting(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
-	g := testutil.Repo(t)
-	testutil.Commit(t, g, "base", "base\n", "base")
+	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "merge", "--abort")
+	text := "combined\n"
+	f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Combine", Confidence: .95}}
 	testutil.Must(t, g, "config", "ez.model", "unused")
 	secret := "credential'with spaces"
 	testutil.Must(t, g, "config", "ez.apiKey", secret)
 	var out, diag bytes.Buffer
 	t.Chdir(g.Dir)
-	code := cli.RunCLI(context.Background(), []string{"merge", "HEAD", "--verbose", "--check", "printf '%s' " + ("\"" + secret + "\"") + " >&2; exit 7"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "-y", "--verbose", "--check", "printf '%s' " + ("\"" + secret + "\"") + " >&2; exit 7"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
 	if code != 1 || strings.Contains(diag.String(), "credential") || !strings.Contains(diag.String(), "<redacted>") {
 		t.Fatal(code, out.String(), diag.String())
 	}

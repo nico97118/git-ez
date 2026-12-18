@@ -137,9 +137,6 @@ func renderSource(root source, run savedRun, verbose bool, out io.Writer, color 
 	if len(reviews) == 0 {
 		r.line("No resolution attempt was recorded.")
 	}
-	if d["validation"] != nil {
-		r.line("\nFinal/run validation (not automatically attributable to every attempt): %s", text(d["validation"]))
-	}
 	if d["audit_errors"] != nil {
 		r.line("Audit diagnostics: %s", text(d["audit_errors"]))
 	}

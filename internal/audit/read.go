@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
@@ -185,6 +186,9 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 		directory := filepath.Join(path, entry.Name())
 		if journal.IsExecutionID(entry.Name()) {
 			report, err := loadExecution(gitdir, entry.Name())
+			if errors.Is(err, errReportVersion) {
+				continue
+			}
 			if err == nil && archived(report) {
 				idx := report.Index
 				if idx == nil || idx.Count < 0 || len(idx.Created) > 8192 || len(idx.Branch) > 8192 || len(idx.Status) > 8192 {

@@ -5,22 +5,13 @@ package validation
 type Status string
 
 const (
-	NotRequested Status = "not_requested"
-	NotReached   Status = "not_reached"
-	Running      Status = "running"
-	NotStarted   Status = "not_started"
-	Interrupted  Status = "interrupted"
-	TimedOut     Status = "timed_out"
-	Failed       Status = "failed"
-	Passed       Status = "passed"
+	Running     Status = "running"
+	NotStarted  Status = "not_started"
+	Interrupted Status = "interrupted"
+	TimedOut    Status = "timed_out"
+	Failed      Status = "failed"
+	Passed      Status = "passed"
 )
-
-func Initial(requested bool) Status {
-	if requested {
-		return NotReached
-	}
-	return NotRequested
-}
 
 type Result struct {
 	Command                []string `json:"command"`

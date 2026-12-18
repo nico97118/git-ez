@@ -76,7 +76,7 @@ func TestConflictViewIsolatesStopsAndWithholdsDamagedData(t *testing.T) {
 	manifest := `{"layout":"jsonl-v2","schema_version":4,"id":"example","created_at":"2026-01-01","operation":"rebase","branch":"main","status":"succeeded","integrated":true,
  "conflicts":[{"id":"a","stop_id":"first","number":1,"path":"same"},{"id":"b","stop_id":"second","number":2,"path":"same","evidence":{"file":"conflicts/conflict-0002.diff","sha256":"wrong"}}],
  "reviews":[{"id":"r1","stop_id":"first","conflict_ids":["a"],"user_feedback":"unrelated"},
- {"id":"r2","stop_id":"second","conflict_ids":["b"],"origin":"user_edit","inherited_paths":["extra.txt"],"decision_sha256":"invalid",
+ {"id":"r2","stop_id":"second","conflict_ids":["b"],"origin":"user_edit","edited_path":"extra.txt","decision_sha256":"invalid",
  "validation":{"status":"failed","returncode":7},"diagnostic_sha256":"missing"}]}`
 	if err := os.WriteFile(filepath.Join(dir, "run.json"), []byte(manifest), 0600); err != nil {
 		t.Fatal(err)

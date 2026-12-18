@@ -3,158 +3,85 @@
 package conflictstate
 
 import (
-	"bytes"
-	"context"
-	"github.com/nico97118/git-ez-go/internal/testutil"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
+
+	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
-func TestSnapshotRestoresOnlyTrackedFilesAndIndex(t *testing.T) {
-	for _, dirty := range []bool{false, true} {
-		t.Run(map[bool]string{false: "blob-reuse", true: "dirty-copy"}[dirty], func(t *testing.T) {
-			g := testutil.Conflicted(t)
-			testutil.Must(t, g, "merge", "--abort")
-			binary := bytes.Repeat([]byte{0, 1, 2, 3}, 100000)
-			testutil.Write(t, g, "support.bin", string(binary))
-			testutil.Must(t, g, "add", "support.bin")
-			testutil.Must(t, g, "commit", "-m", "support")
-			// This fixture starts on main, with the other conflicting branch named feature.
-			r, e := g.Run(context.Background(), "merge", "feature")
-			if e != nil || r.ExitCode == 0 {
-				t.Fatal(r, e)
-			}
-			// Git creates worktree files as 0666 & ~umask; normalize the mode
-			// so the restored-mode expectation does not depend on the
-			// developer's umask.
-			if e = os.Chmod(filepath.Join(g.Dir, "file.txt"), 0644); e != nil {
-				t.Fatal(e)
-			}
-			if dirty {
-				binary = []byte("dirty tracked resource")
-				testutil.Write(t, g, "support.bin", string(binary))
-			}
-			testutil.Write(t, g, "notes", "untracked-before")
-			marked, e := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
-			if e != nil {
-				t.Fatal(e)
-			}
-			s, e := New(context.Background(), g)
-			if e != nil {
-				t.Fatal(e)
-			}
-			defer s.Close()
-			_, e = os.Stat(filepath.Join(s.Directory, "worktree", "support.bin"))
-			if (!os.IsNotExist(e)) != dirty {
-				t.Fatal("blob reuse/copy mismatch", e)
-			}
-			testutil.Write(t, g, "support.bin", "mutated")
-			testutil.Write(t, g, "file.txt", "proposal\n")
-			testutil.Write(t, g, "notes", "untracked-after")
-			testutil.Write(t, g, "generated", "retain")
-			if e = os.Chmod(filepath.Join(g.Dir, "file.txt"), 0755); e != nil {
-				t.Fatal(e)
-			}
-			testutil.Must(t, g, "add", "file.txt")
-			if e = s.Restore(context.Background()); e != nil {
-				t.Fatal(e)
-			}
-			actual, _ := os.ReadFile(filepath.Join(g.Dir, "support.bin"))
-			if !bytes.Equal(actual, binary) {
-				t.Fatal("tracked binary not restored")
-			}
-			actual, _ = os.ReadFile(filepath.Join(g.Dir, "file.txt"))
-			if !bytes.Equal(actual, marked) {
-				t.Fatal("marked conflict not restored")
-			}
-			info, _ := os.Stat(filepath.Join(g.Dir, "file.txt"))
-			if info.Mode().Perm() != 0644 {
-				t.Fatal("mode not restored")
-			}
-			if testutil.Must(t, g, "ls-files", "--unmerged") == "" {
-				t.Fatal("index not restored")
-			}
-			actual, _ = os.ReadFile(filepath.Join(g.Dir, "notes"))
-			if string(actual) != "untracked-after" {
-				t.Fatal("nontracked data changed")
-			}
-			outside := filepath.Join(t.TempDir(), "outside")
-			if e = os.WriteFile(outside, []byte("private"), 0600); e != nil {
-				t.Fatal(e)
-			}
-			if e = os.Remove(filepath.Join(g.Dir, "support.bin")); e != nil {
-				t.Fatal(e)
-			}
-			if e = os.Symlink(outside, filepath.Join(g.Dir, "support.bin")); e != nil {
-				t.Fatal(e)
-			}
-			if e = s.Restore(context.Background()); e != nil {
-				t.Fatal(e)
-			}
-			actual, _ = os.ReadFile(outside)
-			if string(actual) != "private" {
-				t.Fatal("followed destination link")
-			}
-		})
+func TestTrackedChangesAreRelativeToTheOriginalStop(t *testing.T) {
+	g := testutil.Repo(t)
+	testutil.Commit(t, g, "binary", "a\x00b", "binary")
+	testutil.Commit(t, g, "script", "version one", "script")
+	testutil.Must(t, g, "update-index", "--assume-unchanged", "binary")
+	testutil.Must(t, g, "config", "core.fileMode", "false")
+	testutil.Write(t, g, "binary", "a\x00c")
+	path := filepath.Join(g.Dir, "script")
+	if err := os.Chmod(path, 0644); err != nil {
+		t.Fatal(err)
 	}
-}
-func TestRestorationRetainsNontrackedBlocker(t *testing.T) {
-	g := testutil.Conflicted(t)
-	s, e := New(context.Background(), g)
-	if e != nil {
-		t.Fatal(e)
+	index, err := g.Checked(t.Context(), "ls-files", "--stage", "-z")
+	if err != nil {
+		t.Fatal(err)
 	}
-	defer s.Close()
-	path := filepath.Join(g.Dir, "file.txt")
-	if e = os.Remove(path); e != nil {
-		t.Fatal(e)
+	tracked, err := Track(t.Context(), g, index.Stdout)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if e = os.Mkdir(path, 0700); e != nil {
-		t.Fatal(e)
+	check := func(want ...string) {
+		t.Helper()
+		got, err := tracked.Changed()
+		if err != nil || !slices.Equal(got, want) {
+			t.Fatalf("changed = %v, want %v: %v", got, want, err)
+		}
 	}
-	if e = os.WriteFile(filepath.Join(path, "notes"), []byte("keep"), 0600); e != nil {
-		t.Fatal(e)
+	testutil.Write(t, g, "notes", "untracked")
+	check()
+	testutil.Write(t, g, "binary", "a\x00b")
+	if err := os.Chmod(path, 0755); err != nil {
+		t.Fatal(err)
 	}
-	if e = s.Restore(context.Background()); e == nil {
-		t.Fatal("nontracked blocker removed")
+	check("binary", "script")
+	testutil.Write(t, g, "binary", "a\x00c")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
 	}
-	if _, e = os.Stat(filepath.Join(path, "notes")); e != nil {
-		t.Fatal(e)
+	check("script")
+	if err := os.Symlink("missing-target", path); err != nil {
+		t.Fatal(err)
 	}
-	if _, e = os.Stat(filepath.Join(s.Directory, "index")); e != nil {
-		t.Fatal("backup lost", e)
+	check("script")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(path, 0700); err != nil {
+		t.Fatal(err)
+	}
+	testutil.Write(t, g, "script/notes", "keep")
+	if _, err := tracked.Changed(); err == nil {
+		t.Fatal("accepted directory replacing a tracked file")
+	}
+	if raw, err := os.ReadFile(filepath.Join(path, "notes")); err != nil || string(raw) != "keep" {
+		t.Fatal("changed the blocking directory", err)
 	}
 }
 
-func TestSplitIndexAndOperationMetadataRestoration(t *testing.T) {
+func TestControlDetectsAndPreservesConcurrentMetadata(t *testing.T) {
 	g := testutil.Conflicted(t)
-	testutil.Must(t, g, "update-index", "--split-index")
-	s, e := New(context.Background(), g)
-	if e != nil {
-		t.Fatal(e)
+	control, err := CaptureControl(t.Context(), g)
+	if err != nil {
+		t.Fatal(err)
 	}
-	defer s.Close()
-	if s.shared == "" {
-		t.Fatal("fixture missing split index")
+	if err := control.Verify(); err != nil {
+		t.Fatal(err)
 	}
 	testutil.Write(t, g, ".git/MERGE_MSG", "changed operation message")
-	if e = s.VerifyControl(context.Background()); e == nil {
+	if err := control.Verify(); err == nil {
 		t.Fatal("metadata change not detected")
 	}
-	testutil.Write(t, g, "file.txt", "proposal\n")
-	testutil.Must(t, g, "add", "file.txt")
-	testutil.Must(t, g, "update-index", "--split-index")
-	if e = os.Remove(s.shared); e != nil && !os.IsNotExist(e) {
-		t.Fatal(e)
-	}
-	if e = s.Restore(context.Background()); e != nil {
-		t.Fatal(e)
-	}
-	if e = s.VerifyControl(context.Background()); e != nil {
-		t.Fatal(e)
-	}
-	if testutil.Must(t, g, "ls-files", "--unmerged") == "" {
-		t.Fatal("split conflict index unreadable")
+	if raw, err := os.ReadFile(filepath.Join(g.Dir, ".git", "MERGE_MSG")); err != nil || string(raw) != "changed operation message" {
+		t.Fatal("overwrote operation metadata", err)
 	}
 }

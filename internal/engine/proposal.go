@@ -220,22 +220,8 @@ func (s *session) resolve(stages git.Conflicts) (err error) {
 	return err
 }
 
-func (s *session) resolveOnce(stages git.Conflicts) (err error) {
-	var state *conflictstate.State
-	if s.request.Interactive || len(s.request.Validation) > 0 {
-		state, err = conflictstate.New(s.ctx, s.engine.Git)
-		if err != nil {
-			return err
-		}
-		defer func() {
-			if cleanupUncertain(err) {
-				err = failure.Wrap(failure.Cleanup, err.Error()+". Backup retained at "+state.Directory, err)
-				return
-			}
-			err = errors.Join(err, state.Close())
-		}()
-	}
-	r, err := s.admitStop(stages, state)
+func (s *session) resolveOnce(stages git.Conflicts) error {
+	r, err := s.admitStop(stages)
 	if err != nil {
 		return err
 	}
@@ -246,24 +232,21 @@ func (s *session) resolveOnce(stages git.Conflicts) (err error) {
 	if err := r.recordConflicts(); err != nil {
 		return err
 	}
-	loop := proposalLoop{admittedStop: r, state: state}
+	loop := proposalLoop{admittedStop: r}
 	return loop.run()
 }
 
-func (s *session) admitStop(stages git.Conflicts, state *conflictstate.State) (*admittedStop, error) {
+func (s *session) admitStop(stages git.Conflicts) (*admittedStop, error) {
 	g := s.engine.Git
-	var verifyMetadata func() error
-	switch {
-	case state != nil:
-		verifyMetadata = func() error { return state.VerifyControl(s.ctx) }
-	case s.manual != nil:
-		verifyMetadata = s.manual.control.Verify
-	default:
-		control, err := conflictstate.CaptureControl(s.ctx, g)
+	var control conflictstate.Control
+	if s.manual != nil {
+		control = s.manual.control
+	} else {
+		var err error
+		control, err = conflictstate.CaptureControl(s.ctx, g)
 		if err != nil {
 			return nil, err
 		}
-		verifyMetadata = control.Verify
 	}
 	head, e := g.CommitOID(s.ctx, "HEAD")
 	if e != nil {
@@ -276,6 +259,13 @@ func (s *session) admitStop(stages git.Conflicts, state *conflictstate.State) (*
 	index, e := g.Checked(s.ctx, "ls-files", "--stage", "-z")
 	if e != nil {
 		return nil, e
+	}
+	var tracked *conflictstate.Tracked
+	if s.request.Interactive || len(s.request.Validation) > 0 {
+		tracked, e = conflictstate.Track(s.ctx, g, index.Stdout)
+		if e != nil {
+			return nil, e
+		}
 	}
 	var identity *position
 	symbolic := strings.TrimSpace(string(ref.Stdout))
@@ -316,7 +306,7 @@ func (s *session) admitStop(stages git.Conflicts, state *conflictstate.State) (*
 		session: s, stopID: journal.ID(), round: s.result.ConflictSets,
 		stages: stages, baseline: baseline,
 		stop:   resolver.Stop{HeadOID: head, Conflicts: conflicts},
-		branch: symbolic, identity: identity, index: index.Stdout, verifyMetadata: verifyMetadata,
+		branch: symbolic, identity: identity, index: index.Stdout, control: control, tracked: tracked,
 	}, nil
 }
 

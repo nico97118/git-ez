@@ -63,10 +63,10 @@ Remove a workaround only when a published framework release corrects its cause
 and the corresponding protocol/freshness regressions pass without it. Do not fork
 a second generic harness or tune prompts to compensate for one weak model.
 
-`internal/process` manages child processes. Uncertain cleanup stops assistance and
-preserves the revision snapshot for inspection. Revisions restore the
-tracked conflict state before each new model attempt. Ending
-assistance leaves the current worktree and index as they are.
+`internal/process` manages child processes. Uncertain cleanup stops assistance
+before any retry or staging. Stopping leaves the current worktree and index
+in place.
+
 `internal/journal` separates transient engine safety checkpoints from
 atomic schema-4 LLM evidence. A private checkpoint stores only its scope, ID
 and status. Each atomic write still checks directory ownership and storage
@@ -89,12 +89,18 @@ by digest.
 [Proposal storage](audit/execution-summary.md#proposal-storage) describes the
 fallback and the scope of each patch.
 
-Interactive and automatic resolution share the same proposal loop. After
-admission the engine captures the original proposal before running any
-configured `--check`. It then verifies the Git state and compares proposal
-fingerprints again. The engine
-retains the result and diagnostic streams with that attempt. On a failed
-test it can restore the conflict and request a correction within the
+Interactive and automatic resolution share the same proposal loop. Every
+model revision starts a fresh session in the current worktree. The engine
+verifies the Git operation, index, paths and file fingerprints before
+handing over the previous proposal. The model receives the paths and
+feedback. The unmerged index still holds the original conflict versions.
+The engine compares each complete proposal with the original stop, so
+a supporting edit remains in scope even when a later attempt leaves it
+untouched. No revision writes back a saved index or worktree.
+
+The engine captures each proposal before running `--check`, then verifies
+the Git state and proposal fingerprints again. The result and diagnostics
+belong to that attempt. A failed test can trigger a revision within the
 configured budget. Automatic mode stops at the limit. Interactive review
 allows an explicit override. A user edit is checked again before review.
 

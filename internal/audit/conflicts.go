@@ -196,7 +196,7 @@ func (v *conflictView) collect(root source, run fields, selector, view string) e
 		if a["stop_id"] != stop || !slices.Contains(array(a["conflict_ids"]), any(cid)) {
 			continue
 		}
-		record := pick(a, "id", "attempt", "status", "decision", "application", "origin", "parent_review_id", "parent_artifacts", "edited_path", "feedback_from_review_id", "paths", "inherited_paths", "error", "started_at", "decided_at", "staged_at")
+		record := pick(a, "id", "attempt", "status", "decision", "application", "origin", "parent_review_id", "parent_artifacts", "edited_path", "feedback_from_review_id", "paths", "error", "started_at", "decided_at", "staged_at")
 		check := pick(object(a["validation"]), "status", "returncode", "command", "diagnostics_incomplete", "proposal_unchanged")
 		record["validation"] = check
 		if s, ok := a["session"].(string); ok {
@@ -411,9 +411,6 @@ func (v conflictView) render(out io.Writer) error {
 			}
 			if a["feedback_truncated"] == true {
 				r.line("[Feedback preview truncated]")
-			}
-			if paths := array(a["inherited_paths"]); len(paths) > 0 {
-				r.line("Unchanged additions from rejected proposal · %s", text(paths))
 			}
 			if check := object(a["validation"]); len(check) > 0 {
 				r.line("Review check · %s", text(check))

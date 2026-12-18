@@ -3,6 +3,7 @@
 package engine
 
 import (
+	"github.com/nico97118/git-ez-go/internal/conflictstate"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
@@ -11,17 +12,28 @@ import (
 
 // admittedStop owns the Git invariants shared by both approval policies.
 type admittedStop struct {
-	session        *session
-	stopID         string
-	round          int
-	stages         git.Conflicts
-	baseline       map[string]*git.Fingerprint
-	stop           resolver.Stop
-	records        map[string]*journal.Conflict
-	branch         string
-	identity       *position
-	index          []byte
-	verifyMetadata func() error
+	session  *session
+	stopID   string
+	round    int
+	stages   git.Conflicts
+	baseline map[string]*git.Fingerprint
+	stop     resolver.Stop
+	records  map[string]*journal.Conflict
+	branch   string
+	identity *position
+	index    []byte
+	control  conflictstate.Control
+	tracked  *conflictstate.Tracked
+}
+
+func (r *admittedStop) verifyMetadata() error {
+	if err := r.control.Verify(); err != nil {
+		return err
+	}
+	if r.tracked != nil {
+		return r.tracked.VerifyGitlinks(r.session.ctx)
+	}
+	return nil
 }
 
 func (r *admittedStop) verify() error {

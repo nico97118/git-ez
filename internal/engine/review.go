@@ -9,7 +9,6 @@ import (
 	"maps"
 	"slices"
 
-	"github.com/nico97118/git-ez-go/internal/conflictstate"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
@@ -24,16 +23,15 @@ import (
 // Each revision owns its own evidence and closes it before the next attempt.
 type proposalLoop struct {
 	*admittedStop
-	state             *conflictstate.State
-	conflicts         map[string]resolver.Conflict
-	rebaseContext     string
-	decisions         []resolver.ArbitrationDecision
-	previous          []resolver.ProposalEvidence
-	feedback          string
-	feedbackFrom      string
-	automatic         int
-	pending           *editedProposal
-	rejectedAdditions map[string]*git.Fingerprint
+	conflicts     map[string]resolver.Conflict
+	rebaseContext string
+	decisions     []resolver.ArbitrationDecision
+	previous      []resolver.ProposalEvidence
+	feedback      string
+	feedbackFrom  string
+	automatic     int
+	pending       *editedProposal
+	revisionBase  []fileEvidence
 }
 
 func (r *proposalLoop) run() (outcome error) {
@@ -49,9 +47,13 @@ func (r *proposalLoop) run() (outcome error) {
 		if e := s.ctx.Err(); e != nil {
 			return e
 		}
-		if edited == nil && len(r.previous) > 0 {
-			if e := r.state.Restore(s.ctx); e != nil {
-				return failure.Wrap(failure.Cleanup, "Cannot reset proposal for revision: "+e.Error(), e)
+		if r.revisionBase != nil {
+			unchanged, err := r.unchanged(r.revisionBase)
+			if err != nil {
+				return err
+			}
+			if !unchanged {
+				return stopped("Worktree changed before the next revision")
 			}
 		}
 		if edited == nil {
@@ -62,7 +64,9 @@ func (r *proposalLoop) run() (outcome error) {
 			return e
 		}
 		record := a.Review
-		record.FeedbackFrom = r.feedbackFrom
+		if edited == nil {
+			record.FeedbackFrom = r.feedbackFrom
+		}
 		reopen := s.journal.Reopener(a.Artifacts)
 		defer func() {
 			if cleanupUncertain(outcome) || s.ctx.Err() != nil {
@@ -126,7 +130,7 @@ func (r *proposalLoop) analyze() error {
 			if err != nil {
 				return err
 			}
-			changes, err := r.state.Changed()
+			changes, err := r.tracked.Changed()
 			if err != nil {
 				return err
 			}
@@ -156,15 +160,30 @@ func (r *proposalLoop) analyze() error {
 
 func (r *proposalLoop) candidates() ([]proposal.Candidate, error) {
 	var extra []string
-	if r.state != nil {
+	if r.tracked != nil {
 		var err error
-		extra, err = r.state.Changed()
+		extra, err = r.tracked.Changed()
 		if err != nil {
 			return nil, err
 		}
 	}
 	s := r.session
 	return proposal.Candidates(s.ctx, s.engine.Git, r.stop.Conflicts, r.baseline, extra)
+}
+
+// unchanged compares the entire proposal with the captured files. Checking
+// the known paths alone would miss a new supporting file.
+func (r *proposalLoop) unchanged(files []fileEvidence) (bool, error) {
+	if err := r.verify(); err != nil {
+		return false, err
+	}
+	current, err := r.candidates()
+	if err != nil {
+		return false, err
+	}
+	return slices.EqualFunc(files, current, func(before fileEvidence, after proposal.Candidate) bool {
+		return before.Path == after.Path && git.SameFingerprint(before.Fingerprint, after.Fingerprint)
+	}), nil
 }
 
 type revisionProposal struct {
@@ -191,8 +210,14 @@ func (r *proposalLoop) resolve(a *proposalAttempt, edited *editedProposal) (reso
 	} else {
 		current := r.stop
 		current.ArbitrationDecisions = append([]resolver.ArbitrationDecision(nil), r.decisions...)
-		if s.request.Interactive || len(r.previous) > 0 {
-			current.Review = &resolver.Review{Round: a.Number, Feedback: r.feedback, Previous: append([]resolver.ProposalEvidence{}, r.previous...)}
+		if s.request.Interactive || r.revisionBase != nil {
+			current.Review = &resolver.Review{Round: a.Number, Feedback: r.feedback, Previous: slices.Clone(r.previous)}
+		}
+		if r.revisionBase != nil {
+			for _, file := range r.revisionBase {
+				current.Review.Paths = append(current.Review.Paths, string(s.journal.Redact([]byte(file.Path))))
+			}
+			r.revisionBase = nil
 		}
 		decision, resolveErr = s.propose(a, current, len(r.previous)+1)
 		if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
@@ -265,16 +290,8 @@ func (r *proposalLoop) prepare(a *proposalAttempt, edited *editedProposal) (revi
 	if e != nil {
 		return revisionProposal{}, e
 	}
-	for i, file := range files {
-		previous, found := r.rejectedAdditions[file.Path]
-		inherited := found && git.SameFingerprint(previous, file.Fingerprint)
-		if inherited {
-			record.InheritedPaths = append(record.InheritedPaths, string(s.journal.Redact([]byte(file.Path))))
-		}
-		if s.request.Interactive {
-			captured[i].Inherited = inherited
-			_, captured[i].ConflictContext = r.conflicts[file.Path]
-		}
+	for i := range captured {
+		_, captured[i].ConflictContext = r.conflicts[files[i].Path]
 	}
 	record.Status, record.Paths = "proposed", selected
 	var check proposalCheck
@@ -283,16 +300,11 @@ func (r *proposalLoop) prepare(a *proposalAttempt, edited *editedProposal) (revi
 		if e != nil {
 			return revisionProposal{}, e
 		}
-		if e = r.verify(); e != nil {
-			return revisionProposal{}, journal.Attribute(e, "validation", "check_verification_failed", "validation")
-		}
-		after, err := r.candidates()
+		unchanged, err := r.unchanged(files)
 		if err != nil {
 			return revisionProposal{}, journal.Attribute(err, "validation", "check_verification_failed", "validation")
 		}
-		if !slices.EqualFunc(files, after, func(before fileEvidence, after proposal.Candidate) bool {
-			return before.Path == after.Path && git.SameFingerprint(before.Fingerprint, after.Fingerprint)
-		}) {
+		if !unchanged {
 			check.evidence.ProposalUnchanged = new(bool)
 			record.Check(*check.evidence)
 			err := stopped("Validation changed proposal files; use a check that preserves the proposal")
@@ -304,16 +316,12 @@ func (r *proposalLoop) prepare(a *proposalAttempt, edited *editedProposal) (revi
 	return revisionProposal{decision: decision, selected: selected, files: files, check: check, captured: captured}, nil
 }
 
-// Restore only owns tracked paths. Never unlink new worktree files when a
-// proposal is rejected. Identify unchanged additions at the next review.
-func (r *proposalLoop) rememberAdditions(files []fileEvidence) {
-	r.rejectedAdditions = make(map[string]*git.Fingerprint)
-	for _, file := range files {
-		_, existed := r.baseline[file.Path]
-		if !existed && !r.state.RestoresFile(file.Path) && file.Fingerprint != nil {
-			r.rejectedAdditions[file.Path] = file.Fingerprint
-		}
-	}
+// Only the next model call inherits this proposal. The conflict baseline used
+// for collecting, auditing and staging the complete result never advances.
+func (r *proposalLoop) revise(record *journal.Review, files []fileEvidence, history resolver.ProposalEvidence) {
+	r.feedbackFrom = record.ID
+	r.previous = append(r.previous, history)
+	r.revisionBase = files
 }
 
 func (r *proposalLoop) runRevision(a *proposalAttempt, edited *editedProposal, revision int) (action review.ProposalDecision, err error) {
@@ -353,9 +361,7 @@ func (r *proposalLoop) runRevision(a *proposalAttempt, edited *editedProposal, r
 			m.Summary.Resolution.RejectedProposals++
 		}
 		r.feedback = diagnostic.Feedback()
-		r.feedbackFrom = record.ID
-		r.rememberAdditions(p.files)
-		r.previous = append(r.previous, history)
+		r.revise(record, p.files, history)
 		return review.ProposalRevise, s.journal.Save()
 	}
 	if !s.request.Interactive {
@@ -387,9 +393,7 @@ func (r *proposalLoop) runRevision(a *proposalAttempt, edited *editedProposal, r
 		r.automatic = 0
 		r.feedback = string(s.journal.Redact([]byte(user)))
 		history.UserFeedback = r.feedback
-		r.feedbackFrom = record.ID
-		r.rememberAdditions(p.files)
-		r.previous = append(r.previous, history)
+		r.revise(record, p.files, history)
 		return action, nil
 	default:
 		return action, stopped("Unexpected proposal action")
@@ -439,12 +443,8 @@ func (r *proposalLoop) buildProposal(a *proposalAttempt, p revisionProposal, edi
 func (r *proposalLoop) present(a *proposalAttempt, p revisionProposal, edited *editedProposal, revision int) (review.ProposalDecision, string, error) {
 	s := r.session
 	j, record := a.Artifacts, a.Review
-	selected, files, decision := p.selected, p.files, p.decision
+	files, decision := p.files, p.decision
 	before, e := s.baseline()
-	if e != nil {
-		return "", "", e
-	}
-	tracked, e := r.state.Changed()
 	if e != nil {
 		return "", "", e
 	}
@@ -453,34 +453,14 @@ func (r *proposalLoop) present(a *proposalAttempt, p revisionProposal, edited *e
 		reviewOut = io.Discard
 	}
 	verifyProposal := func() error {
-		if e := r.verify(); e != nil {
-			return e
-		}
-		if e := s.checkFiles(files); e != nil {
-			return e
-		}
-		after, e := s.baseline()
-		if e != nil {
-			return e
-		}
-		changes, e := r.state.Changed()
-		if e != nil {
-			return e
-		}
-		current, err := proposal.Candidates(s.ctx, s.engine.Git, r.stop.Conflicts, r.baseline, changes)
+		unchanged, err := r.unchanged(files)
 		if err != nil {
 			return err
 		}
-		if !slices.EqualFunc(selected, current, func(path string, file proposal.Candidate) bool { return path == file.Path }) {
-			return stopped("Proposal paths changed during review")
-		}
-		if !maps.EqualFunc(before, after, git.SameFingerprint) || !slices.Equal(tracked, changes) {
+		if !unchanged {
 			return stopped("Worktree changed during review; review no longer applies")
 		}
-		if e := verifyReviewEvidence(j, a.capture.hashes); e != nil {
-			return e
-		}
-		return nil
+		return verifyReviewEvidence(j, a.capture.hashes)
 	}
 	proposal := r.buildProposal(a, p, edited, revision)
 	proposal.Edit = func(ctx context.Context, out io.Writer, fileIndex int) (bool, error) {

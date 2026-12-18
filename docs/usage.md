@@ -87,8 +87,8 @@ the number of conflicting paths at those stops, excluding supporting edits and
 without counting revision attempts again. A path conflicted at two stops counts
 twice. Successful summaries count only operations that completed successfully.
 Resolution time is wall time spent handling those conflict sets, including model
-and tool execution, proposal checks, revisions, user review and applicable
-restoration. It excludes initial Git execution and subsequent Git continuation.
+and tool execution, proposal checks, revisions and user review. It excludes
+initial Git execution and subsequent Git continuation.
 Tokens used is the cumulative model token count reported by the provider for the invocation, input and output, including compression
 requests; it appears only when the provider reports usage. On a terminal, the
 active spinner also shows this cumulative count while the operation runs.
@@ -170,10 +170,11 @@ Choice:
 ```
 
 In text mode, `a` explicitly accepts even when the check failed.
-Revision requires feedback and starts from the original tracked conflict
-state. New untracked files remain on disk. If a later proposal includes an
-unchanged file created during a rejected attempt, the review marks it. Accepting
-the proposal includes all listed files.
+Choose `r` and describe what to change. The model starts from the proposal
+you just reviewed, including any edits you saved in the review. The original
+conflict versions remain available in the index. Review the full file list
+before accepting, including supporting files added in earlier attempts.
+
 When assistance stops or fails, git-ez leaves the working tree and index
 in their current state. This can include partial edits or staged entries. Use
 `git status` to inspect the result, then continue or abort any active operation
@@ -203,9 +204,11 @@ Interactive review lets you approve despite a failure, request changes or
 stop. Feedback starts a fresh budget. Editing a file reruns the check and
 returns to review.
 
-Revisions restore tracked files. New files remain in the worktree and can
-be staged with the next accepted proposal, including in automatic mode.
-The audit flags unchanged additions from a rejected attempt.
+Automatic retries also build on the files left by the previous attempt.
+For example, if the first proposal adds a helper and the second fixes its
+caller, the check runs on both changes. Both are staged on approval unless
+the revision removes the helper. Git-ez does not clean up new files between
+attempts.
 
 No proposal means no check. This includes clean integrations, conflicts
 resolved entirely by Git and manual staging followed by `--continue`.

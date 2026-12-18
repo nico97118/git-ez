@@ -26,7 +26,7 @@ type Candidate struct {
 }
 
 // Candidates includes every original conflict and every change relative to
-// the conflict stop. Extra paths come from the interactive tracked snapshot.
+// the conflict stop. Extra paths come from the tracked files at that stop.
 func Candidates(ctx context.Context, g git.Client, conflicts []resolver.Conflict, baseline map[string]*git.Fingerprint, extra []string) ([]Candidate, error) {
 	paths, err := g.ProposalPaths(ctx)
 	if err != nil {

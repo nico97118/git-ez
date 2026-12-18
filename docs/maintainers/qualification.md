@@ -1,7 +1,7 @@
 # Acceptance status
 
 The native Go engine, Genkit protocols/context integration, interactive review,
-restoration, validation, locking, process cleanup and LLM-focused schema-4 audit
+incremental revisions, validation, locking, process cleanup and schema-4 audit
 have deterministic regression coverage. Native arm64 qualification exists for
 Linux, macOS and FreeBSD, including installed CLI and pager/cancellation checks.
 Six targets compile without CGO. Git 2.38.0 is the supported minimum; qualification
@@ -30,7 +30,7 @@ edits, audit counters and detection of operation metadata changes before staging
   token-anchor metadata is not evidence that a real compression occurred.
 * Material replay/continuation fault observations in the partial matrix: malformed
   or ambiguous replay identity, selection/topology races, and recovery under every
-  relevant staging/restore fault. Existing safety tests are extensive; the entire
+  relevant staging or continuation fault. Existing safety tests are extensive; the entire
   historical fault-injection matrix is not claimed closed.
 
 No confirmed material production defect is intentionally left unfixed here.
@@ -263,6 +263,10 @@ as documented in [terminal behavior](../usage.md).
 - Proposal discovery must include edits hidden by `assume-unchanged` or
   `skip-worktree`, and interactive review must show their proposed contents.
   An unrelated native stage-0 symlink must stay outside the proposal.
+- For automatic retries and user feedback, verify that the next session reads
+  the previous proposal and the index keeps the original unmerged entries.
+  Retain earlier supporting edits, exclude a discarded addition from staging
+  and verify that each audit still describes the corresponding proposal.
 - In both modes, a check that rewrites proposal files must stop the integration
   before staging. The recorded diff must preserve the original proposal
   and the audit must distinguish a passing command from a rejected change.

@@ -86,7 +86,8 @@ or the terminal lacks the required capabilities.
 Run one command with /bin/sh -c on each eligible proposal before staging.
 For example, use --check 'go test ./...'. A failed test can trigger a model
 revision for exit codes 1 through 125. The ez.validationAttempts limit
-includes the first proposal.
+includes the first proposal. Each revision builds on the previous proposal
+in the worktree, including additions. Approval covers the entire result.
 At the limit, --assume-yes stops before staging. Interactive review allows
 explicit approval, another revision or a stop. A manual edit runs the
 check again. No proposal means no check, including on clean integrations.

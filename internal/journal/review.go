@@ -32,7 +32,6 @@ type Review struct {
 	FeedbackFrom     string             `json:"feedback_from_review_id,omitempty"`
 	Validation       *validation.Result `json:"validation,omitempty"`
 	Paths            []string           `json:"paths,omitzero"`
-	InheritedPaths   []string           `json:"inherited_paths,omitempty"`
 	Decision         string             `json:"decision,omitempty"`
 	DecidedAt        time.Time          `json:"decided_at,omitzero"`
 	UserFeedback     *string            `json:"user_feedback,omitempty"`

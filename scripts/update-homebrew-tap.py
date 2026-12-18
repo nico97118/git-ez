@@ -3,11 +3,11 @@
 """Propose the qualified formula from a clean checkout of the tap."""
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 
-from packaging.version import is_release_tag, parse
+from packaging.homebrew import formula_tag
+from packaging.version import parse
 
 
 def git(*args):
@@ -16,7 +16,7 @@ def git(*args):
 
 tag = os.environ["RELEASE_TAG"]
 formula = Path(sys.argv[1]).read_text()
-if not is_release_tag(tag, stable_only=True) or f'  version "{tag[1:]}"' not in formula.splitlines():
+if formula_tag(formula) != tag:
     raise SystemExit("Expected a matching stable formula")
 
 path = Path("Formula/git-ez.rb")
@@ -26,9 +26,8 @@ if path.exists():
     current = path.read_text()
     if current == formula:
         raise SystemExit(0)
-    version = re.search(r'^  version "(\d+\.\d+\.\d+)"$', current, re.M)
-    if not version or parse(version[1]) > parse(tag[1:]):
-        raise SystemExit("Cannot replace a newer or unrecognized formula")
+    if parse(formula_tag(current)[1:]) > parse(tag[1:]):
+        raise SystemExit("Cannot replace a newer formula")
 
 base = git("branch", "--show-current").strip()
 branch = f"git-ez-{tag}"

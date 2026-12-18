@@ -1,6 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-only
 """Render the stable binary formula; source selection is verified by the caller."""
+import re
+
 from .version import is_release_tag
+
+
+def formula_tag(text):
+    """Read the common stable tag from the four platform archives without running Ruby."""
+    tags = re.findall(
+        r'^      url "https://github\.com/nico97118/git-ez/releases/download/([^/]+)/'
+        r'git-ez_\1_(?:darwin|linux)_(?:amd64|arm64)\.tar\.gz"$', text, re.M
+    )
+    if len(tags) != 4 or len(set(tags)) != 1 or not is_release_tag(tags[0], stable_only=True):
+        raise ValueError("Expected four git-ez archives for the same stable tag")
+    return tags[0]
+
 
 def render(metadata, sums):
     tag = metadata["tag"]
@@ -9,7 +23,7 @@ def render(metadata, sums):
     lines = ['# SPDX-License-Identifier: GPL-3.0-only', 'class GitEz < Formula',
              '  desc "AI-assisted native Git integration"',
              '  homepage "https://github.com/nico97118/git-ez"',
-             f'  version "{tag[1:]}"', '  license "GPL-3.0-only"',
+             '  license "GPL-3.0-only"',
              '  depends_on "git"', '  on_macos do', '    depends_on macos: :ventura', '  end', '']
     for system, block in [('darwin', 'on_macos'), ('linux', 'on_linux')]:
         lines.append('  ' + block + ' do')

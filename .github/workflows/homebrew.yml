@@ -34,6 +34,7 @@ jobs:
         run: |
           brew tap-new --no-git nico97118/qualification
           cp formula/git-ez.rb "$(brew --repository nico97118/qualification)/Formula/git-ez.rb"
+          brew audit nico97118/qualification/git-ez
           brew install nico97118/qualification/git-ez
           brew test nico97118/qualification/git-ez
           git-ez --version

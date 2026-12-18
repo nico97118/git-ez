@@ -6,7 +6,7 @@ import pathlib
 import sys
 import subprocess
 import tempfile
-from packaging.homebrew import render
+from packaging.homebrew import formula_tag, render
 
 metadata = {'tag': 'v0.1.0', 'repository': 'nico97118/git-ez'}
 sums = {f'git-ez_v0.1.0_{os}_{cpu}.tar.gz': str(i) * 64
@@ -19,6 +19,15 @@ for pre in ('v0.1.0-alpha.1', 'v0.1.0-beta.1', 'v0.1.0-rc.1'):
     else:
         raise AssertionError('Prerelease admitted to stable formula')
 formula = render(metadata, sums)
+assert formula_tag(formula) == metadata['tag']
+assert '  version "' not in formula
+for invalid in ('', formula.replace('0.1.0', '0.2.0', 2), formula.replace('0.1.0', '0.1.0-rc.1')):
+    try:
+        formula_tag(invalid)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('Invalid archive selection accepted')
 assert 'install.sh' not in formula and 'go build' not in formula
 with tempfile.TemporaryDirectory() as temporary:
     file = pathlib.Path(temporary) / 'git-ez.rb'

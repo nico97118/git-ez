@@ -79,7 +79,11 @@ else
   fi
   if [[ "$mode" == automatic ]]; then
     args+=(-F draft=false)
-    if [[ "$prerelease" == true ]]; then args+=(-f make_latest=false); fi
+    if [[ "$prerelease" == true ]]; then
+      args+=(-f make_latest=false)
+    else
+      args+=(-f make_latest=true)
+    fi
   fi
   if (( ${#args[@]} )) || ! cmp -s "$work/body" "$work/notes"; then
     gh api -X PATCH "$endpoint" -F "body=@$work/notes" "${args[@]}" |

@@ -175,10 +175,11 @@ class StageTests(unittest.TestCase):
         calls = self.stage("draft", draft)
         self.assertIn("prerelease=false", calls)
         self.assertNotIn("draft=false", calls)
+        self.assertNotIn("make_latest", calls)
         calls = self.stage("automatic", draft)
         self.assertIn("prerelease=false", calls)
         self.assertIn("draft=false", calls)
-        self.assertNotIn("make_latest=false", calls)
+        self.assertIn("draft=false -f make_latest=true", calls)
         self.assertNotIn("PATCH", self.stage("automatic", draft | {"draft": False}, success=False))
 
     def test_prerelease_stays_off_latest(self):

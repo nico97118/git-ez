@@ -71,7 +71,7 @@ const dictionary = {
   "Assistance LLM → proposition → contrôles → continuation":
     "LLM assistance → proposal → checks → continuation",
   Non: "No",
-  "Git uniquement · validation éventuelle": "Git only · optional validation",
+  "Git uniquement": "Git only",
   "Une fusion automatique peut néanmoins introduire une régression sémantique.":
     "An automatic merge can still introduce a semantic regression.",
   "Un assistant de résolution, pas un outil de revue de code.":
@@ -343,12 +343,10 @@ const dictionary = {
     "Main as of December 5, 2026. Fewer promises, more evidence.",
   "Introduire le scénario C : stock disponible et minimum de commande. Les deux rebases utilisent une fixture, pas un modèle réel.":
     "Introduce the C scenario: available stock and minimum order quantity. Both rebases use a fixture, not a real model.",
-  "Montrer le conflit natif, les trois fichiers, la proposition et la reprise de Git. Les trois contrôles finaux donnent 0, 0, 1.":
-    "Show the native conflict, three files, proposal and Git continuation. The final three checks return 0, 0, 1.",
-  "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le check utilisateur n’est pas demandé ; les trois contrôles sont exécutés après intégration.":
-    "Show analysis, the first proposal ignoring reserved stock, revision feedback, corrected diff and acceptance. No user check was requested; three checks run after integration.",
-  "L’audit correspond au rebase automatique. Succès, intégration terminée, validation finale non demandée. Le journal détaillé montre la décision automatique, les appels et les diffs des trois fichiers.":
-    "The audit is from the automatic rebase. Success, integration complete, final validation not requested. The detailed journal shows the automatic decision, calls and diffs of three files.",
+  "Le premier contrôle échoue. Le modèle corrige inventory.c et conserve ses modifications dans les deux autres fichiers. Les huit tests passent. Après le rebase, on vérifie séparément trois cas en ligne de commande.":
+    "The first check fails. The model corrects inventory.c and retains the other two files. All eight tests pass. After the rebase, we run three separate CLI examples.",
+  "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le contrôle demandé est exécuté sur chaque proposition.":
+    "Show analysis, the first proposal ignoring reserved stock, revision feedback, corrected diff and acceptance. The requested check runs on each proposal.",
   "Conclusion : la fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Les trois contrôles ne couvrent pas les huit tests du scénario.":
     "The fixture demonstrates the user experience, not real model performance. Three checks do not cover all eight scenario tests.",
   "Rappeler les démonstrations de la partie II et la fuite mémoire de la partie I.":

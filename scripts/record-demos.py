@@ -36,6 +36,9 @@ CHAPTERS = {
     "Proposition révisée et check réussi": "Revised proposal and passing check",
     "Diff corrigé": "Corrected diff",
     "Acceptation de la proposition": "Accept the whole proposal",
+    "Échec du contrôle et révision automatique": "Failed check and automatic revision",
+    "Contrôle de la proposition corrigée": "Checking the revised proposal",
+    "Contrôle réussi et proposition indexée": "Check passed and proposal staged",
     "Rebase terminé": "Rebase completed",
     "Stock réservé": "Held stock",
     "Minimum de commande": "Wholesale minimum",
@@ -44,9 +47,9 @@ CHAPTERS = {
     "Sélection de l’exécution": "Select the saved execution",
     "Résumé de l’exécution": "Execution summary",
     "Retour au même audit": "Return to the same audit",
-    "Journal d’assistance détaillé": "Detailed assistance journal",
+    "Deux tentatives et un diagnostic": "Two attempts and one diagnostic",
     "Conflits de l’exécution": "Conflicts in this run",
-    "Décision pour inventory.c": "Decision for inventory.c",
+    "Résultats des deux contrôles": "Both check results",
     "Diff de résolution": "Resolution diff",
     "Chronologie du conflit": "Conflict timeline",
     "Retour au sélecteur d’audits": "Return to the audit selector",
@@ -78,6 +81,41 @@ check 0 5 2 0 0
 check 0 5 2 4 1
 check 1 5 2 1 1
 printf '8 inventory cases passed\\n'
+"""
+
+
+# Show short excerpts of the real pager input at each audit bookmark.
+DEMO_PAGER = """import os, sys, textwrap
+lines = sys.stdin.readlines()
+if lines and 'resolution journal' in lines[0]:
+    print('… (audit excerpt)')
+    for line in lines:
+        if '## Recorded manifest' in line:
+            break
+        if line.startswith(('## Attempt ', 'Status: ', 'Proposed paths:', 'validation_diagnostic:',
+                            'inventory 12 ', 'feedback:', 'Validation failed')):
+            sys.stdout.write(line)
+elif lines and lines[0].startswith('Run ') and any(line.startswith('Attempt ') for line in lines):
+    print('… (conflict excerpt)')
+    diff = any(line.startswith('diff --git') for line in lines)
+    timeline = any(' · direct · ' in line for line in lines)
+    if diff and timeline:
+        for line in lines:
+            if line.startswith(('Attempt ', 'Review check', 'feedback ·', 'inventory 12 ', 'Index verified')):
+                print(textwrap.fill(line, width=80, break_on_hyphens=False, break_long_words=False))
+    elif diff:
+        for line in lines:
+            if line.startswith('Attempt '):
+                break
+            sys.stdout.write(line)
+    else:
+        sys.stdout.writelines(lines)
+else:
+    sys.stdout.writelines(lines)
+print('Press q to return', flush=True)
+with open(os.ttyname(sys.stderr.fileno())) as terminal:
+    if terminal.readline().strip() != 'q':
+        sys.exit(1)
 """
 
 
@@ -134,13 +172,21 @@ class Fixture(BaseHTTPRequestHandler):
             self.server.analyzed = True
         else:
             number = self.server.proposal_step
-            wrong = self.server.analyzed and self.server.proposals == 0
-            files = list(sources(held=True, minimum=True, wrong=wrong).items())
-            if number < 6:
-                path, content = files[number // 2]
+            wrong = self.server.proposals == 0
+            proposal = sources(held=True, minimum=True, wrong=wrong)
+            # A revision keeps the header and caller from the first attempt.
+            paths = list(proposal) if wrong else ["inventory.c"]
+            if not wrong and number == 0 and not self.server.analyzed:
+                self.server.received_failure = any(
+                    "Previous check failed" in str(message["content"])
+                    and "inventory 12 10 4 1: expected 0, got 1" in str(message["content"])
+                    for message in messages
+                )
+            if number < 2 * len(paths):
+                path = paths[number // 2]
                 name, args = "read_file", {"filePath": path}
                 if number % 2:
-                    name, args = "write_file", {"filePath": path, "content": content}
+                    name, args = "write_file", {"filePath": path, "content": proposal[path]}
                 self.server.proposal_step += 1
             else:
                 name, args = "finish", {
@@ -154,7 +200,10 @@ class Fixture(BaseHTTPRequestHandler):
                     mission = next(line for line in system.splitlines() if line.startswith("{") and '"conflict_ids"' in line)
                     ids = json.loads(mission)["conflict_ids"]
                     assessments = {
-                        "inventory.c": ("Subtract held stock and enforce the minimum order.", 0.94),
+                        "inventory.c": (
+                            ("Enforce the minimum order.", 0.81) if wrong else
+                            ("Subtract held stock and enforce the minimum order.", 0.94)
+                        ),
                         "inventory.h": ("Expose both held stock and minimum order in the API.", 0.98),
                         "main.c": ("Pass both quantities from the CLI to the inventory check.", 0.96),
                     }
@@ -183,7 +232,7 @@ class Fixture(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
-def setup(worktree, env, endpoint):
+def setup(worktree, env, endpoint, *, interactive=False):
     worktree.mkdir()
 
     def git(*args):
@@ -197,9 +246,11 @@ def setup(worktree, env, endpoint):
     for key, value in {
         "user.name": "Demo", "user.email": "demo@example.invalid", "commit.gpgSign": "false",
         "color.ui": "always", "ez.model": "demo-fixture", "ez.provider": "openai",
-        "ez.endpoint": endpoint, "ez.validationAttempts": "1",
+        "ez.endpoint": endpoint,
     }.items():
         git("config", key, value)
+    if interactive:
+        git("config", "ez.validationAttempts", "1")
     write(sources() | {"check-inventory.sh": CHECK})
     git("add", ".")
     git("commit", "--quiet", "-m", "Initial inventory service")
@@ -267,6 +318,10 @@ class Recording:
                             if child.poll() is not None or time.monotonic() >= deadline:
                                 raise RuntimeError(f"Missing prompt {marker!r}:\n{output.decode(errors='replace')}")
                             read(0.1)
+                        if keys is None:
+                            self.mark(chapter_name)
+                            offset = len(output)
+                            continue
                         # Capture the end of the frame before bookmarking or sending input.
                         while read(0.04):
                             pass
@@ -315,7 +370,15 @@ def record_rebase(rec, interactive):
             chapter="Rebase terminé",
         )
     else:
-        rec.run(["git", "ez", "rebase", "main", "--assume-yes"], chapter="Rebase terminé")
+        rec.run(
+            ["git", "ez", "rebase", "main", "--assume-yes", "--check", "sh ./check-inventory.sh"],
+            steps=(
+                (b"Check failed", "Échec du contrôle et révision automatique", None),
+                (b"Check in progress", "Contrôle de la proposition corrigée", None),
+                (b"Conflict set resolved", "Contrôle réussi et proposition indexée", None),
+            ),
+            chapter="Rebase terminé",
+        )
     output = "".join(text for _, kind, text in rec.events if kind == "o")
     if output.count("CONFLICT (content):") != 3:
         raise RuntimeError("The demo requires three native content conflicts")
@@ -323,6 +386,9 @@ def record_rebase(rec, interactive):
         line in output for line in ("User check failed.", "expected 0, got 1", "User check passed")
     ):
         raise RuntimeError("The interactive check must fail once and pass after revision")
+    for path, content in sources(held=True, minimum=True).items():
+        if (rec.worktree / path).read_text() != content:
+            raise RuntimeError(f"Unexpected resolution in {path}")
     rec.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "main.c", "inventory.c", "-o", "inventory"])
     for label, inputs, outcome in CASES:
         rec.run(["./inventory", *map(str, inputs)], chapter=label, expected=str(outcome).encode())
@@ -335,10 +401,10 @@ def record_audit(rec):
         (b"Select an audit", "Sélection de l’exécution", b"\r"),
         (b"Press q to return", "Résumé de l’exécution", b"q\r"),
         (b"Select an audit", "Retour au même audit", b"i"),
-        (b"Press q to return", "Journal d’assistance détaillé", b"q\r"),
+        (b"Press q to return", "Deux tentatives et un diagnostic", b"q\r"),
         (b"Select an audit", None, b"c"),
         (b"Select a conflict", "Conflits de l’exécution", b"\r"),
-        (b"Press q to return", "Décision pour inventory.c", b"q\r"),
+        (b"Press q to return", "Résultats des deux contrôles", b"q\r"),
         (b"Select a conflict", None, b"d"),
         (b"Press q to return", "Diff de résolution", b"q\r"),
         (b"Select a conflict", None, b"t"),
@@ -346,6 +412,16 @@ def record_audit(rec):
         (b"Select a conflict", None, b"\x1b"),
         (b"Select an audit", "Retour au sélecteur d’audits", b"q"),
     ))
+
+    output = "".join(text for _, kind, text in rec.events if kind == "o")
+    for expected in (
+        "Proposal checks: 2 started, 1 passed, 1 failed",
+        "Attempt 1 · automatic_retry · not_staged", '"status":"failed"',
+        "inventory 12 10 4 1: expected 0, got 1",
+        "Attempt 2 · automatic_accept · staged", '"status":"passed"',
+    ):
+        if expected not in output:
+            raise RuntimeError(f"Missing audit evidence: {expected}")
 
 
 def main():
@@ -360,17 +436,7 @@ def main():
         tools.mkdir()
         (tools / "git-ez").symlink_to(args.binary.resolve(strict=True))
         pager = root / "pager.py"
-        pager.write_text(
-            "import os, sys\n"
-            "lines = sys.stdin.readlines()\n"
-            "limit = 24 if lines and 'resolution journal' in lines[0] else 12 if lines and lines[0].startswith('Audit ID:') else len(lines)\n"
-            "sys.stdout.writelines(lines[:limit])\n"
-            "if len(lines) > limit: print('… (audit excerpt)')\n"
-            "print('Press q to return', flush=True)\n"
-            "with open(os.ttyname(sys.stderr.fileno())) as terminal:\n"
-            "    if terminal.readline().strip() != 'q': sys.exit(1)\n",
-            encoding="utf-8",
-        )
+        pager.write_text(DEMO_PAGER, encoding="utf-8")
         env = {
             k: v for k, v in os.environ.items()
             if not k.startswith(("GIT_", "EZ_", "GENKIT_", "OTEL_"))
@@ -388,13 +454,15 @@ def main():
         try:
             endpoint = f"http://127.0.0.1:{server.server_port}/v1/chat/completions"
             for interactive in (False, True):
-                server.analyzed = False
+                server.analyzed = server.received_failure = False
                 server.requests = server.proposals = server.proposal_step = 0
                 worktree = root / ("interactive" if interactive else "automatic")
-                setup(worktree, env, endpoint)
+                setup(worktree, env, endpoint, interactive=interactive)
                 rec = Recording(worktree, env)
                 record_rebase(rec, interactive)
-                if server.proposals != (2 if interactive else 1):
+                if not interactive and not server.received_failure:
+                    raise RuntimeError("The second attempt did not receive the failed inventory check")
+                if server.proposals != 2:
                     raise RuntimeError("Unexpected number of proposals in this demo")
                 recordings.append(rec.events)
             rec = Recording(root / "automatic", env)

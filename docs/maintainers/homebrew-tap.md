@@ -63,9 +63,11 @@ The separate Homebrew workflow can be retriggered for an already published stabl
 gh workflow run homebrew.yml --repo nico97118/git-ez --ref vX.Y.Z -f tag=vX.Y.Z
 ```
 
-When tap updates are enabled, the `release` environment must allow the selected
-stable tag for this manual dispatch. The automatic path inherits `main` from
-the release workflow. The tag input alone does not change the workflow ref.
+Automatic publication dispatches the same standalone workflow on the published
+tag. Check **Prepare stable Homebrew update** separately from **Main CI**.
+The dispatch job uses `actions: write` without checking out code. Only the tap
+job reads the App key. When tap updates are enabled, the `release` environment
+must allow the selected stable tag for both automatic and manual runs.
 This command neither creates nor pushes a tag.
 
 Users can then use `brew install nico97118/tap/git-ez`, `brew update && brew upgrade

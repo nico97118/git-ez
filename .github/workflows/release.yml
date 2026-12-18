@@ -301,6 +301,12 @@ jobs:
   homebrew:
     if: needs.publish.outputs.published == 'true' && !contains(inputs.tag, '-') && vars.HOMEBREW_ENABLED == 'true'
     needs: publish
-    uses: ./.github/workflows/homebrew.yml
-    with:
-      tag: ${{ inputs.tag }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Start the standalone Homebrew workflow on the published tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: gh workflow run homebrew.yml --repo "$GITHUB_REPOSITORY" --ref "$RELEASE_TAG" -f tag="$RELEASE_TAG"

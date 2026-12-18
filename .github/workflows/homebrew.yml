@@ -5,11 +5,6 @@ on:
       tag:
         description: Published stable release tag to verify
         required: true
-  workflow_call:
-    inputs:
-      tag:
-        type: string
-        required: true
 permissions:
   contents: read
 jobs:

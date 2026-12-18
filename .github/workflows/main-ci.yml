@@ -48,6 +48,7 @@ jobs:
       contents: write
       issues: write
       pull-requests: write
+      actions: write
     uses: ./.github/workflows/release.yml
     with:
       release_id: ${{ needs.prepare.outputs.release_id }}

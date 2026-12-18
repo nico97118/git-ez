@@ -320,7 +320,7 @@ def record_rebase(rec, interactive):
     if output.count("CONFLICT (content):") != 3:
         raise RuntimeError("The demo requires three native content conflicts")
     if interactive and not all(
-        line in output for line in ("User check failed.", "expected 0, got 1", "Final check passed")
+        line in output for line in ("User check failed.", "expected 0, got 1", "User check passed")
     ):
         raise RuntimeError("The interactive check must fail once and pass after revision")
     rec.run(["cc", "-std=c11", "-Wall", "-Wextra", "-Werror", "main.c", "inventory.c", "-o", "inventory"])

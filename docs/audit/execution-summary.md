@@ -59,10 +59,10 @@ git ez audit list --format=json | jq -r '.runs[] | select(.conflict_count > 0) |
 git ez audit "$id" conflicts 1 --format=json | jq '.detail.reviews'
 ```
 
-See the [conflict view schema](conflict-view-v1.schema.json). The conflict list
+See the [conflict view schema](conflict-view-v2.schema.json). The conflict list
 contains `conflicts`, `run_id`, `storage` and `diagnostics`. Native reports
 return an empty list. A single conflict adds `detail`, including
-`patch_text`, `reviews`, `timeline`, analyses, arbitration and final validation.
+`patch_text`, `reviews`, `timeline`, analyses, arbitration and per-attempt check results.
 An unknown or ambiguous selector fails. Older or damaged evidence may give
 a null patch and a diagnostic. In timeline mode a null patch is intentional.
 An attempt's `assessment_status` distinguishes a reported file assessment,
@@ -235,7 +235,7 @@ logical layout on disk. The portable copy of the report uses a relative
 
 | File | When present | Contents |
 | --- | --- | --- |
-| `report.json` | On controlled exit from a dispatched integration or standalone `resolve`, if the repository and storage are usable | Operation, exit status, integration completion, validation, resulting commit when available, and execution metrics. Native-only runs save this report too. |
+| `report.json` | On controlled exit from a dispatched integration or standalone `resolve`, if the repository and storage are usable | Operation, exit status, integration completion, proposal check counts, resulting commit when available, and execution metrics. Native-only runs save this report too. |
 | `run.json` | When detailed evidence is retained for an LLM intervention | Schema-4 manifest for conflict stops, proposals, review decisions, sessions, validation and application status. |
 | `conflicts/*.diff` | Per conflict when captured | Observed conflict, resolution and additional comparisons when needed. |
 | `analysis.jsonl` | Guided analysis | Analysis and user guidance keyed by stop and attempt. |
@@ -327,29 +327,45 @@ can be read. Invalid invocation, abrupt termination or storage failure can
 prevent the handoff. Failure to publish the compact report emits a warning
 without replacing the operation's exit status.
 
+Use `--assume-yes` for unattended conflict resolution. In this example,
+`make test` runs on each eligible proposal before staging. A clean merge
+can succeed with zero checks. If CI requires a test of the completed merge,
+run it separately after the merge succeeds.
+
 ```sh
 report_dir=$(mktemp -d)
 status=0
-git ez merge topic --run-id-file "$report_dir/id" --check 'make test' || status=$?
+git ez merge topic --assume-yes --run-id-file "$report_dir/id" --check 'make test' || status=$?
 if test -s "$report_dir/id"; then
     git ez audit "$(cat "$report_dir/id")" show --format=json > "$report_dir/report.json"
 fi
 exit "$status"
 ```
 
-Use the [report schema](execution-report-v1.schema.json) and its independent
-[execution summary schema](execution-summary-v1.schema.json), both at version 1.
+Use the [version 2 report schema](execution-report-v2.schema.json) and its
+independent [version 1 execution summary](execution-summary-v1.schema.json).
+Version 2 of the report and conflict view removes `final_validation`.
+Scripts should read `execution_summary.validation` for counts and
+`detail.reviews[].validation` for individual results. Export any version 1
+reports you need as JSON with the original executable before upgrading.
+Listing, latest-report lookup, prefix matching and shell completion skip
+unsupported report versions. Requesting one by full ID returns an error.
+Existing reports are left in place.
+
 Ignore unknown fields. `audit_path` is null when no detailed manifest is linked.
 When known, `result_oid`, `active_integration` and `unmerged_paths` describe the
 resulting state. An active operation can still need continuation with no
 unmerged paths.
 
-- **Outcome.** The exit code, Git completion and final validation describe
-  different outcomes. A final check can fail after Git completes integration.
-  Standalone `resolve` can succeed after staging while Git still needs to
-  continue. If review stops after a proposal check, `final_validation` stays
-  `not_reached`. The check result belongs to `detail.reviews[].validation`
-  in the conflict view, including when reading an exported archive.
+- **Outcome.** Git completion and proposal checks describe different facts.
+  A failed attempt can be followed by a successful revision or an explicit
+  human override. Standalone `resolve` can succeed after staging while Git
+  still needs to continue. An external test after integration is outside
+  the audit.
+- **Proposal integrity.** The proposal diff records the files before the
+  check. If a command exits successfully but changes the proposal, its
+  status stays `passed`, `proposal_unchanged` is false and the operation
+  fails with `check_changed_proposal` before staging.
 - **Review evidence.** The `inherited_paths` field identifies unchanged
   additions carried over from a rejected proposal. The
   `feedback_from_review_id` link identifies the earlier review that
@@ -365,7 +381,9 @@ unmerged paths.
   does not alter the resolver input, user feedback or other attempts.
   `feedback_incomplete` indicates missing or damaged evidence, or a retry
   based on incomplete check output. A missing diagnostic never changes
-  the check result.
+  the check result. Before an automatic retry, git-ez verifies the original
+  proposal evidence. If it is missing or altered, the audit records the
+  failed check and git-ez stops without counting a retry.
 - **Conflicts and retries.** The report counts engine-observed conflict stops and
   distinct paths per stop. A path can recur at later rebase stops. Native
   `rerere` may bypass the observed boundary, so exact reuse and manual-origin
@@ -373,7 +391,7 @@ unmerged paths.
   Git completion or advancement, or verified staging for standalone `resolve`.
   Resolution attempts count resolver entries. Revisions and check retries count
   requested transitions, which may be recorded before a new attempt can start.
-- **Checks.** Validation counters count started user commands and their outcomes.
+- **Checks.** Validation counters count started proposal checks and their outcomes.
   Decision validation separately tracks the engine's rationale/confidence check.
   The summary excludes validation command text and captured output.
 - **Model calls.** Generation counts top-level Genkit calls, including context recovery.

@@ -7,8 +7,6 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/nico97118/git-ez-go/internal/config"
-	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/journal"
 )
 
@@ -172,7 +170,7 @@ func (s *session) continueNative() (Result, error) {
 			branch, before, base = identity.Branch, identity.Before, identity.Onto
 			previous = s.replayPosition(*identity)
 		}
-	} else if len(q.Validation) > 0 || q.RecordConflict {
+	} else if q.RecordConflict {
 		branch, _ = s.text("symbolic-ref", "HEAD")
 		before, _ = g.CommitOID(s.ctx, "HEAD")
 		base, _ = g.CommitOID(s.ctx, integrationTargetMarker(q.Operation))
@@ -196,20 +194,6 @@ func (s *session) continueNative() (Result, error) {
 		}
 		if e = s.captureRawMerge(base); e != nil {
 			return s.result, e
-		}
-	}
-	checkConfig := s.engine.Config
-	if len(q.Validation) > 0 {
-		if !strings.HasPrefix(branch, "refs/heads/") || before == "" || base == "" {
-			return s.result, bad("Cannot continue with final validation without the original Git operation metadata")
-		}
-		if checkConfig.Model == "" {
-			checkConfig, e = config.LoadCheck(s.ctx, g)
-		} else {
-			e = checkConfig.ValidateCheck()
-		}
-		if e != nil {
-			return s.result, failure.Wrap(failure.Configuration, "Cannot continue with final validation: "+e.Error(), e)
 		}
 	}
 	gitdir, e := g.GitDir(s.ctx)
@@ -236,26 +220,21 @@ func (s *session) continueNative() (Result, error) {
 			s.result.Status = "native_completed"
 		}
 	}
-	if code == 0 && (len(q.Validation) > 0 || q.RecordConflict) {
-		active, e = g.Active(s.ctx)
-		if e != nil {
-			return s.result, e
-		}
-		if active {
-			return s.result, stopped("Git stopped before completion; final validation was not run")
+	if code == 0 && q.RecordConflict {
+		if !s.result.Integrated {
+			return s.result, stopped("Git stopped before recording the merge conflict")
 		}
 		current, e := s.text("symbolic-ref", "HEAD")
 		if e != nil {
 			return s.result, e
 		}
 		if current != branch {
-			return s.result, stopped("Git completed; checked-out branch changed before final validation")
+			return s.result, stopped("Git completed; checked-out branch changed before recording the merge conflict")
 		}
 		s.branch = strings.TrimPrefix(branch, "refs/heads/")
 		s.before = before
 		s.target.OID = base
 		s.request.Target = base
-		s.engine.Config = checkConfig
 		if e = s.startJournal(); e != nil {
 			return s.result, e
 		}

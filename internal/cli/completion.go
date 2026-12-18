@@ -75,7 +75,7 @@ func completionCandidates(words []string) []string {
 					ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 					defer cancel()
 					if dir, err := (git.Client{Dir: "."}).GitDir(ctx); err == nil {
-						ids, _ := audit.RunIDs(dir)
+						ids, _ := audit.MatchingRunIDs(ctx, dir, prefix)
 						candidates = append(candidates, ids...)
 					}
 				}

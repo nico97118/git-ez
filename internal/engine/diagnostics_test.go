@@ -17,7 +17,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/terminal"
-	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testing.T) {
@@ -27,7 +26,17 @@ func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testi
 				t.Run(fmt.Sprintf("interactive=%v/%s/exit=%d", interactive, stream, exit), func(t *testing.T) {
 					g, f := fixture(t)
 					wrapped := resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
-						if err := os.MkdirAll(filepath.Join(stop.ArtifactDirectory, "validation."+stream), 0700); err != nil {
+						data, err := os.ReadFile(filepath.Join(stop.ArtifactDirectory, "run.json"))
+						if err != nil {
+							return resolver.Decision{}, err
+						}
+						var run map[string]any
+						if err = json.Unmarshal(data, &run); err != nil {
+							return resolver.Decision{}, err
+						}
+						reviews := run["reviews"].([]any)
+						attempt := reviews[len(reviews)-1].(map[string]any)["artifacts"].(string)
+						if err = os.Mkdir(filepath.Join(stop.ArtifactDirectory, attempt, "validation."+stream), 0700); err != nil {
 							return resolver.Decision{}, err
 						}
 						return f.Resolve(ctx, stop)
@@ -41,20 +50,17 @@ func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testi
 					e.Err = &warnings
 					e.Report = terminal.New(&warnings, terminal.Quiet, "")
 					result, err := e.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: interactive, Validation: []string{"/bin/sh", "-c", fmt.Sprintf("printf 'available diagnostic-secret'; printf 'available diagnostic-secret' >&2; exit %d", exit)}})
-					if (result.FinalValidation == validation.Failed) != (exit != 0) {
-						t.Fatal("diagnostic loss changed final check status", result, err)
-					}
 					if exit == 0 && strings.Contains(warnings.String(), "Validation failed") {
 						t.Fatal(warnings.String())
 					}
-					if (err == nil) != (exit == 0) {
+					if (err == nil) != (interactive || exit == 0) {
 						t.Fatal(result, err)
 					}
-					if !result.Integrated {
+					if result.Integrated != (interactive || exit == 0) {
 						t.Fatal(result, err)
 					}
 					data := view(t, result)
-					v := data["validation"].(map[string]any)
+					v := data["reviews"].([]any)[0].(map[string]any)["validation"].(map[string]any)
 					want := "passed"
 					if exit != 0 {
 						want = "failed"
@@ -82,49 +88,7 @@ func TestOptionalValidationDiagnosticsPreserveCheckAndIntegrationStatus(t *testi
 	}
 }
 
-func TestOptionalAttemptDiagnosticLossDoesNotBlockAcceptance(t *testing.T) {
-	for _, stream := range []string{"stdout", "stderr"} {
-		t.Run(stream, func(t *testing.T) {
-			g, f := fixture(t)
-			wrapped := resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
-				data, err := os.ReadFile(filepath.Join(stop.ArtifactDirectory, "run.json"))
-				if err != nil {
-					return resolver.Decision{}, err
-				}
-				var run map[string]any
-				if err = json.Unmarshal(data, &run); err != nil {
-					return resolver.Decision{}, err
-				}
-				reviews := run["reviews"].([]any)
-				attempt := reviews[len(reviews)-1].(map[string]any)["artifacts"].(string)
-				if err = os.Mkdir(filepath.Join(stop.ArtifactDirectory, attempt, "validation."+stream), 0700); err != nil {
-					return resolver.Decision{}, err
-				}
-				return f.Resolve(ctx, stop)
-			})
-			e := newEngine(t, g, wrapped)
-			e.In = strings.NewReader("a\n")
-			var warnings bytes.Buffer
-			e.Err = &warnings
-			e.Report = terminal.New(&warnings, terminal.Quiet, "")
-			result, err := e.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true, Validation: []string{"/bin/sh", "-c", "printf stdout; printf stderr >&2"}})
-			if err != nil || !result.Integrated {
-				t.Fatal(result, err)
-			}
-			data := view(t, result)
-			attempt := data["reviews"].([]any)[0].(map[string]any)
-			v := attempt["validation"].(map[string]any)
-			if v["status"] != "passed" || v[stream+"_available"] != false || v["diagnostics_incomplete"] != true || !strings.Contains(warnings.String(), "incomplete") {
-				t.Fatal(v, warnings.String())
-			}
-			if data["validation"].(map[string]any)[stream+"_available"] != true {
-				t.Fatal("Available root evidence was discarded")
-			}
-		})
-	}
-}
-
-func TestReviewStoppedBeforeFinalCheck(t *testing.T) {
+func TestReviewStoppedAfterProposalCheck(t *testing.T) {
 	g, f := fixture(t)
 	e := newEngine(t, g, f)
 	e.In = strings.NewReader("q\n")
@@ -137,14 +101,11 @@ func TestReviewStoppedBeforeFinalCheck(t *testing.T) {
 	if r.Status != "interrupted" || data["status"] != r.Status || attempt["status"] != r.Status || summary(t, r).Outcome.Status != r.Status {
 		t.Fatal("inconsistent quit status", r, data)
 	}
-	if data["validation"].(map[string]any)["status"] != "not_reached" || attempt["validation"].(map[string]any)["status"] != "passed" {
+	if data["validation"] != nil || attempt["validation"].(map[string]any)["status"] != "passed" {
 		t.Fatal("proposal check leaked into final validation", data)
 	}
 	if _, err := os.Stat(filepath.Join(r.Directory, "validation.stdout")); !os.IsNotExist(err) {
 		t.Fatal("unexpected final diagnostics", err)
-	}
-	if r.FinalValidation != validation.NotReached {
-		t.Fatalf("unexpected final check status %q", r.FinalValidation)
 	}
 }
 
@@ -210,7 +171,6 @@ func TestConflictAuditRestoresRetryFeedback(t *testing.T) {
 			err = audit.ConsultTo(t.Context(), g, "inspect", nil, &path, true, nil, &out, nil)
 		}
 		first, second, found := strings.Cut(out.String(), "## Attempt 2")
-		second, _, _ = strings.Cut(second, "Final/run validation")
 		if err != nil || !found || !strings.Contains(first, "validation_diagnostic: Validation failed with code 7") ||
 			!strings.Contains(second, "feedback: "+want) || !strings.Contains(second, "validation_diagnostic: Validation failed with code 7") || strings.Contains(out.String(), key) {
 			t.Errorf("inspect lost or misattributed the diagnostic or feedback in %s: %v", path, err)
@@ -222,7 +182,7 @@ func TestConflictAuditRestoresRetryFeedback(t *testing.T) {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(r.Directory, "run.json")
-	report := journal.ExecutionReport{SchemaVersion: 1, AuditPath: &manifest, Summary: summary(t, r)}
+	report := journal.ExecutionReport{SchemaVersion: journal.ExecutionReportVersion, AuditPath: &manifest, Summary: summary(t, r)}
 	var warnings bytes.Buffer
 	if err := audit.Publish(t.Context(), gitdir, report, &warnings); err != nil || warnings.Len() > 0 {
 		t.Fatal(err, warnings.String())
@@ -248,7 +208,7 @@ func TestRetryDiagnosticLossPreservesCheckAndResolverInput(t *testing.T) {
 	r := run(t, en, engine.Request{Operation: "merge", Target: "main", Interactive: true, Validation: []string{"/bin/sh", "-c", "if test -f .git/MERGE_HEAD; then echo retry-marker; exit 7; fi"}})
 	first := view(t, r)["reviews"].([]any)[0].(map[string]any)
 	check := first["validation"].(map[string]any)
-	if !r.Integrated || r.FinalValidation != validation.Passed || len(f.Calls) != 2 || !strings.Contains(f.Calls[1].Review.Feedback, "retry-marker") ||
+	if !r.Integrated || len(f.Calls) != 2 || !strings.Contains(f.Calls[1].Review.Feedback, "retry-marker") ||
 		check["status"] != "failed" || check["diagnostics_incomplete"] != true || first["diagnostic_sha256"] != nil || !strings.Contains(warnings.String(), "evidence is incomplete") {
 		t.Fatal(r, first, warnings.String())
 	}
@@ -276,7 +236,7 @@ func TestRepeatedLargeCheckOutputsLeaveReadableAudit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !r.Integrated || r.FinalValidation != "passed" || r.ResolverCalls != 6 || readErr != nil || data.Size() > 1<<20 {
+	if !r.Integrated || r.ResolverCalls != 6 || readErr != nil || data.Size() > 1<<20 {
 		t.Fatal(r, readErr, data.Size())
 	}
 	second := view(t, r)["reviews"].([]any)[1].(map[string]any)

@@ -155,13 +155,13 @@ func TestAmbiguousRunPrefix(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := ResolvePrefix(dir, "abcdef01"); err == nil || !strings.Contains(err.Error(), "Ambiguous") {
+	if _, err := ResolvePrefix(t.Context(), dir, "abcdef01"); err == nil || !strings.Contains(err.Error(), "Ambiguous") {
 		t.Fatal(err)
 	}
-	if _, err := ResolvePrefix(dir, "abcdef012"); err == nil {
+	if _, err := ResolvePrefix(t.Context(), dir, "abcdef012"); err == nil {
 		t.Fatal("missing ID accepted")
 	}
-	if id, err := ResolvePrefix(dir, "abcdef010"); err != nil || len(id) != 32 {
+	if id, err := ResolvePrefix(t.Context(), dir, "abcdef010"); err != nil || len(id) != 32 {
 		t.Fatal(id, err)
 	}
 }

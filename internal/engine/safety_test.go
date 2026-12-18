@@ -144,7 +144,10 @@ func TestRequiredJournalCapturePrecedesStaging(t *testing.T) {
 				})
 			}
 			if kind == "finalization" {
-				q.Validation = []string{"sh", "-c", "chmod 500 .git/ez/audits/*"}
+				hook := filepath.Join(g.Dir, ".git", "hooks", "post-commit")
+				if err := os.WriteFile(hook, []byte("#!/bin/sh\nchmod 500 .git/ez/audits/*\n"), 0700); err != nil {
+					t.Fatal(err)
+				}
 			}
 			r, e := newEngine(t, g, rr).Run(context.Background(), q)
 			if e == nil || r.Status == "succeeded" {

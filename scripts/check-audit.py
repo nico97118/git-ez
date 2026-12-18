@@ -107,12 +107,12 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     for operation in ('merge', 'rebase', 'cherry-pick'):
         run(repo, 'reset', '--hard', base)
         main = invocation(repo, operation, 'native-' + operation)
-        assert main['final_validation'] == 'not_requested'
+        assert main['schema_version'] == 2 and 'final_validation' not in main
     linked = root / 'linked'
     run(repo, 'worktree', 'add', '-b', 'linked', str(linked), base)
-    failed = invocation(linked, 'merge', 'failed-final-check', '--check', 'false', code=1)
-    assert failed['final_validation'] == 'failed' and failed['unmerged_paths'] == 0, failed
-    linked_id = failed['execution_summary']['execution_id']
+    clean = invocation(linked, 'merge', 'unused-proposal-check', '--check', 'false')
+    assert clean['execution_summary']['validation']['executions'] == 0 and clean['unmerged_paths'] == 0, clean
+    linked_id = clean['execution_summary']['execution_id']
     main_id = main['execution_summary']['execution_id']
     assert report(repo)['execution_summary']['execution_id'] == main_id
     assert json.loads(run(repo, '-C', str(linked), 'ez', 'audit', 'show', '--format=json'))['execution_summary']['execution_id'] == linked_id
@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     run(repo, 'worktree', 'move', str(linked), str(moved))
     assert report(moved)['execution_summary']['execution_id'] == linked_id
     cases.append(dict(case='latest survives a worktree move'))
-    handoff = root / 'failed-final-check'
+    handoff = root / 'unused-proposal-check'
     run(moved, 'ez', 'merge', 'feature', '--run-id-file', str(handoff), code=2)
     assert handoff.read_text().strip() == linked_id
     cases.append(dict(case='handoff refuses to replace an existing ID'))
@@ -147,11 +147,11 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-ci-') as temporary:
     color_env = {**env, 'TERM': 'xterm-256color', 'NO_COLOR': '', 'GIT_PAGER': 'cat'}
     list_args = [str(binary), 'audit', 'list']
     show_args = [str(binary), 'audit', 'show']
-    status = '\x1b[31mfailed\x1b[0m'
+    status = '\x1b[32msuccess\x1b[0m'
     table = terminal(list_args, status, 0, color_env, moved, ansi=True)
-    plain_table = table.replace('\x1b[1m', '').replace('\x1b[31m', '').replace('\x1b[0m', '')
+    plain_table = table.replace('\x1b[1m', '').replace('\x1b[32m', '').replace('\x1b[0m', '')
     header, row = plain_table.splitlines()
-    assert row.startswith(linked_id) and header.index('Status') == row.index('failed'), plain_table
+    assert row.startswith(linked_id) and header.index('Status') == row.index('success'), plain_table
     assert header.index('Checkout') == row.index(str(linked.resolve())), plain_table
     terminal(show_args, status, 0, color_env, moved, ansi=True)
     terminal(list_args, linked_id, 0, dict(color_env, NO_COLOR='1'), moved, ansi=False)

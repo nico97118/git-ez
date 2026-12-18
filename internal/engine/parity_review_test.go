@@ -118,28 +118,26 @@ func TestContinuationExecFailureAfterProgressRemainsManual(t *testing.T) {
 	}
 }
 
-func TestFinalValidationCannotSwitchBranchAtSameOID(t *testing.T) {
+func TestProposalCheckCannotSwitchBranchAtSameOID(t *testing.T) {
 	for _, operation := range []string{"merge", "rebase", "cherry-pick"} {
 		t.Run(operation, func(t *testing.T) {
 			g, f := fixture(t)
 			en := newEngine(t, g, f)
-			result, err := en.Run(context.Background(), engine.Request{Operation: operation, Target: "main", Validation: []string{"git", "switch", "-c", "validation-branch"}})
-			if err == nil || !result.Integrated || result.Status != "failed" || result.ResolverCalls != 1 {
+			result, err := en.Run(context.Background(), engine.Request{Operation: operation, Target: "main", Validation: []string{"sh", "-c", "git rev-parse HEAD > .git/before-check && git branch validation-branch HEAD && git symbolic-ref HEAD refs/heads/validation-branch"}})
+			if err == nil || result.Integrated || result.Status != "failed" || result.ResolverCalls != 1 {
 				t.Fatal(result, err)
 			}
-			if testutil.Must(t, g, "rev-parse", "HEAD") != result.ResultOID || testutil.Must(t, g, "symbolic-ref", "--short", "HEAD") != "validation-branch" {
+			before, readErr := os.ReadFile(filepath.Join(g.Dir, ".git", "before-check"))
+			if readErr != nil || testutil.Must(t, g, "rev-parse", "HEAD") != strings.TrimSpace(string(before)) || testutil.Must(t, g, "symbolic-ref", "--short", "HEAD") != "validation-branch" {
 				t.Fatal("did not exercise a branch change at the same commit")
 			}
 			data := view(t, result)
-			validation := data["validation"].(map[string]any)
+			validation := data["reviews"].([]any)[0].(map[string]any)["validation"].(map[string]any)
 			if validation["status"] != "passed" || validation["returncode"] != float64(0) || data["status"] != "failed" {
 				t.Fatal(data)
 			}
-			if active, err := g.Active(context.Background()); err != nil || active {
-				t.Fatal("completed Git operation was restarted", err)
-			}
-			if testutil.Must(t, g, "status", "--porcelain") != "" {
-				t.Fatal("unexpected validation worktree/index mutation")
+			if testutil.Must(t, g, "ls-files", "-u") == "" {
+				t.Fatal("invalid proposal was staged")
 			}
 		})
 	}

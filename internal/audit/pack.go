@@ -18,7 +18,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/journal"
 )
 
-var packable = regexp.MustCompile(`^(run\.json|(sessions|events|proposals|analysis)\.jsonl|validation\.(stdout|stderr)|conflicts/(conflict|selected|integration)-[0-9]+\.diff|artifacts/[a-f0-9]{64})$`)
+var packable = regexp.MustCompile(`^(run\.json|(sessions|events|proposals|analysis)\.jsonl|conflicts/(conflict|selected|integration)-[0-9]+\.diff|artifacts/[a-f0-9]{64})$`)
 
 type snapshot struct {
 	info os.FileInfo

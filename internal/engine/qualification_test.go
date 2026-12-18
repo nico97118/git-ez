@@ -176,13 +176,11 @@ func TestValidationStartupFailureIsNotRecordedAsSuccessfulExecution(t *testing.T
 			e.Out = io.Discard
 			e.In = strings.NewReader("q\n")
 			r, err := e.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: interactive, Validation: []string{"/does-not-exist/git-ez-validation"}})
-			if err == nil || r.Integrated == interactive {
+			if err == nil || r.Integrated || len(f.Calls) != 1 {
 				t.Fatal(r, err)
 			}
 			data := view(t, r)
-			if interactive {
-				data = data["reviews"].([]any)[0].(map[string]any)
-			}
+			data = data["reviews"].([]any)[0].(map[string]any)
 			v := data["validation"].(map[string]any)
 			if v["status"] != "not_started" || v["returncode"] != nil || v["stdout_available"] != false || v["stderr_available"] != false {
 				t.Fatal("invented executable output/status", v)

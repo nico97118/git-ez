@@ -396,7 +396,7 @@ func TestProposalDiscoveryPreservesNativeSymlink(t *testing.T) {
 	}
 }
 
-func TestNativeInteractiveRebaseStopsStillRunFinalValidation(t *testing.T) {
+func TestNativeInteractiveRebaseStopsSkipProposalChecks(t *testing.T) {
 	for _, stop := range []struct{ name, edit string }{
 		{"edit", `sed '1s/^pick /edit /' "$1"`},
 		{"break", `{ printf 'break\n'; cat "$1"; }`},
@@ -423,12 +423,15 @@ func TestNativeInteractiveRebaseStopsStillRunFinalValidation(t *testing.T) {
 				t.Fatalf("native rebase did not pause: %v %v", active, err)
 			}
 			marker := filepath.Join(t.TempDir(), "checked")
-			result := run(t, newEngine(t, g, nil), engine.Request{
+			result, err := newEngine(t, g, nil).Run(ctx, engine.Request{
 				Operation: "rebase", Continue: true,
 				Validation: []string{"/bin/sh", "-c", `printf checked > "$1"`, "check", marker},
 			})
-			if data, err := os.ReadFile(marker); err != nil || string(data) != "checked" || result.ResolverCalls != 0 {
-				t.Fatalf("expected a model-free final check: %q %+v %v", data, result, err)
+			if err != nil || result.Status != "native_completed" {
+				t.Fatal(result, err)
+			}
+			if data, err := os.ReadFile(marker); !os.IsNotExist(err) || !result.Integrated || result.ResolverCalls != 0 {
+				t.Fatalf("unexpected check after manual continuation: %q %+v %v", data, result, err)
 			}
 		})
 	}

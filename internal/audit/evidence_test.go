@@ -146,7 +146,7 @@ func TestConsolidationFailureKeepsWorkingEvidence(t *testing.T) {
 			case "symlink":
 				err = os.Symlink(filepath.Join(j.Directory, "run.json"), filepath.Join(child.Directory, "stdout"))
 			case "manifest":
-				j.View["validation"] = func() {} // Exercise failure on a published field.
+				j.View["provider"] = func() {} // Exercise failure on a published field.
 			case "replaced":
 				err = os.WriteFile(filepath.Join(j.Directory, "sessions.jsonl"), []byte("old"), 0600)
 			case "unknown":
@@ -159,7 +159,7 @@ func TestConsolidationFailureKeepsWorkingEvidence(t *testing.T) {
 				t.Fatal("expected consolidation to fail")
 			}
 			// A later checkpoint must not publish the rejected range.
-			delete(j.View, "validation")
+			delete(j.View, "provider")
 			if err = j.Save(); err != nil {
 				t.Fatal(err)
 			}

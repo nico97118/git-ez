@@ -188,8 +188,8 @@ func TestSequenceEvidenceFailureNeverClaimsSuccess(t *testing.T) {
 			if kind == "limit" && len(f.Calls) > 0 {
 				t.Fatal("replayed after failed capture")
 			}
-			if kind == "validation-tamper" && !r.Integrated {
-				t.Fatal("completion lost")
+			if kind == "validation-tamper" && r.Integrated {
+				t.Fatal("tampered sequence reached integration")
 			}
 		})
 	}
@@ -238,7 +238,7 @@ func TestNativeContinuationOwnershipAndTransfer(t *testing.T) {
 		}
 	}
 }
-func TestMergeAndPickManualContinuationAndFinalValidation(t *testing.T) {
+func TestManualContinuationSkipsProposalChecks(t *testing.T) {
 	for _, op := range []string{"merge", "cherry-pick"} {
 		for _, check := range []bool{false, true} {
 			t.Run(op+map[bool]string{true: "-check", false: "-native"}[check], func(t *testing.T) {
@@ -251,7 +251,7 @@ func TestMergeAndPickManualContinuationAndFinalValidation(t *testing.T) {
 				testutil.Must(t, g, "add", "file.txt")
 				q := engine.Request{Operation: op, Continue: true}
 				if check {
-					q.Validation = []string{"sh", "-c", "exit 0"}
+					q.Validation = []string{"false"}
 				}
 				r2, e := newEngine(t, g, f).Run(context.Background(), q)
 				if e != nil || len(f.Calls) > 0 {
@@ -267,8 +267,8 @@ func TestMergeAndPickManualContinuationAndFinalValidation(t *testing.T) {
 		}
 	}
 }
-func TestValidationPreservesCompletionAndDetectsMutations(t *testing.T) {
-	for _, kind := range []string{"failure", "dirty", "head", "target", "timeout"} {
+func TestProposalCheckStopsBeforeStaging(t *testing.T) {
+	for _, kind := range []string{"failure", "dirty", "head", "target", "timeout", "missing", "not-executable", "signal", "child-signal"} {
 		t.Run(kind, func(t *testing.T) {
 			g, f := fixture(t)
 			q := engine.Request{Operation: "merge", Target: "main", Validation: []string{"sh", "-c", "exit 17"}}
@@ -276,22 +276,36 @@ func TestValidationPreservesCompletionAndDetectsMutations(t *testing.T) {
 			case "dirty":
 				q.Validation[2] = "echo changed > file.txt"
 			case "head":
-				q.Validation = []string{"git", "reset", "--hard", "HEAD^1"}
+				q.Validation = []string{"git", "update-ref", "HEAD", "HEAD^1"}
 			case "target":
 				q.Validation = []string{"git", "update-ref", "refs/heads/main", "HEAD"}
 			case "timeout":
 				q.Validation = []string{"sh", "-c", "echo partial; sleep 20"}
+			case "missing":
+				q.Validation[2] = "./missing-test"
+			case "not-executable":
+				q.Validation[2] = "./file.txt"
+			case "signal":
+				q.Validation[2] = "kill -TERM $$"
+			case "child-signal":
+				q.Validation[2] = "sh -c 'kill -TERM $$' && echo unexpected"
 			}
 			en := newEngine(t, g, f)
 			if kind == "timeout" {
 				en.Config.Timeout = .1
 			}
 			r, e := en.Run(context.Background(), q)
-			if e == nil || !r.Integrated || view(t, r)["integrated"] != true {
-				t.Fatal("completion vs success", r, e)
+			if e == nil || r.Integrated || view(t, r)["integrated"] == true || testutil.Must(t, g, "ls-files", "-u") == "" {
+				t.Fatal("invalid proposal reached staging", r, e)
 			}
-			if active, _ := g.Active(context.Background()); active {
-				t.Fatal("operation restarted")
+			if kind != "failure" && len(f.Calls) != 1 {
+				t.Fatal("unexpected retry", len(f.Calls))
+			}
+			if kind == "child-signal" {
+				review := view(t, r)["reviews"].([]any)[0].(map[string]any)
+				if code := review["validation"].(map[string]any)["returncode"]; code != float64(143) {
+					t.Fatal("expected shell status 143", code)
+				}
 			}
 		})
 	}

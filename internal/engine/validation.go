@@ -24,22 +24,14 @@ func (s *session) validationCommand() string {
 
 func (s *session) validate(attempt *proposalAttempt) (*validation.Result, error) {
 	v := &validation.Result{Command: s.request.Validation, Status: validation.Running}
-	destination := s.journal
-	if attempt != nil {
-		destination = attempt.Artifacts
-		attempt.Check(*v)
-	} else {
-		s.journal.FinalCheck(v)
-	}
+	attempt.Check(*v)
 	if e := s.journal.Save(); e != nil {
 		v.Status = validation.NotStarted
-		if attempt != nil {
-			attempt.Check(*v)
-		}
+		attempt.Check(*v)
 		return v, e
 	}
-	stdout := newDiagnostic(destination, "validation.stdout")
-	stderr := newDiagnostic(destination, "validation.stderr")
+	stdout := newDiagnostic(attempt.Artifacts, "validation.stdout")
+	stderr := newDiagnostic(attempt.Artifacts, "validation.stderr")
 	command := s.validationCommand()
 	stopProgress := s.engine.Report.Checking(s.ctx, command)
 	defer stopProgress()
@@ -84,17 +76,7 @@ func (s *session) validate(attempt *proposalAttempt) (*validation.Result, error)
 		v.ReturnCode = &r.ExitCode
 	}
 	v.StdoutTruncated, v.StderrTruncated = r.StdoutTruncated, r.StderrTruncated
-	if attempt != nil {
-		attempt.Check(*v)
-	} else if v.Status != validation.Passed {
-		var directory string
-		if s.journal.Persistent() {
-			directory = s.journal.Directory
-		}
-		s.engine.Report.FailedCheck(s.engine.Err, command, v, directory)
-	} else if s.result.ResolverCalls == 0 {
-		s.engine.Report.Success(terminal.Checked)
-	}
+	attempt.Check(*v)
 	if saveErr := s.journal.Save(); saveErr != nil {
 		return v, errors.Join(e, saveErr)
 	}

@@ -5,6 +5,7 @@ package engine_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nico97118/git-ez-go/internal/audit"
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/locking"
@@ -220,6 +222,40 @@ func TestReviewRejectsAndPreservesConcurrentMutation(t *testing.T) {
 		})
 	}
 }
+func TestAutomaticCheckRetriesRestoreAndAuditEachProposal(t *testing.T) {
+	g, f := fixture(t)
+	var marked string
+	en := newEngine(t, g, resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
+		raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(f.Calls) == 0 {
+			marked = string(raw)
+			testutil.Write(t, g, "support.txt", "shared across attempts\n")
+		} else if string(raw) != marked || stop.Review == nil || !strings.Contains(stop.Review.Feedback, "expected combined") || strings.Contains(stop.Review.Feedback, "synthetic-key") {
+			t.Fatal("retry missing original conflict or filtered diagnostic", stop.Review)
+		}
+		d, err := f.Resolve(ctx, stop)
+		if len(f.Calls) == 1 {
+			testutil.Write(t, g, "file.txt", "wrong\n")
+		}
+		return d, err
+	}))
+	key := "synthetic-key"
+	en.Config.APIKey = &key
+	r := run(t, en, engine.Request{Operation: "merge", Target: "main", Validation: []string{"sh", "-c", "grep -qx combined file.txt || { echo expected combined synthetic-key >&2; exit 1; }"}})
+	m := summary(t, r)
+	if !r.Integrated || len(f.Calls) != 2 || m.Validation.Executions != 2 || m.Validation.Passed != 1 || m.Validation.Failed != 1 || m.Resolution.AutomaticRetries != 1 || testutil.Must(t, g, "show", "HEAD:file.txt") != "combined" {
+		t.Fatal(r, m)
+	}
+	reviews := view(t, r)["reviews"].([]any)
+	first, last := reviews[0].(map[string]any), reviews[1].(map[string]any)
+	if last["inherited_paths"].([]any)[0] != "support.txt" || first["decision"] != "automatic_retry" || last["decision"] != "automatic_accept" || last["feedback_from_review_id"] != first["id"] {
+		t.Fatal(reviews)
+	}
+}
+
 func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 	for _, success := range []bool{true, false} {
 		t.Run(map[bool]string{true: "corrected", false: "fresh-budget"}[success], func(t *testing.T) {
@@ -283,7 +319,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 				t.Fatal(presentation.String())
 			}
 			metrics := summary(t, r)
-			if metrics.Validation.Executions != calls+map[bool]int{true: 1, false: 0}[success] || metrics.Resolution.AutomaticRetries != map[bool]int{true: 1, false: 2}[success] {
+			if metrics.Validation.Executions != calls || metrics.Resolution.AutomaticRetries != map[bool]int{true: 1, false: 2}[success] {
 				t.Fatal("validation/retry accounting", metrics.Validation, metrics.Resolution)
 			}
 			if !strings.Contains(feedback[1], "diagnostic <redacted>") || strings.Contains(strings.Join(feedback, ""), key) {
@@ -629,7 +665,7 @@ func TestQuitPreservesEditsForManualContinuation(t *testing.T) {
 }
 
 func TestModelFreeOperationsDoNotCreatePersistentAudit(t *testing.T) {
-	for _, kind := range []string{"up-to-date", "fast-forward", "native-validation-failure"} {
+	for _, kind := range []string{"up-to-date", "fast-forward", "unused-proposal-check"} {
 		t.Run(kind, func(t *testing.T) {
 			g, f := fixture(t)
 			q := engine.Request{Operation: "merge", Target: "HEAD"}
@@ -638,15 +674,11 @@ func TestModelFreeOperationsDoNotCreatePersistentAudit(t *testing.T) {
 				testutil.Commit(t, g, "other", "clean\n", "clean")
 				q.Target = "main"
 			}
-			if kind == "native-validation-failure" {
+			if kind == "unused-proposal-check" {
 				q.Validation = []string{"sh", "-c", "exit 17"}
 			}
 			r, e := newEngine(t, g, f).Run(context.Background(), q)
-			if kind == "native-validation-failure" {
-				if e == nil || !r.Integrated {
-					t.Fatal(r, e)
-				}
-			} else if e != nil || !r.Integrated {
+			if e != nil || !r.Integrated {
 				t.Fatal(r, e)
 			}
 			if r.Directory != "" || r.ResolverCalls != 0 {
@@ -723,17 +755,9 @@ func TestLargeValidationCaptureIsCompleteAndAttributed(t *testing.T) {
 		t.Fatal(r, e)
 	}
 	v := view(t, r)
-	validation := v["validation"].(map[string]any)
-	if validation["stdout_truncated"] != false {
-		t.Fatal("validation capture incomplete", validation)
-	}
 	attempt := v["reviews"].([]any)[0].(map[string]any)
 	if attempt["validation"].(map[string]any)["stdout_truncated"] != false {
 		t.Fatal("attempt validation not attributable")
-	}
-	info, e := os.Stat(filepath.Join(r.Directory, "validation.stdout"))
-	if e != nil || info.Size() != 1500000 {
-		t.Fatal("incomplete validation evidence", info, e)
 	}
 	if len(testutil.AuditFile(t, r.Directory, "proposals.jsonl", attempt["artifacts"].(string), "validation.stdout")) != 1500000 {
 		t.Fatal("incomplete proposal validation output")
@@ -836,30 +860,89 @@ func TestInteractiveReviewPreservesUnrelatedSubmodule(t *testing.T) {
 	}
 }
 
-func TestInteractiveValidationCannotRewriteApprovedProposal(t *testing.T) {
-	g, f := fixture(t)
-	before := testutil.Must(t, g, "rev-parse", "HEAD")
-	en := newEngine(t, g, f)
-	en.In = strings.NewReader("a\n")
-	var output bytes.Buffer
-	en.Err = &output
-	result, err := en.Run(context.Background(), engine.Request{
-		Operation: "merge", Target: "main", Interactive: true,
-		Validation: []string{"/bin/sh", "-c", "grep -qx combined file.txt && printf 'changed-by-check\\n' > file.txt"},
-	})
-	if err == nil || !strings.Contains(err.Error(), "Validation changed proposal files") || result.Integrated {
-		t.Fatalf("expected the rewritten proposal to be rejected: %+v %v", result, err)
+func TestCheckCannotInvalidateEvidenceBeforeRetry(t *testing.T) {
+	for _, interactive := range []bool{false, true} {
+		t.Run(fmt.Sprintf("interactive=%t", interactive), func(t *testing.T) {
+			g, f := fixture(t)
+			en := newEngine(t, g, f)
+			en.Config.ValidationAttempts = 2
+			en.In = strings.NewReader("a\n")
+			result, err := en.Run(t.Context(), engine.Request{
+				Operation: "merge", Target: "main", Interactive: interactive,
+				Validation: []string{"/bin/sh", "-c", `for file in .git/ez/audits/*/proposal-0001/files.json; do
+					grep -q file.txt "$file" || exit 0
+					printf '[]' > "$file"
+					exit 1
+				done`},
+			})
+			if !failure.IsKind(err, failure.Audit) || result.Integrated || len(f.Calls) != 1 {
+				t.Fatalf("expected audit failure before retry, got %d calls, %+v %v", len(f.Calls), result, err)
+			}
+			if testutil.Must(t, g, "ls-files", "--unmerged") == "" {
+				t.Fatal("damaged proposal was staged")
+			}
+			m := summary(t, result)
+			if m.Validation.Failed != 1 || m.Resolution.AutomaticRetries != 0 {
+				t.Fatal(m.Validation, m.Resolution)
+			}
+			reviews := view(t, result)["reviews"].([]any)
+			if len(reviews) != 1 {
+				t.Fatal(reviews)
+			}
+			attempt := reviews[0].(map[string]any)
+			if attempt["validation"].(map[string]any)["status"] != "failed" || attempt["diagnostic_sha256"] == nil || attempt["decision"] == "automatic_retry" {
+				t.Fatal(attempt)
+			}
+		})
 	}
-	if strings.Contains(output.String(), "Review proposed resolution") {
-		t.Fatal("the rewritten file was offered for approval")
-	}
-	if got := testutil.Must(t, g, "rev-parse", "HEAD"); got != before || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
-		t.Fatal("original unresolved stop was not preserved")
-	}
-	reviews := view(t, result)["reviews"].([]any)
-	validation := reviews[0].(map[string]any)["validation"].(map[string]any)
-	if validation["status"] != "passed" || validation["proposal_unchanged"] != false {
-		t.Fatalf("audit conflated command status with proposal validity: %v", validation)
+}
+
+func TestCheckCannotRewriteProposalEvidence(t *testing.T) {
+	for _, interactive := range []bool{false, true} {
+		t.Run(fmt.Sprintf("interactive=%t", interactive), func(t *testing.T) {
+			g, f := fixture(t)
+			before := testutil.Must(t, g, "rev-parse", "HEAD")
+			en := newEngine(t, g, f)
+			en.In = strings.NewReader("a\n")
+			var output bytes.Buffer
+			en.Err = &output
+			result, err := en.Run(context.Background(), engine.Request{
+				Operation: "merge", Target: "main", Interactive: interactive,
+				Validation: []string{"/bin/sh", "-c", "grep -qx combined file.txt && printf 'changed-by-check\\n' > file.txt"},
+			})
+			if err == nil || !strings.Contains(err.Error(), "Validation changed proposal files") || result.Integrated {
+				t.Fatalf("expected the rewritten proposal to be rejected: %+v %v", result, err)
+			}
+			if strings.Contains(output.String(), "Review proposed resolution") {
+				t.Fatal("the rewritten file was offered for approval")
+			}
+			if got := testutil.Must(t, g, "rev-parse", "HEAD"); got != before || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
+				t.Fatal("original unresolved stop was not preserved")
+			}
+			m := summary(t, result)
+			if f := m.Outcome.Failure; f == nil || f.Category != "validation" || f.Code != "check_changed_proposal" || m.Validation.Passed != 1 {
+				t.Fatal(m.Outcome, m.Validation)
+			}
+			var out bytes.Buffer
+			if err := audit.Conflicts(t.Context(), g, nil, &result.Directory, "1", "", true, &out); err != nil {
+				t.Fatal(err)
+			}
+			var data struct {
+				Detail struct {
+					Reviews []struct {
+						Patch      string `json:"patch_text"`
+						Validation map[string]any
+					}
+				}
+			}
+			if err := json.Unmarshal(out.Bytes(), &data); err != nil || len(data.Detail.Reviews) != 1 {
+				t.Fatal(err, out.String())
+			}
+			review := data.Detail.Reviews[0]
+			if !strings.Contains(review.Patch, "+combined") || strings.Contains(review.Patch, "changed-by-check") || review.Validation["status"] != "passed" || review.Validation["proposal_unchanged"] != false {
+				t.Fatal(review)
+			}
+		})
 	}
 }
 

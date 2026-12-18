@@ -12,11 +12,10 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/testutil"
-	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 func TestRecordConflict(t *testing.T) {
-	for _, mode := range []string{"assisted", "continue", "check failure"} {
+	for _, mode := range []string{"assisted", "continue", "check failure", "override"} {
 		t.Run(mode, func(t *testing.T) {
 			ctx := context.Background()
 			g, f := fixture(t)
@@ -46,18 +45,20 @@ func TestRecordConflict(t *testing.T) {
 				testutil.Write(t, g, "caller.txt", adapted)
 				testutil.Must(t, g, "add", "file.txt", "caller.txt")
 				testutil.Write(t, g, ".git/MERGE_MSG", "Merge upstream\n\n"+strings.Repeat("Long merge message line\n", 10000))
-				q.Target, q.Continue, q.Validation = "", true, nil
+				q.Target, q.Continue, q.Validation = "", true, []string{"false"}
 			}
-			if mode == "check failure" {
-				q.Validation[2] = "git rev-parse --verify -q MERGE_HEAD"
+			en := newEngine(t, g, f)
+			en.Config.ValidationAttempts = 1
+			if mode == "check failure" || mode == "override" {
+				q.Validation = []string{"false"}
+				q.Interactive = mode == "override"
+				en.In = strings.NewReader("a\n")
 			}
-
-			r, err := newEngine(t, g, f).Run(ctx, q)
+			r, err := en.Run(ctx, q)
 			head := testutil.Must(t, g, "rev-parse", "HEAD")
 			if mode == "check failure" {
-				if err == nil || !r.Integrated || r.FinalValidation != validation.Failed || r.ResultOID != head ||
-					testutil.Must(t, g, "rev-list", "--parents", "-1", head) != head+" "+before+" "+target {
-					t.Fatalf("Expected to retain the native merge after a failed check: %+v %v", r, err)
+				if err == nil || r.Integrated || head != before || testutil.Must(t, g, "ls-files", "-u") == "" {
+					t.Fatalf("Expected an unmerged index before publication: %+v %v", r, err)
 				}
 				return
 			}

@@ -23,7 +23,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/sequence"
 	"github.com/nico97118/git-ez-go/internal/terminal"
-	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 type Request struct {
@@ -46,7 +45,6 @@ type Result struct {
 	ConflictSets, ConflictFiles             int
 	ResolutionTime                          time.Duration
 	TokensInput, TokensOutput               int
-	FinalValidation                         validation.Status
 	ActiveIntegration                       *bool
 	UnmergedPaths                           *int
 	NativeStatus                            *int
@@ -96,11 +94,6 @@ func stopped(message string) error { return failure.New(failure.Execution, messa
 
 // Run owns a copy so a late configuration load never affects another run.
 func (e Engine) Run(ctx context.Context, q Request) (result Result, err error) {
-	defer func() {
-		if result.FinalValidation == "" {
-			result.FinalValidation = validation.Initial(len(q.Validation) > 0)
-		}
-	}()
 	var s *session
 	var executionLock *locking.Lock
 	defer func() {
@@ -236,17 +229,20 @@ func (e Engine) Run(ctx context.Context, q Request) (result Result, err error) {
 	return s.execute(false)
 }
 func validateRequest(q Request) error {
+	if q.Validation != nil && len(q.Validation) == 0 {
+		return bad("Validation executable is required")
+	}
 	if q.RecordConflict && q.Operation != "merge" {
 		return bad("--record-conflict is only supported for merge")
 	}
 	if q.Operation == "resolve" {
-		if q.Continue || q.Target != "" || q.Onto != nil || q.Commit.Present() || q.Rebase.Present() || q.MergeFF != "" || q.Rerere.Present() || q.Validation != nil {
+		if q.Continue || q.Target != "" || q.Onto != nil || q.Commit.Present() || q.Rebase.Present() || q.MergeFF != "" || q.Rerere.Present() {
 			return bad("Resolve accepts only repository, review and reporting options")
 		}
 		return nil
 	}
 	if q.Operation == "stash-pop" {
-		if q.Continue || q.Onto != nil || q.Commit.Present() || q.Rebase.Present() || q.MergeFF != "" || q.Rerere.Present() || q.Validation != nil {
+		if q.Continue || q.Onto != nil || q.Commit.Present() || q.Rebase.Present() || q.MergeFF != "" || q.Rerere.Present() {
 			return bad("Stash pop accepts a stash selector and repository, review and reporting options")
 		}
 		return nil
@@ -280,9 +276,6 @@ func validateRequest(q Request) error {
 	}
 	if q.MergeFF != "" && q.MergeFF != "ff" && q.MergeFF != "no-ff" && q.MergeFF != "ff-only" {
 		return bad("Invalid merge fast-forward policy")
-	}
-	if q.Validation != nil && len(q.Validation) == 0 {
-		return bad("Validation executable is required")
 	}
 	return nil
 }
@@ -379,7 +372,6 @@ func (s *session) startJournal() error {
 	}
 	j, e := journal.StartRun(gitdir, journal.RunInfo{
 		Operation: s.request.Operation, Branch: s.branch, Before: s.before, Target: s.request.Target, Pin: s.target, Onto: s.onto.OID, Worktree: s.engine.Git.Dir,
-		Validation: s.request.Validation, CheckStatus: validation.Initial(len(s.request.Validation) > 0),
 		Provider: s.engine.Config.Provider, Model: s.engine.Config.Model, MinConfidence: s.engine.Config.MinConfidence, Interactive: s.request.Interactive,
 	}, s.engine.Config.ResolvedAPIKey(s.lookupEnv))
 	if e != nil {
@@ -409,13 +401,6 @@ func (s *session) execute(resumed bool) (Result, error) {
 	return s.runJournaled(func() error {
 		if !s.result.Integrated {
 			if err := s.integrate(resumed); err != nil {
-				return err
-			}
-		}
-		if len(s.request.Validation) > 0 {
-			check, err := s.validate(nil)
-			s.result.FinalValidation = check.Status
-			if err != nil {
 				return err
 			}
 		}
@@ -474,7 +459,7 @@ func (s *session) verifyResult() error {
 		return e
 	}
 	if oid != s.result.ResultOID {
-		return stopped("Validation changed HEAD")
+		return stopped("HEAD changed before final verification")
 	}
 	// Recording the conflict only changes commit history. The resolved tree
 	// comes from the native merge commit, independently of local edits.

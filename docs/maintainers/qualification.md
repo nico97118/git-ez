@@ -76,10 +76,11 @@ establish native compatibility. Do not replace system Git or global configuratio
   staging and hook checks. Qualify installed interactive CLI, audit, signals,
   repository paths, installer and manual with minimum Git.
 * For `merge --record-conflict`, verify the raw merge parents and marker
-  content, supporting-file edits in the resolution commit, and final checks
-  against the native merge. Cover a clean fast-forward, manual continuation,
-  rerere reuse without a resolver call, and retention of the native merge on
-  check failure. Verify both commit signatures under configured signing and
+  content and supporting-file edits in the resolution commit. Cover a clean
+  fast-forward, manual continuation and rerere reuse without a proposal check.
+  Verify that automatic check exhaustion leaves the index unmerged and
+  explicit approval after a failed test still publishes both commits.
+  Verify both commit signatures under configured signing and
   with an explicit key, the explicit signing opt-out, and retention of the
   native merge if signing a new commit fails.
 * Reject a clean continuation, cleared resolve-undo data, and an
@@ -245,7 +246,7 @@ as documented in [terminal behavior](../usage.md).
 
 - Exercise clean, conflicting and rejected revert through the CLI in real
   Git repositories. Verify inverse conflict stages, the native commit message,
-  and manual continuation with a final check.
+  and manual continuation without another check.
 - Exercise clean, conflicting and rejected stash pop through the CLI in real
   Git repositories. Verify that a clean pop drops the selected entry and that
   a conflicting pop retains the entry and HEAD while staging an accepted
@@ -262,14 +263,12 @@ as documented in [terminal behavior](../usage.md).
 - Proposal discovery must include edits hidden by `assume-unchanged` or
   `skip-worktree`, and interactive review must show their proposed contents.
   An unrelated native stage-0 symlink must stay outside the proposal.
-- An interactive check that rewrites proposal files must stop the integration
-  before approval, even when the command exits successfully.
-- Native rebase continuation must run a requested final check after a completed
-  rebase from an interactive `edit` or `break` stop. Neither stop establishes
-  a replay position eligible for automatic assistance.
-- A native continuation with a local check must reject an invalid check timeout
-  before moving HEAD or changing the index. Invalid model settings must not
-  prevent a native continuation and local check when no assistance is needed.
+- In both modes, a check that rewrites proposal files must stop the integration
+  before staging. Verify restoration and filtered diagnostic feedback on
+  retry, timeout without retry and an unmerged index on automatic exhaustion.
+- Native continuation from interactive rebase `edit` and `break` stops must
+  skip proposal checks. A model-free continuation must succeed even with
+  invalid model or check timeout settings.
 - Interactive review must preserve an unrelated clean submodule's Git index
   entry and nested checkout. Cover a deinitialized submodule added by the
   incoming branch at an unrelated text conflict in both resolution modes.
@@ -297,7 +296,7 @@ paid model is required. Unsupported paths must remain explicit in the
 
 Compare the manifest and execution report after quitting review with a
 passed or failed proposal check. Require the same ID, completion time and
-interruption outcome. The final check must remain unreached. Exercise
+interruption outcome. Attribute the check only to its proposal. Exercise
 repeated checks with large stdout and stderr. Verify that conflict details
 remain readable and that an oversized manifest preserves the previous
 checkpoint. A damaged linked decision must never supply confidence scores.
@@ -385,8 +384,9 @@ execution report or writing a run ID. Verify that a scripted probe and
 explicit-path audit consultation still work there.
 
 Verify immediate JSON retrieval by the full ID handed to the caller on native
-success, assisted success and controlled failure. A failed final check after
-integration records both results. Each worktree can read its own reports by ID and through the default latest
+success, assisted success and controlled failure. A clean integration must
+report zero proposal checks. Each worktree can read its own reports by ID
+and through the default latest
 view. Verify that a linked worktree cannot query a sibling’s report, and that
 moving the linked worktree preserves its latest report. A used handoff path is rejected before integration.
 

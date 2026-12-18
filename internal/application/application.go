@@ -117,7 +117,7 @@ func runAudit(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 		if err != nil {
 			return 2, err
 		}
-		id, err := audit.ResolvePrefix(dir, *q.RunID)
+		id, err := audit.ResolvePrefix(ctx, dir, *q.RunID)
 		if err != nil {
 			return 2, err
 		}

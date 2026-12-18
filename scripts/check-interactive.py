@@ -520,14 +520,14 @@ if command:
      continue
     if case == 'rich-failed':
      presentation = result.stderr
-     assert result.returncode == 1 and len(requests) == 4, presentation
+     assert result.returncode == 0 and len(requests) == 4, presentation
      assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
      assert 'User check failed.' in presentation and 'Inventory test failed' in presentation, presentation
      assert '❯ All files' in presentation and 'Accept proposal despite failed check' in presentation, presentation
      assert '❯ [r] Revise with feedback' in presentation, presentation
      assert presentation.index('❯ All files') < presentation.index('diff --git a/file.txt b/file.txt'), presentation
      assert presentation.replace('\r\n', '\n').index('diff --git a/file.txt b/file.txt') < presentation.replace('\r\n', '\n').index('Check logs\n  Command:'), presentation
-     assert 'Merge completed · Final check failed' in presentation, presentation
+     assert 'Merge completed successfully.' in presentation, presentation
      assert presentation.splitlines().count('30') == 1, presentation
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue

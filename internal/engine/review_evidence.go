@@ -19,14 +19,13 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/process"
-	"github.com/nico97118/git-ez-go/internal/proposal"
-	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
 )
 
-func (s *session) proposalFiles(conflicts []resolver.Conflict, baseline map[string]*git.Fingerprint, extra []string) ([]string, []fileEvidence, error) {
+func (r *proposalLoop) collect() ([]string, []fileEvidence, error) {
+	s := r.session
 	g := s.engine.Git
-	candidates, err := proposal.Candidates(s.ctx, g, conflicts, baseline, extra)
+	candidates, err := r.candidates()
 	if err != nil {
 		return nil, nil, err
 	}

@@ -42,7 +42,6 @@ type detail struct {
 	Timeline     []action `json:"timeline"`
 	Analyses     []fields `json:"analyses"`
 	Arbitrations []fields `json:"arbitrations"`
-	Validation   any      `json:"final_validation"`
 }
 
 // Conflicts uses the same offline reader for archives, worktrees and copied
@@ -62,7 +61,7 @@ type conflictSource struct {
 
 func (s conflictSource) display(selector, view string, machine bool, out io.Writer) error {
 	report := s.report
-	v := conflictView{Version: 1, RunID: report.Summary.ExecutionID, Storage: s.storage, Conflicts: []fields{}, Diagnostics: []string{}}
+	v := conflictView{Version: 2, RunID: report.Summary.ExecutionID, Storage: s.storage, Conflicts: []fields{}, Diagnostics: []string{}}
 	if v.Storage.Total == nil {
 		v.Diagnostics = append(v.Diagnostics, "storage_incomplete")
 	}
@@ -182,7 +181,7 @@ func (v *conflictView) collect(root source, run fields, selector, view string) e
 		return fmt.Errorf("Expected one conflict matching %q, found %d", selector, len(v.Conflicts))
 	}
 	c := v.Conflicts[0]
-	d := &detail{Reviews: []fields{}, Timeline: []action{}, Analyses: []fields{}, Arbitrations: []fields{}, Validation: pick(object(run["validation"]), "command", "status", "returncode", "diagnostics_incomplete")}
+	d := &detail{Reviews: []fields{}, Timeline: []action{}, Analyses: []fields{}, Arbitrations: []fields{}}
 	v.Detail = d
 	stop, ok := c["stop_id"].(string)
 	cid, valid := c["id"].(string)
@@ -198,7 +197,7 @@ func (v *conflictView) collect(root source, run fields, selector, view string) e
 			continue
 		}
 		record := pick(a, "id", "attempt", "status", "decision", "application", "origin", "parent_review_id", "parent_artifacts", "edited_path", "feedback_from_review_id", "paths", "inherited_paths", "error", "started_at", "decided_at", "staged_at")
-		check := pick(object(a["validation"]), "status", "returncode", "command", "diagnostics_incomplete")
+		check := pick(object(a["validation"]), "status", "returncode", "command", "diagnostics_incomplete", "proposal_unchanged")
 		record["validation"] = check
 		if s, ok := a["session"].(string); ok {
 			linked[s] = true
@@ -435,10 +434,6 @@ func (v conflictView) render(out io.Writer) error {
 		}
 		if c["integration_diagnostic"] != nil {
 			r.line("Warning · %s", text(c["integration_diagnostic"]))
-		}
-		r.line("Final check · %s", text(object(d.Validation)["status"]))
-		if command := object(d.Validation)["command"]; command != nil {
-			r.line("Command · %s", text(command))
 		}
 	}
 	for _, diag := range v.Diagnostics {

@@ -134,7 +134,10 @@ func TestRecordConflictReportsFailureAfterNativeMerge(t *testing.T) {
 	}
 	var out, diagnostics bytes.Buffer
 	t.Chdir(g.Dir)
-	args := []string{"merge", "--continue", "--record-conflict", "--check", "touch .git/reject-finalization"}
+	if err := os.WriteFile(filepath.Join(hooks, "post-commit"), []byte("#!/bin/sh\ntouch .git/reject-finalization\n"), 0755); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"merge", "--continue", "--record-conflict"}
 	code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, application.Application{})
 	native := testutil.Must(t, g, "rev-parse", "HEAD")
 	want := "Could not record the conflict and resolution commits. Native merge: " + native
@@ -144,52 +147,22 @@ func TestRecordConflictReportsFailureAfterNativeMerge(t *testing.T) {
 	testutil.Must(t, g, "rev-parse", "--verify", "HEAD^2")
 }
 
-func TestNativeContinuationPreflightsOnlyLocalCheckSettings(t *testing.T) {
+func TestNativeContinuationIgnoresUnusedCheckSettings(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_EDITOR", "true")
-	for _, tc := range []struct {
-		name, timeout string
-		wantCode      int
-	}{
-		{"unrelated invalid model setting", "1", 0},
-		{"malformed check timeout", "invalid", 2},
-		{"out of range check timeout", "0", 2},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			g := testutil.Conflicted(t)
-			testutil.Write(t, g, "file.txt", "manual\n")
-			testutil.Must(t, g, "add", "file.txt")
-			testutil.Must(t, g, "config", "ez.modelContextTokens", "invalid")
-			testutil.Must(t, g, "config", "ez.timeout", tc.timeout)
-			head := testutil.Must(t, g, "rev-parse", "HEAD")
-			index := testutil.Must(t, g, "ls-files", "--stage")
-			marker := filepath.Join(t.TempDir(), "check-ran")
-			var out, diagnostics bytes.Buffer
-			t.Chdir(g.Dir)
-			args := []string{"merge", "--continue", "--check", "printf checked > " + shellQuote(marker)}
-			code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diagnostics}, application.Application{})
-			if code != tc.wantCode {
-				t.Fatalf("exit %d, want %d: %s %s", code, tc.wantCode, out.String(), diagnostics.String())
-			}
-			current := testutil.Must(t, g, "rev-parse", "HEAD")
-			if tc.wantCode == 0 {
-				data, err := os.ReadFile(marker)
-				if err != nil || string(data) != "checked" || current == head {
-					t.Fatalf("expected a completed merge and a local check: %q, %v", data, err)
-				}
-				return
-			}
-			if !strings.Contains(diagnostics.String(), "timeout") || current != head ||
-				testutil.Must(t, g, "ls-files", "--stage") != index {
-				t.Fatalf("expected configuration failure before native continuation: %s", diagnostics.String())
-			}
-			testutil.Must(t, g, "rev-parse", "--verify", "MERGE_HEAD")
-			if _, err := os.Stat(marker); !os.IsNotExist(err) {
-				t.Fatalf("check ran despite invalid local configuration: %v", err)
-			}
-		})
+	g := testutil.Conflicted(t)
+	testutil.Write(t, g, "file.txt", "manual\n")
+	testutil.Must(t, g, "add", "file.txt")
+	testutil.Must(t, g, "config", "ez.modelContextTokens", "invalid")
+	testutil.Must(t, g, "config", "ez.timeout", "invalid")
+	t.Chdir(g.Dir)
+	var diagnostics bytes.Buffer
+	args := []string{"merge", "--continue", "--check", "exit 17"}
+	if code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &diagnostics, Err: &diagnostics}, application.Application{}); code != 0 {
+		t.Fatalf("exit %d: %s", code, diagnostics.String())
 	}
+	testutil.Must(t, g, "rev-parse", "--verify", "HEAD^2")
 }
 
 func TestUnavailableServicesAndMissingResolverFailExplicitly(t *testing.T) {
@@ -286,62 +259,46 @@ func TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy(t *tes
 	}
 }
 
-func TestInterruptedFinalValidationDoesNotRecommendContinuingCompletedGit(t *testing.T) {
+func TestInterruptedProposalCheckLeavesConflictUnstaged(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_EDITOR", "true")
-	for _, native := range []bool{false, true} {
-		t.Run(fmt.Sprint(native), func(t *testing.T) {
-			g := testutil.Conflicted(t)
-			testutil.Must(t, g, "config", "ez.model", "fixture")
-			text := "combined\n"
-			f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Combine intentions", Confidence: .95}}
-			args := []string{"merge"}
-			if native {
-				testutil.Write(t, g, "file.txt", "manual\n")
-				testutil.Must(t, g, "add", "file.txt")
-				args = append(args, "--continue")
-			} else {
-				testutil.Must(t, g, "merge", "--abort")
-				args = append(args, "feature", "--assume-yes")
-			}
-			marker := filepath.Join(t.TempDir(), "validation-started")
-			t.Chdir(g.Dir)
-			args = append(args, "--check", "printf started > "+shellQuote(marker)+"; exec sleep 20")
-			ctx, cancel := context.WithCancel(context.Background())
-			defer cancel()
-			done := make(chan bool, 1)
-			go func() {
-				deadline := time.Now().Add(10 * time.Second)
-				for time.Now().Before(deadline) {
-					if _, err := os.Stat(marker); err == nil {
-						cancel()
-						done <- true
-						return
-					}
-					time.Sleep(10 * time.Millisecond)
-				}
+	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	text := "combined\n"
+	f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Combine intentions", Confidence: .95}}
+	testutil.Must(t, g, "merge", "--abort")
+	args := []string{"merge", "feature", "--assume-yes"}
+	marker := filepath.Join(t.TempDir(), "validation-started")
+	t.Chdir(g.Dir)
+	args = append(args, "--check", "printf started > "+shellQuote(marker)+"; exec sleep 20")
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan bool, 1)
+	go func() {
+		deadline := time.Now().Add(10 * time.Second)
+		for time.Now().Before(deadline) {
+			if _, err := os.Stat(marker); err == nil {
 				cancel()
-				done <- false
-			}()
-			var out, diag bytes.Buffer
-			code := cli.RunCLI(ctx, args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
-			expected := 1
-			if native {
-				expected = 130
+				done <- true
+				return
 			}
-			if !<-done || code != expected || !strings.Contains(diag.String(), "Merge completed · Final check interrupted") || strings.Contains(out.String(), "Git integration completed:") || strings.Contains(diag.String(), "ez merge --continue") {
-				t.Fatal(code, out.String(), diag.String())
-			}
-			active, err := g.Active(context.Background())
-			if err != nil || active {
-				t.Fatal(active, err)
-			}
-		})
+			time.Sleep(10 * time.Millisecond)
+		}
+		cancel()
+		done <- false
+	}()
+	var out, diag bytes.Buffer
+	code := cli.RunCLI(ctx, args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
+	if !<-done || code == 0 || len(f.Calls) != 1 || testutil.Must(t, g, "ls-files", "-u") == "" {
+		t.Fatal(code, out.String(), diag.String())
+	}
+	if active, err := g.Active(t.Context()); !active || err != nil {
+		t.Fatal(active, err)
 	}
 }
 
-func TestModelFreeValidationFailureKeepsDiagnosticsWithoutPersistentAudit(t *testing.T) {
+func TestModelFreeMergeSkipsCheckWithoutPersistentAudit(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	g := testutil.Repo(t)
@@ -350,28 +307,12 @@ func TestModelFreeValidationFailureKeepsDiagnosticsWithoutPersistentAudit(t *tes
 	testutil.Commit(t, g, "new", "new", "new")
 	testutil.Must(t, g, "checkout", "main")
 	testutil.Must(t, g, "config", "ez.model", "unused")
-	testutil.Must(t, g, "config", "ez.apiKey", "diagnostic-secret")
-	testutil.Write(t, g, ".git/final-check.sh", `printf '%s\n' 'native check stdout' 'line two' 'line three' 'hidden diagnostic tail'
-printf '%s\n' 'native check stderr diagnostic-secret' >&2
-exit 7
-`)
 	var out, diag bytes.Buffer
 	t.Chdir(g.Dir)
-	args := []string{"merge", "feature", "--quiet", "--check", "sh .git/final-check.sh"}
-	code := cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
-	diagnostics := diag.String()
-	if code != 1 || strings.Contains(out.String(), "Git integration completed:") {
-		t.Fatal(code, out.String(), diagnostics)
-	}
-	for _, want := range []string{"Merge completed · Final check failed", "stdout:\n  native check stdout", "stderr:\n  native check stderr <redacted>"} {
-		if !strings.Contains(diagnostics, want) {
-			t.Fatal("missing diagnostic", want, diagnostics)
-		}
-	}
-	for _, unwanted := range []string{"hidden diagnostic tail", "diagnostic-secret"} {
-		if strings.Contains(diagnostics, unwanted) {
-			t.Fatal("unexpected diagnostic", unwanted, diagnostics)
-		}
+	args := []string{"merge", "feature", "--quiet", "--check", "touch .git/unexpected-check; exit 7"}
+	code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+	if _, err := os.Stat(".git/unexpected-check"); !os.IsNotExist(err) || code != 0 || diag.Len() != 0 {
+		t.Fatal(code, out.String(), diag.String(), err)
 	}
 	if entries, err := filepath.Glob(filepath.Join(g.Dir, ".git/ez/audits/*/run.json")); err != nil || len(entries) != 0 {
 		t.Fatal("native validation created persistent LLM audit", err)

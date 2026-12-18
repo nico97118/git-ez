@@ -87,14 +87,6 @@ func (c Config) Redacted() Config {
 	return c
 }
 
-// ValidateCheck validates the configuration used by a local validation command.
-func (c Config) ValidateCheck() error {
-	if math.IsNaN(c.Timeout) || c.Timeout < .1 || c.Timeout > 3600 {
-		return failure.New(failure.Configuration, "timeout must be between 0.1 and 3600")
-	}
-	return nil
-}
-
 func (c Config) Validate() error {
 	invalid := func(message string) error { return failure.New(failure.Configuration, message) }
 	if c.Provider != "openai" && c.Provider != "ollama" {
@@ -118,13 +110,10 @@ func (c Config) Validate() error {
 			return invalid("ca_bundle file not found")
 		}
 	}
-	if err := c.ValidateCheck(); err != nil {
-		return err
-	}
 	for _, r := range []struct {
 		name        string
 		v, min, max float64
-	}{{"min_confidence", c.MinConfidence, 0, 1}, {"max_file_bytes", float64(c.MaxFileBytes), 1, 10_000_000}, {"max_rounds", float64(c.MaxRounds), 1, 10000}, {"validation_attempts", float64(c.ValidationAttempts), 1, 1000}, {"model_context_tokens", float64(c.ModelContextTokens), 4096, 2_000_000}, {"model_max_output_tokens", float64(c.ModelMaxOutputTokens), 1, 128000}, {"agent_max_turns", float64(c.AgentMaxTurns), 1, 1000}, {"agent_max_tool_calls", float64(c.AgentMaxToolCalls), 1, 10000}, {"tool_output_bytes", float64(c.ToolOutputBytes), 1024, 1_000_000}} {
+	}{{"timeout", c.Timeout, .1, 3600}, {"min_confidence", c.MinConfidence, 0, 1}, {"max_file_bytes", float64(c.MaxFileBytes), 1, 10_000_000}, {"max_rounds", float64(c.MaxRounds), 1, 10000}, {"validation_attempts", float64(c.ValidationAttempts), 1, 1000}, {"model_context_tokens", float64(c.ModelContextTokens), 4096, 2_000_000}, {"model_max_output_tokens", float64(c.ModelMaxOutputTokens), 1, 128000}, {"agent_max_turns", float64(c.AgentMaxTurns), 1, 1000}, {"agent_max_tool_calls", float64(c.AgentMaxToolCalls), 1, 10000}, {"tool_output_bytes", float64(c.ToolOutputBytes), 1024, 1_000_000}} {
 		if math.IsNaN(r.v) || math.IsInf(r.v, 0) || r.v < r.min || r.v > r.max {
 			return invalid(fmt.Sprintf("%s must be between %g and %g", r.name, r.min, r.max))
 		}
@@ -149,8 +138,8 @@ func (c Config) Validate() error {
 	return nil
 }
 
-func readValues(ctx context.Context, g git.Client, pattern string) (map[string]string, error) {
-	r, e := g.Run(ctx, "config", "--null", "--get-regexp", pattern)
+func readValues(ctx context.Context, g git.Client) (map[string]string, error) {
+	r, e := g.Run(ctx, "config", "--null", "--get-regexp", `^ez\.`)
 	if e != nil {
 		return nil, e
 	}
@@ -171,25 +160,6 @@ func readValues(ctx context.Context, g git.Client, pattern string) (map[string]s
 	return values, nil
 }
 
-// LoadCheck reads only the settings used to time a local check and redact its
-// diagnostics. Provider options and model settings are validated by Load when
-// the engine actually needs assistance.
-func LoadCheck(ctx context.Context, g git.Client) (Config, error) {
-	c := Defaults()
-	values, err := readValues(ctx, g, `^ez\.(timeout|provider|apikey|apikeyenv)$`)
-	if err != nil {
-		return c, err
-	}
-	if raw, ok := values["ez.timeout"]; ok {
-		c.Timeout, err = number.Float(raw)
-		if err != nil {
-			return c, failure.New(failure.Configuration, "Invalid Git configuration: ez.timeout must be a finite number")
-		}
-	}
-	applyCredentials(&c, values)
-	return c, c.ValidateCheck()
-}
-
 func applyCredentials(c *Config, values map[string]string) {
 	if value, ok := values["ez.apikey"]; ok {
 		c.APIKey = &value
@@ -203,7 +173,7 @@ func applyCredentials(c *Config, values map[string]string) {
 
 func Load(ctx context.Context, g git.Client) (Config, error) {
 	c := Defaults()
-	values, err := readValues(ctx, g, `^ez\.`)
+	values, err := readValues(ctx, g)
 	if err != nil {
 		return c, err
 	}

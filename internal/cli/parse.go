@@ -103,11 +103,11 @@ func specs(command, subcommand string) []flagSpec {
 	if command == "probe" {
 		return append(s, flagSpec{"format", "", 1})
 	}
-	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"ui", "", 1}, flagSpec{"run-id-file", "", 1})
+	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"check", "", 1}, flagSpec{"ui", "", 1}, flagSpec{"run-id-file", "", 1})
 	if command == "resolve" || command == "stash-pop" {
 		return s
 	}
-	s = append(s, flagSpec{"continue", "", 0}, flagSpec{"check", "", 1}, flagSpec{"gpg-sign", "S", optionalValue}, flagSpec{"no-gpg-sign", "", 0}, flagSpec{"signoff", "", 0}, flagSpec{"no-signoff", "", 0}, flagSpec{"rerere-autoupdate", "", 0}, flagSpec{"no-rerere-autoupdate", "", 0})
+	s = append(s, flagSpec{"continue", "", 0}, flagSpec{"gpg-sign", "S", optionalValue}, flagSpec{"no-gpg-sign", "", 0}, flagSpec{"signoff", "", 0}, flagSpec{"no-signoff", "", 0}, flagSpec{"rerere-autoupdate", "", 0}, flagSpec{"no-rerere-autoupdate", "", 0})
 	if command == "rebase" {
 		s = append(s, flagSpec{"onto", "", 1}, flagSpec{"empty", "", 1}, flagSpec{"force-rebase", "f", 0}, flagSpec{"no-ff", "", 0}, flagSpec{"ff", "", 0})
 		for _, name := range []string{"keep-base", "fork-point", "autosquash", "keep-empty", "reapply-cherry-picks"} {
@@ -300,7 +300,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 						return r, usage("Use git ez audit inspect to read the detailed journal")
 					}
 					if name == "check" {
-						return r, usage("--check is only supported after rebase, merge, cherry-pick or revert")
+						return r, usage("--check is only supported for conflict resolution commands")
 					}
 					unknown = append(unknown, arg)
 					continue

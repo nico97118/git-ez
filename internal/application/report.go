@@ -16,7 +16,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
-	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
 func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.Request, r engine.Result, err error, report *terminal.Reporter, diagnostics io.Writer) {
@@ -36,8 +35,6 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 			} else if q.Command == "stash-pop" {
 				report.Info("  Git kept the stash entry. Review staged changes in the affected worktree before dropping it.")
 			}
-		} else if r.FinalValidation == validation.Passed {
-			report.Success("git-ez: %s completed · Final check passed", name)
 		} else {
 			report.Success("git-ez: %s completed successfully.", name)
 		}
@@ -46,18 +43,7 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 	} else if journal.Classify(err).Code == "record_conflict_failed" {
 		report.DiagnosticStyle(termstyle.Failure, "git-ez: Could not record the conflict and resolution commits. Native merge: %s.", r.ResultOID)
 	} else if r.Integrated {
-		switch r.FinalValidation {
-		case validation.Interrupted:
-			report.Warning("git-ez: %s completed · Final check interrupted", name)
-		case validation.TimedOut:
-			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check timed out", name)
-		case validation.NotStarted:
-			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check could not start", name)
-		case validation.Failed:
-			report.DiagnosticStyle(termstyle.Failure, "git-ez: %s completed · Final check failed", name)
-		default:
-			report.Warning("git-ez: %s completed · Verification failed", name)
-		}
+		report.Warning("git-ez: %s completed · Verification failed", name)
 	} else if r.ConflictSets > 0 {
 		if errors.Is(err, context.Canceled) {
 			report.Warning("git-ez: Conflict resolution interrupted.")

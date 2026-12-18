@@ -25,7 +25,7 @@ func (s *session) captureRawMerge(target string) error {
 	return nil
 }
 
-// The native merge has already completed and passed final validation. Publish
+// The native merge has already completed. Publish
 // the same resolved tree with a separate commit for the raw merge.
 func (s *session) recordConflict() error {
 	native := s.result.ResultOID

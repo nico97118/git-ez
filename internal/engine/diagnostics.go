@@ -71,17 +71,29 @@ func (s *session) diagnosticWarning(v *validation.Result, stream string) {
 
 type proposalCheck struct {
 	evidence   *validation.Result
+	failure    error
 	diagnostic string
+}
+
+// A revision can address a nonzero test result. Launch errors, signals and
+// timeouts do not establish that the proposal failed its tests.
+func (c proposalCheck) retryable() bool {
+	v := c.evidence
+	if v == nil || v.Status != validation.Failed || v.ReturnCode == nil {
+		return false
+	}
+	// Retry ordinary failures only. The shell reports launch errors as
+	// 126/127 and can encode child signals as 128 + signal number.
+	code := *v.ReturnCode
+	return code > 0 && code < 126
 }
 
 // A failed check is reviewable. An audit failure or uncertain cleanup stops review.
 func (s *session) checkProposal(a *proposalAttempt) (proposalCheck, error) {
 	var check proposalCheck
-	if len(s.request.Validation) == 0 {
-		return check, nil
-	}
 	result, validationErr := s.validate(a)
 	check.evidence = result
+	check.failure = validationErr
 	if cleanupUncertain(validationErr) {
 		return check, validationErr
 	}

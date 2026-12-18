@@ -139,7 +139,7 @@ func TestResolveSyntax(t *testing.T) {
 	if err != nil || r.Command != "resolve" || !r.Interactive || r.Quiet || !r.Verbose || r.Target != nil {
 		t.Fatal(r, err)
 	}
-	for _, args := range [][]string{{"main"}, {"--", "main"}, {"--continue"}, {"--check", "true"}, {"--onto", "base"}} {
+	for _, args := range [][]string{{"main"}, {"--", "main"}, {"--continue"}, {"--onto", "base"}} {
 		if _, err := Parse(append([]string{"resolve"}, args...)); err == nil {
 			t.Fatalf("unexpectedly accepted %q", args)
 		}

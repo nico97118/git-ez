@@ -58,7 +58,7 @@ type promptInput interface {
 var errPromptAborted = errors.New("terminal prompt aborted")
 
 // NewInteraction selects one input implementation for the entire session.
-// Auto uses text until the rich path has completed platform qualification.
+// Choose the fallback before reading input so an interrupted form is never replayed.
 func NewInteraction(operation string, mode options.UIMode, in io.Reader, out io.Writer) Interaction {
 	if RichAvailable(mode, in, out) {
 		return interaction{operation: operation, input: richInput{in: in}}
@@ -68,7 +68,7 @@ func NewInteraction(operation string, mode options.UIMode, in io.Reader, out io.
 
 // RichAvailable reports whether the requested UI can use interactive terminal forms.
 func RichAvailable(mode options.UIMode, in io.Reader, out io.Writer) bool {
-	return mode == options.UIRich && termstyle.IsTTY(in) && termstyle.Capable(out)
+	return (mode == options.UIAuto || mode == options.UIRich) && termstyle.IsTTY(in) && termstyle.Capable(out)
 }
 
 func (i interaction) ReviewAnalysis(ctx context.Context, out io.Writer, analysis *resolver.Analysis, display func(string) string) (AnalysisDecision, string, error) {

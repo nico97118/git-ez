@@ -77,10 +77,10 @@ current state. Use git status before resuming an active operation.
 .TP
 .BI --ui= mode
 Select conflict prompts for this invocation, including with --continue.
-Use rich for interactive selection and multiline editing on compatible
-terminals, or plain for text prompts. The default, auto, currently uses text
-prompts. Rich uses text prompts when input or the prompt output is redirected
-or the terminal lacks the required capabilities.
+The default, auto, uses rich menus and multiline input on compatible terminals.
+Both auto and rich fall back to text prompts if standard input or standard
+error is redirected, or if TERM is unset, empty or dumb.
+Use plain to force text prompts, for example with a screen reader.
 .TP
 .BI --check " shell-command"
 Run one command with /bin/sh -c on each eligible proposal before staging.

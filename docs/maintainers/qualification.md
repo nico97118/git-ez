@@ -213,7 +213,7 @@ pager repeats the scope, check status and compact actions without printing
 the proposal again. Verify that low-confidence warnings survive inspection
 and that blank input cannot approve a proposal.
 
-The installed interactive fixture exercises explicit rich mode for analysis,
+The installed interactive fixture exercises default and explicit rich menus for analysis,
 arbitration with Unicode input, proposal acceptance, and interruption with
 Control-D or SIGINT without staging. It also resizes an active review and
 checks terminal attributes after rich-mode exits. On Darwin, the kernel's
@@ -221,10 +221,12 @@ pending canonical input flag (PENDIN) may differ after restoring termios.
 The rich review fixture also verifies that validation precedes the model
 summary, conflict and supporting files are distinguished, approval still
 covers both after inspecting one file, a pager receives the complete captured proposal, and
-quitting it returns to the same review before acceptance. Rich-to-text
-fallback is exercised with redirected input. Before
-enabling rich prompts under `--ui=auto`, qualify both modes on supported release
-systems. On a real terminal, verify resize, SSH and terminal multiplexing, the
+quitting it returns to the same review before acceptance. Explicit `--ui=auto`
+also exercises theme selection with and without color. Check text fallback
+with redirected stdin, redirected stderr, an unset `TERM` and `TERM=dumb`.
+Verify that `--ui=plain` still selects text in a capable terminal.
+Qualify both modes on supported release systems before release.
+On a real terminal, verify resize, SSH and terminal multiplexing, the
 plain flow with a screen reader, and rich prompt cancellation and restoration.
 Cancellation must leave the next prompt able to read input in the same process,
 and progress animations must release the terminal before a form starts.

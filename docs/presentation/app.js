@@ -397,8 +397,8 @@ function switchPart(k, slideIndex = 0) {
           <text x="432.5" y="222" font-size="14" font-weight="600" fill="var(--red)" data-en="Stop">Arrêter</text>
           <rect x="550" y="197" width="115" height="40" rx="4" fill="#3ddc970b" stroke="var(--green)"/>
           <text x="607.5" y="222" font-size="14" font-weight="600" fill="var(--green)" data-en="Accept">Accepter</text>
-        </svg><small class="annotation" data-en="Interactive by default. The agent can ask for a decision. In rich review, press e to edit a proposed file.">Mode interactif par défaut. L’agent peut demander un arbitrage. En revue enrichie, la touche e permet de modifier un fichier proposé.</small>`,
-      note: "Mode interactif par défaut, analyse préalable en lecture seule.",
+        </svg><small class="annotation" data-en="Compatible terminals open rich menus by default. Other terminals use text prompts. Use --ui=plain to request text prompts.">Les menus s’ouvrent par défaut sur les terminaux compatibles. Sinon, git-ez passe en mode texte. L’option --ui=plain impose le mode texte.</small>`,
+      note: "L’analyse se fait en lecture seule. L’agent peut demander un arbitrage. En revue enrichie, la touche e permet de modifier un fichier proposé.",
     },
     {
       title: "On lance un rebase ?",
@@ -611,8 +611,8 @@ function switchPart(k, slideIndex = 0) {
       title: "Rebase interactif",
       layout: "demo",
       cast: 1,
-      body: "<p><code>git ez rebase main --ui=rich --check 'sh ./check-inventory.sh'</code><br><span data-en='Demo setting to review the first failure'>Pour examiner le premier échec dans la démo</span> · <code>ez.validationAttempts=1</code></p>",
-      note: "Montrer le check en échec, les logs avec l, puis le diff et la demande de révision. Attendre le résultat du nouveau check avant d’accepter. Les trois cas affichés après le rebase illustrent les deux règles.",
+      body: "<p><code>git ez rebase main --check 'sh ./check-inventory.sh'</code><br><code>ez.validationAttempts=1</code> <span data-en='opens review on the first failed check.'>ouvre la revue dès le premier échec du contrôle.</span></p>",
+      note: "Montrer le menu sans option --ui. Ouvrir les logs avec l, puis le diff de inventory.c. Demander une révision avec r. Après les huit tests réussis, a accepte les trois fichiers. Les trois exemples après le rebase illustrent les deux règles.",
     },
     ...automaticIntro,
     {
@@ -1483,8 +1483,8 @@ const dictionary = {
     "An automatic merge can introduce a regression. No automatic repair outside conflicts.",
   "resolve laisse la continuation native à l’utilisateur.":
     "resolve leaves native continuation to the user.",
-  "Mode interactif par défaut, analyse préalable en lecture seule.":
-    "Interactive by default; preliminary read-only analysis.",
+  "L’analyse se fait en lecture seule. L’agent peut demander un arbitrage. En revue enrichie, la touche e permet de modifier un fichier proposé.":
+    "Analysis is read-only. The agent may ask for a decision. In rich review, press e to edit a proposed file.",
   "Tâches planifiées, CI, tests, rapports. Contrôles d’intégrité maintenus.":
     "Scheduled jobs, CI, tests, reports. Integrity checks remain.",
   "Validation facultative. Pas de garantie sémantique ni de sandbox système pour les commandes du modèle.":
@@ -1499,8 +1499,8 @@ const dictionary = {
     "Introduce the C scenario: available stock and minimum order quantity. Both rebases use a fixture, not a real model.",
   "Le premier contrôle échoue. Le modèle corrige inventory.c et conserve ses modifications dans les deux autres fichiers. Les huit tests passent. Après le rebase, on vérifie séparément trois cas en ligne de commande.":
     "The first check fails. The model corrects inventory.c and retains the other two files. All eight tests pass. After the rebase, we run three separate CLI examples.",
-  "Montrer l’analyse, la première proposition qui ignore le stock réservé, le feedback de révision, puis le diff corrigé et son acceptation. Le contrôle demandé est exécuté sur chaque proposition.":
-    "Show analysis, the first proposal ignoring reserved stock, revision feedback, corrected diff and acceptance. The requested check runs on each proposal.",
+  "Montrer le menu sans option --ui. Ouvrir les logs avec l, puis le diff de inventory.c. Demander une révision avec r. Après les huit tests réussis, a accepte les trois fichiers. Les trois exemples après le rebase illustrent les deux règles.":
+    "Show the menu without a --ui flag. Open the logs with l and inspect the inventory.c diff. Request a revision with r. Once all eight tests pass, press a to accept all three files. The three examples after the rebase illustrate both rules.",
   "Montrer les deux contrôles du rebase automatique. Dans le journal, suivre le diagnostic de la première tentative à la seconde. Dans inventory.c, seule la seconde proposition a été indexée.":
     "Show both checks from the automatic rebase. Follow the diagnostic from the first attempt to the second in the journal. Only the second proposal was staged for inventory.c.",
   "Présenter les trois attentes avant les démonstrations. La fixture montre le parcours utilisateur, pas les performances d’un modèle réel. Ces trois contrôles ne couvrent pas les huit tests du scénario.":

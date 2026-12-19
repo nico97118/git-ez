@@ -10,7 +10,7 @@
     />
     <link rel="stylesheet" href="styles.css?v=6" />
     <link rel="icon" href="assets/favicon.svg" />
-    <script defer src="assets/casts.js"></script>
+    <script defer src="assets/casts.js?v=3"></script>
     <script defer src="assets/terminal-player.js"></script>
     <script defer src="app.js?v=5"></script>
   </head>
@@ -189,16 +189,25 @@
               >Interactive rebase</span
             >
           </h3>
-          <pre class="demo-command"><code>git ez rebase main --ui=rich --check 'sh ./check-inventory.sh'</code></pre>
+          <pre class="demo-command"><code>git ez rebase main --check 'sh ./check-inventory.sh'</code></pre>
+          <p class="context">
+            <span
+              data-fr="Sur un terminal compatible, les menus s’ouvrent par défaut. Sélectionnez un fichier avec les flèches et appuyez sur Entrée pour voir son diff. Sinon, git-ez passe en mode texte. Pour imposer ce mode, ajoutez"
+              data-en="Menus open by default on compatible terminals. Select a file with the arrow keys and press Enter to view its diff. Other terminals get text prompts. To always use text prompts, add"
+              >Menus open by default on compatible terminals. Select a file with
+              the arrow keys and press Enter to view its diff. Other terminals
+              get text prompts. To always use text prompts, add</span
+            > <code>--ui=plain</code>.
+          </p>
           <div class="player" data-cast="1"></div>
           <p class="context">
             <span
-              data-fr="La démo fixe ez.validationAttempts à 1 pour montrer le premier échec avant toute correction automatique. L’utilisateur ouvre les logs avec l, consulte le diff et demande une révision. Il accepte la correction après la réussite du contrôle."
-              data-en="The demo sets ez.validationAttempts to 1 to show the first failure before any automatic retry. The user opens the logs with l, inspects the diff and requests a revision. Once the check passes, the user accepts the fix."
-              >The demo sets ez.validationAttempts to 1 to show the first failure
-              before any automatic retry. The user opens the logs with l, inspects
-              the diff and requests a revision. Once the check passes, the user
-              accepts the fix.</span
+              data-fr="Avec ez.validationAttempts=1, la revue s’ouvre dès le premier échec. Les logs (l) révèlent que le calcul ignore le stock réservé. L’utilisateur examine inventory.c, demande une révision (r) et accepte les trois fichiers (a) après la réussite des huit tests."
+              data-en="With ez.validationAttempts=1, review opens on the first failure. The logs (l) reveal that the calculation ignores held stock. The user inspects inventory.c, requests a revision (r) and accepts all three files (a) once all eight tests pass."
+              >With ez.validationAttempts=1, review opens on the first failure.
+              The logs (l) reveal that the calculation ignores held stock. The
+              user inspects inventory.c, requests a revision (r) and accepts all
+              three files (a) once all eight tests pass.</span
             >
           </p>
         </div>

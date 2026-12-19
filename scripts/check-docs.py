@@ -91,13 +91,33 @@ def main() -> None:
 const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
-const { renderCast } = vm.runInNewContext(
-  fs.readFileSync(process.argv[1], "utf8") + "\n({ renderCast })"
+const { renderCast, casts, castChapters } = vm.runInNewContext(
+  fs.readFileSync(process.argv[1], "utf8") + "\n" +
+  fs.readFileSync(process.argv[2], "utf8") + "\n({ renderCast, casts, castChapters })"
 );
 const output = "Accept  Revise\r\n› Files\r\x1b[A\x1b[2C\nX\x1b]11;?\x07";
 const text = renderCast([[0, "o", output]], 0, 0, {}).replace(/<[^>]+>/g, "");
 assert.equal(text, "Accept  Revise\n› Xiles");
-""", str(player)],
+for (const events of casts) {
+  for (const [, kind, label] of events) {
+    if (kind === "m") assert.ok(castChapters[label], "Missing chapter translation: " + label);
+  }
+}
+// Check what the player actually shows when it pauses, before later frames clear the menu.
+const interactive = casts[1];
+function frame(label) {
+  const index = interactive.findIndex(([, kind, text]) => kind === "m" && text === label);
+  assert.notEqual(index, -1, label);
+  return renderCast(interactive, interactive[index][0], index, {}).replace(/<[^>]+>/g, "");
+}
+const analysis = frame("Analyse du conflit");
+assert.match(analysis, /git ez rebase main --check/);
+assert.match(analysis, /❯ Generate proposal/);
+const logs = frame("Journaux du check");
+assert.match(logs, /expected 0, got 1\s+Press q to return\s*$/);
+assert.match(frame("Demande de révision"), /Subtract held stock from available inventory\./);
+assert.match(frame("Proposition révisée et check réussi"), /Check passed[\s\S]*Accept all 3 files/);
+""", str(player), str(ROOT / "docs/assets/casts.js")],
         check=True,
     )
     print("Documentation links, website paths, JavaScript syntax and terminal playback passed.")

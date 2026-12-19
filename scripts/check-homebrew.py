@@ -52,6 +52,9 @@ with tempfile.TemporaryDirectory(prefix='git-ez-brew-') as temporary:
         try:
             destination = pathlib.Path(run('--repository', tap)) / 'Formula/git-ez.rb'
             shutil.copyfile(file, destination)
+            if subprocess.run([brew, 'command', 'trust'], env=env, capture_output=True).returncode == 0:
+                env['XDG_CONFIG_HOME'] = temporary
+                run('trust', '--formula', qualified)
             try:
                 run('install', qualified)
                 run('test', qualified)

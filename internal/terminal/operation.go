@@ -16,7 +16,8 @@ import (
 func AnalysisHeader(out io.Writer, progress, oid string, conflicts []resolver.Conflict, display func(string) string) error {
 	color := termstyle.For(out)
 	if oid != "" {
-		if _, err := fmt.Fprintf(out, "Rebasing commit %s — %.7s\n\n", progress, oid); err != nil {
+		heading := fmt.Sprintf("Rebasing commit %s — %.7s", progress, oid)
+		if _, err := fmt.Fprintf(out, "%s\n\n", color.Text(termstyle.Accent, heading)); err != nil {
 			return err
 		}
 	}

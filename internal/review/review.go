@@ -135,10 +135,6 @@ func (i *Input) choose(ctx context.Context, out io.Writer, label, menu string, _
 	return i.prompt(ctx, out, label)
 }
 
-func formatMenu(color termstyle.Color, menu string) string {
-	return "\n" + color.Text(termstyle.Heading, "How should git-ez proceed?") + "\n" + menu + "\n"
-}
-
 const invalidChoice = "Choose one of the displayed actions."
 
 func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (action, feedback string, err error) {

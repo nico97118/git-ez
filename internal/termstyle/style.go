@@ -32,6 +32,7 @@ type Color bool
 type Style string
 
 const (
+	Accent  Style = "\x1b[1;36m"
 	Heading Style = "\x1b[1m"
 	Warning Style = "\x1b[33m"
 	Success Style = "\x1b[32m"

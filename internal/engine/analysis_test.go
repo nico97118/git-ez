@@ -38,10 +38,10 @@ func TestGuidedRebaseShowsPositionAndAnalysisBlocks(t *testing.T) {
 	}
 	for _, block := range []string{
 		"Rebasing commit 1/2 — " + oid + "\n\nConflict detected — 1 file\n  file.txt",
-		"\nContext\nBoth branches changed the same line.",
+		"\nModel analysis\nBoth branches changed the same line.",
 		"\nProposed strategy\nKeep both messages.",
 		"\nUncertainty\nMessage order may matter.",
-		"\nHow should git-ez proceed?\n[Enter] Proceed with proposed strategy\n[g] Provide guidance\n[q] Stop assistance",
+		"\nYou will review the files before staging.\n\n[Enter] Generate proposal  [g] Guide  [q] Stop assistance",
 	} {
 		if !strings.Contains(output.String(), block) {
 			t.Fatalf("missing %q in terminal output:\n%s", block, &output)

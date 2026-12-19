@@ -354,7 +354,7 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 					t.Fatal(r, e, calls)
 				}
 			}
-			if !strings.Contains(presentation.String(), "Check in progress") || !strings.Contains(presentation.String(), "Check failed · Revising proposal") || strings.Contains(presentation.String(), key) {
+			if !strings.Contains(presentation.String(), "Check in progress") || !strings.Contains(presentation.String(), "Check failed · Revising proposal · Attempt 2 of 2") || strings.Contains(presentation.String(), key) {
 				t.Fatal(presentation.String())
 			}
 			if success {

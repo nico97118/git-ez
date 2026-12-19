@@ -80,10 +80,7 @@ func (s Display) writeConflictContext(ctx context.Context, out io.Writer, color 
 	if _, err := fmt.Fprintln(out, header); err != nil {
 		return err
 	}
-	ours, theirs := "ours", "theirs"
-	if s.Operation == "rebase" {
-		ours, theirs = "ours (rebased history)", "theirs (commit being replayed)"
-	}
+	ours, theirs := ConflictSides(s.Operation)
 	for _, side := range []struct {
 		name, label string
 		content     *string
@@ -95,7 +92,7 @@ func (s Display) writeConflictContext(ctx context.Context, out io.Writer, color 
 		if err != nil {
 			return err
 		}
-		if _, err := fmt.Fprintln(out, "\nBase → "+side.label); err != nil {
+		if _, err := fmt.Fprintln(out, "\nBase → "+strings.ToLower(side.label)); err != nil {
 			return err
 		}
 		if err := s.writeConflictComparison(ctx, out, color, dir, base, target); err != nil {

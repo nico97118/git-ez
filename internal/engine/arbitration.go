@@ -27,7 +27,7 @@ func (s *session) describeArbitration(err error) {
 	if !errors.As(err, &stop) {
 		return
 	}
-	s.engine.Report.Arbitration(stop, stop.request)
+	s.engine.Report.Arbitration(s.request.Operation, stop, stop.request)
 }
 
 func (s *session) recordArbitration(stopID, origin string, round, attempt int, request resolver.ArbitrationRequest, disposition string, response resolver.ArbitrationResponse) {

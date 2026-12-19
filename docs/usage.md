@@ -195,8 +195,10 @@ native Git advice only. Audit paths appear only for retained audits.
 ### When the model asks for a human decision
 
 If the resolver identifies incompatible branch intentions or a missing decision
-that blocks resolution, interactive assistance asks a question. Select a listed
-option or enter an instruction. The model continues its current session, and
+that blocks resolution, interactive assistance asks a question. During a
+rebase, **Ours** describes the rebased history and **Theirs** describes the
+commit being replayed. Select a listed option or enter an instruction.
+The model continues its current session, and
 its partial edits remain available. A decision requested by preliminary analysis
 is available from the first proposal. Your decisions apply to the current
 conflict stop and its proposal revisions. Approve the resulting proposal

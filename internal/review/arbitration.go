@@ -14,21 +14,31 @@ import (
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
-func PromptArbitration(ctx context.Context, in promptInput, out io.Writer, request resolver.ArbitrationRequest, display func(string) string) (resolver.ArbitrationResponse, error) {
+// ConflictSides names the index sides consistently in the prompt and the pager.
+func ConflictSides(operation string) (string, string) {
+	if operation == "rebase" {
+		return "Ours (rebased history)", "Theirs (commit being replayed)"
+	}
+	return "Ours", "Theirs"
+}
+
+func PromptArbitration(ctx context.Context, in promptInput, out io.Writer, operation string, request resolver.ArbitrationRequest, display func(string) string) (resolver.ArbitrationResponse, error) {
 	color := termstyle.For(out)
 	heading := color.Text(termstyle.Warning, "Human arbitration required")
 	_, rich := in.(richInput)
 	title := "Arbitration choice:"
+	ours, theirs := ConflictSides(operation)
+	if _, err := fmt.Fprintf(out, "\n%s\n", heading); err != nil {
+		return resolver.ArbitrationResponse{}, err
+	}
 	if rich {
 		title = display(request.Question)
-		if _, err := fmt.Fprintf(out, "\n%s\n\n  %s  %s\n  %s  %s\n\n%s\n",
-			heading, color.Text(termstyle.Heading, "Ours"), display(request.OursIntent),
-			color.Text(termstyle.Heading, "Theirs"), display(request.TheirsIntent),
-			display(request.Reason)); err != nil {
-			return resolver.ArbitrationResponse{}, err
-		}
-	} else if _, err := fmt.Fprintf(out, "\n%s\n  Ours: %s\n  Theirs: %s\n  Dilemma: %s\n  Decision required: %s\n\n",
-		heading, display(request.OursIntent), display(request.TheirsIntent), display(request.Reason), display(request.Question)); err != nil {
+	} else if _, err := fmt.Fprintln(out, color.Text(termstyle.Heading, display(request.Question))); err != nil {
+		return resolver.ArbitrationResponse{}, err
+	}
+	if _, err := fmt.Fprintf(out, "\nModel analysis\n  %s: %s\n  %s: %s\n%s\n\nYour answer guides the proposal. Review it before staging.\n\n",
+		color.Text(termstyle.Heading, ours), display(request.OursIntent),
+		color.Text(termstyle.Heading, theirs), display(request.TheirsIntent), display(request.Reason)); err != nil {
 		return resolver.ArbitrationResponse{}, err
 	}
 	choices := make([]choice, 0, len(request.Options)+2)

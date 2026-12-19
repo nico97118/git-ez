@@ -367,10 +367,10 @@ if command:
       rich_env['COLORTERM'] = 'truecolor'
       if action != 'theme-no-color':
        rich_env.pop('NO_COLOR')
-       rgb = b'90;86;224' if action == 'theme-light' else b'117;113;249'
+       rgb = b'0;104;121' if action == 'theme-light' else b'101;213;232'
        accent = rb'\x1b\[[0-9;]*38;2;' + rgb + rb'(?:;[0-9]+)*m'
        focused_accent = accent + '❯ '.encode() + rb'(?:\x1b\[[0-9;]*m)*'
-       steps[0] = (re.compile(accent + b'Next step'), b'\r')
+       steps[0] = (re.compile(focused_accent + b'Generate proposal'), b'\r')
        steps[1] = (re.compile(focused_accent + b'All files'), b'\t')
       git('config', 'color.ui', 'false')
      # Exercise the default through inspection, cancellation and editing as well as explicit modes.
@@ -474,9 +474,10 @@ if command:
       assert b'\x1b[1mProposed files' in raw, raw
      else:
       assert result.background_queries >= 2, raw
-      # The form title and review section titles use the same adaptive accent.
+      # Only the current selection uses the adaptive cyan accent.
       for title in (b'Next step', b'Proposed files', b'Review actions'):
-       assert re.search(accent + re.escape(title), raw), (title, raw)
+       assert b'\x1b[1m' + title in raw, (title, raw)
+       assert not re.search(accent + re.escape(title), raw), (title, raw)
       for focused in (b'Generate proposal', b'All files', b'[r] Revise with feedback'):
        assert re.search(focused_accent + re.escape(focused), raw), (focused, raw)
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})

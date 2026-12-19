@@ -237,7 +237,7 @@ Cancellation must leave the next prompt able to read input in the same process,
 and progress animations must release the terminal before a form starts.
 
 The installed theme fixture answers the background query with light and dark
-colors, verifies the same accent in form and review headings and focus, and
+colors, verifies neutral bold headings and a cyan cursor and selection, and
 checks that `NO_COLOR` keeps the focus markers without emitting color codes.
 
 Native quiet forwarding must use documented flags without discarding stdout or

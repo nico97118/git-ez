@@ -13,6 +13,7 @@ import (
 	"charm.land/bubbles/v2/key"
 	tea "charm.land/bubbletea/v2"
 	"charm.land/huh/v2"
+	"charm.land/lipgloss/v2"
 
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
@@ -144,18 +145,14 @@ func richKeys() *huh.KeyMap {
 }
 
 func richTheme(dark, color bool) *huh.Styles {
-	var styles *huh.Styles
-	if color {
-		styles = huh.ThemeCharm(dark)
-	} else {
-		styles = huh.ThemeBase(dark)
-	}
+	styles := huh.ThemeBase(dark)
+	accent := lipgloss.LightDark(dark)(lipgloss.Color("#006879"), lipgloss.Color("#65D5E8"))
 	for _, field := range []*huh.FieldStyles{&styles.Focused, &styles.Blurred} {
 		field.Title = field.Title.Bold(true)
+		field.NoteTitle = field.NoteTitle.Bold(true)
 		field.SelectSelector = field.SelectSelector.SetString("❯ ")
 		field.SelectedOption = field.SelectedOption.Bold(true)
 		if color {
-			accent := field.Title.GetForeground()
 			field.SelectSelector = field.SelectSelector.Foreground(accent)
 			field.SelectedOption = field.SelectedOption.Foreground(accent)
 		}

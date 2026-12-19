@@ -52,6 +52,7 @@ type providerTransport struct {
 }
 
 func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, error) {
+	t.calls.lastStatus = 0
 	r := original.Clone(original.Context())
 	defer r.Body.Close()
 	if r.URL.Scheme != t.target.Scheme || r.URL.Host != t.target.Host {

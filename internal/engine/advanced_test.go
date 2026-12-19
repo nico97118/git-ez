@@ -154,7 +154,7 @@ func TestAutosquashCapturesNativeSequenceAndIntegrity(t *testing.T) {
 	}
 }
 func TestSequenceEvidenceFailureNeverClaimsSuccess(t *testing.T) {
-	for _, kind := range []string{"limit", "resolver-tamper", "validation-tamper"} {
+	for _, kind := range []string{"resolver-tamper", "validation-tamper"} {
 		t.Run(kind, func(t *testing.T) {
 			t.Setenv("TMPDIR", t.TempDir())
 			g, f := fixture(t)
@@ -178,15 +178,9 @@ func TestSequenceEvidenceFailureNeverClaimsSuccess(t *testing.T) {
 				q.Validation = []string{"sh", "-c", `for p in "$TMPDIR"/git-ez-engine-*/rebase-todo.txt.sha256; do printf tampered > "$p"; done`}
 			}
 			e := newEngine(t, g, rr)
-			if kind == "limit" {
-				e.Config.MaxFileBytes = 32
-			}
 			r, err := e.Run(context.Background(), q)
 			if err == nil || r.Status == "succeeded" {
 				t.Fatal(r, err)
-			}
-			if kind == "limit" && len(f.Calls) > 0 {
-				t.Fatal("replayed after failed capture")
 			}
 			if kind == "validation-tamper" && r.Integrated {
 				t.Fatal("tampered sequence reached integration")
@@ -306,4 +300,12 @@ func TestProposalCheckStopsBeforeStaging(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRebaseMetadataIndependentOfFileLimit(t *testing.T) {
+	g, f := fixture(t)
+	testutil.Commit(t, g, "other", "one", strings.Repeat("x", 300))
+	e := newEngine(t, g, f)
+	e.Config.MaxFileBytes = 128
+	run(t, e, engine.Request{Operation: "rebase", Target: "main", Rebase: options.Rebase{Autosquash: options.Enabled}})
 }

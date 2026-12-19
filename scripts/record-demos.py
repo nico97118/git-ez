@@ -477,8 +477,7 @@ def main():
             pager = root / "pager.py"
             pager.write_text(DEMO_PAGER, encoding="utf-8")
             env.pop("NO_COLOR", None)
-            env.pop("COLORTERM", None)
-            env.update(TERM="xterm-256color", GIT_EDITOR="true",
+            env.update(TERM="xterm-256color", COLORTERM="truecolor", GIT_EDITOR="true",
                        GIT_PAGER=shlex.join([sys.executable, str(pager)]))
         server = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
         thread = Thread(target=server.serve_forever)

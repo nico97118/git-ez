@@ -263,11 +263,3 @@ func (r *Reporter) SetSecret(secret string) {
 	defer r.mu.Unlock()
 	r.secret = secret
 }
-
-func Count(n int, singular string) string {
-	word := singular
-	if n != 1 {
-		word += "s"
-	}
-	return fmt.Sprintf("%d %s", n, word)
-}

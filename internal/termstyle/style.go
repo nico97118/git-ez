@@ -5,6 +5,7 @@
 package termstyle
 
 import (
+	"fmt"
 	"io"
 	"os"
 )
@@ -46,4 +47,13 @@ func (c Color) Text(style Style, text string) string {
 		return text
 	}
 	return string(style) + text + Reset
+}
+
+// Count formats a count with a regular English plural.
+func Count(n int, singular string) string {
+	word := singular
+	if n != 1 {
+		word += "s"
+	}
+	return fmt.Sprintf("%d %s", n, word)
 }

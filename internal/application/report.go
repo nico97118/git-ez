@@ -38,7 +38,7 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 		} else {
 			report.Success("git-ez: %s completed successfully.", name)
 		}
-		report.Detail("  %s resolved (%s)", terminal.Count(r.ConflictSets, "conflict set"), terminal.Count(r.ConflictFiles, "file occurrence"))
+		report.Detail("  %s resolved (%s)", termstyle.Count(r.ConflictSets, "conflict set"), termstyle.Count(r.ConflictFiles, "file occurrence"))
 		report.Detail("  Resolution time: %.1fs", r.ResolutionTime.Seconds())
 	} else if journal.Classify(err).Code == "record_conflict_failed" {
 		report.DiagnosticStyle(termstyle.Failure, "git-ez: Could not record the conflict and resolution commits. Native merge: %s.", r.ResultOID)

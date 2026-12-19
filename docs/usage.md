@@ -79,8 +79,11 @@ unavailable. The option applies to one invocation, so an operation can be
 resumed with `git ez rebase --continue --ui=plain`. `--assume-yes` retains its
 usual behavior in all UI modes.
 
-During a rebase, proposal review shows the replay step, commit subject, and
-proposal revision. The total is shown when Git provides it.
+During a rebase, review shows the replay step and commit subject. A conflict
+set is one stop in Git's replay. The proposal revision starts at 1 for each
+new stop. For example, `Rebase 3/7 · Add timeout · set 1 · rev 2` means the
+second proposal at the first conflict, while replaying the third commit.
+The total is shown when Git provides it.
 
 Rich review opens on **All files**. Press Enter to view the full diff, or
 use Up and Down to select a file. Tab switches between files and actions.
@@ -103,29 +106,39 @@ Git's pager settings apply, including `GIT_PAGER`
 and `pager.ez`. When the pager is disabled or unavailable, the diff is printed
 in the terminal. Acceptance applies to the whole proposal.
 
-Interactive review appears on stderr, including in quiet mode. The plain
-review puts the check result above the model's rationale and lists the proposed
-files and line counts, including supporting edits.
+Interactive review appears on stderr, including in quiet mode. Both interfaces
+show the check result before the model's self-reported confidence and rationale.
+The file list marks unmerged paths as `conflict` and extra edits as `supporting`.
+The approval action names the full scope, even when
+you inspect a single file. For `resolve` and a conflicted `stash pop`, it says
+**Stage** because git-ez leaves the changes in the index.
+
+In text mode, type a shortcut and press Enter. Pressing Enter alone at
+review never accepts a proposal.
 Enter `v` to view the complete proposal diff or `c` to view the context for
 all conflicted files. Both use the configured pager and return to a compact
-action prompt. When the pager is unavailable, the selected view is printed directly.
-Both modes show the model's rationale, the configured model and its
-self-reported confidence. Below
-`ez.minConfidence`, the review warns and still allows explicit approval.
+action prompt with the file count, check status and any low-confidence warning.
+When the pager is unavailable, the selected view is printed directly.
+
+Below `ez.minConfidence`, the review warns and still allows explicit approval.
 With `--assume-yes`, git-ez stops before running `--check` or staging a
 proposal below that threshold.
 
 ```text
-Review proposed resolution · Conflict set 1
-Model: demo-fixture · Reported confidence: 95%
+Rebase 3/7 · Add timeout · set 1 · rev 2
 
 Check passed · /bin/sh -c 'make test'
+Model: demo-fixture · Reported confidence: 95%
 
-Preserved the existing configuration validation.
-  src/network.c  +26 -33
+Model summary
+Preserved the 30s default and added a TIMEOUT override.
+
+2 files · 1 conflict, 1 supporting change
+  src/client.go  +1 -1  conflict
+  src/config.go  +3 -0  supporting
 
 [v] View diff  [c] View conflict
-[a] Accept proposal  [r] Revise  [q] Stop
+[a] Accept both files  [r] Revise  [q] Stop
 Choice:
 ```
 

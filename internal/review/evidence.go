@@ -14,7 +14,7 @@ import (
 func ProposalHeading(set int, rebase string, revision, attempt int) string {
 	heading := fmt.Sprintf("Review proposed resolution · Conflict set %d", set)
 	if rebase != "" {
-		return fmt.Sprintf("%s · Revision %d\n%s", rebase, revision, heading)
+		return fmt.Sprintf("%s · set %d · rev %d", rebase, set, revision)
 	}
 	if attempt > 1 {
 		heading += fmt.Sprintf(" · Attempt %d", attempt)

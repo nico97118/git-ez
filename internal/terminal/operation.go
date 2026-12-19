@@ -21,7 +21,7 @@ func AnalysisHeader(out io.Writer, progress, oid string, conflicts []resolver.Co
 			return err
 		}
 	}
-	if _, err := fmt.Fprintln(out, color.Text(termstyle.Warning, "Conflict detected — "+Count(len(conflicts), "file"))); err != nil {
+	if _, err := fmt.Fprintln(out, color.Text(termstyle.Warning, "Conflict detected — "+termstyle.Count(len(conflicts), "file"))); err != nil {
 		return err
 	}
 	for _, conflict := range conflicts {
@@ -45,7 +45,7 @@ func (report *Reporter) Arbitration(operation string, stop error, request resolv
 }
 
 func (r *Reporter) Resolving(set, files int, model, provider string) {
-	r.Highlight(termstyle.Warning, "git-ez: Resolving conflict set %d (%s)", set, Count(files, "file"))
+	r.Highlight(termstyle.Warning, "git-ez: Resolving conflict set %d (%s)", set, termstyle.Count(files, "file"))
 	if set == 1 {
 		r.Info("  Model: %s (%s)", model, provider)
 	} else {

@@ -6,6 +6,7 @@ package review
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 
@@ -122,6 +123,16 @@ func (r richInput) prompt(ctx context.Context, out io.Writer, label string) (str
 		return "", err
 	}
 	return strings.TrimSpace(value), nil
+}
+
+func (r richInput) pauseAfterLogs(ctx context.Context, out io.Writer) error {
+	// A check can finish without a trailing newline.
+	if _, err := fmt.Fprintln(out); err != nil {
+		return err
+	}
+	keys := richKeys()
+	keys.Note.Submit.SetHelp("any key", "return to review")
+	return r.run(ctx, out, huh.NewNote().Title(endOfLogs), keys)
 }
 
 func richKeys() *huh.KeyMap {

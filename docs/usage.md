@@ -198,9 +198,14 @@ from publishing the pair. A failed external test leaves the commits in place.
 Both plain and rich review show the result, including in quiet mode. The command
 appears in the review on success and in the logs on failure. Without `--check`, the review states that no user check was requested.
 After a failed check, review displays a short excerpt. Press `l` to open the
-command and retained stdout and stderr in Git's pager. With paging disabled,
-the output is printed in the terminal. If capture is incomplete, the view
-shows the available preview.
+command and retained stdout and stderr in Git's pager. By default, `less`
+keeps even a short log open. Press `q` in `less` to return to the same file.
+Explicit pager options and `LESS` still apply. If the pager is disabled or
+unavailable, git-ez prints the logs directly. Scroll up to read them, then
+press any key in rich mode or Enter in text mode to return to review.
+If input or prompt output is redirected, git-ez prints the logs directly
+without paging or pausing. If capture is incomplete, the view shows the
+available preview.
 
 Failures offer continuation only after observing an active
 matching Git operation. Cleanup uncertainty suppresses automatic recovery advice;

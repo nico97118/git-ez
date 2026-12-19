@@ -421,8 +421,8 @@ func (r *proposalLoop) buildProposal(a *proposalAttempt, p revisionProposal, edi
 		},
 	}
 	if check.evidence.Failed() {
-		proposal.InspectCheck = func(ctx context.Context, out io.Writer) error {
-			return display.ShowCheckLogs(ctx, out, proposal.ValidationCommand, check.evidence)
+		proposal.InspectCheck = func(ctx context.Context, out io.Writer) (bool, error) {
+			return display.ShowCheckLogs(ctx, s.engine.In, out, proposal.ValidationCommand, check.evidence)
 		}
 	}
 	proposal.InspectConflict = func(ctx context.Context, out io.Writer, index int) error {

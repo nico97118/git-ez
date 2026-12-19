@@ -33,7 +33,7 @@ func TestInspectionErrorsInPlainReview(t *testing.T) {
 				show := func(context.Context, io.Writer, int) error { return tc.err }
 				action, _, err := Prompt(context.Background(), NewInput(strings.NewReader(keys)), &output, Proposal{
 					Inspect: show, InspectConflict: show,
-					InspectCheck: func(context.Context, io.Writer) error { return tc.err },
+					InspectCheck: func(context.Context, io.Writer) (bool, error) { return false, tc.err },
 				})
 				if tc.stop {
 					if action != "" || !errors.Is(err, tc.err) {
@@ -153,7 +153,7 @@ func TestReviewKeepsWarningsAfterInspection(t *testing.T) {
 		Confidence: .64, MinConfidence: .8,
 		Check:   &validation.Result{Status: validation.Failed, ReturnCode: &code, StderrPreview: "expected 30s"},
 		Inspect: show, InspectConflict: show,
-		InspectCheck: func(ctx context.Context, w io.Writer) error { return show(ctx, w, -1) },
+		InspectCheck: func(ctx context.Context, w io.Writer) (bool, error) { return true, show(ctx, w, -1) },
 	}
 	action, _, err := Prompt(context.Background(), NewInput(strings.NewReader("v\nc\nl\n\na\n")), &out, p)
 	if err != nil || action != "accept" {

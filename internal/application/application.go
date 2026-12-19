@@ -219,7 +219,7 @@ func runOperation(ctx context.Context, en *engine.Engine, q cli.Request, streams
 	if !q.Continue && q.Command != "resolve" {
 		c, err := config.Load(ctx, en.Git)
 		if err != nil {
-			return 2, err
+			return 2, fmt.Errorf("Git operation did not start. %w", err)
 		}
 		en.Config = c
 	}

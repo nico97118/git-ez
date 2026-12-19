@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -277,5 +278,21 @@ func TestQuietAssistedMergeDirectCommitKeepsSignoff(t *testing.T) {
 	code := cli.RunCLI(context.Background(), []string{"merge", "feature", "--quiet", "-y", "--signoff"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
 	if code != 0 || len(f.Calls) != 1 || strings.Contains(out.String(), "[main ") || !strings.Contains(testutil.Must(t, g, "log", "-1", "--format=%B"), "Signed-off-by:") {
 		t.Fatal(code, out.String(), diag.String())
+	}
+}
+
+func TestMissingModelShowsDiagnosticBeforeAudit(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	g := testutil.Repo(t)
+	testutil.Commit(t, g, "base", "base\n", "base")
+	t.Chdir(g.Dir)
+	var diagnostics bytes.Buffer
+	code := cli.RunCLI(context.Background(), []string{"rebase", "main"}, "test",
+		cli.Streams{Out: io.Discard, Err: &diagnostics}, application.Application{})
+	before, _, ok := strings.Cut(diagnostics.String(), "git-ez: View audit:")
+	if code != 2 || !ok || !strings.Contains(before, "Git operation did not start.") ||
+		!strings.Contains(before, "ez.model is required") || strings.Count(diagnostics.String(), "View audit:") != 1 {
+		t.Fatal(code, diagnostics.String())
 	}
 }

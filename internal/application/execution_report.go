@@ -61,12 +61,18 @@ func (a Application) executeWithReport(ctx context.Context, en *engine.Engine, q
 		}
 	}
 	if exitCode != 0 || (!q.Quiet && data.result.ResolverCalls > 0) {
-		report := terminal.New(streams.Err, terminal.Default, data.secret)
+		hint := "git-ez: Audit ID in the affected worktree: " + id
 		if prefix := gitPrefix(en.Git.Dir, data.secret); prefix != "" {
-			report.Highlight(termstyle.Heading, "git-ez: View audit: %s ez audit %s show", prefix, id)
-		} else {
-			report.Highlight(termstyle.Heading, "git-ez: Audit ID in the affected worktree: %s", id)
+			hint = fmt.Sprintf("git-ez: View audit: %s ez audit %s show", prefix, id)
 		}
+		secret := data.secret
+		showHint := func(w io.Writer) {
+			terminal.New(w, terminal.Default, secret).Highlight(termstyle.Heading, "%s", hint)
+		}
+		if err != nil {
+			return code, cli.WithHint(err, showHint)
+		}
+		showHint(streams.Err)
 	}
 	return code, err
 }

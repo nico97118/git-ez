@@ -126,38 +126,37 @@ real conflict for each intended model/upstream combination. Models requiring opa
 
 ## OpenRouter benchmark
 
-### git-ez v0.3.1, December 19, 2026
+### Consolidated results for v0.3.2, December 19, 2026
 
-Each model ran 22 merges and 19 rebases once across 23 scenarios, including
-two historical merges from more-itertools. Of the 41 operations, 37 required
-a resolution, two required a human decision and two had no conflicts.
+**128 of 129 runs met expectations (99.2%).** All 122 completed integrations
+passed independent Git and functional checks. In all six cases requiring a
+human decision, git-ez requested one and preserved the unmerged index.
 
-Git-ez-benchmark checked Git state and ran hidden tests offline in a disposable
-copy of each integration. A justified stop required an explicit request for
-a decision with the merge still open and the unmerged index intact.
-
-All three models used `--assume-yes`, a 32,768-token context and an 8,192-token
-output limit. Each attempt allowed 40 model requests and 100 tool calls.
-Each operation had a 300-second timeout. The comparison excludes later
-retries of scenario 022 with higher limits.
+Each model ran 24 merges and 19 rebases across 25 scenarios. The
+[benchmark](https://github.com/nico97118/git-ez-benchmark/tree/d98a8dc3a03444d42af3f23ba39a25d50bcdc29a)
+covers 39 operations requiring resolution, two requiring a human decision
+and two without conflicts.
 
 | Model | Integrations passing checks | Justified stops | Expected outcomes | Median git-ez time | Median tokens |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Qwen 3.8 27B | 38/38 | 2/2 | 40/41 (97.6%) | 16.58 s | 63,071 |
-| GPT-6.2 Sol | 37/37 | 2/2 | 39/41 (95.1%) | 17.65 s | 19,384 |
-| Mistral Large 4 | 38/38 | 2/2 | 40/41 (97.6%) | 40.28 s | 64,515 |
+| Qwen 3.8 27B | 41/41 | 2/2 | 43/43 (100%) | 17.69 s | 64,732 |
+| GPT-6.2 Sol | 40/40 | 2/2 | 42/43 (97.7%) | 17.76 s | 20,273 |
+| Mistral Large 4 | 41/41 | 2/2 | 43/43 (100%) | 41.13 s | 70,032 |
 
-**119 of 123 runs met expectations.** All 113 completed integrations passed
-independent checks. All six expected requests for human input preserved the
-unmerged index. Both medians cover the 39 operations that all three models
-passed, including justified stops. Runtime excludes independent evaluation.
+Both medians cover the 42 operations all three models passed, including
+justified stops. Runtime excludes independent evaluation. Token counts
+round to the nearest whole token.
 
-- On rebase 010, GPT asked for a decision despite the documented rule for
-  an empty `DEPLOY_SLOT`. Qwen and Mistral passed the checks.
-- On merge 022, GPT asked for a decision about the more-itertools API.
-  Qwen and Mistral each recorded 41 calls, including one failed request.
-  This suggests they reached the 40-turn limit. The original reports
-  classified both failures as unknown.
+All three models passed the four historical merges. Each preserved the
+11 reStructuredText heading underlines in 022 and integrated upstream
+changes into the Chi fork in 025. On rebase 010, GPT requested a decision
+despite the documented rule for an empty `DEPLOY_SLOT`.
+
+The comparison combines 117 verified v0.3.1 results with 12 level-5 runs
+on the v0.3.2 candidate (`8e6592d`). All models used `--assume-yes` and an
+8,192-token output limit. Levels 1–4 allowed 32,768 context tokens, 40 model
+calls, 100 tool calls and five minutes. Level 5 allowed 100,000 context tokens,
+100 model calls, 250 tool calls and 15 minutes. Each model ran each case once.
 
 ## Audit storage admission
 

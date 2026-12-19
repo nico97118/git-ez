@@ -10,6 +10,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/options"
 	"github.com/nico97118/git-ez-go/internal/process"
@@ -439,7 +440,7 @@ func (s *session) initialRebase() (process.Result, error) {
 	if e = os.Remove(channel.Name()); e != nil {
 		return process.Result{}, e
 	}
-	capture := sequence.Capture{Directory: s.journal.Directory, Limit: int64(s.engine.Config.MaxFileBytes), Secrets: []string{s.engine.Config.ResolvedAPIKey(s.lookupEnv)}}
+	capture := sequence.Capture{Directory: s.journal.Directory, Limit: git.ControlFileLimit, Secrets: []string{s.engine.Config.ResolvedAPIKey(s.lookupEnv)}}
 	if e = json.NewEncoder(channel).Encode(capture); e != nil {
 		return process.Result{}, e
 	}
@@ -470,7 +471,7 @@ func (s *session) initialRebase() (process.Result, error) {
 	return r, stepErr
 }
 func (s *session) rebaseAction() (string, error) {
-	b, e := s.engine.Git.ReadMetadata(s.ctx, "rebase-merge/done", int64(s.engine.Config.MaxFileBytes))
+	b, e := s.engine.Git.ReadMetadata(s.ctx, "rebase-merge/done", git.ControlFileLimit)
 	if e != nil {
 		return "", e
 	}

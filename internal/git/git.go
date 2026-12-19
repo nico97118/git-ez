@@ -20,6 +20,9 @@ import (
 	"github.com/nico97118/git-ez-go/internal/process"
 )
 
+// ControlFileLimit bounds Git metadata independently of working tree contents.
+const ControlFileLimit = 10_000_000
+
 type Client struct {
 	Dir string
 	Env []string

@@ -81,7 +81,7 @@ func (s *session) controlState(ctx context.Context) (string, error) {
 			if entry.IsDir() {
 				return nil
 			}
-			raw, e := journal.Read(path, 10_000_000)
+			raw, e := journal.Read(path, git.ControlFileLimit)
 			if e != nil {
 				return e
 			}

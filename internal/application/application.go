@@ -36,7 +36,7 @@ func displayAuditText(ctx context.Context, g git.Client, q cli.Request, streams 
 		var err error
 		inspect := q.AuditCommand == "inspect"
 		if q.AuditCommand == "conflicts" {
-			err = audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, false, report)
+			err = audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, false, report, streams.Out)
 		} else if q.AuditPath != nil && filepath.Ext(*q.AuditPath) == ".audit" {
 			err = audit.ShowArchive(ctx, *q.AuditPath, false, inspect, report, streams.Out)
 		} else {
@@ -71,7 +71,7 @@ func displayReport(ctx context.Context, g git.Client, streams cli.Streams, rende
 }
 
 func browseConflicts(ctx context.Context, g git.Client, q cli.Request, streams cli.Streams) (bool, error) {
-	return audit.BrowseConflicts(ctx, g, q.RunID, q.AuditPath, streams.In, streams.Err, func(render func(io.Writer) error) error {
+	return audit.BrowseConflicts(ctx, g, q.RunID, q.AuditPath, streams.In, streams.Err, streams.Out, func(render func(io.Writer) error) error {
 		_, err := displayReport(ctx, g, streams, render)
 		return err
 	})
@@ -134,7 +134,7 @@ func runAudit(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 		if q.Format != "json" {
 			return displayAuditText(ctx, g, q, streams)
 		}
-		if err := audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, true, streams.Out); err != nil {
+		if err := audit.Conflicts(ctx, g, q.RunID, q.AuditPath, q.Conflict, q.View, true, streams.Out, streams.Out); err != nil {
 			return 2, failure.Wrap(failure.Precondition, "Cannot consult conflicts: "+err.Error(), err)
 		}
 		return 0, nil

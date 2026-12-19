@@ -19,6 +19,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
 type fields = map[string]any
@@ -46,9 +47,9 @@ type detail struct {
 
 // Conflicts uses the same offline reader for archives, worktrees and copied
 // journals. Empty selector requests the per-run list.
-func Conflicts(ctx context.Context, g git.Client, id, path *string, selector, view string, machine bool, out io.Writer) error {
+func Conflicts(ctx context.Context, g git.Client, id, path *string, selector, view string, machine bool, out, destination io.Writer) error {
 	return withConflictSource(ctx, g, id, path, func(s conflictSource) error {
-		return s.display(selector, view, machine, out)
+		return s.display(selector, view, machine, out, termstyle.For(destination))
 	})
 }
 
@@ -59,7 +60,7 @@ type conflictSource struct {
 	storage journal.Storage
 }
 
-func (s conflictSource) display(selector, view string, machine bool, out io.Writer) error {
+func (s conflictSource) display(selector, view string, machine bool, out io.Writer, color termstyle.Color) error {
 	report := s.report
 	v := conflictView{Version: 2, RunID: report.Summary.ExecutionID, Storage: s.storage, Conflicts: []fields{}, Diagnostics: []string{}}
 	if v.Storage.Total == nil {
@@ -78,7 +79,7 @@ func (s conflictSource) display(selector, view string, machine bool, out io.Writ
 	if machine {
 		return json.NewEncoder(out).Encode(v)
 	}
-	return v.render(out)
+	return v.render(out, color)
 }
 
 func archived(r journal.ExecutionReport) bool {
@@ -366,8 +367,16 @@ func (v *conflictView) readPatches(root source, run, c fields) {
 	}
 }
 
-func (v conflictView) render(out io.Writer) error {
-	r := report{out: out}
+func (r *report) patch(title, patch string) {
+	r.styledLine(termstyle.Heading, "%s", title)
+	if r.err == nil {
+		r.err = review.WriteDiff(r.out, strings.NewReader(patch), r.color)
+	}
+	r.line("")
+}
+
+func (v conflictView) render(out io.Writer, color termstyle.Color) error {
+	r := report{out: out, color: color}
 	r.line("Run %s · %s", v.RunID, v.Operation)
 	for _, c := range v.Conflicts {
 		r.line("#%s  %s  ·  stop %s  ·  %s  ·  %s", text(c["number"]), text(c["path"]), text(c["stop_id"]), text(c["status"]), text(c["id"]))
@@ -376,10 +385,11 @@ func (v conflictView) render(out io.Writer) error {
 		c := v.Conflicts[0]
 		if d.Patch != nil {
 			title := map[string]string{"markers": "Observed conflict", "stages": "Stage comparison (ours to theirs)", "resolution": "Observed conflict → selected proposal"}[text(object(c["evidence"])["kind"])]
-			r.line("\n%s\n%s", title, *d.Patch)
+			r.line("")
+			r.patch(title, *d.Patch)
 		}
 		if d.Selected != nil {
-			r.line("Selected proposal\n%s", *d.Selected)
+			r.patch("Selected proposal", *d.Selected)
 		}
 		for _, a := range d.Analyses {
 			r.line("Analysis %s · %s", text(a["decision"]), text(a["analysis"]))
@@ -393,7 +403,7 @@ func (v conflictView) render(out io.Writer) error {
 		for _, a := range d.Reviews {
 			r.line("\nAttempt %s · %s · %s · %s", text(a["attempt"]), text(a["decision"]), text(a["application"]), text(a["assessment_status"]))
 			if patch, ok := a["patch_text"].(string); ok {
-				r.line("Observed conflict → attempt %s\n%s", text(a["attempt"]), patch)
+				r.patch("Observed conflict → attempt "+text(a["attempt"]), patch)
 			}
 			if p := object(a["proposal"]); len(p) > 0 {
 				r.line("%s · proposal confidence %s · auto threshold %s\n%s", text(v.Model), text(p["confidence"]), text(v.Threshold), text(p["rationale"]))
@@ -427,7 +437,7 @@ func (v conflictView) render(out io.Writer) error {
 			r.line("Commit %s", text(oid))
 		}
 		if d.Integration != nil {
-			r.line("Index to commit\n%s", *d.Integration)
+			r.patch("Index to commit", *d.Integration)
 		}
 		if c["integration_diagnostic"] != nil {
 			r.line("Warning · %s", text(c["integration_diagnostic"]))
@@ -453,7 +463,7 @@ func (v conflictView) render(out io.Writer) error {
 
 // BrowseConflicts pins the source for the lifetime of the picker, including
 // the ZIP handle and decoded manifest. Quit exits both pickers.
-func BrowseConflicts(ctx context.Context, g git.Client, id, path *string, in io.Reader, out io.Writer, show func(func(io.Writer) error) error) (bool, error) {
+func BrowseConflicts(ctx context.Context, g git.Client, id, path *string, in io.Reader, out, destination io.Writer, show func(func(io.Writer) error) error) (bool, error) {
 	quit := false
 	err := withConflictSource(ctx, g, id, path, func(s conflictSource) error {
 		report := s.report
@@ -511,7 +521,9 @@ func BrowseConflicts(ctx context.Context, g git.Client, id, path *string, in io.
 				return nil
 			}
 			selected = i
-			if err := show(func(w io.Writer) error { return s.display(text(object(conflicts[i])["number"]), action, false, w) }); err != nil {
+			if err := show(func(w io.Writer) error {
+				return s.display(text(object(conflicts[i])["number"]), action, false, w, termstyle.For(destination))
+			}); err != nil {
 				return err
 			}
 		}

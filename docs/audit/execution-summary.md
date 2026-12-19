@@ -190,6 +190,10 @@ unavailable) and Git outcome. Enter opens the details, `d` shows the diff
 and `t` shows the timeline. Closing Git's pager restores the selection.
 Escape returns to the run list and `q` leaves both selectors.
 
+The summary and diff views show added lines (`+`) in green and removed
+lines (`-`) in red. Set `NO_COLOR=1` or redirect stdout for unstyled text.
+Colors never enter the stored patches or JSON output.
+
 Open the conflict picker directly with `git ez audit conflicts` or
 `git ez audit <id> conflicts` on a compatible terminal. Use `--ui=plain`
 to print the list. Redirecting any stream or using an incompatible terminal

@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="88f87e2bb81e5cfc1da3257c96e7d2b6f4eaa9bdfbd607c338185514676b0850" />
+    <meta name="source-sha256" content="bfa409cf774590df3ec769b32b2fafac6cdc9a757d6f41b3b8fb7d6056ab0cae" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -249,8 +249,9 @@
     show the cumulative token count once the provider reports usage. Pipes and
     dumb terminals receive stage lines without animation. Set NO_COLOR to a
     nonempty value to disable git-ez interface colors on capable terminals. Git
-    controls diff colors. Model tokens, reasoning and tool payloads are not
-    streamed.</p>
+    controls proposal diff colors during review. Offline audit diffs use the
+    terminal colors of git-ez and respect NO_COLOR. Redirected audit output has
+    no styling. Model tokens, reasoning and tool payloads are not streamed.</p>
 <p class="Pp">Review shows captured diffs, the model's rationale and
     self-reported confidence, and user check results. The audit also records the
     model confidence. Check output is captured; failure shows bounded excerpts

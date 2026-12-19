@@ -118,7 +118,7 @@ func TestConflictAuditMatchesFilteredUserFeedback(t *testing.T) {
 	en.In = strings.NewReader("r\nkeep redacted in the file\na\n")
 	r := run(t, en, engine.Request{Operation: "merge", Target: "main", Interactive: true})
 	var out bytes.Buffer
-	if err := audit.Conflicts(t.Context(), g, nil, &r.Directory, "1", "", true, &out); err != nil {
+	if err := audit.Conflicts(t.Context(), g, nil, &r.Directory, "1", "", true, &out, &out); err != nil {
 		t.Fatal(err)
 	}
 	var data struct {
@@ -151,7 +151,7 @@ func TestConflictAuditRestoresRetryFeedback(t *testing.T) {
 	verify := func(path string) {
 		t.Helper()
 		var out bytes.Buffer
-		if err := audit.Conflicts(t.Context(), g, nil, &path, "1", "", true, &out); err != nil {
+		if err := audit.Conflicts(t.Context(), g, nil, &path, "1", "", true, &out, &out); err != nil {
 			t.Fatal(err)
 		}
 		var data struct {
@@ -213,7 +213,7 @@ func TestRetryDiagnosticLossPreservesCheckAndResolverInput(t *testing.T) {
 		t.Fatal(r, first, warnings.String())
 	}
 	var out bytes.Buffer
-	if err := audit.Conflicts(t.Context(), g, nil, &r.Directory, "1", "", true, &out); err != nil || !strings.Contains(out.String(), "review_feedback_unavailable") || strings.Contains(out.String(), `"feedback":`) {
+	if err := audit.Conflicts(t.Context(), g, nil, &r.Directory, "1", "", true, &out, &out); err != nil || !strings.Contains(out.String(), "review_feedback_unavailable") || strings.Contains(out.String(), `"feedback":`) {
 		t.Fatal(err, out.String())
 	}
 }
@@ -231,7 +231,7 @@ func TestRepeatedLargeCheckOutputsLeaveReadableAudit(t *testing.T) {
 		t.Fatal(err)
 	}
 	var out bytes.Buffer
-	readErr := audit.Conflicts(context.Background(), g, nil, &r.Directory, "1", "", true, &out)
+	readErr := audit.Conflicts(context.Background(), g, nil, &r.Directory, "1", "", true, &out, &out)
 	data, err := os.Stat(filepath.Join(r.Directory, "run.json"))
 	if err != nil {
 		t.Fatal(err)

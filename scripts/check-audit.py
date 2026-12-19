@@ -54,6 +54,17 @@ with tempfile.TemporaryDirectory(prefix='git-ez-audit-smoke-') as temporary:
   cases.append(dict(case='terminal '+' '.join(argv[1:4]),exit_code=code,pager_invocations=count))
   return output
  for options,count in [([],1),(['--no-pager'],0),(['--paginate'],1)]:terminal(['git',*options,'ez','audit','show','--path',str(destination)],'# git-ez',count)
+ conflict_args = [str(binary), 'audit', 'conflicts', '1', '--view', 'diff', '--path', str(destination)]
+ colors = dict(env, TERM='xterm-256color', NO_COLOR='')
+ diff = terminal(conflict_args, '\x1b[32m+combined\x1b[0m', 1, colors, ansi=True)
+ assert '\x1b[31m-ours\x1b[0m' in diff, diff
+ terminal(conflict_args, '+combined', 1, dict(colors, NO_COLOR='1'), ansi=False)
+ terminal(conflict_args, '+combined', 1, dict(colors, TERM='dumb'), ansi=False)
+ terminal(conflict_args, '\x1b[32m+combined\x1b[0m', 0, dict(colors, PATH='/nonexistent'), outside, ansi=True)
+ raw = terminal(conflict_args + ['--format=json'], '+combined', 0, colors, ansi=False)
+ assert json.loads(raw)['detail']['patch_text'] == copied['detail']['patch_text']
+ redirected = subprocess.check_output(conflict_args, cwd=repo, env=colors, text=True)
+ assert '+combined' in redirected and '\x1b' not in redirected
  git('config','pager.ez','false');terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',0)
  override=dict(env,GIT_PAGER=command);terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',1,override)
  missing=dict(env,GIT_PAGER='git-ez-no-such-pager --options');terminal([str(binary),'audit','show','--path',str(destination)],'# git-ez',0,missing)

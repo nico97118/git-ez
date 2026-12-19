@@ -46,6 +46,9 @@ function renderCast(events, time, limit, colors) {
             if (value === 38 && values[index + 1] === 5 && index + 2 < values.length) {
               color = palette(values[index + 2]);
               index += 2;
+            } else if (value === 38 && values[index + 1] === 2 && index + 4 < values.length) {
+              color = `rgb(${values[index + 2]},${values[index + 3]},${values[index + 4]})`;
+              index += 4;
             } else if (value === 0) {
               color = "";
               bold = false;

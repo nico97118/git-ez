@@ -105,14 +105,18 @@ for (const events of casts) {
 }
 // Check what the player actually shows when it pauses, before later frames clear the menu.
 const interactive = casts[1];
-function frame(label) {
+function renderedFrame(label) {
   const index = interactive.findIndex(([, kind, text]) => kind === "m" && text === label);
   assert.notEqual(index, -1, label);
-  return renderCast(interactive, interactive[index][0], index, {}).replace(/<[^>]+>/g, "");
+  return renderCast(interactive, interactive[index][0], index, {});
 }
+const frame = (label) => renderedFrame(label).replace(/<[^>]+>/g, "");
 const analysis = frame("Analyse du conflit");
 assert.match(analysis, /git ez rebase main --check/);
 assert.match(analysis, /❯ Generate proposal/);
+const selection = renderedFrame("Retour au même fichier");
+const cyan = [...selection.matchAll(/<span style="color:rgb\(101,213,232\);[^"]*">(.+?)<\/span>/g)];
+assert.equal(cyan.map((match) => match[1]).join("").trim(), "❯ inventory.c");
 const logs = frame("Journaux du check");
 assert.match(logs, /expected 0, got 1\s+Press q to return\s*$/);
 assert.match(frame("Demande de révision"), /Subtract held stock from available inventory\./);

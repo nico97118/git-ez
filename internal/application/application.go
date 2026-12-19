@@ -19,7 +19,6 @@ import (
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
-	"github.com/nico97118/git-ez-go/internal/options"
 	"github.com/nico97118/git-ez-go/internal/pager"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
@@ -123,11 +122,9 @@ func runAudit(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 		}
 		q.RunID = &id
 	}
+	interactive := termstyle.IsTTY(streams.Out) && review.RichAvailable(q.UI, streams.In, streams.Err)
 	if q.AuditCommand == "conflicts" {
-		if q.UI == options.UIRich && q.Format != "json" && q.Conflict == "" {
-			if !termstyle.IsTTY(streams.Out) || !review.RichAvailable(q.UI, streams.In, streams.Err) {
-				return 2, failure.New(failure.Precondition, "Interactive conflict browsing requires a compatible terminal")
-			}
+		if interactive && q.Format != "json" && q.Conflict == "" {
 			_, err := browseConflicts(ctx, g, q, streams)
 			if err != nil {
 				return failure.ExitCode(err), err
@@ -161,8 +158,7 @@ func runAudit(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 		}
 		return 0, nil
 	}
-	if q.AuditCommand == "" && q.UI != options.UIPlain &&
-		termstyle.IsTTY(streams.Out) && review.RichAvailable(options.UIRich, streams.In, streams.Err) {
+	if q.AuditCommand == "" && interactive {
 		err := audit.Browse(ctx, g, streams.In, streams.Err, func(id, action string) (bool, error) {
 			selected := q
 			selected.AuditCommand, selected.RunID = "show", &id

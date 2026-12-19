@@ -288,9 +288,11 @@ creating an execution report. Provider probes and reading an audit with
 
 ## Review one assisted file
 
-Run `git ez audit conflicts` to identify a stop, then
-`git ez audit conflicts 1` to compare the original conflict with
-the selected change. Earlier attempts can include their own diffs against
+Run `git ez audit conflicts` and select a file. Press Enter for details,
+`d` for the diff or `t` for the timeline. Use `--ui=plain` for a numbered
+list, which is also the fallback when the picker is unavailable.
+Run `git ez audit conflicts 1` to compare the first conflict with
+the selected change directly. Earlier attempts can include their own diffs against
 the same initial conflict. To measure local audit size before compression, run
 `git ez audit conflicts --format=json | jq .storage`. Add `--view timeline` to
 the single conflict command for tool activity or

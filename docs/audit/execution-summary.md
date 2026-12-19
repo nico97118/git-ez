@@ -27,7 +27,8 @@ git ez audit conflicts 1 --view timeline --format=json
 git ez audit conflicts 1 --path result.audit --format=json
 ```
 
-Choose the number or full conflict ID printed by `conflicts`. Each path gets
+Choose a file in the picker or use the number or full conflict ID from
+`git ez audit conflicts --ui=plain`. Each path gets
 a new number at each assisted stop, even if an earlier commit touched the
 same file. Both commands default to the latest finalized execution. Place a
 full execution ID or unique prefix (at least eight lowercase hex characters)
@@ -189,10 +190,11 @@ unavailable) and Git outcome. Enter opens the details, `d` shows the diff
 and `t` shows the timeline. Closing Git's pager restores the selection.
 Escape returns to the run list and `q` leaves both selectors.
 
-Open the conflict picker directly with `git ez audit conflicts --ui=rich`
-or `git ez audit <id> conflicts --ui=rich`. This requires a compatible
-terminal. The default `conflicts` command prints the list, and JSON output
-always bypasses interactive selection.
+Open the conflict picker directly with `git ez audit conflicts` or
+`git ez audit <id> conflicts` on a compatible terminal. Use `--ui=plain`
+to print the list. Redirecting any stream or using an incompatible terminal
+also gives you the list, even with `--ui=rich`. A conflict number, a full
+conflict ID or `--format=json` always bypasses the picker.
 Use `git ez audit list` for the text table, or `git ez audit --ui=plain` for the
 latest summary.
 

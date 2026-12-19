@@ -2,6 +2,27 @@
 
 Release Please generates new entries from Conventional Commits.
 
+## [0.4.0](https://github.com/nico97118/git-ez/compare/v0.3.2...v0.4.0) (2026-12-19)
+
+
+### Features
+
+* **audit:** browse conflicts by default on compatible terminals ([f243d1c](https://github.com/nico97118/git-ez/commit/f243d1cfbb73968b9cc81a6f1dc30988577174a7))
+* **audit:** show saved patches with review diff colors ([77662d5](https://github.com/nico97118/git-ez/commit/77662d5ed38d473115d048f069e0d418667ce55d))
+* **demos:** let users try the recorded rebase in a live terminal ([cbf67e2](https://github.com/nico97118/git-ez/commit/cbf67e2faed3a71df3e877be8d0fabeda67e7fcb))
+* **review:** clarify what Enter does after conflict analysis ([81d3e87](https://github.com/nico97118/git-ez/commit/81d3e87a58d16b0ea4552f8e9d96473861af5020))
+* **review:** default to rich menus on capable terminals ([8a19537](https://github.com/nico97118/git-ez/commit/8a195378c64791f2f0321acdc14550c0be95ed55))
+* **review:** explain ours and theirs during rebase arbitration ([eb2b565](https://github.com/nico97118/git-ez/commit/eb2b565894a29b96cba981473ccd33e170d01b46))
+* **review:** highlight only the active menu choice in cyan ([2b7caf6](https://github.com/nico97118/git-ez/commit/2b7caf63f1ff3c98cc224cad6510dc13ab4685d7))
+* **review:** show check results and the full approval scope ([40302d2](https://github.com/nico97118/git-ez/commit/40302d2c42a232d8d6b82438bc83d940b6e2ea3b))
+* **review:** show the retry budget after a failed check ([ec10e32](https://github.com/nico97118/git-ez/commit/ec10e3282c975ff4f48ee86b79e3389ae6dd8344))
+
+
+### Bug Fixes
+
+* **cli:** show the operation error before the audit hint ([c133eb0](https://github.com/nico97118/git-ez/commit/c133eb03da7c0ede67771d90a0ed0d4d4bc1d277))
+* **review:** keep check logs visible until dismissed ([d618b92](https://github.com/nico97118/git-ez/commit/d618b9261aa48679e9fce9d040a448b7249ca0ad))
+
 ## [0.3.2](https://github.com/nico97118/git-ez/compare/v0.3.1...v0.3.2) (2026-12-19)
 
 

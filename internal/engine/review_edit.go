@@ -108,8 +108,14 @@ func (s *session) editProposalFile(ctx context.Context, out io.Writer, file file
 	if failure.IsKind(readErr, failure.FileSize) {
 		return nil, preserve(readErr.Error())
 	}
-	if readErr != nil || !proposal.ValidText(raw, file.MarkerSize) {
+	if readErr != nil {
 		return nil, preserve("Edited contents must be bounded UTF-8 text without conflict markers.")
+	}
+	if err := proposal.CheckText(ctx, client, file.Path, raw, file.MarkerSize, int64(s.engine.Config.MaxFileBytes)); err != nil {
+		if cleanupUncertain(err) || ctx.Err() != nil {
+			return nil, errors.Join(err, preserve("Editing was interrupted."))
+		}
+		return nil, preserve(review.SafeText(err.Error()))
 	}
 	if !changed {
 		return nil, nil

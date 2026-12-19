@@ -66,6 +66,31 @@ func TestProposalDeletesPreviouslyCleanFile(t *testing.T) {
 	}
 }
 
+func TestEngineChecksAddedSeparatorsAfterResolverReturns(t *testing.T) {
+	for _, name := range []string{"headings", "residual separator"} {
+		t.Run(name, func(t *testing.T) {
+			g, f := fixture(t)
+			const title = "Testing\n=======\n\n"
+			testutil.Commit(t, g, "file.txt", title+"feature\n", "add heading")
+			content := title + "Grouping\n========\n\ncombined\n"
+			if name == "residual separator" {
+				content += "=======\n"
+			}
+			f.Edits["file.txt"] = &content
+			r, err := newEngine(t, g, f).Run(t.Context(), engine.Request{Operation: "merge", Target: "main"})
+			if name == "headings" {
+				if err != nil || !r.Integrated || testutil.Must(t, g, "show", "HEAD:file.txt") != strings.TrimSpace(content) {
+					t.Fatalf("heading preservation: integrated=%t, err=%v", r.Integrated, err)
+				}
+				return
+			}
+			if err == nil || !strings.Contains(err.Error(), "conflict markers") || r.Integrated || r.ResolverCalls != 1 || testutil.Must(t, g, "ls-files", "-u") == "" {
+				t.Fatalf("expected unmerged index without retry: integrated=%t, calls=%d, err=%v", r.Integrated, r.ResolverCalls, err)
+			}
+		})
+	}
+}
+
 func TestSupportingFileUsesCustomMarkers(t *testing.T) {
 	g, f := fixture(t)
 	testutil.Commit(t, g, ".gitattributes", "extra conflict-marker-size=3\n", "attr")

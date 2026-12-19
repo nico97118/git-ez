@@ -87,7 +87,7 @@ func (s *session) compactProposal(j *journal.Journal, stop resolver.Stop, record
 			value := string(raw)
 			after = &value
 		}
-		patch, err := s.evidenceDiff(before, after)
+		patch, err := s.engine.Git.DiffText(s.ctx, before, after)
 		if err != nil {
 			return
 		}

@@ -32,7 +32,7 @@ func (r *proposalLoop) collect() ([]string, []fileEvidence, error) {
 	paths := make([]string, 0, len(candidates))
 	files := make([]fileEvidence, 0, len(candidates))
 	for _, f := range candidates {
-		content, err := f.Read(g, int64(s.engine.Config.MaxFileBytes))
+		content, err := f.Read(s.ctx, g, int64(s.engine.Config.MaxFileBytes))
 		if err != nil {
 			return nil, nil, err
 		}

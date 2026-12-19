@@ -422,7 +422,10 @@ selector and check that returning from the pager preserves the selected row.
 Escape returns to the selected run. Open the picker directly with
 `audit conflicts` on a compatible terminal. Check the numbered list with
 `--ui=plain`, redirected output and an incompatible terminal, including
-an explicit `--ui=rich` request.
+an explicit `--ui=rich` request. Check that the pager receives colored
+additions and removals on a capable terminal, including for a copied
+audit without Git. Verify unstyled patches with `NO_COLOR`, `TERM=dumb`,
+redirected stdout and JSON.
 
 Verify that native and assisted audits can be exported as a compressed
 `.audit` file and read from outside a Git repository. The archive report

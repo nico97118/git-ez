@@ -970,7 +970,7 @@ func TestCheckCannotRewriteProposalEvidence(t *testing.T) {
 				t.Fatal(m.Outcome, m.Validation)
 			}
 			var out bytes.Buffer
-			if err := audit.Conflicts(t.Context(), g, nil, &result.Directory, "1", "", true, &out); err != nil {
+			if err := audit.Conflicts(t.Context(), g, nil, &result.Directory, "1", "", true, &out, &out); err != nil {
 				t.Fatal(err)
 			}
 			var data struct {

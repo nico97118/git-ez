@@ -83,7 +83,7 @@ func TestConflictViewIsolatesStopsAndWithholdsDamagedData(t *testing.T) {
 	}
 	for _, machine := range []bool{false, true} {
 		var out bytes.Buffer
-		if err := Conflicts(context.Background(), git.Client{}, nil, &dir, "b", "", machine, &out); err != nil {
+		if err := Conflicts(context.Background(), git.Client{}, nil, &dir, "b", "", machine, &out, &out); err != nil {
 			t.Fatal(err)
 		}
 		for _, token := range []string{"altered patch", "unrelated", "stale", "0.95"} {
@@ -106,6 +106,32 @@ func TestConflictViewIsolatesStopsAndWithholdsDamagedData(t *testing.T) {
 		} else if !strings.Contains(out.String(), "unavailable") {
 			t.Fatal(out.String())
 		}
+	}
+}
+
+func TestConflictPatchesUseSafeReviewColors(t *testing.T) {
+	patch := "@@ -1 +1 @@\n-old\n+new\x1b[2J"
+	view := conflictView{
+		Conflicts: []fields{{"evidence": fields{"kind": "resolution"}}},
+		Detail: &detail{
+			Patch: &patch, Selected: &patch, Integration: &patch,
+			Reviews: []fields{{"attempt": 1, "patch_text": patch}},
+		},
+	}
+	var plain, colored bytes.Buffer
+	if err := view.render(&plain, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := view.render(&colored, true); err != nil {
+		t.Fatal(err)
+	}
+	const safe = "@@ -1 +1 @@\n-old\n+new\\u001b[2J\n"
+	const styled = "\x1b[1m@@ -1 +1 @@\x1b[0m\n\x1b[31m-old\x1b[0m\n\x1b[32m+new\\u001b[2J\x1b[0m\n"
+	if strings.Contains(plain.String(), "\x1b") || strings.Count(plain.String(), safe) != 4 {
+		t.Fatalf("plain patches: %q", plain.String())
+	}
+	if strings.Count(colored.String(), styled) != 4 || !strings.Contains(colored.String(), "\x1b[1mSelected proposal\x1b[0m") {
+		t.Fatalf("colored patches: %q", colored.String())
 	}
 }
 
@@ -138,7 +164,7 @@ func TestUnstagedPatchInOfflineViews(t *testing.T) {
 		}
 		for _, machine := range []bool{false, true} {
 			var out bytes.Buffer
-			if err = Conflicts(context.Background(), git.Client{}, nil, &j.Directory, "abc", "", machine, &out); err != nil {
+			if err = Conflicts(context.Background(), git.Client{}, nil, &j.Directory, "abc", "", machine, &out, &out); err != nil {
 				t.Fatal(err)
 			}
 			if strings.Contains(out.String(), "tampered") || strings.Contains(out.String(), "+first attempt") == damaged || damaged && !strings.Contains(out.String(), "proposal_evidence_unavailable") {

@@ -378,8 +378,10 @@ the cursor and selected item. The shade adapts to light and dark backgrounds.
 If the terminal does not report its background, the selection uses the default text color.
 The focus cursor and text labels also work with `NO_COLOR`.
 Proposal diffs follow Git's color settings
-(`color.diff`, `color.ui`, and `color.pager`). When colored, they use green
-additions and red removals. JSON, version output, and the path printed by
+(`color.diff`, `color.ui`, and `color.pager`). Offline audit diffs use the
+same green additions, red removals and bold hunk headers on capable terminals.
+They follow `NO_COLOR` and stay unstyled on redirection, even when Git is
+unavailable. JSON, version output, and the path printed by
 `audit export` have no styling. For colored output in a custom pager, use a
 pager that supports ANSI colors, such as `less -R`.
 

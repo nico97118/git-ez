@@ -195,8 +195,10 @@ Capable stderr terminals receive elapsed-time spinners that also show the
 cumulative token count once the provider reports usage. Pipes and dumb
 terminals receive stage lines without animation. Set NO_COLOR to a nonempty
 value to disable git-ez interface colors on capable terminals.
-Git controls diff colors. Model tokens, reasoning and tool payloads are
-not streamed.
+Git controls proposal diff colors during review. Offline audit diffs use
+the terminal colors of git-ez and respect NO_COLOR. Redirected audit
+output has no styling. Model tokens, reasoning and tool payloads are not
+streamed.
 .PP
 Review shows captured diffs, the model's rationale and self-reported confidence,
 and user check results. The audit also records the model confidence.

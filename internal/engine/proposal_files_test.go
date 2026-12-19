@@ -25,7 +25,7 @@ func TestVerifiedConflictDeletionIsExplicitInAudit(t *testing.T) {
 				t.Fatal("conflict deletion missing from commit")
 			}
 			var out bytes.Buffer
-			if err := audit.Conflicts(t.Context(), g, nil, &r.Directory, "1", "", true, &out); err != nil {
+			if err := audit.Conflicts(t.Context(), g, nil, &r.Directory, "1", "", true, &out, &out); err != nil {
 				t.Fatal(err)
 			}
 			var detail map[string]any

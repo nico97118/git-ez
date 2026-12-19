@@ -93,7 +93,7 @@ func (r *proposalLoop) run() (outcome error) {
 func (r *proposalLoop) startReview() error {
 	s := r.session
 	if s.interaction == nil {
-		s.interaction = review.NewInteraction(s.request.UI, s.engine.In, s.engine.Err)
+		s.interaction = review.NewInteraction(s.request.Operation, s.request.UI, s.engine.In, s.engine.Err)
 	}
 	r.conflicts = make(map[string]resolver.Conflict, len(r.stop.Conflicts))
 	if err := r.analyze(); err != nil {

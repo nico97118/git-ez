@@ -31,10 +31,11 @@ func AnalysisHeader(out io.Writer, progress, oid string, conflicts []resolver.Co
 	return nil
 }
 
-func (report *Reporter) Arbitration(stop error, request resolver.ArbitrationRequest) {
+func (report *Reporter) Arbitration(operation string, stop error, request resolver.ArbitrationRequest) {
 	report.Warning("%s", stop)
-	report.Diagnostic("  Ours: %s", request.OursIntent)
-	report.Diagnostic("  Theirs: %s", request.TheirsIntent)
+	ours, theirs := review.ConflictSides(operation)
+	report.Diagnostic("  %s: %s", ours, request.OursIntent)
+	report.Diagnostic("  %s: %s", theirs, request.TheirsIntent)
 	report.Diagnostic("  Dilemma: %s", request.Reason)
 	report.Diagnostic("  Decision required: %s", request.Question)
 	for _, option := range request.Options {

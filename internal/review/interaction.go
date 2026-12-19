@@ -42,7 +42,8 @@ type Interaction interface {
 }
 
 type interaction struct {
-	input promptInput
+	input     promptInput
+	operation string
 }
 
 type choice struct {
@@ -58,11 +59,11 @@ var errPromptAborted = errors.New("terminal prompt aborted")
 
 // NewInteraction selects one input implementation for the entire session.
 // Auto uses text until the rich path has completed platform qualification.
-func NewInteraction(mode options.UIMode, in io.Reader, out io.Writer) Interaction {
+func NewInteraction(operation string, mode options.UIMode, in io.Reader, out io.Writer) Interaction {
 	if RichAvailable(mode, in, out) {
-		return interaction{input: richInput{in: in}}
+		return interaction{operation: operation, input: richInput{in: in}}
 	}
-	return interaction{input: NewInput(in)}
+	return interaction{operation: operation, input: NewInput(in)}
 }
 
 // RichAvailable reports whether the requested UI can use interactive terminal forms.
@@ -79,7 +80,7 @@ func (i interaction) ReviewAnalysis(ctx context.Context, out io.Writer, analysis
 }
 
 func (i interaction) RequestArbitration(ctx context.Context, out io.Writer, request resolver.ArbitrationRequest, display func(string) string) (resolver.ArbitrationResponse, error) {
-	response, err := PromptArbitration(ctx, i.input, out, request, display)
+	response, err := PromptArbitration(ctx, i.input, out, i.operation, request, display)
 	if errors.Is(err, errPromptAborted) {
 		return resolver.ArbitrationResponse{}, nil
 	}

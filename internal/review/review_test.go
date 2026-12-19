@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
@@ -133,5 +134,20 @@ func TestUnavailableInspectionsKeepThePlainMenuOpen(t *testing.T) {
 	action, _, err := Prompt(context.Background(), NewInput(strings.NewReader("v\nc\nl\nq\n")), &out, Proposal{})
 	if err != nil || action != string(ProposalStop) || strings.Count(out.String(), "Choose one of the displayed actions.") != 3 {
 		t.Fatal(action, err, out.String())
+	}
+}
+
+func TestRebaseArbitrationLabelsAreOperationSpecific(t *testing.T) {
+	for _, op := range []string{"rebase", "merge"} {
+		var out strings.Builder
+		in := NewInput(strings.NewReader("q\n"))
+		_, err := PromptArbitration(context.Background(), in, &out, op, resolver.ArbitrationRequest{
+			OursIntent: "Keep 30s", TheirsIntent: "Use 10s", Question: "Which default?", Reason: "Only one can apply.",
+		}, SafeText)
+		if err != nil || strings.Contains(out.String(), "Ours (rebased history): Keep 30s") != (op == "rebase") ||
+			strings.Contains(out.String(), "Theirs (commit being replayed): Use 10s") != (op == "rebase") ||
+			!strings.Contains(out.String(), "Your answer guides the proposal") {
+			t.Fatal(op, err, out.String())
+		}
 	}
 }

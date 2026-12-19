@@ -8,11 +8,11 @@
       name="description"
       content="Resolve merge, rebase, cherry-pick, revert and stash pop conflicts with Git and a model you configure."
     />
-    <link rel="stylesheet" href="styles.css?v=4" />
+    <link rel="stylesheet" href="styles.css?v=6" />
     <link rel="icon" href="assets/favicon.svg" />
     <script defer src="assets/casts.js"></script>
     <script defer src="assets/terminal-player.js"></script>
-    <script defer src="app.js"></script>
+    <script defer src="app.js?v=5"></script>
   </head>
   <body>
     <header>
@@ -31,14 +31,10 @@
         >git<span>-ez</span></a
       >
       <nav>
-        <a href="#install"
-          ><span data-fr="Premiers pas" data-en="Getting started"
-            >Getting started</span
-          ></a
-        ><a href="#demos"
-          ><span data-fr="Démonstrations" data-en="Demonstrations"
-            >Demonstrations</span
-          ></a
+        <a href="#demos"
+          ><span data-fr="Démos" data-en="Demos">Demos</span></a
+        ><a href="#install"
+          ><span data-fr="Premiers pas" data-en="Getting started">Getting started</span></a
         ><a href="#trust"
           ><span data-fr="Sécurité" data-en="Security">Security</span></a
         ><a href="#qualification"
@@ -47,13 +43,9 @@
           ><span data-fr="Documentation" data-en="Documentation"
             >Documentation</span
           ></a
-        ><a
-          href="https://github.com/nico97118/git-ez"
-          target="_blank"
-          rel="noopener"
-          >GitHub</a
         >
       </nav>
+      <a class="source" href="https://github.com/nico97118/git-ez" target="_blank" rel="noopener">GitHub</a>
       <select id="lang" aria-label="Language">
         <option value="en">EN</option>
         <option value="fr">FR</option>
@@ -61,60 +53,229 @@
     </header>
     <main id="home">
       <section class="hero">
-        <h1 class="brand">git<span>-ez</span></h1>
-        <p class="lead">
-          <span
-            data-fr="Résolution des conflits Git assistée par un LLM"
-            data-en="LLM-assisted Git conflict resolution"
-            >LLM-assisted Git conflict resolution</span
-          >
-        </p>
-        <p>
-          <span
-            data-fr="Résolvez vos conflits Git depuis le terminal avec un modèle local ou distant. Pendant un merge, un rebase, un cherry-pick, un revert ou un stash pop, vous pouvez examiner la proposition, demander des ajustements et lancer vos propres tests."
-            data-en="Resolve Git conflicts from your terminal with a local or remote model. During a merge, rebase, cherry-pick, revert or stash pop, you can review a proposed resolution, ask for changes and run your own tests."
-            >Resolve Git conflicts from your terminal with a local or remote
-            model. During a merge, rebase, cherry-pick, revert or stash pop, you
-            can review a proposed resolution, ask for changes and run your own
-            tests.</span
-          >
-        </p>
-        <div class="snippet hero-command">
-          <button class="copy" type="button" aria-label="Copy command">
-            <span data-fr="Copier" data-en="Copy">Copy</span>
-          </button>
-          <pre><code>git ez rebase main</code></pre>
+        <div>
+          <h1 class="brand">git<span>-ez</span></h1>
+          <p class="lead">
+            <span
+              data-fr="Résolvez vos conflits Git depuis le terminal."
+              data-en="Resolve Git conflicts from your terminal."
+              >Resolve Git conflicts from your terminal.</span
+            >
+          </p>
+          <p>
+            <span
+              data-fr="Votre modèle d’IA propose une résolution. Vérifiez le diff et lancez vos tests avant de l’accepter."
+              data-en="Your AI model proposes a resolution. Review the diff and run your tests before accepting."
+              >Your AI model proposes a resolution. Review the diff and run
+              your tests before accepting.</span
+            >
+          </p>
         </div>
-        <div class="doclinks hero-links">
-          <a href="#install"
-            ><span data-fr="Installation" data-en="Installation"
-              >Installation</span
-            ></a
-          >
-          <a href="#demos"
-            ><span data-fr="Démonstrations" data-en="Demonstrations"
-              >Demonstrations</span
-            ></a
-          >
+        <div class="hero-actions">
+          <div class="snippet hero-command">
+            <button class="copy" type="button" aria-label="Copy command">
+              <span data-fr="Copier" data-en="Copy">Copy</span>
+            </button>
+            <pre><code>git ez rebase main</code></pre>
+          </div>
+          <div class="hero-links">
+            <a href="#demos" data-fr="Voir la démo" data-en="Watch the demo">Watch the demo</a>
+            <a href="#install" data-fr="Installer git-ez" data-en="Install git-ez">Install git-ez</a>
+          </div>
         </div>
       </section>
-      <section aria-labelledby="how">
-        <h2 id="how">
-          <span data-fr="Comment fonctionne git-ez" data-en="How git-ez works"
-            >How git-ez works</span
-          >
-        </h2>
-        <p>
-          <span
-            data-fr="Résoudre un conflit va au-delà du retrait des marqueurs de conflit. L’objectif est de préserver les changements voulus sur les deux branches. Lorsque Git rencontre un conflit textuel pris en charge, git-ez demande au modèle configuré de proposer une résolution. Git prend en charge l’intégration."
-            data-en="Resolving a conflict means more than removing conflict markers. The goal is to preserve the intended changes from both branches. When Git encounters a supported text conflict, git-ez asks your configured model to propose a resolution. Git handles the integration."
-            >Resolving a conflict means more than removing conflict markers. The
-            goal is to preserve the intended changes from both branches. When
-            Git encounters a supported text conflict, git-ez asks your
-            configured model to propose a resolution. Git handles the
-            integration.</span
-          >
-        </p>
+      <section id="demos">
+        <div class="demo-intro">
+          <div>
+            <h2 id="demos-title" data-fr="Démonstrations" data-en="Demonstrations">Demonstrations</h2>
+            <p
+              data-fr="Deux branches modifient le même calcul. Le rebase doit préserver les deux règles : déduire le stock réservé et respecter le minimum de commande."
+              data-en="Two branches change the same calculation. After the rebase, the code must subtract reserved stock and enforce the minimum order quantity."
+            >Two branches change the same calculation. After the rebase, the code must subtract reserved stock and enforce the minimum order quantity.</p>
+            <p class="context">
+              <span data-fr="Modèle simulé" data-en="Scripted model">Scripted model</span>
+              <code>demo-fixture</code>.
+            </p>
+          </div>
+          <figure class="demo-git-graph">
+            <svg
+              viewBox="0 0 640 182"
+              role="img"
+              aria-labelledby="demo-graph-title"
+            >
+              <title
+                id="demo-graph-title"
+                data-fr="Historique Git du scénario 007 : ancêtre commun et deux branches divergentes"
+                data-en="Git history of scenario 007: common ancestor and two divergent branches"
+              >
+                Git history of scenario 007: common
+                ancestor and two divergent branches
+              </title>
+              <g fill="none" stroke-width="2.5" stroke-linecap="round">
+                <path
+                  d="M66 91H112C147 91 147 45 182 45H255"
+                  stroke="var(--green)"
+                />
+                <path
+                  d="M112 91C147 91 147 137 182 137H255"
+                  stroke="var(--blue)"
+                />
+              </g>
+              <g stroke-width="2.5" fill="var(--surface)">
+                <circle cx="66" cy="91" r="6" stroke="var(--muted)" />
+                <circle cx="261" cy="45" r="6" stroke="var(--green)" />
+                <circle cx="261" cy="137" r="6" stroke="var(--blue)" />
+              </g>
+              <g font-family="var(--mono)" font-size="12" fill="var(--muted)">
+                <text
+                  x="282"
+                  y="31"
+                  font-size="15"
+                  font-weight="700"
+                  fill="var(--green)"
+                >
+                  main
+                </text>
+                <text
+                  x="282"
+                  y="123"
+                  font-size="15"
+                  font-weight="700"
+                  fill="var(--blue)"
+                >
+                  feature
+                </text>
+              </g>
+              <g
+                font-family="system-ui,sans-serif"
+                font-size="16"
+                fill="var(--text)"
+              >
+                <text
+                  x="282"
+                  y="53"
+                  data-fr="Déduire le stock réservé"
+                  data-en="Subtract reserved stock"
+                >
+                  Subtract reserved stock
+                </text>
+                <text
+                  x="282"
+                  y="145"
+                  data-fr="Imposer un minimum de commande"
+                  data-en="Enforce minimum order quantity"
+                >
+                  Enforce minimum order quantity
+                </text>
+                <text
+                  x="66"
+                  y="75"
+                  text-anchor="middle"
+                  font-size="11"
+                  fill="var(--muted)"
+                  data-fr="Ancêtre commun"
+                  data-en="Common ancestor"
+                >
+                  Common ancestor
+                </text>
+              </g>
+            </svg>
+          </figure>
+        </div>
+        <div class="demo-tabs" role="tablist" aria-labelledby="demos-title"></div>
+        <div class="story" id="demo-interactive">
+          <h3>
+            <span data-fr="Rebase interactif" data-en="Interactive rebase"
+              >Interactive rebase</span
+            >
+          </h3>
+          <pre class="demo-command"><code>git ez rebase main --ui=rich --check 'sh ./check-inventory.sh'</code></pre>
+          <div class="player" data-cast="1"></div>
+          <p class="context">
+            <span
+              data-fr="La démo fixe ez.validationAttempts à 1 pour montrer le premier échec avant toute correction automatique. L’utilisateur ouvre les logs avec l, consulte le diff et demande une révision. Il accepte la correction après la réussite du contrôle."
+              data-en="The demo sets ez.validationAttempts to 1 to show the first failure before any automatic retry. The user opens the logs with l, inspects the diff and requests a revision. Once the check passes, the user accepts the fix."
+              >The demo sets ez.validationAttempts to 1 to show the first failure
+              before any automatic retry. The user opens the logs with l, inspects
+              the diff and requests a revision. Once the check passes, the user
+              accepts the fix.</span
+            >
+          </p>
+        </div>
+        <div class="story" id="demo-automatic">
+          <h3>
+            <span data-fr="Rebase automatique" data-en="Automatic rebase"
+              >Automatic rebase</span
+            >
+          </h3>
+          <pre class="demo-command"><code>git ez rebase main --assume-yes --check 'sh ./check-inventory.sh'</code></pre>
+          <div class="player" data-cast="0"></div>
+          <p class="context">
+            <span
+              data-fr="Le premier test révèle que la proposition ignore le stock réservé. Le modèle reçoit le diagnostic et corrige uniquement inventory.c. Les huit tests passent, puis Git reprend le rebase."
+              data-en="The first test catches a proposal that ignores held stock. The model receives the diagnostic and revises only inventory.c. All eight tests pass, then Git resumes the rebase."
+              >The first test catches a proposal that ignores held stock. The model receives the diagnostic and revises only inventory.c. All eight tests pass, then Git resumes the rebase.</span
+            >
+          </p>
+        </div>
+        <div class="story" id="demo-audit">
+          <h3>
+            <span data-fr="Audit de résolution" data-en="Resolution audit"
+              >Resolution audit</span
+            >
+          </h3>
+          <pre class="demo-command"><code>git ez audit</code></pre>
+          <div class="player" data-cast="2"></div>
+          <p class="context">
+            <span
+              data-fr="Entrée affiche le bilan du rebase automatique. Un contrôle a échoué, le suivant a réussi. Le journal (i) montre le diagnostic transmis au modèle. La vue des conflits (c) permet de comparer les deux tentatives."
+              data-en="Press Enter for the automatic rebase summary. One check failed and the next passed. The journal (i) shows the diagnostic sent to the model. Open conflicts (c) to compare both attempts."
+              >Press Enter for the automatic rebase summary. One check failed and the next passed. The journal (i) shows the diagnostic sent to the model. Open conflicts (c) to compare both attempts.</span
+            >
+            <span
+              data-fr="Après une résolution assistée, git-ez conserve un rapport local et regroupe les journaux et les diffs dans evidence.audit. Vous pouvez consulter un conflit sans extraire l’archive."
+              data-en="After assisted resolution, git-ez keeps a local report and stores the logs and diffs in evidence.audit. You can inspect a conflict without extracting the archive."
+              >After assisted resolution, git-ez keeps a local report and stores the logs and diffs in evidence.audit. You can inspect a conflict without extracting the archive.</span
+            >
+          </p>
+        </div>
+        <template id="player-controls">
+          <div class="controls">
+            <button data-play>
+              <span data-fr="Lire" data-en="Play">Play</span></button
+            ><button data-reset aria-label="Restart">↺</button
+            ><input
+              data-seek
+              type="range"
+              min="0"
+              step=".001"
+              value="0"
+              aria-label="Position"
+            /><span data-clock></span
+            ><select data-speed aria-label="Playback speed">
+              <option value=".5">0.5×</option>
+              <option value="1" selected>1×</option>
+              <option value="2">2×</option>
+            </select>
+          </div>
+          <pre class="terminal" tabindex="0"></pre>
+          <div class="controls">
+            <label
+              ><input data-pause type="checkbox" checked />
+              <span data-fr="Pause aux marqueurs" data-en="Pause at markers"
+                >Pause at markers</span
+              ></label
+            ><select data-chapter aria-label="Chapter">
+              <option
+                value="-1"
+                data-fr="Aller à un chapitre…"
+                data-en="Jump to a chapter…"
+              >
+                Jump to a chapter…
+              </option></select
+            ><span data-marker></span>
+          </div>
+        </template>
       </section>
       <section id="install">
         <h2>
@@ -203,16 +364,15 @@ git ez --version</pre
           </h3>
           <p>
             <span
-              data-fr="Exécutez ces commandes dans votre dépôt. Utilisez"
-              data-en="Run these commands in your repository. Use"
-              >Run these commands in your repository. Use</span
+              data-fr="Dans votre dépôt, configurez un modèle capable d’appeler des outils. Si vous changez de fournisseur,"
+              data-en="In your repository, configure a model that supports tool calls. When switching providers,"
+              >In your repository, configure a model that supports tool calls. When switching providers,</span
             >
-            <code>--global</code>
-            <span
-              data-fr="pour définir des valeurs par défaut communes à vos dépôts. Choisissez un modèle capable d’appeler des outils."
-              data-en="to set defaults across repositories. Choose a model that supports tool calls."
-              >to set defaults across repositories. Choose a model that supports
-              tool calls.</span
+            <a
+              href="https://github.com/nico97118/git-ez/blob/main/docs/configuration.md#switching-providers"
+              data-fr="vérifiez les identifiants hérités avant le test."
+              data-en="check for inherited credentials before running the probe."
+              >check for inherited credentials before running the probe.</a
             >
           </p>
           <div class="provider-tabs" role="group" aria-label="Provider">
@@ -237,9 +397,10 @@ git ez --version</pre
 git config --local ez.provider ollama
 git config --local ez.model qwen3:8b
 git config --local ez.endpoint http://localhost:11434/api/chat
-git config --local ez.modelContextTokens 65536
+git config --local ez.apiKeyEnv LOCAL_MODEL_API_KEY
+git config --local ez.modelContextTokens 32768
 git config --local ez.modelMaxOutputTokens 8192
-git config --local ez.requestOptions '{&quot;num_ctx&quot;:65536,&quot;reasoning&quot;:true}'
+git config --local ez.requestOptions '{&quot;num_ctx&quot;:32768,&quot;reasoning&quot;:true}'
 git ez probe</pre
               >
             </div>
@@ -339,11 +500,11 @@ git ez probe</pre
         <div class="step" id="usage">
           <h3 data-fr="Utilisation" data-en="Usage">Usage</h3>
           <p
-            data-fr="Lancez une commande depuis votre dépôt. Vous pouvez examiner chaque proposition avant de l’accepter."
-            data-en="Run a command from your repository. You can review each proposed change before accepting it."
+            data-fr="Depuis votre dépôt, lancez un merge, un rebase, un cherry-pick, un revert ou un stash pop. Par défaut, vous examinez chaque proposition avant de l’accepter."
+            data-en="Run a merge, rebase, cherry-pick, revert or stash pop in your repository. By default, you review each proposal before accepting it."
           >
-            Run a command from your repository. You can review each proposed
-            change before accepting it.
+            Run a merge, rebase, cherry-pick, revert or stash pop in your repository.
+            By default, you review each proposal before accepting it.
           </p>
           <dl class="examples">
             <div>
@@ -397,280 +558,8 @@ git ez probe</pre
             </div>
           </dl>
           <a href="man/">
-            <span data-fr="Manuel complet" data-en="Full manual">Full manual</span> →
+            <span data-fr="Manuel complet" data-en="Full manual">Full manual</span>
           </a>
-        </div>
-      </section>
-      <section id="demos">
-        <h2>
-          <span data-fr="Démonstrations" data-en="Demonstrations"
-            >Demonstrations</span
-          >
-        </h2>
-        <p>
-          <span
-            data-fr="Quand deux branches modifient le même code, retirer les marqueurs de conflit est une première étape. Dans cet exemple, le résultat doit déduire le stock réservé et appliquer en même temps la quantité minimale de commande."
-            data-en="When two branches edit the same code, removing the conflict markers is only the first step. In this example, the result must subtract reserved stock and still enforce the minimum order quantity."
-            >When two branches edit the same code, removing the conflict markers
-            is only the first step. In this example, the result must subtract
-            reserved stock and still enforce the minimum order quantity.</span
-          >
-        </p>
-        <figure class="demo-git-graph">
-          <svg
-            viewBox="0 0 640 182"
-            role="img"
-            aria-labelledby="demo-graph-title"
-          >
-            <title
-              id="demo-graph-title"
-              data-fr="Historique Git de la démo automatique du scénario 007 : ancêtre commun et deux branches divergentes"
-              data-en="Git history of the automatic demo for scenario 007: common ancestor and two divergent branches"
-            >
-              Git history of the automatic demo for scenario 007: common
-              ancestor and two divergent branches
-            </title>
-            <g fill="none" stroke-width="2.5" stroke-linecap="round">
-              <path
-                d="M66 91H112C147 91 147 45 182 45H255"
-                stroke="var(--green)"
-              />
-              <path
-                d="M112 91C147 91 147 137 182 137H255"
-                stroke="var(--blue)"
-              />
-            </g>
-            <g stroke-width="2.5" fill="var(--surface)">
-              <circle cx="66" cy="91" r="6" stroke="var(--muted)" />
-              <circle cx="261" cy="45" r="6" stroke="var(--green)" />
-              <circle cx="261" cy="137" r="6" stroke="var(--blue)" />
-            </g>
-            <g font-family="var(--mono)" font-size="12" fill="var(--muted)">
-              <text
-                x="282"
-                y="31"
-                font-size="15"
-                font-weight="700"
-                fill="var(--green)"
-              >
-                main
-              </text>
-              <text
-                x="282"
-                y="123"
-                font-size="15"
-                font-weight="700"
-                fill="var(--blue)"
-              >
-                feature
-              </text>
-            </g>
-            <g
-              font-family="system-ui,sans-serif"
-              font-size="16"
-              fill="var(--text)"
-            >
-              <text
-                x="282"
-                y="53"
-                data-fr="Déduire le stock réservé"
-                data-en="Subtract reserved stock"
-              >
-                Subtract reserved stock
-              </text>
-              <text
-                x="282"
-                y="145"
-                data-fr="Imposer un minimum de commande"
-                data-en="Enforce minimum order quantity"
-              >
-                Enforce minimum order quantity
-              </text>
-              <text
-                x="66"
-                y="75"
-                text-anchor="middle"
-                font-size="11"
-                fill="var(--muted)"
-                data-fr="Ancêtre commun"
-                data-en="Common ancestor"
-              >
-                Common ancestor
-              </text>
-            </g>
-          </svg>
-        </figure>
-        <p class="context">
-          <span
-            data-fr="Les deux enregistrements de rebase utilisent le modèle simulé"
-            data-en="Both rebase recordings use the scripted model"
-            >Both rebase recordings use the scripted model</span
-          >
-          <code>demo-fixture</code>.
-        </p>
-        <div class="story">
-          <h3>
-            <span data-fr="Rebase automatique" data-en="Automatic rebase"
-              >Automatic rebase</span
-            >
-          </h3>
-          <p><code>git ez rebase main --assume-yes --check 'sh ./check-inventory.sh'</code></p>
-          <div class="player" data-cast="0">
-            <pre class="terminal" tabindex="0"></pre>
-            <div class="controls">
-              <button data-play>
-                <span data-fr="Lire" data-en="Play">Play</span></button
-              ><button data-reset aria-label="Restart">↺</button
-              ><input
-                data-seek
-                type="range"
-                min="0"
-                step=".001"
-                value="0"
-                aria-label="Position"
-              /><span data-clock></span
-              ><select data-speed aria-label="Playback speed">
-                <option value=".5">0.5×</option>
-                <option value="1" selected>1×</option>
-                <option value="2">2×</option>
-              </select>
-            </div>
-            <div class="controls">
-              <label
-                ><input data-pause type="checkbox" checked />
-                <span data-fr="Pause aux marqueurs" data-en="Pause at markers"
-                  >Pause at markers</span
-                ></label
-              ><select data-chapter aria-label="Chapter">
-                <option
-                  value="-1"
-                  data-fr="Aller à un chapitre…"
-                  data-en="Jump to a chapter…"
-                >
-                  Jump to a chapter…
-                </option></select
-              ><span data-marker></span>
-            </div>
-          </div>
-          <p class="context">
-            <span
-              data-fr="Le premier test révèle que la proposition ignore le stock réservé. Le modèle reçoit le diagnostic et corrige uniquement inventory.c. Les huit tests passent, puis Git reprend le rebase."
-              data-en="The first test catches a proposal that ignores held stock. The model receives the diagnostic and revises only inventory.c. All eight tests pass, then Git resumes the rebase."
-              >The first test catches a proposal that ignores held stock. The model receives the diagnostic and revises only inventory.c. All eight tests pass, then Git resumes the rebase.</span
-            >
-          </p>
-        </div>
-        <div class="story">
-          <h3>
-            <span data-fr="Rebase interactif" data-en="Interactive rebase"
-              >Interactive rebase</span
-            >
-          </h3>
-          <p><code>git ez rebase main --ui=rich --check 'sh ./check-inventory.sh'</code></p>
-          <div class="player" data-cast="1">
-            <pre class="terminal" tabindex="0"></pre>
-            <div class="controls">
-              <button data-play>
-                <span data-fr="Lire" data-en="Play">Play</span></button
-              ><button data-reset aria-label="Restart">↺</button
-              ><input
-                data-seek
-                type="range"
-                min="0"
-                step=".001"
-                value="0"
-                aria-label="Position"
-              /><span data-clock></span
-              ><select data-speed aria-label="Playback speed">
-                <option value=".5">0.5×</option>
-                <option value="1" selected>1×</option>
-                <option value="2">2×</option>
-              </select>
-            </div>
-            <div class="controls">
-              <label
-                ><input data-pause type="checkbox" checked />
-                <span data-fr="Pause aux marqueurs" data-en="Pause at markers"
-                  >Pause at markers</span
-                ></label
-              ><select data-chapter aria-label="Chapter">
-                <option
-                  value="-1"
-                  data-fr="Aller à un chapitre…"
-                  data-en="Jump to a chapter…"
-                >
-                  Jump to a chapter…
-                </option></select
-              ><span data-marker></span>
-            </div>
-          </div>
-          <p class="context">
-            <span
-              data-fr="La démo fixe ez.validationAttempts à 1 pour montrer le premier échec avant toute correction automatique. L’utilisateur ouvre les logs avec l, consulte le diff et demande une révision. Il accepte la correction après la réussite du contrôle."
-              data-en="The demo sets ez.validationAttempts to 1 to show the first failure before any automatic retry. The user opens the logs with l, inspects the diff and requests a revision. Once the check passes, the user accepts the fix."
-              >The demo sets ez.validationAttempts to 1 to show the first failure
-              before any automatic retry. The user opens the logs with l, inspects
-              the diff and requests a revision. Once the check passes, the user
-              accepts the fix.</span
-            >
-          </p>
-        </div>
-        <div class="story">
-          <h3>
-            <span data-fr="Audit de résolution" data-en="Resolution audit"
-              >Resolution audit</span
-            >
-          </h3>
-          <p><code>git ez audit</code></p>
-          <div class="player" data-cast="2">
-            <pre class="terminal" tabindex="0"></pre>
-            <div class="controls">
-              <button data-play>
-                <span data-fr="Lire" data-en="Play">Play</span></button
-              ><button data-reset aria-label="Restart">↺</button
-              ><input
-                data-seek
-                type="range"
-                min="0"
-                step=".001"
-                value="0"
-                aria-label="Position"
-              /><span data-clock></span
-              ><select data-speed aria-label="Playback speed">
-                <option value=".5">0.5×</option>
-                <option value="1" selected>1×</option>
-                <option value="2">2×</option>
-              </select>
-            </div>
-            <div class="controls">
-              <label
-                ><input data-pause type="checkbox" checked />
-                <span data-fr="Pause aux marqueurs" data-en="Pause at markers"
-                  >Pause at markers</span
-                ></label
-              ><select data-chapter aria-label="Chapter">
-                <option
-                  value="-1"
-                  data-fr="Aller à un chapitre…"
-                  data-en="Jump to a chapter…"
-                >
-                  Jump to a chapter…
-                </option></select
-              ><span data-marker></span>
-            </div>
-          </div>
-          <p class="context">
-            <span
-              data-fr="Entrée affiche le bilan du rebase automatique. Un contrôle a échoué, le suivant a réussi. Le journal (i) montre le diagnostic transmis au modèle. La vue des conflits (c) permet de comparer les deux tentatives."
-              data-en="Press Enter for the automatic rebase summary. One check failed and the next passed. The journal (i) shows the diagnostic sent to the model. Open conflicts (c) to compare both attempts."
-              >Press Enter for the automatic rebase summary. One check failed and the next passed. The journal (i) shows the diagnostic sent to the model. Open conflicts (c) to compare both attempts.</span
-            >
-            <span
-              data-fr="Après une résolution assistée, git-ez conserve un rapport local et regroupe les journaux et les diffs dans evidence.audit. Vous pouvez consulter un conflit sans extraire l’archive."
-              data-en="After assisted resolution, git-ez keeps a local report and stores the logs and diffs in evidence.audit. You can inspect a conflict without extracting the archive."
-              >After assisted resolution, git-ez keeps a local report and stores the logs and diffs in evidence.audit. You can inspect a conflict without extracting the archive.</span
-            >
-          </p>
         </div>
       </section>
       <section id="trust">
@@ -722,25 +611,16 @@ git ez probe</pre
             >How git-ez is tested</span
           >
         </h2>
+        <p
+          data-fr="Les tests recréent des conflits dans des dépôts temporaires pour vérifier ce que git-ez ajoute à l’index et comment Git reprend l’opération."
+          data-en="Tests recreate conflicts in temporary repositories to check what git-ez stages and how Git resumes the operation."
+        >Tests recreate conflicts in temporary repositories to check what git-ez stages and how Git resumes the operation.</p>
         <p>
+          <code>git-ez-benchmark</code>
           <span
-            data-fr="Les tests reproductibles recréent des conflits Git dans des dépôts temporaires. Ils vérifient les changements indexés par git-ez et la reprise de l’opération Git. Le guide de qualification détaille les vérifications effectuées et ce qui reste à valider avec de vrais modèles."
-            data-en="Repeatable tests recreate Git conflicts in temporary repositories and check what git-ez stages and how the Git operation resumes. The qualification guide records the checks that ran and what remains to be validated with real models."
-            >Repeatable tests recreate Git conflicts in temporary repositories
-            and check what git-ez stages and how the Git operation resumes. The
-            qualification guide records the checks that ran and what remains to
-            be validated with real models.</span
-          >
-        </p>
-        <p>
-          <span
-            data-fr="Sur 35 cas synthétiques par modèle, le benchmark vérifie deux comportements. Des tests cachés évaluent les intégrations hors réseau dans une copie du dépôt. Quand une décision humaine est nécessaire, le modèle doit la demander et laisser le conflit intact dans l’index Git."
-            data-en="The benchmark checks two behaviors across 35 synthetic cases per model. Hidden tests evaluate integrations offline in a copy of the repository. When a decision requires human input, the model must ask for it and preserve the conflict in the Git index."
-            >The benchmark checks two behaviors across 35 synthetic cases per
-            model. Hidden tests evaluate integrations offline in a copy of the
-            repository. When a decision requires human input, the model must ask
-            for it and preserve the conflict in the Git index.</span
-          >
+            data-fr="évalue les résolutions avec des tests cachés, hors réseau, dans une copie du dépôt. Si un arbitrage humain est nécessaire, le modèle doit le demander et laisser le conflit ouvert dans l’index."
+            data-en="runs hidden tests offline on a copy of the resolved repository. When a decision needs human input, the model must ask for it and leave the conflict unresolved in the index."
+          >runs hidden tests offline on a copy of the resolved repository. When a decision needs human input, the model must ask for it and leave the conflict unresolved in the index.</span>
         </p>
         <div class="doclinks">
           <a

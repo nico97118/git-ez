@@ -411,7 +411,8 @@ document.getElementById("lang").onchange = (e) => {
   language = e.target.value;
   localize();
 };
-document.querySelectorAll(".player").forEach((root) => {
+function initPlayer(root) {
+  root.append(document.getElementById("player-controls").content.cloneNode(true));
   const events = casts[+root.dataset.cast],
     duration = events.at(-1)[0],
     markers = events.filter((e) => e[1] === "m");
@@ -538,8 +539,59 @@ document.querySelectorAll(".player").forEach((root) => {
     render(pos, passed < 0 ? Infinity : events.indexOf(markers[passed]));
     setMarker(passed);
   };
-  render(0);
-});
+  // Show the opening Git history or audit table before the first play.
+  chapter.value = "0";
+  chapter.onchange();
+  return stop;
+}
+
+function initDemos() {
+  const tabs = document.querySelector(".demo-tabs");
+  const demos = Array.from(document.querySelectorAll("#demos .story"), (panel) => {
+    const heading = panel.querySelector("h3");
+    const tab = document.createElement("button");
+    tab.append(...heading.childNodes);
+    heading.remove();
+    tab.id = panel.id + "-tab";
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", panel.id);
+    panel.setAttribute("role", "tabpanel");
+    panel.setAttribute("aria-labelledby", tab.id);
+    tabs.append(tab);
+    const pause = initPlayer(panel.querySelector(".player"));
+    return { tab, panel, pause };
+  });
+
+  function select(index) {
+    demos.forEach(({ tab, panel, pause }, i) => {
+      const active = i === index;
+      if (!active && !panel.hidden) pause();
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+      panel.hidden = !active;
+    });
+  }
+
+  demos.forEach(({ tab }, i) => {
+    tab.onclick = () => select(i);
+    tab.onkeydown = (event) => {
+      const count = demos.length;
+      const next = {
+        ArrowLeft: (i + count - 1) % count,
+        ArrowRight: (i + 1) % count,
+        Home: 0,
+        End: count - 1,
+      }[event.key];
+      if (next === undefined) return;
+      event.preventDefault();
+      select(next);
+      demos[next].tab.focus();
+    };
+  });
+  select(0);
+}
+initDemos();
+
 document.querySelectorAll("[data-provider]").forEach(
   (btn) =>
     (btn.onclick = () => {

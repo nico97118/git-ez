@@ -233,9 +233,9 @@ func TestProviderProbeBothProtocols(t *testing.T) {
 			if provider == "ollama" {
 				c.Endpoint = server.URL + "/api/chat"
 			}
-			report, ok := Probe(context.Background(), c)
-			if !ok || count.Load() != 3 || !strings.Contains(string(report), `"status":"compatible"`) {
-				t.Fatal(ok, count.Load(), string(report))
+			report, problem := Probe(context.Background(), c)
+			if problem != nil || count.Load() != 3 || !strings.Contains(string(report), `"status":"compatible"`) {
+				t.Fatal(problem, count.Load(), string(report))
 			}
 		})
 	}
@@ -282,6 +282,34 @@ func TestNestedSummarizationCannotExceedActualRequestBudget(t *testing.T) {
 	}
 }
 
+func TestProbeDistinguishesProviderTimeoutFromCancellation(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "")
+	for _, headers := range []bool{false, true} {
+		t.Run(fmt.Sprintf("headers=%t", headers), func(t *testing.T) {
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				_, _ = io.Copy(io.Discard, r.Body)
+				if headers {
+					w.(http.Flusher).Flush()
+				}
+				<-r.Context().Done()
+			}))
+			defer server.Close()
+			c := config.Defaults()
+			c.Model, c.Endpoint, c.Timeout = "fixture", server.URL, 0.2
+			_, problem := Probe(t.Context(), c)
+			if problem == nil || problem.Category != "provider" || problem.Code != "timeout" {
+				t.Fatal(problem)
+			}
+			ctx, cancel := context.WithCancel(t.Context())
+			cancel()
+			_, problem = Probe(ctx, c)
+			if problem == nil || problem.Code != "canceled" {
+				t.Fatal(problem)
+			}
+		})
+	}
+}
+
 func TestProviderHTTPFailuresAreSingleAttemptAndFiltered(t *testing.T) {
 	for _, provider := range []string{"openai", "ollama"} {
 		for _, status := range []int{302, 401, 429, 500} {
@@ -292,9 +320,9 @@ func TestProviderHTTPFailuresAreSingleAttemptAndFiltered(t *testing.T) {
 				c.APIKey = &secret
 				f.secret = secret
 				f.status = status
-				report, ok := Probe(context.Background(), c)
-				if ok || len(f.requests) != 1 || strings.Contains(string(report), secret) {
-					t.Fatal(ok, len(f.requests), string(report))
+				report, problem := Probe(context.Background(), c)
+				if problem == nil || len(f.requests) != 1 || strings.Contains(string(report), secret) {
+					t.Fatal(problem, len(f.requests), string(report))
 				}
 			})
 		}

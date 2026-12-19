@@ -195,7 +195,12 @@ The explicitly changed human stdout/review contracts are described in
 `TestNativeSuccessIsTransparentForEachOperation` exercise the application boundary
 with real Git and deterministic resolvers. The scripted native adapter regression
 checks verbose metadata, redaction and absence of unrestricted payloads; the probe
-regression checks JSON stdout on success and incompatibility. Engine regressions
+regression checks JSON stdout on success and incompatibility.
+`TestProviderAdviceAcrossConflictAndProbe` checks both provider protocols
+with a local server, including rejected credentials, network failure,
+retained conflict stages and the separation of text advice from JSON.
+`TestProbeDistinguishesProviderTimeoutFromCancellation` covers timeouts
+before and after HTTP headers and cancellation by the caller. Engine regressions
 also assert multiple-stop statistics, continuation transfer, check retries and
 signal cleanup with reporting enabled. Reporter tests cover line-oriented output,
 animation cancellation/join, quiet/verbose behavior and unavailable writers.

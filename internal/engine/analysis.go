@@ -46,10 +46,13 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		}
 		analysisErr = errors.Join(analysisErr, analysis.Validate())
 		var result *resolver.Analysis
+		var advice string
 		if analysisErr == nil {
 			result = &analysis
+		} else {
+			advice = terminal.ProviderAdvice(journal.Classify(analysisErr))
 		}
-		action, guidance, inputErr := s.interaction.ReviewAnalysis(s.ctx, out, result, display)
+		action, guidance, inputErr := s.interaction.ReviewAnalysis(s.ctx, out, result, advice, display)
 		if action == review.AnalysisArbitrate {
 			inputErr = arbitrate(attempt, *result.Arbitration)
 		}

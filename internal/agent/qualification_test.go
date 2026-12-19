@@ -83,7 +83,7 @@ func TestProbeRejectsProtocolFailuresWithoutFallback(t *testing.T) {
 				if kind == "responses-endpoint" {
 					c.Endpoint = server.URL + "/v1/responses"
 				}
-				report, ok := Probe(context.Background(), c)
+				report, problem := Probe(context.Background(), c)
 				expected := 2
 				if kind == "chat" {
 					expected = 1
@@ -94,8 +94,8 @@ func TestProbeRejectsProtocolFailuresWithoutFallback(t *testing.T) {
 				if kind == "responses-endpoint" {
 					expected = 0
 				}
-				if ok || int(count.Load()) != expected || !strings.Contains(string(report), `"status":"failed"`) {
-					t.Fatal(ok, count.Load(), string(report))
+				if problem == nil || int(count.Load()) != expected || !strings.Contains(string(report), `"status":"failed"`) {
+					t.Fatal(problem, count.Load(), string(report))
 				}
 			})
 		}

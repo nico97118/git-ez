@@ -194,9 +194,9 @@ func runProbe(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 	if err != nil {
 		return 2, err
 	}
-	body, ok := agent.Probe(ctx, c)
+	body, problem := agent.Probe(ctx, c)
 	if q.Format != "json" {
-		readable, err := probeText(body, termstyle.For(streams.Out))
+		readable, err := probeText(body, termstyle.For(streams.Out), terminal.ProviderAdvice(problem))
 		if err != nil {
 			return 2, failure.Wrap(failure.Precondition, "Cannot render provider probe report", err)
 		}
@@ -205,7 +205,7 @@ func runProbe(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 	if _, err := fmt.Fprintln(streams.Out, string(body)); err != nil {
 		return 2, failure.Wrap(failure.Precondition, "Cannot write provider probe report", err)
 	}
-	if !ok {
+	if problem != nil {
 		return 1, nil
 	}
 	return 0, nil

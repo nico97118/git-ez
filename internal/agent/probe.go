@@ -17,13 +17,14 @@ import (
 
 // Probe validates only the real framework/provider native protocol. It exposes
 // one harmless echo tool and never opens a Git repository or runs commands.
-func Probe(ctx context.Context, c config.Config) (report json.RawMessage, compatible bool) {
+// A nil failure means the probe passed. Keep advice separate from the JSON report.
+func Probe(ctx context.Context, c config.Config) (json.RawMessage, *journal.Failure) {
 	checks := []any{}
 	view := map[string]any{"created_at": time.Now().UTC().Format(time.RFC3339Nano), "provider": c.Provider, "model": c.Model, "base_url": baseURL(c.Endpoint, c.Provider), "status": "failed", "note": "Only protocol compatibility is tested; no Git or filesystem tools are exposed."}
 	probeConfig := c
 	probeConfig.AgentMaxTurns = 3 // fixed reference probe protocol, independent of resolver turn limits
 	s := &session{config: probeConfig}
-	finish := func(e error) (json.RawMessage, bool) {
+	finish := func(e error) (json.RawMessage, *journal.Failure) {
 		if s.closeTransport != nil {
 			s.closeTransport()
 		}
@@ -38,9 +39,12 @@ func Probe(ctx context.Context, c config.Config) (report json.RawMessage, compat
 		view["model_calls"] = s.budget.models()
 		b, err := journal.FilterJSON(view, c.ResolvedAPIKey(nil))
 		if err != nil {
-			return json.RawMessage(`{"status":"failed","error":{"type":"capture_error"}}`), false
+			return json.RawMessage(`{"status":"failed","error":{"type":"capture_error"}}`), journal.Classify(err)
 		}
-		return b, e == nil
+		if e != nil {
+			return b, journal.Classify(providerFailure(e, s.lastStatus))
+		}
+		return b, nil
 	}
 	if e := c.Validate(); e != nil {
 		return finish(e)

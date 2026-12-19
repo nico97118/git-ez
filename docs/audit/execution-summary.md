@@ -427,7 +427,11 @@ unmerged paths.
   supplied, and totals come from Genkit's provider total or fallback. Cost and
   retryability are unavailable; neither can be inferred from these counts.
 - **Failures.** The summary exposes typed category, code and stage values where
-  attribution is possible. It does not include raw exception messages.
+  attribution is possible. For recognized provider failures, `git ez audit show`
+  derives troubleshooting advice from the recorded category and code, offline.
+  Neither raw exception messages nor the advice are part of the JSON summary.
+  If you quit after an analysis failure, the final outcome records your
+  interruption. Use `git ez audit inspect` for the preceding attempts.
 
 The compact report omits detailed prompts, repository contents and tool payloads.
 It can still identify the worktree, so review it before publishing. Use the

@@ -13,7 +13,7 @@ import (
 
 // probeText presents only recorded outcomes. Responses, tool payloads and
 // implementation error types remain available in the explicitly requested JSON.
-func probeText(raw []byte, color termstyle.Color) (string, error) {
+func probeText(raw []byte, color termstyle.Color, advice string) (string, error) {
 	var report struct {
 		Provider, Model, Status string
 		Checks                  []struct {
@@ -54,7 +54,9 @@ func probeText(raw []byte, color termstyle.Color) (string, error) {
 	} else {
 		out.WriteString("\nProvider protocol compatibility could not be confirmed.\n")
 		if report.Error != nil {
-			if report.Error.Message != "" {
+			if advice != "" {
+				fmt.Fprintln(&out, advice)
+			} else if report.Error.Message != "" {
 				fmt.Fprintf(&out, "Reason: %s\n", review.SafeText(report.Error.Message))
 			}
 			if report.Error.StatusCode != nil {

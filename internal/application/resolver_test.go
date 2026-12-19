@@ -221,3 +221,69 @@ func TestAuditConsultationDoesNotLoadModelConfiguration(t *testing.T) {
 		t.Fatal(code, out.String(), diagnostics.String())
 	}
 }
+
+func TestProviderAdviceAcrossConflictAndProbe(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+	for _, provider := range []string{"openai", "ollama"} {
+		t.Run(provider, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = w.Write([]byte(`{"error":{"message":"private response","type":"fixture"}}`))
+			}))
+			defer server.Close()
+			g := testutil.Conflicted(t)
+			t.Chdir(g.Dir)
+			testutil.Must(t, g, "config", "ez.model", "fixture")
+			testutil.Must(t, g, "config", "ez.provider", provider)
+			testutil.Must(t, g, "config", "ez.endpoint", server.URL)
+			testutil.Must(t, g, "config", "ez.apiKey", "private-key")
+			unmerged := testutil.Must(t, g, "ls-files", "-u")
+			run := func(want int, args ...string) (string, string) {
+				t.Helper()
+				var out, diag bytes.Buffer
+				streams := cli.Streams{In: strings.NewReader("q\n"), Out: &out, Err: &diag}
+				code := cli.RunCLI(t.Context(), args, "test", streams, application.Application{})
+				if code != want || strings.Contains(out.String()+diag.String(), "private-key") || strings.Contains(out.String()+diag.String(), "private response") || strings.Contains(diag.String(), server.URL) {
+					t.Fatal(args, code, out.String(), diag.String())
+				}
+				return out.String(), diag.String()
+			}
+			const advice = "Provider authentication failed. Check ez.apiKeyEnv"
+			out, diag := run(1, "resolve")
+			if out != "" || !strings.Contains(diag, "Conflict analysis failed.\n"+advice) || !strings.Contains(diag, "[r] Retry analysis") {
+				t.Fatal(out, diag)
+			}
+			out, diag = run(1, "resolve", "-y", "--quiet")
+			if out != "" || strings.Count(diag, advice) != 1 || testutil.Must(t, g, "ls-files", "-u") != unmerged {
+				t.Fatal(out, diag)
+			}
+			out, _ = run(0, "audit", "show")
+			if !strings.Contains(out, advice) {
+				t.Fatal(out)
+			}
+			out, _ = run(0, "audit", "show", "--format=json")
+			if !json.Valid([]byte(out)) || !strings.Contains(out, `"code":"authentication_failed"`) || strings.Contains(out, advice) {
+				t.Fatal(out)
+			}
+			out, diag = run(1, "probe")
+			if !strings.Contains(out, advice) || !strings.Contains(out, "HTTP status: 401") || strings.Contains(out, server.URL) || diag != "" {
+				t.Fatal(out, diag)
+			}
+			out, diag = run(1, "probe", "--format=json")
+			if !json.Valid([]byte(out)) || !strings.Contains(out, `"status_code":401`) || strings.Contains(out, advice) || diag != "" || calls.Load() != 4 {
+				t.Fatal(out, diag, calls.Load())
+			}
+			server.Close()
+			out, diag = run(1, "resolve")
+			if !strings.Contains(diag, "Cannot reach the model provider. Check ez.endpoint") || strings.Contains(diag, advice) {
+				t.Fatal(out, diag)
+			}
+		})
+	}
+}

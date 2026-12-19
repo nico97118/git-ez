@@ -104,13 +104,14 @@ for (const events of casts) {
   }
 }
 // Check what the player actually shows when it pauses, before later frames clear the menu.
-const interactive = casts[1];
-function renderedFrame(label) {
-  const index = interactive.findIndex(([, kind, text]) => kind === "m" && text === label);
+function renderedFrame(label, events = casts[1]) {
+  const index = events.findIndex(([, kind, text]) => kind === "m" && text === label);
   assert.notEqual(index, -1, label);
-  return renderCast(interactive, interactive[index][0], index, {});
+  return renderCast(events, events[index][0], index, {});
 }
 const frame = (label) => renderedFrame(label).replace(/<[^>]+>/g, "");
+const direct = renderedFrame("Accès direct aux conflits", casts[2]).replace(/<[^>]+>/g, "");
+assert.match(direct, /git ez audit conflicts\s+┃ Select a conflict/);
 const analysis = frame("Analyse du conflit");
 assert.match(analysis, /git ez rebase main --check/);
 assert.match(analysis, /❯ Generate proposal/);

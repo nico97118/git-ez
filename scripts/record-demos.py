@@ -52,6 +52,7 @@ CHAPTERS = {
     "Conflits de l’exécution": "Conflicts in this run",
     "Résultats des deux contrôles": "Both check results",
     "Diff de résolution": "Resolution diff",
+    "Accès direct aux conflits": "Open conflicts directly",
     "Chronologie du conflit": "Conflict timeline",
     "Retour au sélecteur d’audits": "Return to the audit selector",
 }
@@ -410,10 +411,13 @@ def record_audit(rec):
         (b"Press q to return", "Résultats des deux contrôles", b"q\r"),
         (b"Select a conflict", None, b"d"),
         (b"Press q to return", "Diff de résolution", b"q\r"),
-        (b"Select a conflict", None, b"t"),
-        (b"Press q to return", "Chronologie du conflit", b"q\r"),
         (b"Select a conflict", None, b"\x1b"),
         (b"Select an audit", "Retour au sélecteur d’audits", b"q"),
+    ))
+    rec.run(["git", "ez", "audit", "conflicts"], steps=(
+        (b"Select a conflict", "Accès direct aux conflits", b"t"),
+        (b"Press q to return", "Chronologie du conflit", b"q\r"),
+        (b"Select a conflict", None, b"q"),
     ))
 
     output = "".join(text for _, kind, text in rec.events if kind == "o")

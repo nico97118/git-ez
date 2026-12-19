@@ -246,7 +246,7 @@ Press Enter for the execution summary or i for the detailed assistance journal
 when available. Press c to select a conflict, then Enter for details, d for
 the diff or t for the timeline.
 Escape returns to the audit list. Press q to exit.
-.B git ez audit conflicts --ui=rich
+.B git ez audit conflicts
 opens this conflict picker directly on a compatible terminal.
 .PP
 .B git ez audit list
@@ -267,8 +267,10 @@ Reports are stored in that worktree\(aqs Git directory.
 .B git ez audit ID show --format=json
 writes the selected execution report to stdout without a pager.
 .PP
-.B git ez audit conflicts
-lists assisted paths by conflict number and stop.
+.B git ez audit conflicts --ui=plain
+lists assisted paths by conflict number and stop. The same list appears
+when a stream is redirected or the terminal cannot display the picker,
+even with --ui=rich.
 .B git ez audit conflicts NUMBER-OR-ID
 shows the selected patch, attempts, model assessments, actions and Git outcome.
 The default is --view summary. Use --view diff or --view timeline to focus

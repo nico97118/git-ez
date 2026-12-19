@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="17464a88f1f7b5ce56d27ccca7dcc4a40d7db848f868fdd0e61b0d48cd2f47e4" />
+    <meta name="source-sha256" content="88f87e2bb81e5cfc1da3257c96e7d2b6f4eaa9bdfbd607c338185514676b0850" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -294,8 +294,8 @@
     on a compatible terminal. Press Enter for the execution summary or i for the
     detailed assistance journal when available. Press c to select a conflict,
     then Enter for details, d for the diff or t for the timeline. Escape returns
-    to the audit list. Press q to exit. <b>git ez audit conflicts --ui=rich</b>
-    opens this conflict picker directly on a compatible terminal.</p>
+    to the audit list. Press q to exit. <b>git ez audit conflicts</b> opens this
+    conflict picker directly on a compatible terminal.</p>
 <p class="Pp"><b>git ez audit list</b> prints saved executions with conflict
     counts. Use --format=json for the versioned runs array with full IDs and
     journal availability. The list is ordered by start time. The default
@@ -308,11 +308,12 @@
     <b>--ui=plain</b> or when streams are redirected. Reports are stored in that
     worktree's Git directory. <b>git ez audit ID show --format=json</b> writes
     the selected execution report to stdout without a pager.</p>
-<p class="Pp"><b>git ez audit conflicts</b> lists assisted paths by conflict
-    number and stop. <b>git ez audit conflicts NUMBER-OR-ID</b> shows the
-    selected patch, attempts, model assessments, actions and Git outcome. The
-    default is --view summary. Use --view diff or --view timeline to focus on
-    one aspect.</p>
+<p class="Pp"><b>git ez audit conflicts --ui=plain</b> lists assisted paths by
+    conflict number and stop. The same list appears when a stream is redirected
+    or the terminal cannot display the picker, even with --ui=rich. <b>git ez
+    audit conflicts NUMBER-OR-ID</b> shows the selected patch, attempts, model
+    assessments, actions and Git outcome. The default is --view summary. Use
+    --view diff or --view timeline to focus on one aspect.</p>
 <p class="Pp">For show, inspect, conflicts and export, place the full execution
     ID or a unique prefix of at least eight lowercase hexadecimal characters
     before the command, or use --latest. List accepts no execution selector.</p>

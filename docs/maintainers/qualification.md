@@ -419,7 +419,10 @@ prefixes. Compare text and JSON by conflict number and full conflict ID.
 Check empty native-only lists, counts across repeated paths, and no pager
 or selector on JSON output. On a terminal, open a conflict from the run
 selector and check that returning from the pager preserves the selected row.
-Escape returns to the selected run.
+Escape returns to the selected run. Open the picker directly with
+`audit conflicts` on a compatible terminal. Check the numbered list with
+`--ui=plain`, redirected output and an incompatible terminal, including
+an explicit `--ui=rich` request.
 
 Verify that native and assisted audits can be exported as a compressed
 `.audit` file and read from outside a Git repository. The archive report

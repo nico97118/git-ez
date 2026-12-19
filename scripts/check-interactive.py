@@ -802,11 +802,21 @@ with open(os.ttyname(sys.stderr.fileno())) as terminal:
  ])
  assert result.returncode == 0 and result.stderr.count(details_marker.decode()) == 2, result.stderr
  results.append({'action':'audit-conflicts-back','exit_code':0,'result':'passed'})
- result = rich_run([str(binary), 'audit', assisted_id[:8], 'conflicts', '--ui=rich'], directory, with_pager, [
+ conflicts = [str(binary), 'audit', assisted_id[:8], 'conflicts']
+ result = rich_run(conflicts, directory, with_pager, [
      (b'Select a conflict', b'\r'), (details_marker, b'q\r'), (b'Select a conflict', b'q'),
  ])
  assert result.returncode == 0 and result.stderr.count(details_marker.decode()) == 1, result.stderr
  results.append({'action':'audit-conflicts-direct','exit_code':0,'result':'passed'})
+ direct = dict(with_pager, GIT_PAGER='cat')
+ for args, settings in [(['--ui=plain'], direct), (['--ui=rich'], dict(direct, TERM='dumb'))]:
+    result = rich_run(conflicts + args, directory, settings, [])
+    assert result.returncode == 0 and '#1  file.txt' in result.stderr and 'Select a conflict' not in result.stderr, result.stderr
+ listing = subprocess.check_output(conflicts + ['--ui=rich'], cwd=directory, env=with_pager, text=True)
+ assert '#1  file.txt' in listing and '\x1b' not in listing, listing
+ result = rich_run(conflicts + ['--format=json'], directory, with_pager, [])
+ assert result.returncode == 0 and json.loads(result.stderr)['run_id'] == assisted_id, result.stderr
+ results.append({'action':'audit-conflicts-noninteractive','exit_code':0,'result':'passed'})
  result = rich_run([str(binary), 'audit', 'list'], directory, dict(with_pager, GIT_PAGER='cat'), [])
  assert result.returncode == 0 and assisted_id in result.stderr and 'Select an audit' not in result.stderr, result.stderr
  results.append({'action': 'audit-list', 'exit_code': 0, 'result': 'passed'})

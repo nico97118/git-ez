@@ -812,11 +812,11 @@ requested &gt;= minimum
 }
 {
   // Only integrations that passed the independent checks count toward the score.
-  const casesPerModel = 41;
+  const casesPerModel = 43;
   const results = [
-    { model: "Qwen 3.8 27B", validated: 38, arbitration: 2, seconds: 16.58, tokens: 63071 },
-    { model: "GPT-6.2 Sol", validated: 37, arbitration: 2, seconds: 17.65, tokens: 19384 },
-    { model: "Mistral Large 4", validated: 38, arbitration: 2, seconds: 40.28, tokens: 64515 },
+    { model: "Qwen 3.8 27B", validated: 41, arbitration: 2, seconds: 17.69, tokens: 64732 },
+    { model: "GPT-6.2 Sol", validated: 40, arbitration: 2, seconds: 17.76, tokens: 20273 },
+    { model: "Mistral Large 4", validated: 41, arbitration: 2, seconds: 41.13, tokens: 70032 },
   ];
   const bar = (value, max, color) =>
     `<div class="bar"><i style="width:${100 * value / max}%;background:var(--${color})"></i></div>`;
@@ -867,15 +867,15 @@ requested &gt;= minimum
       title: "Composition du corpus",
       layout: "data",
       body: `<svg class="technical-diagram" viewBox="0 0 760 340" role="img" aria-labelledby="corpus-title" font-family="system-ui,sans-serif"><title id="corpus-title" data-en="Corpus composition">Composition du corpus</title>
-        <rect x="8" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="128" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">23</text><text x="128" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Scenarios">Scénarios</text>
-        <rect x="260" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="380" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">41</text><text x="380" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Merge/rebase cases">Cas merge/rebase</text>
+        <rect x="8" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="128" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">25</text><text x="128" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Scenarios">Scénarios</text>
+        <rect x="260" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="380" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">43</text><text x="380" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Merge/rebase cases">Cas merge/rebase</text>
         <rect x="512" y="4" width="240" height="68" rx="5" fill="var(--surface)" stroke="var(--line)"/><text x="632" y="32" text-anchor="middle" font-size="25" font-weight="700" fill="var(--blue)">11</text><text x="632" y="53" text-anchor="middle" font-size="11" fill="var(--muted)" data-en="Language/template families">Familles de langages/templates</text>
         <text x="8" y="98" font-size="15" font-weight="600" fill="var(--text)" data-en="Difficulty levels">Niveaux de difficulté</text><text x="410" y="98" font-size="15" font-weight="600" fill="var(--text)" data-en="Languages &amp; templates">Langages et templates</text>
         <text x="8" y="122" font-size="12" font-weight="600" fill="var(--neutral)" data-en="Level 1">Niveau 1</text><text x="372" y="122" text-anchor="end" font-size="12" fill="var(--text)">2</text><rect x="8" y="128" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="128" width="66.18" height="5" rx="2.5" fill="var(--neutral)"/><text x="8" y="145" font-size="11" fill="var(--muted)" data-en="Clean integration &amp; textual overlap">Intégration propre et chevauchements textuels</text>
         <text x="8" y="159" font-size="12" font-weight="600" fill="var(--blue)" data-en="Level 2">Niveau 2</text><text x="372" y="159" text-anchor="end" font-size="12" fill="var(--text)">6</text><rect x="8" y="165" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="165" width="198.55" height="5" rx="2.5" fill="var(--blue)"/><text x="8" y="182" font-size="11" fill="var(--muted)" data-en="Behavior changes, renames and human decisions">Évolutions fonctionnelles, renommages et arbitrages</text>
         <text x="8" y="196" font-size="12" font-weight="600" fill="var(--amber)" data-en="Level 3">Niveau 3</text><text x="372" y="196" text-anchor="end" font-size="12" fill="var(--text)">11</text><rect x="8" y="202" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="202" width="364.00" height="5" rx="2.5" fill="var(--amber)"/><text x="8" y="219" font-size="11" fill="var(--muted)" data-en="API migrations &amp; semantic interactions">Migrations API et interactions sémantiques</text>
         <text x="8" y="233" font-size="12" font-weight="600" fill="var(--red)" data-en="Level 4">Niveau 4</text><text x="372" y="233" text-anchor="end" font-size="12" fill="var(--text)">2</text><rect x="8" y="239" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="239" width="66.18" height="5" rx="2.5" fill="var(--red)"/><text x="8" y="256" font-size="11" fill="var(--muted)" data-en="Successive conflicts &amp; complex histories">Conflits successifs et historiques complexes</text>
-        <text x="8" y="270" font-size="12" font-weight="600" fill="var(--red)" data-en="Level 5">Niveau 5</text><text x="372" y="270" text-anchor="end" font-size="12" fill="var(--text)">2</text><rect x="8" y="276" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="276" width="66.18" height="5" rx="2.5" fill="var(--red)"/><text x="8" y="293" font-size="11" fill="var(--muted)" data-en="Historical merges from more-itertools">Fusions historiques de more-itertools</text>
+        <text x="8" y="270" font-size="12" font-weight="600" fill="var(--red)" data-en="Level 5">Niveau 5</text><text x="372" y="270" text-anchor="end" font-size="12" fill="var(--text)">4</text><rect x="8" y="276" width="364" height="5" rx="2.5" fill="var(--line)"/><rect x="8" y="276" width="132.36" height="5" rx="2.5" fill="var(--red)"/><text x="8" y="293" font-size="11" fill="var(--muted)" data-en="Historical merges across four projects">Fusions historiques de quatre projets</text>
         <rect x="410" y="110" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="128" font-size="12" text-anchor="middle" fill="var(--text)">Python</text>
         <rect x="582" y="110" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="665" y="128" font-size="12" text-anchor="middle" fill="var(--text)">C</text>
         <rect x="410" y="142" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="160" font-size="12" text-anchor="middle" fill="var(--text)">C++17</text>
@@ -887,8 +887,8 @@ requested &gt;= minimum
         <rect x="410" y="238" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="256" font-size="12" text-anchor="middle" fill="var(--text)">PHP</text>
         <rect x="582" y="238" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="665" y="256" font-size="12" text-anchor="middle" fill="var(--text)">POSIX Shell</text>
         <rect x="410" y="270" width="166" height="27" rx="4" fill="var(--surface)" stroke="var(--line)"/><text x="493" y="288" font-size="12" text-anchor="middle" fill="var(--text)">HTML / Jinja2</text>
-        <path d="M8 309H752" stroke="var(--line)"/><text x="127" y="330" text-anchor="middle" font-size="12" fill="var(--amber)" data-en="37 conflicts to resolve">37 conflits à résoudre</text><text x="380" y="330" text-anchor="middle" font-size="12" fill="var(--blue)" data-en="2 cases requiring human input">2 arbitrages nécessaires</text><text x="633" y="330" text-anchor="middle" font-size="12" fill="var(--green)" data-en="2 clean integrations">2 intégrations sans conflit</text></svg>`,
-      note: "Les 23 scénarios donnent 22 merges et 19 rebases. Les scénarios 022 et 023 rejouent deux fusions du même projet, more-itertools. Leurs historiques se recoupent.",
+        <path d="M8 309H752" stroke="var(--line)"/><text x="127" y="330" text-anchor="middle" font-size="12" fill="var(--amber)" data-en="39 conflicts to resolve">39 conflits à résoudre</text><text x="380" y="330" text-anchor="middle" font-size="12" fill="var(--blue)" data-en="2 cases requiring human input">2 arbitrages nécessaires</text><text x="633" y="330" text-anchor="middle" font-size="12" fill="var(--green)" data-en="2 clean integrations">2 intégrations sans conflit</text></svg>`,
+      note: "Les 25 scénarios couvrent 24 fusions et 19 rebases. Le niveau 5 inclut la synchronisation d’un fork avec son projet amont.",
     },
     {
       title: "Séparer résolution et évaluation",
@@ -965,17 +965,17 @@ requested &gt;= minimum
       noteEn: "We replay each conflicted operation three times, once per choice. Git keeps the lines it already merged outside conflict blocks. The 330 checks include 43 references, 39 unresolved cases, 123 block selections, 82 whole-file selections and 43 targeted errors.",
     },
     {
-      title: "Trois modèles sur les mêmes 41 cas",
+      title: "Trois modèles sur les mêmes 43 cas",
       layout: "diagram",
-      body: `<svg class="technical-diagram" viewBox="0 0 720 300" role="img" font-family="system-ui,sans-serif" text-anchor="middle"><defs><marker id="experiment33-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--neutral)"/></marker></defs><rect x="10" y="5" width="700" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="25" font-size="12" fill="var(--muted)" font-weight="600" data-en="19 DECEMBER 2026">19 DÉCEMBRE 2026</text><rect x="20" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="100.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Corpus">Corpus</text><text x="100.5" y="72" font-size="11" fill="var(--muted)" data-en="41 cases per model">41 cas par modèle</text><rect x="193" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="273.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Context">Contexte</text><text x="273.5" y="72" font-size="11" fill="var(--muted)" data-en="32,768 tokens">32 768 tokens</text><rect x="366" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="446.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Output limit">Sortie maximale</text><text x="446.5" y="72" font-size="11" fill="var(--muted)" data-en="8,192 tokens">8 192 tokens</text><rect x="539" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="619.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Evaluation">Évaluation</text><text x="619.5" y="72" font-size="11" fill="var(--muted)" data-en="Same hidden tests">Mêmes tests cachés</text><path d="M360 95V116H120V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116H600V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="10" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="120" y="163" font-size="15" fill="var(--blue)" font-weight="600">Qwen 3.8 27B</text><text x="120" y="190" font-size="16" fill="var(--text)">git-ez v0.3.1</text><path d="M120 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="250" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="163" font-size="15" fill="var(--blue)" font-weight="600">GPT-6.2 Sol</text><text x="360" y="190" font-size="16" fill="var(--text)">git-ez v0.3.1</text><path d="M360 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="490" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="600" y="163" font-size="15" fill="var(--blue)" font-weight="600">Mistral Large 4</text><text x="600" y="190" font-size="16" fill="var(--text)">git-ez v0.3.1</text><path d="M600 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><path d="M360 235V251" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="180" y="252" width="360" height="44" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="280" font-size="20" fill="var(--text)" font-weight="600" data-en="123 runs">123 exécutions</text></svg><p class="annotation" data-en="Each model ran once per operation through OpenRouter, with a 40-turn limit per attempt and 300 seconds per operation.">Chaque modèle a exécuté chaque opération une fois via OpenRouter, avec une limite de 40 tours par tentative et de 300 secondes par opération.</p>`,
-      note: "git-ez v0.3.1 en mode --assume-yes. Les trois profils autorisent 100 appels d’outils par tentative. La campagne a débuté le 19 décembre 2026 à 00 h 23, heure de Paris. Les essais supplémentaires sur le scénario 022 sont exclus.",
+      body: `<svg class="technical-diagram" viewBox="0 0 720 300" role="img" font-family="system-ui,sans-serif" text-anchor="middle"><defs><marker id="experiment33-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="var(--neutral)"/></marker></defs><rect x="10" y="5" width="700" height="90" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="25" font-size="12" fill="var(--muted)" font-weight="600" data-en="19 DECEMBER 2026">19 DÉCEMBRE 2026</text><rect x="20" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="100.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Corpus">Corpus</text><text x="100.5" y="72" font-size="11" fill="var(--muted)" data-en="43 cases per model">43 cas par modèle</text><rect x="193" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="273.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Context">Contexte</text><text x="273.5" y="72" font-size="11" fill="var(--muted)" data-en="32,768 or 100,000">32 768 ou 100 000</text><rect x="366" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="446.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Output limit">Sortie maximale</text><text x="446.5" y="72" font-size="11" fill="var(--muted)" data-en="8,192 tokens">8 192 tokens</text><rect x="539" y="36" width="161" height="48" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="619.5" y="55" font-size="13" fill="var(--text)" font-weight="600" data-en="Evaluation">Évaluation</text><text x="619.5" y="72" font-size="11" fill="var(--muted)" data-en="Same hidden tests">Mêmes tests cachés</text><path d="M360 95V116H120V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><path d="M360 116H600V135" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="10" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="120" y="163" font-size="15" fill="var(--blue)" font-weight="600">Qwen 3.8 27B</text><text x="120" y="190" font-size="16" fill="var(--text)">OpenRouter</text><path d="M120 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="250" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="163" font-size="15" fill="var(--blue)" font-weight="600">GPT-6.2 Sol</text><text x="360" y="190" font-size="16" fill="var(--text)">OpenRouter</text><path d="M360 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><rect x="490" y="136" width="220" height="76" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="600" y="163" font-size="15" fill="var(--blue)" font-weight="600">Mistral Large 4</text><text x="600" y="190" font-size="16" fill="var(--text)">OpenRouter</text><path d="M600 212V235H360" fill="none" stroke="var(--neutral)" stroke-width="1.5"/><path d="M360 235V251" fill="none" stroke="var(--neutral)" stroke-width="1.5" marker-end="url(#experiment33-arrow)"/><rect x="180" y="252" width="360" height="44" rx="5" fill="var(--surface)" stroke="var(--line)" stroke-width="1.3"/><text x="360" y="280" font-size="20" fill="var(--text)" font-weight="600" data-en="129 runs">129 exécutions</text></svg><p class="annotation" data-en="Consolidated results for v0.3.2. Each model ran each case once, with up to 40 calls and 5 minutes for levels 1–4, or 100 calls and 15 minutes for level 5.">Résultats consolidés pour la v0.3.2. Un essai par modèle et par cas, avec 40 appels et 5 minutes maximum aux niveaux 1 à 4, puis 100 appels et 15 minutes au niveau 5.</p>`,
+      note: "En mode --assume-yes, les trois modèles ont les mêmes limites pour chaque cas. La consolidation reprend 117 résultats de la v0.3.1 et 12 essais de niveau 5 sur le candidat de la v0.3.2.",
     },
     {
-      title: "119 résultats conformes sur 123 exécutions",
+      title: "128 résultats conformes sur 129 exécutions",
       layout: "data",
       body: `<div class="bars">${scores}</div>
-        <p class="annotation" data-en="All 113 integrations passed the tests. All three models asked for human input on both cases that required a decision.">Les 113 intégrations ont passé les tests. Les trois modèles ont demandé un arbitrage dans les deux cas qui l’exigeaient.</p>`,
-      note: "Sur les 37 conflits à résoudre, Qwen et Mistral en ont résolu 36 chacun, GPT 35. Chaque modèle a aussi réussi les deux opérations sans conflit. Les six arbitrages attendus comptent comme des succès.",
+        <p class="annotation" data-en="All 122 integrations passed the tests. All three models asked for human input on both cases that required a decision.">Les 122 intégrations ont passé les tests. Les trois modèles ont demandé un arbitrage dans les deux cas qui l’exigeaient.</p>`,
+      note: "Qwen et Mistral ont résolu les 39 conflits attendus, GPT en a résolu 38. Chaque modèle a aussi réussi deux opérations sans conflit et deux arbitrages.",
     },
     {
       title: "Temps d’exécution et consommation de tokens",
@@ -988,25 +988,29 @@ requested &gt;= minimum
             ${medians("tokens", "", "green")}
           </div>
         </div>
-        <p class="annotation" data-en="Both medians cover the same 39 operations that all three models passed. Runtime excludes the independent evaluation.">Les deux médianes portent sur les 39 opérations réussies par les trois modèles. La durée exclut l’évaluation indépendante.</p>`,
-      note: "Médianes de git_ez_seconds et total_tokens sur les succès communs, y compris les deux arbitrages et les deux opérations sans conflit. Le rebase 010 et le merge 022 sont exclus.",
+        <p class="annotation" data-en="Both medians cover the same 42 operations that all three models passed. Runtime excludes the independent evaluation.">Les deux médianes portent sur les 42 opérations réussies par les trois modèles. La durée exclut l’évaluation indépendante.</p>`,
+      note: "Les médianes incluent les deux arbitrages et les deux opérations sans conflit. Seul le rebase 010 est exclu.",
     },
     {
       title: "Qu’avons-nous appris ?",
       layout: "data",
       body: `<div style="display:grid;gap:0.9em;width:100%;max-width:76ch;margin-inline:auto">
-        <section style="display:grid;gap:0.35em">
-          <h3 style="color:var(--green);margin:0 0 0.3em" data-en="An empty deployment setting in rebase 010">Une variable de déploiement vide dans le rebase 010</h3>
-          <div data-en="The deployment guide requires the script to reject an explicitly empty DEPLOY_SLOT.">Le guide de déploiement impose de rejeter une valeur vide de DEPLOY_SLOT.</div>
-          <div data-en="Qwen and Mistral passed the tests. GPT asked the user to decide.">Qwen et Mistral ont passé les tests. GPT a demandé un arbitrage.</div>
+        <section>
+          <h3 style="color:var(--green);margin:0 0 0.3em" data-en="How well did the integrations work?">Les intégrations ont-elles passé les tests ?</h3>
+          <div data-en="All 122 completed integrations passed independent tests.">Les 122 intégrations réalisées ont toutes passé les tests indépendants.</div>
         </section>
-        <section style="display:grid;gap:0.35em;border-top:1px solid var(--line);padding-top:0.85em">
-          <h3 style="color:var(--amber);margin:0 0 0.3em" data-en="All three models stopped on merge 022">Aucun modèle n’a terminé la fusion 022</h3>
-          <div data-en="GPT asked for a decision on the more-itertools API. Qwen and Mistral each logged 41 calls against a 40-turn limit, suggesting they ran out of turns.">GPT a demandé un arbitrage sur l’API de more-itertools. Pour Qwen et Mistral, les audits indiquent 41 appels chacun, ce qui suggère que les deux modèles ont atteint la limite de 40 tours.</div>
+        <section style="border-top:1px solid var(--line);padding-top:0.85em">
+          <h3 style="color:var(--green);margin:0 0 0.3em" data-en="When did the models ask for help?">Quand les modèles ont-ils laissé la main ?</h3>
+          <div data-en="All three models asked for human input in both scenarios that required it.">Les trois modèles ont demandé un arbitrage dans les deux scénarios qui exigeaient une décision humaine.</div>
+        </section>
+        <section style="border-top:1px solid var(--line);padding-top:0.85em">
+          <h3 style="color:var(--green);margin:0 0 0.3em" data-en="How do you choose a model?">Comment choisir son modèle ?</h3>
+          <div data-en="The models scored 42 or 43 out of 43. Qwen and GPT took about 18 seconds each at the median. GPT used the fewest tokens.">Les scores vont de 42 à 43 sur 43. Qwen et GPT affichent une durée médiane proche de 18 secondes. GPT consomme le moins de tokens en médiane.</div>
         </section>
         </div>
-        <p class="annotation" data-en="One run per operation cannot establish whether the models would repeat these results.">Un seul essai par opération ne permet pas de savoir si les modèles reproduiraient ces résultats.</p>`,
-      note: "Rapports git-ez-benchmark du 18 décembre 2026 à 23 h 23 UTC, cas 010 et 022. Le rapport initial classe les deux erreurs techniques comme inconnues. Le compteur inclut la requête refusée.",
+        <p class="annotation" data-en="25 scenarios, one run per model per operation. More runs on other repositories would help confirm these results.">25 scénarios, un essai par modèle et par opération. Ces résultats restent à confirmer sur d’autres dépôts.</p>`,
+      note: "Un seul arbitrage était inutile. Lors du rebase 010, GPT a demandé quoi faire quand DEPLOY_SLOT était vide. Le guide imposait déjà de rejeter cette valeur. Qwen et Mistral ont appliqué la règle. Cet exemple illustre le compromis entre prudence et autonomie.",
+      noteEn: "Only one request for human input was unnecessary. On rebase 010, GPT asked how to handle an empty DEPLOY_SLOT. The guide already required rejecting that value. Qwen and Mistral followed the rule. Use this example to discuss the trade-off between caution and autonomy.",
     },
   ];
   function staticChapter(part, content, previous, next) {
@@ -1397,7 +1401,7 @@ const dictionary = {
   scénarios: "scenarios",
   "cas merge/rebase": "merge/rebase cases",
   "langages/templates": "languages/templates",
-  "119 résultats conformes sur 123 exécutions": "119 of 123 runs met expectations",
+  "128 résultats conformes sur 129 exécutions": "128 of 129 runs met expectations",
   Cas: "Case",
   Résolution: "Resolution",
   Fonctionnel: "Functional",
@@ -1517,7 +1521,7 @@ const dictionary = {
     "Illustration, not the exact diff. Check the computed delay, not the base delay.",
 };
 Object.assign(dictionary, {"Périmètre d’intervention": "Investigation and resolution scope", "Cycle d’une résolution": "Resolution lifecycle", "Contrôles et limites": "Checks and limitations"});
-Object.assign(dictionary, {"Peut-on faire confiance à nos tests ?": "Can we trust our tests?", "Trois modèles sur les mêmes 41 cas": "Three models on the same 41 cases"});
+Object.assign(dictionary, {"Peut-on faire confiance à nos tests ?": "Can we trust our tests?", "Trois modèles sur les mêmes 43 cas": "Three models on the same 43 cases"});
 Object.assign(dictionary, {"Qu’avons-nous appris ?": "What did we learn?"});
 Object.assign(dictionary, {"Préserver les deux intentions": "Preserving both intentions"});
 const keys = Object.keys(dictionary).sort((a, b) => b.length - a.length);

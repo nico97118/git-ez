@@ -327,7 +327,8 @@ class Recording:
                         while read(0.04):
                             pass
                         self.mark(chapter_name)
-                        time.sleep(0.6)
+                        # Leave time to read the diagnostic even with marker pauses disabled.
+                        time.sleep(4 if chapter_name == "Journaux du check" else 0.6)
                         offset = len(output)
                         os.write(master, keys)
                     while child.poll() is None:
@@ -363,7 +364,8 @@ def record_rebase(rec, interactive):
                 (b"Tab actions", None, b"\x1b[Bv"),
                 (b"Press q to return", "Diff de inventory.c", b"q\r"),
                 (b"Tab actions", "Retour au même fichier", b"r"),
-                (b"Revision feedback:", "Demande de révision", b"Subtract held stock from available inventory.\r"),
+                (b"Revision feedback:", None, b"\x1b[200~Subtract held stock from available inventory.\x1b[201~"),
+                (b"Subtract held stock from available inventory.", "Demande de révision", b"\r"),
                 (b"Tab actions", "Proposition révisée et check réussi", b"\x1b[Bv"),
                 (b"Press q to return", "Diff corrigé", b"q\r"),
                 (b"Tab actions", "Acceptation de la proposition", b"a"),

@@ -360,6 +360,16 @@ pre {
   width: min(100%, 22rem);
   min-width: 0;
 }
+.scenario-label:empty:has(+ [data-layout="demo"]) {
+  display: none;
+}
+[data-slide][data-layout="demo"] {
+  gap: 0.5em;
+  padding-block: 0.25em;
+}
+[data-layout="demo"] .slide-body {
+  gap: 0.45em;
+}
 .term {
   border: 1px solid var(--line);
   border-radius: 0.3rem;
@@ -376,8 +386,15 @@ pre {
 .term .controls + .controls {
   border-top: 1px solid var(--line);
 }
+.term .controls {
+  padding-block: 0.2rem;
+}
 #terminal {
   height: clamp(13rem, 45vh, 29rem);
+  /* Keep the check result and review actions visible at the same marker. */
+  padding-block: 0.4em;
+  font-size: clamp(0.8rem, 1.9dvh, 1.1rem);
+  line-height: 1.2;
   margin: 0;
   white-space: pre;
   border: 0;

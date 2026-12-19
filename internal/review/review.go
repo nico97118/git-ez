@@ -116,14 +116,37 @@ type Proposal struct {
 }
 
 func (p Proposal) acceptLabel() string {
-	label := "Accept proposal"
+	verb := "Accept"
 	if p.StageOnly {
-		label = "Accept and stage"
+		verb = "Stage"
+	}
+	var label string
+	switch len(p.Files) {
+	case 1:
+		label = verb + " 1 file"
+	case 2:
+		label = verb + " both files"
+	default:
+		label = fmt.Sprintf("%s all %d files", verb, len(p.Files))
 	}
 	if p.Check.Failed() {
 		label += " despite failed check"
 	}
 	return label
+}
+
+func (p Proposal) scope() string {
+	conflicts := 0
+	for _, file := range p.Files {
+		if file.ConflictContext {
+			conflicts++
+		}
+	}
+	if conflicts == len(p.Files) {
+		return termstyle.Count(conflicts, "conflicted file")
+	}
+	return termstyle.Count(len(p.Files), "file") + " · " + termstyle.Count(conflicts, "conflict") +
+		", " + termstyle.Count(len(p.Files)-conflicts, "supporting change")
 }
 
 func (i *Input) choose(ctx context.Context, out io.Writer, label, menu string, _ []choice, _ string) (string, error) {
@@ -141,20 +164,11 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 	if out == nil {
 		out = io.Discard
 	}
-	display := func(text string) error { _, e := fmt.Fprintln(out, SafeText(text)); return e }
-	if _, err = fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Heading, p.Heading)); err != nil {
+	if err = writeProposalSummary(out, p); err != nil {
 		return
 	}
-	if err = writeModelConfidence(out, p, ""); err != nil {
+	if _, err = fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Heading, p.scope())); err != nil {
 		return
-	}
-	if err = writePlainValidation(out, p); err != nil {
-		return
-	}
-	if p.Summary != "" {
-		if err = display("\n" + p.Summary); err != nil {
-			return
-		}
 	}
 	for _, file := range p.Files {
 		if _, err = fmt.Fprintln(out, "  "+formatProposalFile(file, p.Color)); err != nil {
@@ -169,12 +183,15 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 	if p.InspectConflict != nil {
 		inspection = append(inspection, "[c] View conflict")
 	}
-	actions := "[a] " + p.acceptLabel() + "  [r] Revise  [q] Stop"
-	menu := plainProposalMenu(inspection, actions)
 	if p.InspectCheck != nil {
 		inspection = append(inspection, "[l] Check logs")
 	}
-	repeatMenu := plainProposalMenu(inspection, actions)
+	actions := "[a] " + p.acceptLabel() + "  [r] Revise  [q] Stop"
+	menu := "\n" + actions + "\n"
+	if len(inspection) > 0 {
+		menu = "\n" + p.Color.Text(termstyle.Accent, strings.Join(inspection, "  ")) + menu
+	}
+	repeatMenu := "\n" + p.reminder() + "\n" + menu
 	for {
 		var answer string
 		answer, err = in.choose(ctx, out, "Choice:", menu, nil, "q")
@@ -201,21 +218,14 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 			if feedback != "" {
 				return string(ProposalRevise), feedback, nil
 			}
-			err = display("Enter feedback to request a revision.")
+			_, err = fmt.Fprintln(out, "Enter feedback to request a revision.")
 		default:
-			err = display(invalidChoice)
+			_, err = fmt.Fprintln(out, invalidChoice)
 		}
 		if err != nil {
 			return
 		}
 	}
-}
-
-func plainProposalMenu(inspection []string, actions string) string {
-	if len(inspection) > 0 {
-		return "\n" + strings.Join(inspection, "  ") + "\n" + actions + "\n"
-	}
-	return "\n" + actions + "\n"
 }
 
 // Both menus allow another choice after a display failure, unless the
@@ -244,31 +254,51 @@ func (p Proposal) inspect(ctx context.Context, out io.Writer, view ProposalDecis
 	return writeErr
 }
 
+// Both interfaces present the check independently of the model's claims.
 func writeProposalSummary(out io.Writer, p Proposal) error {
-	var err error
+	heading := p.Heading
 	if p.UserEdited {
-		heading := fmt.Sprintf("Review revision %d", p.Revision)
+		heading = fmt.Sprintf("Review revision %d", p.Revision)
 		if p.EditedFile >= 0 && p.EditedFile < len(p.Files) {
 			heading += " · " + SafeText(strings.ReplaceAll(p.Files[p.EditedFile].Path, "\n", "\\n"))
 		}
-		_, err = fmt.Fprintln(out, "\n"+p.Color.Text(termstyle.Heading, heading))
-	} else {
-		_, err = fmt.Fprintf(out, "\n%s\n\n%s\n%s\n",
-			p.Color.Text(termstyle.Heading, p.Heading), p.Color.Text(termstyle.Heading, "Model summary"),
-			SafeText(p.Summary))
 	}
-
-	if err != nil {
+	if _, err := fmt.Fprintf(out, "\n%s\n\n%s\n", p.Color.Text(termstyle.Accent, heading), p.checkStatus(true)); err != nil {
 		return err
 	}
-	return writeModelConfidence(out, p, "\n")
+	if preview := p.checkPreview(); preview != "" {
+		if _, err := fmt.Fprintln(out, DiagnosticPreview(preview)); err != nil {
+			return err
+		}
+	}
+	if !p.UserEdited || p.lowConfidence() {
+		if _, err := fmt.Fprintln(out, p.modelConfidence()); err != nil {
+			return err
+		}
+	}
+	if !p.UserEdited && p.Summary != "" {
+		if _, err := fmt.Fprintf(out, "\n%s\n%s\n", p.Color.Text(termstyle.Heading, "Model summary"), SafeText(p.Summary)); err != nil {
+			return err
+		}
+	}
+	if p.StageOnly {
+		_, err := fmt.Fprintln(out, p.Color.Text(termstyle.Warning, "Stage only · Git will not continue automatically."))
+		return err
+	}
+	return nil
 }
 
-func writeModelConfidence(out io.Writer, p Proposal, prefix string) error {
-	lowConfidence := p.lowConfidence()
-	if p.UserEdited && !lowConfidence {
-		return nil
+// Keep the decision visible even when the pager printed a long diff inline.
+func (p Proposal) reminder() string {
+	line := p.scope() + " · " + p.checkStatus(false)
+	if p.lowConfidence() {
+		line += "\n" + p.modelConfidence()
 	}
+	return line
+}
+
+func (p Proposal) modelConfidence() string {
+	lowConfidence := p.lowConfidence()
 	model := SafeText(strings.ReplaceAll(p.Model, "\n", "\\n"))
 	line := fmt.Sprintf("Model: %s · Reported confidence: %s", model, confidencePercent(p.Confidence))
 	if p.UserEdited {
@@ -278,8 +308,7 @@ func writeModelConfidence(out io.Writer, p Proposal, prefix string) error {
 		line += " · below " + confidencePercent(p.MinConfidence) + " auto threshold"
 		line = p.Color.Text(termstyle.Warning, line)
 	}
-	_, err := fmt.Fprintln(out, prefix+line)
-	return err
+	return line
 }
 
 func (p Proposal) lowConfidence() bool {
@@ -297,40 +326,21 @@ func formatProposalFile(file ProposalFile, color termstyle.Color) string {
 		deleted := color.Text(termstyle.Failure, fmt.Sprintf("-%d", file.Changes.Deleted))
 		line += "  " + added + " " + deleted
 	}
-	return line
+	if file.ConflictContext {
+		return line + "  conflict"
+	}
+	return line + "  supporting"
 }
 
-func writeValidation(out io.Writer, p Proposal) error {
-	status := "User check: not requested"
-	switch {
-	case p.Check.Failed():
-		status = p.Color.Text(termstyle.Warning, "User check failed.")
-	case p.ValidationCommand != "":
-		status = p.Color.Text(termstyle.Success, "User check passed")
-	}
-	if _, err := fmt.Fprintln(out, "\n"+status); err != nil {
-		return err
-	}
-	if p.ValidationCommand != "" && (!p.Check.Failed() || p.InspectCheck == nil) {
-		if _, err := fmt.Fprintln(out, "  Command: "+SafeText(p.ValidationCommand)); err != nil {
-			return err
-		}
-	}
-	if p.Check.Failed() && p.Diagnostic != "" {
-		_, err := fmt.Fprintln(out, DiagnosticPreview(p.Diagnostic))
-		return err
-	}
-	return nil
-}
-
-func writePlainValidation(out io.Writer, p Proposal) error {
+func (p Proposal) checkStatus(showCommand bool) string {
 	status := "Check: not requested"
-	suffix := ""
 	switch {
 	case p.Check.Failed():
 		switch p.Check.Status {
 		case validation.TimedOut:
 			status = "Check timed out"
+		case validation.Interrupted:
+			status = "Check interrupted"
 		case validation.NotStarted:
 			status = "Check could not start"
 		default:
@@ -339,22 +349,14 @@ func writePlainValidation(out io.Writer, p Proposal) error {
 				status += fmt.Sprintf(" (exit %d)", *code)
 			}
 		}
-		status = p.Color.Text(termstyle.Warning, status)
-		if p.InspectCheck != nil {
-			suffix = " · [l] Check logs"
-		}
-	case p.ValidationCommand != "":
+		status = p.Color.Text(termstyle.Failure, status)
+	case p.Check != nil && p.Check.Status == validation.Passed:
 		status = p.Color.Text(termstyle.Success, "Check passed")
-		suffix = " · " + SafeText(p.ValidationCommand)
+		if showCommand && p.ValidationCommand != "" {
+			status += " · " + SafeText(p.ValidationCommand)
+		}
 	}
-	if _, err := fmt.Fprintln(out, "\n"+status+suffix); err != nil {
-		return err
-	}
-	if preview := p.checkPreview(); preview != "" {
-		_, err := fmt.Fprintln(out, DiagnosticPreview(preview))
-		return err
-	}
-	return nil
+	return status
 }
 
 // DiagnosticPreview bounds both the lines and length of terminal excerpts.

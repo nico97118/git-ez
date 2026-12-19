@@ -117,7 +117,7 @@ func TestGlobalInteractiveProposalActions(t *testing.T) {
 					if record["decision"] != "accept" || record["application"] != "staged" {
 						t.Fatal("explicit approval did not stage the low-confidence proposal", record)
 					}
-					if output := diagnostics.String(); !strings.Contains(output, "[a] Accept proposal") ||
+					if output := diagnostics.String(); !strings.Contains(output, "[a] Accept 1 file") ||
 						!strings.Contains(output, "Reported confidence: 1% · below 80% auto threshold") {
 						t.Fatal("unexpected low-confidence review", output)
 					}
@@ -360,13 +360,13 @@ func TestInteractiveValidationRetryAndFreshFeedbackBudget(t *testing.T) {
 			if success {
 				output := presentation.String()
 				reviewStart := strings.Index(output, "Review proposed resolution")
-				approval := strings.Index(output, "[a] Accept proposal")
+				approval := strings.Index(output, "[a] Accept 1 file")
 				if reviewStart < 0 || approval < reviewStart ||
 					!strings.Contains(output[reviewStart:approval], "Check passed · /bin/sh") {
 					t.Fatal("review must show the completed check before approval", output)
 				}
 			}
-			if !success && (!strings.Contains(presentation.String(), "[a] Accept proposal despite failed check") || !strings.Contains(presentation.String(), "Check failed (exit 1)")) {
+			if !success && (!strings.Contains(presentation.String(), "[a] Accept 1 file despite failed check") || !strings.Contains(presentation.String(), "Check failed (exit 1)")) {
 				t.Fatal(presentation.String())
 			}
 			metrics := summary(t, r)
@@ -633,9 +633,9 @@ func TestInteractiveMultipleRebaseStopsAndGlobalFiles(t *testing.T) {
 			reviews := view(t, r)["reviews"].([]any)
 			if kind == "multiple-stops" {
 				for _, want := range []string{
-					"Rebase 1/2 · feature · Revision 1\nReview proposed resolution · Conflict set 1",
-					"Rebase 1/2 · feature · Revision 2\nReview proposed resolution · Conflict set 1",
-					"Rebase 2/2 · second · Revision 1\nReview proposed resolution · Conflict set 2",
+					"Rebase 1/2 · feature · set 1 · rev 1",
+					"Rebase 1/2 · feature · set 1 · rev 2",
+					"Rebase 2/2 · second · set 2 · rev 1",
 				} {
 					if !strings.Contains(output.String(), want) {
 						t.Fatalf("missing %q in review output:\n%s", want, &output)
@@ -1033,7 +1033,9 @@ func TestReviewIncludesAdditionsFromEarlierRevisions(t *testing.T) {
 			en.Err = &out
 			en.In = strings.NewReader("r\ntry again\n" + answer + "\n")
 			result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main", Interactive: true})
-			if (err == nil) != (answer == "a") || result.Integrated != (answer == "a") || strings.Count(out.String(), "from-first.txt") != 2 {
+			if (err == nil) != (answer == "a") || result.Integrated != (answer == "a") || strings.Count(out.String(), "from-first.txt") != 2 ||
+				strings.Count(out.String(), "2 files · 1 conflict, 1 supporting change") != 2 ||
+				strings.Count(out.String(), "[a] Accept both files") != 2 {
 				t.Fatal(result, err, out.String())
 			}
 			if raw, err := os.ReadFile(filepath.Join(g.Dir, "from-first.txt")); err != nil || string(raw) != "created in the first proposal\n" {

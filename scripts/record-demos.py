@@ -383,7 +383,7 @@ def record_rebase(rec, interactive):
     if output.count("CONFLICT (content):") != 3:
         raise RuntimeError("The demo requires three native content conflicts")
     if interactive and not all(
-        line in output for line in ("User check failed.", "expected 0, got 1", "User check passed")
+        line in output for line in ("Check failed (exit 1)", "expected 0, got 1", "Check passed")
     ):
         raise RuntimeError("The interactive check must fail once and pass after revision")
     for path, content in sources(held=True, minimum=True).items():

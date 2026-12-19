@@ -51,9 +51,6 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 	if err := writeProposalSummary(out, p); err != nil {
 		return "", "", err
 	}
-	if err := writeValidation(out, p); err != nil {
-		return "", "", err
-	}
 
 	menu := &proposalMenu{
 		Note: huh.NewNote(), checkLogs: p.InspectCheck != nil,
@@ -87,6 +84,9 @@ func (r richInput) reviewProposal(ctx context.Context, out io.Writer, p Proposal
 		switch menu.decision {
 		case inspectDiff, inspectConflict, inspectCheck:
 			if err := p.inspect(ctx, out, menu.decision, menu.file-1); err != nil {
+				return "", "", err
+			}
+			if _, err := fmt.Fprintln(out, p.reminder()); err != nil {
 				return "", "", err
 			}
 		case ProposalEdit:

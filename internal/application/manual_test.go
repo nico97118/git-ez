@@ -64,6 +64,10 @@ func TestResolveLeavesNativeRebaseAtItsCurrentStop(t *testing.T) {
 				testutil.Must(t, g, "ls-files", "--others", "--exclude-standard") != "local.txt" {
 				t.Fatal("resolve changed the rebase position or unrelated file")
 			}
+			if tc.input != "" && (!strings.Contains(diagnostics.String(), "[a] Stage 1 file") ||
+				!strings.Contains(diagnostics.String(), "Git will not continue automatically.")) {
+				t.Fatal(diagnostics.String())
+			}
 			if tc.name == "quit" {
 				raw, err := os.ReadFile(filepath.Join(g.Dir, "file.txt"))
 				if err != nil || string(raw) != text || code == 0 || testutil.Must(t, g, "ls-files", "--stage") != index {

@@ -271,7 +271,7 @@ if command:
        (b'Tab actions', b'\x1b[Bv'),
        (b'Pager received one file', b'q\r'),
        (b'Tab actions', b'\t'),
-       ('❯ [a] Accept proposal'.encode(), b'\r'),
+       ('❯ [a] Accept both files'.encode(), b'\r'),
       ]
      elif action == 'context':
       rendered = b'theirs/file.txt' if a.context_pager else b'Conflict context rendered'
@@ -312,9 +312,9 @@ if command:
        ('❯ [r] Revise with feedback'.encode(), b'a'),
       ]
      elif action == 'interrupt':
-      steps.append((b'Accept proposal', lambda child, _: child.send_signal(signal.SIGINT)))
+      steps.append((b'Accept 1 file', lambda child, _: child.send_signal(signal.SIGINT)))
      else:
-      steps += [(b'Accept proposal', resize_prompt), (b'Accept proposal', b'\x04')]
+      steps += [(b'Accept 1 file', resize_prompt), (b'Accept 1 file', b'\x04')]
      rich_env = dict(env, NO_COLOR='1')
      if action == 'inspect':
       rich_env['GIT_PAGER'] = shlex.join([sys.executable, str(pager_fixture), 'plain' if provider == 'openai' else 'color'])
@@ -435,12 +435,14 @@ if command:
      assert git('status', '--porcelain') == '', presentation
      assert 'file.txt  +97 -1' in presentation and 'shipping.txt  +1 -1' in presentation, presentation
      assert presentation.count('[c] View conflict') == 3, presentation
+     assert presentation.count('2 conflicted files · Check: not requested') == 2, presentation
+     assert presentation.count('[a] Accept both files') == 3, presentation
      assert presentation.index('file.txt  +97 -1') < presentation.index('Pager received all files'), presentation
      assert presentation.index('Pager received all files') < presentation.index('Pager received all conflicts'), presentation
      assert presentation.count('Review proposed resolution') == 1, presentation
      assert presentation.count('Model: fixture · Reported confidence: 95%') == 1, presentation
      assert presentation.index('Check: not requested') < presentation.index('file.txt  +97 -1'), presentation
-     assert 'Model summary' not in presentation and 'How should git-ez proceed?' not in presentation.split('Review proposed resolution', 1)[1], presentation
+     assert presentation.count('Model summary') == 1 and 'How should git-ez proceed?' not in presentation.split('Review proposed resolution', 1)[1], presentation
      assert 'Proposed diff:' not in presentation, presentation
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
@@ -460,8 +462,8 @@ if command:
      presentation = result.stderr
      assert result.returncode == 0 and len(requests) == 6, presentation
      assert shipping.read_text() == 'revised policy\n' and git('status', '--porcelain') == '', presentation
-     assert presentation.count('User check passed') == 2, presentation
-     assert presentation.count('User check failed.') == 1, presentation
+     assert presentation.count('Check passed') == 2, presentation
+     assert presentation.count('Check failed (exit 1)') == 1, presentation
      assert presentation.count('Model summary') == 1, presentation
      assert 'Review revision 2 · shipping.txt' in presentation and 'Review revision 3 · shipping.txt' in presentation, presentation
      warning = 'Before edits · Model: fixture · Reported confidence: 95% · below 99% auto threshold'
@@ -494,17 +496,17 @@ if command:
      assert result.returncode == 0 and len(requests) == 6, presentation
      assert file.read_text() == long_proposal and git('status','--porcelain') == '', presentation
      summary = presentation.index('Model summary')
-     validation = presentation.index('User check passed')
-     check_command = presentation.index('Command:', validation)
+     validation = presentation.index('Check passed')
+     check_command = presentation.index('/bin/sh -c true', validation)
      confidence = presentation.index('Model: fixture · Reported confidence: 95%')
      inspect = presentation.index('Proposed files')
      single = presentation.index('Pager received one file')
      assert 'Cannot display proposal diff: Pager exited with status 7' in presentation[single:], presentation
      complete = presentation.index('Pager received all files')
-     assert summary < confidence < validation < check_command < inspect < complete < single < presentation.rindex('Proposed files'), presentation
+     assert validation < check_command < confidence < summary < inspect < complete < single < presentation.rindex('Proposed files'), presentation
      assert '❯ All files' in presentation[:complete], presentation
-     assert '❯ [a] Accept proposal' in presentation, presentation
-     assert 'file.txt  +97 -1' in presentation and '❯' in presentation, presentation
+     assert '❯ [a] Accept both files' in presentation, presentation
+     assert 'file.txt  +97 -1  conflict' in presentation and 'shipping.txt  +1 -1  supporting' in presentation, presentation
      assert presentation.count('Pager received ') == 2, presentation
      assert 'Proposed diff:' not in presentation[:inspect], presentation
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
@@ -513,7 +515,7 @@ if command:
      presentation = result.stderr
      assert result.returncode == 0 and len(requests) == 4, presentation
      warning = 'Model: fixture · Reported confidence: 95% · below 99% auto threshold'
-     assert presentation.index(warning) < presentation.index('Accept proposal'), presentation
+     assert presentation.index(warning) < presentation.index('Accept 1 file'), presentation
      assert '❯ All files' in presentation and '❯ [r] Revise with feedback' in presentation, presentation
      assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
@@ -522,8 +524,8 @@ if command:
      presentation = result.stderr
      assert result.returncode == 0 and len(requests) == 4, presentation
      assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
-     assert 'User check failed.' in presentation and 'Inventory test failed' in presentation, presentation
-     assert '❯ All files' in presentation and 'Accept proposal despite failed check' in presentation, presentation
+     assert 'Check failed (exit 1)' in presentation and 'Inventory test failed' in presentation, presentation
+     assert '❯ All files' in presentation and 'Accept 1 file despite failed check' in presentation, presentation
      assert '❯ [r] Revise with feedback' in presentation, presentation
      assert presentation.index('❯ All files') < presentation.index('diff --git a/file.txt b/file.txt'), presentation
      assert presentation.replace('\r\n', '\n').index('diff --git a/file.txt b/file.txt') < presentation.replace('\r\n', '\n').index('Check logs\n  Command:'), presentation
@@ -538,7 +540,7 @@ if command:
       manifest = audit_manifest(directory, interrupted=True)
       assert json.loads(manifest.read_text())['status'] == 'interrupted'
       assert 'Resolution stopped by user' in result.stderr, result.stderr
-      assert result.stderr.index('User check: not requested') < result.stderr.index('Accept proposal'), result.stderr
+      assert result.stderr.index('Check: not requested') < result.stderr.index('Accept 1 file'), result.stderr
       assert 'Proposal ready for review' not in result.stderr, result.stderr
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':True})
      continue
@@ -623,10 +625,10 @@ if command:
     if action!='interrupt':assert analysis_title not in result.stdout and review_title not in result.stdout and 'Choice:\n' in result.stderr,(provider,action,result.stdout,result.stderr)
     if action=='validation':
      first_review=presentation.split(review_title,2)[1]
-     assert 'Check failed (exit 1) · [l] Check logs\n  check-feedback' in first_review, first_review
+     assert 'Check failed (exit 1)\n  check-feedback' in first_review, first_review
      assert 'git-ez: Validation failed.' not in presentation and 'Validating resolution' not in presentation, presentation
-     assert first_review.index('Check failed') < first_review.index('file.txt  +1 -1') < first_review.index('Accept proposal'), first_review
-     assert '[a] Accept proposal despite failed check' in first_review and '[r] Revise  [q] Stop' in first_review
+     assert first_review.index('Check failed') < first_review.index('file.txt  +1 -1') < first_review.index('Accept 1 file'), first_review
+     assert '[a] Accept 1 file despite failed check' in first_review and '[r] Revise  [q] Stop' in first_review
      assert '[l] Check logs' in first_review and 'Check logs\n  Command:' in first_review
     success=action in ('accept','revise','validation');assert result.returncode==(-signal.SIGINT if action=='interrupt' else 0 if success else 1),(provider,action,result.stdout,result.stderr)
     assert len(requests)==(7 if action in ('revise','validation') else 6 if action=='accept' else 4),(provider,action,len(requests))

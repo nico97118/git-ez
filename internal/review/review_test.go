@@ -68,7 +68,7 @@ func TestExplicitChoicesIncludingApprovalAfterFailedCheck(t *testing.T) {
 				t.Fatal("terminal controls displayed")
 			}
 			if tc.failed && (!strings.Contains(out.String(), "Check failed\n  failed check") ||
-				!strings.Contains(out.String(), "[a] Accept proposal despite failed check")) {
+				!strings.Contains(out.String(), "[a] Accept 1 file despite failed check")) {
 				t.Fatal("failed check review omitted the warning or explicit approval", out.String())
 			}
 		})
@@ -121,10 +121,10 @@ func TestColoredDiffEscapesArtifactControlsAndResetsLines(t *testing.T) {
 
 func TestProposalFileColorsLineChanges(t *testing.T) {
 	file := ProposalFile{Path: "shipping.txt", Changes: &LineChanges{Added: 24, Deleted: 24}}
-	if got := formatProposalFile(file, true); got != "shipping.txt  \x1b[32m+24\x1b[0m \x1b[31m-24\x1b[0m" {
+	if got := formatProposalFile(file, true); got != "shipping.txt  \x1b[32m+24\x1b[0m \x1b[31m-24\x1b[0m  supporting" {
 		t.Fatalf("unexpected file label: %q", got)
 	}
-	if got := formatProposalFile(file, false); got != "shipping.txt  +24 -24" {
+	if got := formatProposalFile(file, false); got != "shipping.txt  +24 -24  supporting" {
 		t.Fatalf("unexpected plain file label: %q", got)
 	}
 }
@@ -134,6 +134,48 @@ func TestUnavailableInspectionsKeepThePlainMenuOpen(t *testing.T) {
 	action, _, err := Prompt(context.Background(), NewInput(strings.NewReader("v\nc\nl\nq\n")), &out, Proposal{})
 	if err != nil || action != string(ProposalStop) || strings.Count(out.String(), "Choose one of the displayed actions.") != 3 {
 		t.Fatal(action, err, out.String())
+	}
+}
+
+func TestReviewKeepsWarningsAfterInspection(t *testing.T) {
+	code := 2
+	var out strings.Builder
+	show := func(_ context.Context, w io.Writer, index int) error {
+		if index != -1 {
+			t.Fatalf("plain review requested a single file: %d", index)
+		}
+		_, err := io.WriteString(w, "end of pager\n")
+		return err
+	}
+	p := Proposal{
+		Heading: "Review", Summary: "Preserved the default.", Model: "fixture",
+		Files:      []ProposalFile{{Path: "client.go", ConflictContext: true}, {Path: "config.go"}, {Path: "helper.go"}},
+		Confidence: .64, MinConfidence: .8,
+		Check:   &validation.Result{Status: validation.Failed, ReturnCode: &code, StderrPreview: "expected 30s"},
+		Inspect: show, InspectConflict: show,
+		InspectCheck: func(ctx context.Context, w io.Writer) error { return show(ctx, w, -1) },
+	}
+	action, _, err := Prompt(context.Background(), NewInput(strings.NewReader("v\nc\nl\n\na\n")), &out, p)
+	if err != nil || action != "accept" {
+		t.Fatal(action, err)
+	}
+	parts := strings.Split(out.String(), "end of pager\n")
+	if len(parts) != 4 || strings.Count(out.String(), p.Summary) != 1 || strings.Count(out.String(), "expected 30s") != 1 {
+		t.Fatal(out.String())
+	}
+	for i, part := range parts {
+		for _, required := range []string{"3 files · 1 conflict, 2 supporting changes", "Check failed (exit 2)", "64% · below 80% auto threshold", "[a] Accept all 3 files despite failed check", "[l] Check logs"} {
+			if !strings.Contains(part, required) {
+				t.Fatalf("view %d missing %q:\n%s", i, required, part)
+			}
+		}
+	}
+	first := parts[0]
+	if !strings.Contains(first, "client.go  conflict\n  config.go  supporting") ||
+		strings.Index(first, "Check failed") > strings.Index(first, "Model:") ||
+		strings.Index(first, "Model:") > strings.Index(first, "Model summary") ||
+		!strings.Contains(parts[3], invalidChoice) {
+		t.Fatal(out.String())
 	}
 }
 

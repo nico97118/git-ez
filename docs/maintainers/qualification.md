@@ -209,15 +209,18 @@ target platform; run the native suites and installed checks on each release targ
 
 The installed plain review fixture verifies the check outcome and failure
 excerpt before the approval controls. Returning from the diff or conflict
-pager repeats the compact actions without printing the proposal again.
+pager repeats the scope, check status and compact actions without printing
+the proposal again. Verify that low-confidence warnings survive inspection
+and that blank input cannot approve a proposal.
 
 The installed interactive fixture exercises explicit rich mode for analysis,
 arbitration with Unicode input, proposal acceptance, and interruption with
 Control-D or SIGINT without staging. It also resizes an active review and
 checks terminal attributes after rich-mode exits. On Darwin, the kernel's
 pending canonical input flag (PENDIN) may differ after restoring termios.
-The rich review fixture also verifies that the proposal summary and validation
-precede the action menu, a pager receives the complete captured proposal, and
+The rich review fixture also verifies that validation precedes the model
+summary, conflict and supporting files are distinguished, approval still
+covers both after inspecting one file, a pager receives the complete captured proposal, and
 quitting it returns to the same review before acceptance. Rich-to-text
 fallback is exercised with redirected input. Before
 enabling rich prompts under `--ui=auto`, qualify both modes on supported release

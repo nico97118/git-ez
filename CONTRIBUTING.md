@@ -16,6 +16,15 @@ See [Git compatibility](docs/maintainers/qualification.md#git-compatibility-regr
 and the accepted native signoff limitation. SSH signing tests use `ssh-keygen`; Python 3.12+ is used only by
 build/packaging and optional installed-CLI checks. No provider account is needed.
 
+To build the CLI from a checkout, run:
+
+```sh
+CGO_ENABLED=0 go build -trimpath -o bin/git-ez ./cmd/git-ez
+./bin/git-ez --version
+```
+
+To run the development checks and build all release targets:
+
 ```sh
 go mod download
 go mod verify

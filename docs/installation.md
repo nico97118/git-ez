@@ -1,19 +1,13 @@
 # Installation and upgrades
 
-Git-ez is experimental. Alpha releases are published at
-<https://github.com/nico97118/git-ez/releases>. Look for standalone archives and native
-DEB, RPM and FreeBSD pkg files in the release assets starting with
-`v0.1.0-alpha.2`. Homebrew distribution is reserved for stable releases.
+Use the [standalone installer](#recommended-installer) on Linux, macOS or
+FreeBSD. You can also install with [Homebrew](#homebrew), use a
+[native package](#native-packages) or [install offline](#offline-installation)
+from [GitHub Releases](https://github.com/nico97118/git-ez/releases).
 
-The new installer supports `--version` only for releases adopting this format.
-It rejects the old `v0.1.0-alpha.1` archives before changing installed files. To
-install that already published release, use its installer pinned to that tag:
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez/v0.1.0-alpha.1/install.sh | sh -s -- --version v0.1.0-alpha.1
-```
-
-No old assets are modified and no compatibility fallback is included.
+Already installed? [Set up completion](#shell-completion),
+[upgrade](#upgrades-downgrades-and-existing-files) or
+[uninstall](#uninstallation-of-standalone-installations).
 
 ## Requirements
 
@@ -51,6 +45,9 @@ Select exactly a published version, including an older release or pre-release:
 ```sh
 curl -fsSL https://raw.githubusercontent.com/nico97118/git-ez/main/install.sh | sh -s -- --version v0.1.0-alpha.2
 ```
+
+The standalone format starts with `v0.1.0-alpha.2`. For the earlier
+`v0.1.0-alpha.1` archives, use the [installer from that tag](https://github.com/nico97118/git-ez/blob/v0.1.0-alpha.1/install.sh).
 
 For a custom prefix, download the script and run it directly:
 
@@ -233,7 +230,7 @@ No privileges are elevated automatically. The same script performs upgrades,
 downgrades and repeated installations. `PREFIX/bin/git-ez` and
 `PREFIX/share/man/man1/git-ez.1` are the only installed files.
 
-## Native packages (when published)
+## Native packages
 
 Choose a package matching your architecture from the **same GitHub Release** and
 verify its entry in `SHA256SUMS`. Illustrative stable-version commands:
@@ -269,16 +266,17 @@ sudo dnf remove git-ez
 sudo pkg delete git-ez
 ```
 
-## Homebrew (tap setup/publication pending)
+## Homebrew
 
-After the maintainer has published the stable formula to `nico97118/homebrew-tap`:
+Install the stable formula from the [git-ez tap](https://github.com/nico97118/homebrew-tap) on macOS or Linux.
 
 ```sh
 brew install nico97118/tap/git-ez
-brew update
-brew upgrade git-ez
-brew uninstall git-ez
+git ez --version
 ```
+
+To upgrade, run `brew update` followed by `brew upgrade git-ez`.
+To remove the formula, run `brew uninstall git-ez`.
 
 The formula installs official precompiled binaries and the manual for macOS Intel,
 Apple Silicon and Linux amd64/arm64. No Go compilation or standalone installer is

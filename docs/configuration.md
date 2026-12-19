@@ -1,97 +1,68 @@
 # Configuration
 
-All settings use native `git config ez.KEY VALUE`, with Git's normal scopes,
-includes, booleans and precedence. There is no dotenv/config-file format or custom
-system-prompt setting. Initial integration requires a model; offline audit/help
-and ordinary native continuation do not require provider credentials. Model
-configuration is validated if the continuation needs assisted resolution.
+Choose one provider and run its commands inside your repository.
+Git-ez uses native Git settings. Replace `--local` with `--global` to set
+defaults across repositories. Local values override global ones.
 
-| Key (`ez.` prefix) | Default | Purpose |
-| --- | --- | --- |
-| provider | openai | `openai` compatible Chat Completions or native `ollama` |
-| model | required | Exact provider model identifier |
-| commitTrailer | true | Record automatic conflict resolution and the model identifier in commit messages |
-| endpoint | provider default | OpenAI: `https://api.openai.com/v1/chat/completions`; Ollama: `http://localhost:11434/api/chat` |
-| apiKey | unset | Explicit credential, takes precedence over selected environment token |
-| apiKeyEnv | provider default | `OPENAI_API_KEY` or Ollama `LOCAL_MODEL_API_KEY`; anonymous local servers allowed |
-| allowInsecureHttp | false | Explicit permission for a trusted non-loopback HTTP endpoint; loopback HTTP is supported |
-| caBundle | unset | Native Git-expanded path to a regular CA bundle |
-| requestOptions | `{}` | JSON object of native provider/model options; explicit options retain reference precedence |
-| timeout | 120 | Command/request time control in seconds, 0.1–3600 |
-| minConfidence | 0.8 | Minimum model confidence for automatic acceptance with `--assume-yes` (0–1). Interactive review warns below this threshold and allows explicit approval. |
-| maxFileBytes | 32m (32 MiB) | Maximum size per file version, from 1 byte to 64 MiB |
-| validationAttempts | 3 | Maximum model attempts per proposal cycle when tests fail, including the first attempt (1–1000). At the limit, interactive mode asks for review and automatic mode stops before staging. |
-| maxRounds | 100 | Integration conflict-stop budget, 1–10000 |
-| modelContextTokens | 65536 | Declared model context capacity, 4096–2000000; keep it at or below what the provider actually accepts |
-| modelMaxOutputTokens | 8192 | Output reservation/default generation capacity, 1–128000 and below context capacity |
-| agentMaxTurns | 40 | Actual model requests, including nested summarization, 1–1000 |
-| agentMaxToolCalls | 100 | Tool requests per attempt, counting each call in a batch and requests for unknown tools, 1–10000 |
-| toolOutputBytes | 32768 | Preview/offloading window, 1024–1000000; complete retained artifacts are independent |
+- [Ollama](#ollama) for a local model
+- [OpenAI-compatible APIs](#openai-compatible-apis) for Chat Completions
+- [OpenRouter](#openrouter) for a model routed through OpenRouter
+- [All settings](#all-settings) for limits, validation and credentials
 
-Git-ez checks the size of each conflict stage and the working copy
-including conflict markers before calling the model. The same limit applies to
-proposed files, including supporting edits outside the original conflicts.
-An oversized proposal stops assistance before staging. The model gets no retry
-to shrink the file. The diagnostic names the path, size and configured limit.
-During interactive editing, git-ez retains an oversized editor copy separately
-and leaves the proposal unchanged.
+After setup, run [`git ez probe`](usage.md#provider-probe) to check tool calling.
+It invokes the model and may incur charges. A successful probe confirms protocol
+compatibility only. You can [try a small merge](#opt-in-local-smoke-test) in
+a temporary repository before working on your own code.
 
-Use `git config ez.maxFileBytes 64m` to raise the limit for this repository,
-or choose a smaller value on memory-constrained systems. Git-ez can hold
-several versions of every conflicted file in memory at once. This setting
-does not control Git metadata, model context or tool output.
+## Switching providers
 
-If the model requests an unknown tool, it can use the error to correct its
-next call within the same attempt. This does not reset either budget. A final
-request for human arbitration can still stop the attempt at the tool limit.
+Changing `ez.provider` leaves other Git settings in place. Before running
+`git ez probe`, check the endpoint and credential source. These commands
+show the scope of any explicit key without printing its value:
 
-After an automatic conflict resolution, git-ez adds
-`Git-Ez: assisted conflict resolution by <model>` to the affected rebase,
-cherry-pick, revert or merge commit. The trailer travels with the commit and exposes
-the configured model identifier to anyone with access to it. Disable it for a
-repository with `git config ez.commitTrailer false`. Git can discard the trailer
-if a later autosquash step replaces the commit message.
+```sh
+git config --get ez.endpoint
+git config --get ez.apiKeyEnv
+git config --show-scope --name-only --get-regexp '^ez\.apikey$'
+```
 
-Use an explicit `ez.apiKeyEnv` for private credentials rather than storing tokens
-in repository configuration. Only the selected environment source is used; there
-is no implicit SDK credential fallback. `ez.apiKey` overrides it when configured.
-Do not commit either real credentials or audit traces containing private source.
+A configured `ez.apiKey` overrides `ez.apiKeyEnv` even if the key is global
+and the environment variable name is local. Remove any key meant for another
+provider from the scope that defines it before contacting the new endpoint.
+Check `ez.requestOptions` for settings specific to the previous provider.
 
-OpenAI-compatible endpoints accept base/full Chat Completions URLs, not Responses.
-Native Ollama accepts its base or `/api/chat` URL. Ollama options include native
-sampling/generation controls and `reasoning`/`think`; options nested in `options`
-retain reference normalization. The configuration adapter rejects options that
-would replace model, messages, streaming mode, tools or output-format policy.
-Unsupported Ollama SDK configuration names are rejected explicitly. Model-specific
-capabilities remain the endpoint/model's responsibility; `probe` tests native tools.
+## Ollama
 
-Genkit configures its native input threshold as context capacity minus output
-reservation. Configure actual Ollama `num_ctx` consistently with the declaration;
-explicit native generation options otherwise retain precedence. No custom token
-estimation, compression or byte admission policy is used for model context.
+Start Ollama and choose an installed model that supports tools. This example
+uses the default local endpoint and a 32,768-token context. Adjust both context
+values together to match your server.
 
-Some providers reject prompts longer than the window they advertise. When a
-provider rejects a request as too long, git-ez records the rejection locally,
-lowers the native compression threshold, and resends the conversation from its
-last completed turn, bounded to two recoveries. If the limit is still exceeded,
-the failure reports the last reported input size and the
-`ez.modelContextTokens` value to lower; the merge, rebase, or cherry-pick and
-its worktree remain in place to resume. The 65536 default favors large-context
-models: set an explicit capacity for smaller models, and the advice on a
-rejected run names the input size to go below.
+```sh
+git config --local ez.provider ollama
+git config --local ez.model qwen3:8b
+git config --local ez.endpoint http://localhost:11434/api/chat
+git config --local ez.apiKeyEnv LOCAL_MODEL_API_KEY
+git config --local ez.modelContextTokens 32768
+git config --local ez.modelMaxOutputTokens 8192
+git config --local ez.requestOptions '{"num_ctx":32768,"reasoning":true}'
+```
 
-`ez.agentMaxContextBytes` is retired and ignored, including malformed old values.
-Other unknown settings are errors. Large diffs,
-validation output and aggregate audit evidence do not inherit context-byte limits.
-Independent safety bounds remain: native filesystem reads/slices, materialized
-16 MiB audit manifests, 10000-entry audit discovery with `--path` fallback, bounded
-metadata strings/recursion, OS storage limits and the existing sequence/file-policy
-capture coupling. Successful provider response bodies are limited to 16 MiB after
-HTTP decompression, before JSON decoding and audit. Model JSON and directory
-metadata still materialize in memory.
-No OS sandbox or disk quota is claimed. Optional validation diagnostic loss is
-explicitly warned and does not invalidate a successful check; mandatory proposal
-and decision evidence must still be retained before staging.
+Leave `LOCAL_MODEL_API_KEY` unset for a local server without authentication.
+Qwen3 8B is an example for testing connectivity. Its qualification did not
+establish reliable conflict resolution.
+
+## OpenAI-compatible APIs
+
+Replace the model and endpoint with your server's Chat Completions settings.
+Supply the token privately in the `MY_MODEL_TOKEN` environment variable.
+Only its name belongs in Git configuration.
+
+```sh
+git config --local ez.provider openai
+git config --local ez.model YOUR_MODEL
+git config --local ez.endpoint https://YOUR_SERVER/v1/chat/completions
+git config --local ez.apiKeyEnv MY_MODEL_TOKEN
+```
 
 ## OpenRouter
 
@@ -126,12 +97,116 @@ Genkit v1.14.0's shared adapter handles textual reasoning but does not preserve 
 OpenRouter-specific field. The official plugin uses the same conversion path and
 would not remove this limitation. Prefer a non-reasoning model for the first test.
 
-### Opt-in local smoke test
+## All settings
+
+Git-ez reads Git configuration with its normal scopes, includes and precedence.
+Set a model before starting an integration. Offline audit and help need no
+credentials. A native continuation loads model settings only if a later
+conflict needs assistance.
+
+| Key (`ez.` prefix) | Default | Purpose |
+| --- | --- | --- |
+| provider | openai | `openai` compatible Chat Completions or native `ollama` |
+| model | required | Exact provider model identifier |
+| commitTrailer | true | Record automatic conflict resolution and the model identifier in commit messages |
+| endpoint | provider default | OpenAI: `https://api.openai.com/v1/chat/completions`; Ollama: `http://localhost:11434/api/chat` |
+| apiKey | unset | Explicit credential, takes precedence over selected environment token |
+| apiKeyEnv | provider default | `OPENAI_API_KEY` or Ollama `LOCAL_MODEL_API_KEY`; anonymous local servers allowed |
+| allowInsecureHttp | false | Explicit permission for a trusted non-loopback HTTP endpoint; loopback HTTP is supported |
+| caBundle | unset | Native Git-expanded path to a regular CA bundle |
+| requestOptions | `{}` | JSON object of native provider/model options; explicit options retain reference precedence |
+| timeout | 120 | Command/request time control in seconds, 0.1–3600 |
+| minConfidence | 0.8 | Minimum model confidence for automatic acceptance with `--assume-yes` (0–1). Interactive review warns below this threshold and allows explicit approval. |
+| maxFileBytes | 32m (32 MiB) | Maximum size per file version, from 1 byte to 64 MiB |
+| validationAttempts | 3 | Maximum model attempts per proposal cycle when tests fail, including the first attempt (1–1000). At the limit, interactive mode asks for review and automatic mode stops before staging. |
+| maxRounds | 100 | Integration conflict-stop budget, 1–10000 |
+| modelContextTokens | 65536 | Declared model context capacity, 4096–2000000; keep it at or below what the provider actually accepts |
+| modelMaxOutputTokens | 8192 | Output reservation/default generation capacity, 1–128000 and below context capacity |
+| agentMaxTurns | 40 | Actual model requests, including nested summarization, 1–1000 |
+| agentMaxToolCalls | 100 | Tool requests per attempt, counting each call in a batch and requests for unknown tools, 1–10000 |
+| toolOutputBytes | 32768 | Preview/offloading window, 1024–1000000; complete retained artifacts are independent |
+
+### File size
+
+Git-ez checks the size of each conflict stage and the working copy
+including conflict markers before calling the model. The same limit applies to
+proposed files, including supporting edits outside the original conflicts.
+An oversized proposal stops assistance before staging. The model gets no retry
+to shrink the file. The diagnostic names the path, size and configured limit.
+During interactive editing, git-ez retains an oversized editor copy separately
+and leaves the proposal unchanged.
+
+Use `git config ez.maxFileBytes 64m` to raise the limit for this repository,
+or choose a smaller value on memory-constrained systems. Git-ez can hold
+several versions of every conflicted file in memory at once. This setting
+does not control Git metadata, model context or tool output.
+
+### Tool calls and commit trailers
+
+If the model requests an unknown tool, it can use the error to correct its
+next call within the same attempt. This does not reset either budget. A final
+request for human arbitration can still stop the attempt at the tool limit.
+
+After an automatic conflict resolution, git-ez adds
+`Git-Ez: assisted conflict resolution by <model>` to the affected rebase,
+cherry-pick, revert or merge commit. The trailer travels with the commit and exposes
+the configured model identifier to anyone with access to it. Disable it for a
+repository with `git config ez.commitTrailer false`. Git can discard the trailer
+if a later autosquash step replaces the commit message.
+
+### Credentials and provider options
+
+Use an explicit `ez.apiKeyEnv` for private credentials rather than storing tokens
+in repository configuration. Only the selected environment source is used; there
+is no implicit SDK credential fallback. `ez.apiKey` overrides it when configured.
+Do not commit either real credentials or audit traces containing private source.
+
+OpenAI-compatible endpoints accept base/full Chat Completions URLs, not Responses.
+Native Ollama accepts its base or `/api/chat` URL. Ollama options include native
+sampling/generation controls and `reasoning`/`think`; options nested in `options`
+retain reference normalization. The configuration adapter rejects options that
+would replace model, messages, streaming mode, tools or output-format policy.
+Unsupported Ollama SDK configuration names are rejected explicitly. Model-specific
+capabilities remain the endpoint/model's responsibility; `probe` tests native tools.
+
+### Context and storage limits
+
+Genkit configures its native input threshold as context capacity minus output
+reservation. Configure actual Ollama `num_ctx` consistently with the declaration;
+explicit native generation options otherwise retain precedence. No custom token
+estimation, compression or byte admission policy is used for model context.
+
+Some providers reject prompts longer than the window they advertise. When a
+provider rejects a request as too long, git-ez records the rejection locally,
+lowers the native compression threshold, and resends the conversation from its
+last completed turn, bounded to two recoveries. If the limit is still exceeded,
+the failure reports the last reported input size and the
+`ez.modelContextTokens` value to lower; the merge, rebase, or cherry-pick and
+its worktree remain in place to resume. The 65536 default favors large-context
+models: set an explicit capacity for smaller models, and the advice on a
+rejected run names the input size to go below.
+
+`ez.agentMaxContextBytes` is retired and ignored, including malformed old values.
+Other unknown settings are errors. Large diffs,
+validation output and aggregate audit evidence do not inherit context-byte limits.
+Independent safety bounds remain: native filesystem reads/slices, materialized
+16 MiB audit manifests, 10000-entry audit discovery with `--path` fallback, bounded
+metadata strings/recursion, OS storage limits and a separate 10 MB limit for Git
+control files such as the rebase todo list.
+
+Successful provider response bodies are limited to 16 MiB after
+HTTP decompression, before JSON decoding and audit. Model JSON and directory
+metadata still materialize in memory.
+No OS sandbox or disk quota is claimed. Optional validation diagnostic loss is
+explicitly warned and does not invalidate a successful check; mandatory proposal
+and decision evidence must still be retained before staging.
+
+## Opt-in local smoke test
 
 Run only after explicitly approving the selected model's cost and source disclosure.
-Both `probe` and conflict resolution invoke the remote model and may incur charges.
-With `git-ez` installed on PATH and the key supplied privately, create an isolated
-repository (no global Git settings, remote or publication):
+Both `probe` and assisted resolution invoke the model and may incur charges.
+With `git-ez` on PATH and any required key supplied privately, create a temporary
+repository. These commands do not change global Git settings or publish anything.
 
 ```sh
 smoke_dir=$(mktemp -d)
@@ -151,7 +226,7 @@ printf 'apple\ncherry\n' > fruit.txt
 git commit -am 'Add cherry'
 ```
 
-Apply the OpenRouter configuration above **inside this temporary repository**.
+Apply your chosen provider settings **inside this temporary repository**.
 Then, after cost approval:
 
 ```sh

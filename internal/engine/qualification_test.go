@@ -147,13 +147,14 @@ func TestUntouchedNativeResourcesAreNotAgentTextProposals(t *testing.T) {
 						testutil.Must(t, g, "checkout", side)
 						content := "native\x00\xff"
 						if kind == "oversized" {
-							content = strings.Repeat("x", 131073)
+							content = strings.Repeat("x", testFileLimit+1)
 						}
 						testutil.Write(t, g, "resource.dat", content)
 						testutil.Must(t, g, "add", "resource.dat")
 						testutil.Must(t, g, "commit", "--amend", "--no-edit")
 						testutil.Must(t, g, "checkout", "feature")
 						e := newEngine(t, g, f)
+						e.Config.MaxFileBytes = testFileLimit
 						e.In = strings.NewReader("a\n")
 						e.Out = io.Discard
 						run(t, e, engine.Request{Operation: op, Target: "main", Interactive: interactive})
@@ -204,7 +205,7 @@ func TestUnsupportedNativeConflictsStayManualWithoutResolverOrAudit(t *testing.T
 				case "non-utf8":
 					content = "feature\xff\n"
 				case "oversized":
-					content = strings.Repeat("x", 10000001)
+					content = strings.Repeat("x", testFileLimit+1)
 				case "symlink":
 					if err := os.Remove(filepath.Join(g.Dir, "file.txt")); err != nil {
 						t.Fatal(err)
@@ -219,7 +220,9 @@ func TestUnsupportedNativeConflictsStayManualWithoutResolverOrAudit(t *testing.T
 				testutil.Must(t, g, "add", "file.txt")
 				testutil.Must(t, g, "commit", "--amend", "--no-edit")
 				before := testutil.Must(t, g, "rev-parse", "HEAD")
-				r, err := newEngine(t, g, f).Run(context.Background(), engine.Request{Operation: op, Target: "main"})
+				e := newEngine(t, g, f)
+				e.Config.MaxFileBytes = testFileLimit
+				r, err := e.Run(context.Background(), engine.Request{Operation: op, Target: "main"})
 				if err == nil || r.Integrated || len(f.Calls) != 0 || r.Directory != "" {
 					t.Fatal("unsupported conflict admitted", r, err, len(f.Calls))
 				}

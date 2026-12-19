@@ -249,7 +249,7 @@ func (s *session) compareEntry(c *journal.Conflict) error {
 		if stage.OID == "" {
 			continue
 		}
-		raw, err := s.engine.Git.Blob(s.ctx, stage, 10_000_000)
+		raw, err := s.engine.Git.Blob(s.ctx, c.Path, stage, int64(s.engine.Config.MaxFileBytes))
 		if err != nil {
 			return err
 		}

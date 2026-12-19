@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
@@ -76,6 +77,28 @@ func TestDiscoveryHistoryAndRejectedFinishReachNextModelRequest(t *testing.T) {
 			}
 			if testutil.Must(t, g, "show", "HEAD:file.txt") != "combined" || testutil.Must(t, g, "status", "--porcelain") != "" {
 				t.Fatal("proposal did not integrate cleanly")
+			}
+		})
+	}
+}
+
+func TestOversizedFinishStopsWithoutAnotherModelRequest(t *testing.T) {
+	for _, provider := range []string{"openai", "ollama"} {
+		t.Run(provider, func(t *testing.T) {
+			c, g, fixture, close := setup(t, provider, read("file.txt"), write("file.txt", strings.Repeat("a", 129)), finish(.95))
+			defer close()
+			c.MaxFileBytes = 128
+			r, err := runEngine(t, c, g)
+			if !failure.IsKind(err, failure.FileSize) || !strings.Contains(err.Error(), "129 bytes, limit 128 bytes") || r.Integrated || testutil.Must(t, g, "ls-files", "-u") == "" {
+				t.Fatal(r, err)
+			}
+			fixture.mu.Lock()
+			defer fixture.mu.Unlock()
+			if len(fixture.requests) != 3 {
+				t.Fatal(len(fixture.requests))
+			}
+			if outcome := executionSummary(t, r.Directory).Outcome; outcome.Failure == nil || outcome.Failure.Code != "file_size_limit" || outcome.Failure.Category != "configuration" {
+				t.Fatal(outcome)
 			}
 		})
 	}

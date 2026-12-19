@@ -220,7 +220,7 @@ func (r *proposalLoop) resolve(a *proposalAttempt, edited *editedProposal) (reso
 			r.revisionBase = nil
 		}
 		decision, resolveErr = s.propose(a, current, len(r.previous)+1)
-		if failure.IsKind(resolveErr, failure.Arbitration) || failure.IsKind(resolveErr, failure.ArbitrationProtocol) {
+		if failure.ResolutionStop(resolveErr) {
 			return resolver.Decision{}, errors.Join(resolveErr, s.ctx.Err())
 		}
 	}

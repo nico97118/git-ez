@@ -147,7 +147,7 @@ func (s *session) finalize(ctx context.Context, err error) error {
 	if err != nil {
 		if ctx.Err() != nil {
 			err = errors.Join(err, ctx.Err())
-		} else if !failure.IsKind(err, failure.Arbitration) && !failure.IsKind(err, failure.ArbitrationProtocol) {
+		} else if !failure.ResolutionStop(err) {
 			err = failure.Wrap(failure.Execution, "Agent failed; inspect local resolver evidence", err)
 		}
 	}

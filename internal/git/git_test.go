@@ -69,7 +69,7 @@ func TestRevisionPathsStagesAndBlobLimits(t *testing.T) {
 		t.Fatal("bad branch accepted")
 	}
 	for _, limit := range []int64{1, 100} {
-		data, e := g.Blob(context.Background(), c["file.txt"][1], limit)
+		data, e := g.Blob(context.Background(), "file.txt", c["file.txt"][1], limit)
 		if limit == 1 && e == nil {
 			t.Fatal("oversized blob loaded")
 		}

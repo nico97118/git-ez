@@ -12,6 +12,7 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/engine"
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/options"
 	"github.com/nico97118/git-ez-go/internal/resolver"
@@ -256,6 +257,9 @@ func TestNativeFailuresNeverMasqueradeAsConflicts(t *testing.T) {
 		})
 	}
 }
+
+const testFileLimit = 1024
+
 func TestGuardLowConfidenceAndUnsafeProposals(t *testing.T) {
 	for _, kind := range []string{"low-confidence", "markers", "binary", "target", "branch", "index", "symlink", "oversized", "supporting-binary", "metadata"} {
 		t.Run(kind, func(t *testing.T) {
@@ -287,7 +291,7 @@ func TestGuardLowConfidenceAndUnsafeProposals(t *testing.T) {
 						t.Fatal(e)
 					}
 				case "oversized":
-					testutil.Write(t, g, "file.txt", strings.Repeat("x", 131073))
+					testutil.Write(t, g, "file.txt", strings.Repeat("x", testFileLimit+1))
 				case "supporting-binary":
 					testutil.Write(t, g, "new.dat", "\x00")
 				case "metadata":
@@ -296,7 +300,9 @@ func TestGuardLowConfidenceAndUnsafeProposals(t *testing.T) {
 				return d, nil
 			})
 			_ = base
-			result, e := newEngine(t, g, r).Run(context.Background(), engine.Request{Operation: "merge", Target: "main"})
+			en := newEngine(t, g, r)
+			en.Config.MaxFileBytes = testFileLimit
+			result, e := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "main"})
 			if e == nil || result.Integrated || result.ResolverCalls != 1 {
 				t.Fatal(result, e)
 			}
@@ -503,7 +509,6 @@ func TestConflictEvidenceStorage(t *testing.T) {
 	text := content("main and topic")
 	f := &testutil.FakeResolver{Edits: map[string]*string{"config": &text}, Decision: resolver.Decision{Rationale: "combine", Confidence: 1}}
 	e := newEngine(t, g, f)
-	e.Config.MaxFileBytes = 1000000
 	result := run(t, e, engine.Request{Operation: "merge", Target: "topic"})
 	info, err := os.Stat(filepath.Join(result.Directory, "conflicts", "conflict-0001.diff"))
 	if err != nil || info.Size() > 1024 {
@@ -517,6 +522,18 @@ func TestConflictEvidenceStorage(t *testing.T) {
 	for _, name := range []string{"worktree.diff", "file-0001.txt", "resolution-0001.diff"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); !os.IsNotExist(err) || strings.Contains(string(raw), name) {
 			t.Fatal(name, err)
+		}
+	}
+}
+
+func TestConflictFileLimitBeforeAssistance(t *testing.T) {
+	for _, limit := range []int{4, 16} {
+		g, f := fixture(t)
+		e := newEngine(t, g, f)
+		e.Config.MaxFileBytes = limit
+		r, err := e.Run(context.Background(), engine.Request{Operation: "merge", Target: "main"})
+		if !failure.IsKind(err, failure.FileSize) || !strings.Contains(err.Error(), "file.txt") || !strings.Contains(err.Error(), "ez.maxFileBytes") || len(f.Calls) != 0 || r.Directory != "" || testutil.Must(t, g, "ls-files", "-u") == "" {
+			t.Fatal(limit, r, err)
 		}
 	}
 }

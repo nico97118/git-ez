@@ -70,7 +70,7 @@ func (s *session) conflict(name string, versions map[int]git.Stage) (resolver.Co
 			return c, stopped("Non-regular file or mode conflict requires manual resolution: " + name)
 		}
 		mode = v.Mode
-		raw, e := s.engine.Git.Blob(s.ctx, v, 10_000_000)
+		raw, e := s.engine.Git.Blob(s.ctx, name, v, int64(s.engine.Config.MaxFileBytes))
 		if e != nil {
 			return c, e
 		}
@@ -91,7 +91,7 @@ func (s *session) conflict(name string, versions map[int]git.Stage) (resolver.Co
 	if e != nil {
 		return c, e
 	}
-	raw, e := journal.Read(p, 10_000_000)
+	raw, e := journal.ReadSource(p, name, int64(s.engine.Config.MaxFileBytes))
 	if os.IsNotExist(e) {
 		return c, nil
 	}

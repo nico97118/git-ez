@@ -7,11 +7,13 @@ package failure
 import (
 	"context"
 	"errors"
+	"fmt"
 )
 
 type Kind string
 
 const (
+	FileSize            Kind = "file_size_limit"
 	Usage               Kind = "usage"
 	Configuration       Kind = "configuration"
 	Precondition        Kind = "precondition"
@@ -35,6 +37,17 @@ func Wrap(kind Kind, message string, cause error) error {
 	return &Error{Kind: kind, Message: message, Cause: cause}
 }
 
+// FileTooLarge identifies a policy stop, not feedback for another model turn.
+func FileTooLarge(name string, size, limit int64) error {
+	return New(FileSize, fmt.Sprintf("File %q exceeds ez.maxFileBytes (%d bytes, limit %d bytes). Increase the limit if possible or resolve manually.", name, size, limit))
+}
+
+// ResolutionStop preserves actionable terminal decisions across the agent
+// and engine boundaries instead of replacing them with a generic failure.
+func ResolutionStop(err error) bool {
+	return IsKind(err, FileSize) || IsKind(err, Arbitration) || IsKind(err, ArbitrationProtocol)
+}
+
 // ExitCode classifies domain failures. Foreground native Git status is returned
 // separately by the dispatcher; it is not converted into a domain failure.
 func ExitCode(err error) int {
@@ -50,7 +63,7 @@ func ExitCode(err error) int {
 	var e *Error
 	if errors.As(err, &e) {
 		switch e.Kind {
-		case Execution, Audit, Cleanup, Arbitration, ArbitrationProtocol:
+		case FileSize, Execution, Audit, Cleanup, Arbitration, ArbitrationProtocol:
 			return 1
 		}
 	}

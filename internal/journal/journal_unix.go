@@ -299,6 +299,12 @@ func (j *Journal) finish(err error, when time.Time) error {
 
 // Read is bounded and refuses a symlink/FIFO/nonregular final component.
 func Read(path string, limit int64) ([]byte, error) {
+	return ReadSource(path, "", limit)
+}
+
+// ReadSource reports the repository name for size failures without exposing
+// the absolute path of a worktree file or its private editor copy.
+func ReadSource(path, name string, limit int64) ([]byte, error) {
 	fd, e := syscall.Open(path, syscall.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
 	if e != nil {
 		return nil, e
@@ -309,12 +315,21 @@ func Read(path string, limit int64) ([]byte, error) {
 	if e != nil {
 		return nil, e
 	}
-	if !info.Mode().IsRegular() || info.Size() > limit || limit < 0 {
+	if !info.Mode().IsRegular() || limit < 0 {
 		return nil, fmt.Errorf("Evidence must be bounded regular data")
+	}
+	oversized := func(size int64) error {
+		if name != "" {
+			return failure.FileTooLarge(name, size, limit)
+		}
+		return fmt.Errorf("Evidence exceeds capture limit")
+	}
+	if info.Size() > limit {
+		return nil, oversized(info.Size())
 	}
 	b, e := io.ReadAll(io.LimitReader(f, limit+1))
 	if int64(len(b)) > limit {
-		return nil, fmt.Errorf("Evidence exceeds capture limit")
+		return nil, oversized(int64(len(b)))
 	}
 	return b, e
 }

@@ -19,7 +19,7 @@ configuration is validated if the continuation needs assisted resolution.
 | requestOptions | `{}` | JSON object of native provider/model options; explicit options retain reference precedence |
 | timeout | 120 | Command/request time control in seconds, 0.1–3600 |
 | minConfidence | 0.8 | Minimum model confidence for automatic acceptance with `--assume-yes` (0–1). Interactive review warns below this threshold and allows explicit approval. |
-| maxFileBytes | 131072 | Eligible automatic text-file policy, 1–10000000 |
+| maxFileBytes | 32m (32 MiB) | Maximum size per file version, from 1 byte to 64 MiB |
 | validationAttempts | 3 | Maximum model attempts per proposal cycle when tests fail, including the first attempt (1–1000). At the limit, interactive mode asks for review and automatic mode stops before staging. |
 | maxRounds | 100 | Integration conflict-stop budget, 1–10000 |
 | modelContextTokens | 65536 | Declared model context capacity, 4096–2000000; keep it at or below what the provider actually accepts |
@@ -27,6 +27,19 @@ configuration is validated if the continuation needs assisted resolution.
 | agentMaxTurns | 40 | Actual model requests, including nested summarization, 1–1000 |
 | agentMaxToolCalls | 100 | Tool requests per attempt, counting each call in a batch and requests for unknown tools, 1–10000 |
 | toolOutputBytes | 32768 | Preview/offloading window, 1024–1000000; complete retained artifacts are independent |
+
+Git-ez checks the size of each conflict stage and the working copy
+including conflict markers before calling the model. The same limit applies to
+proposed files, including supporting edits outside the original conflicts.
+An oversized proposal stops assistance before staging. The model gets no retry
+to shrink the file. The diagnostic names the path, size and configured limit.
+During interactive editing, git-ez retains an oversized editor copy separately
+and leaves the proposal unchanged.
+
+Use `git config ez.maxFileBytes 64m` to raise the limit for this repository,
+or choose a smaller value on memory-constrained systems. Git-ez can hold
+several versions of every conflicted file in memory at once. This setting
+does not control Git metadata, model context or tool output.
 
 If the model requests an unknown tool, it can use the error to correct its
 next call within the same attempt. This does not reset either budget. A final

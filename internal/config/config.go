@@ -49,7 +49,7 @@ type Config struct {
 }
 
 func Defaults() Config {
-	return Config{CommitTrailer: true, Provider: "openai", Endpoint: "https://api.openai.com/v1/chat/completions", APIKeyEnv: "OPENAI_API_KEY", Timeout: 120, MinConfidence: .8, MaxFileBytes: 131072, ValidationAttempts: 3, MaxRounds: 100, ModelContextTokens: 65536, ModelMaxOutputTokens: 8192, AgentMaxTurns: 40, AgentMaxToolCalls: 100, ToolOutputBytes: 32768, RequestOptions: map[string]any{}}
+	return Config{CommitTrailer: true, Provider: "openai", Endpoint: "https://api.openai.com/v1/chat/completions", APIKeyEnv: "OPENAI_API_KEY", Timeout: 120, MinConfidence: .8, MaxFileBytes: 32 << 20, ValidationAttempts: 3, MaxRounds: 100, ModelContextTokens: 65536, ModelMaxOutputTokens: 8192, AgentMaxTurns: 40, AgentMaxToolCalls: 100, ToolOutputBytes: 32768, RequestOptions: map[string]any{}}
 }
 func (c Config) TimeoutDuration() time.Duration {
 	return time.Duration(c.Timeout * float64(time.Second))
@@ -113,7 +113,7 @@ func (c Config) Validate() error {
 	for _, r := range []struct {
 		name        string
 		v, min, max float64
-	}{{"timeout", c.Timeout, .1, 3600}, {"min_confidence", c.MinConfidence, 0, 1}, {"max_file_bytes", float64(c.MaxFileBytes), 1, 10_000_000}, {"max_rounds", float64(c.MaxRounds), 1, 10000}, {"validation_attempts", float64(c.ValidationAttempts), 1, 1000}, {"model_context_tokens", float64(c.ModelContextTokens), 4096, 2_000_000}, {"model_max_output_tokens", float64(c.ModelMaxOutputTokens), 1, 128000}, {"agent_max_turns", float64(c.AgentMaxTurns), 1, 1000}, {"agent_max_tool_calls", float64(c.AgentMaxToolCalls), 1, 10000}, {"tool_output_bytes", float64(c.ToolOutputBytes), 1024, 1_000_000}} {
+	}{{"timeout", c.Timeout, .1, 3600}, {"min_confidence", c.MinConfidence, 0, 1}, {"max_file_bytes", float64(c.MaxFileBytes), 1, 64 << 20}, {"max_rounds", float64(c.MaxRounds), 1, 10000}, {"validation_attempts", float64(c.ValidationAttempts), 1, 1000}, {"model_context_tokens", float64(c.ModelContextTokens), 4096, 2_000_000}, {"model_max_output_tokens", float64(c.ModelMaxOutputTokens), 1, 128000}, {"agent_max_turns", float64(c.AgentMaxTurns), 1, 1000}, {"agent_max_tool_calls", float64(c.AgentMaxToolCalls), 1, 10000}, {"tool_output_bytes", float64(c.ToolOutputBytes), 1024, 1_000_000}} {
 		if math.IsNaN(r.v) || math.IsInf(r.v, 0) || r.v < r.min || r.v > r.max {
 			return invalid(fmt.Sprintf("%s must be between %g and %g", r.name, r.min, r.max))
 		}

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/proposal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
@@ -51,5 +52,21 @@ func TestCandidatesKeepAdmittedWidthsAndReadSupportingAttributes(t *testing.T) {
 		if _, err := files[i].Read(g, 128); err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestSupportingFileSizeCountsBytesAndIncludesBoundary(t *testing.T) {
+	g := testutil.Repo(t)
+	testutil.Commit(t, g, "support.txt", "old", "base")
+	testutil.Write(t, g, "support.txt", "éé")
+	files, err := proposal.Candidates(context.Background(), g, nil, nil, nil)
+	if err != nil || len(files) != 1 {
+		t.Fatal(files, err)
+	}
+	if text, err := files[0].Read(g, 4); err != nil || text == nil || *text != "éé" {
+		t.Fatal(text, err)
+	}
+	if _, err := files[0].Read(g, 3); !failure.IsKind(err, failure.FileSize) {
+		t.Fatal(err)
 	}
 }

@@ -4,6 +4,19 @@ Use the audit to review the result of a Git operation after the command exits.
 For assisted conflicts, it also records what the model proposed, what was
 checked, and what was staged or integrated.
 
+Start with `git ez audit` to pick a run in the terminal, or use these
+commands for the latest run:
+
+| What do you want to see? | Command |
+| --- | --- |
+| Result and checks | `git ez audit show` |
+| Files that needed assistance | `git ez audit conflicts` |
+| Model activity and review decisions | `git ez audit inspect` |
+
+Read [one conflict](#follow-one-conflict), [export a run](#inspect-or-export-a-run)
+or [use the report in CI](#read-the-report-in-ci). Audits can contain private
+source code. Review [what is saved](#what-is-saved) before sharing.
+
 ## Follow one conflict
 
 ```sh

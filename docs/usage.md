@@ -1,111 +1,60 @@
 # Using git-ez
 
-Git-ez keeps native Git stdout and stderr on their original streams. When Git
-succeeds without model assistance, git-ez adds no success summary. Native
-`--continue` retains Git's editor, input and exit status; assistance only resumes
-at a verified subsequent rebase conflict.
+[Configure a model](configuration.md) and choose a command. Start new
+integrations in a clean [worktree](#selecting-a-worktree).
 
-## Selecting a worktree
+| Task | Example |
+| --- | --- |
+| Merge a branch into the current branch | `git ez merge main` |
+| Replay your commits on another branch | `git ez rebase main` |
+| Apply a commit | `git ez cherry-pick COMMIT` |
+| Undo a commit | [`git ez revert COMMIT`](#revert-and-stash-pop) |
+| Apply the latest stash | [`git ez stash pop`](#revert-and-stash-pop) |
+| Resolve conflicts left by Git | [`git ez resolve`](#resolve-an-existing-conflict) |
 
-Run `git ez` in the worktree or a subdirectory. To select another directory,
-use `git -C /path/to/worktree ez merge main`. Git changes directory before
-starting git-ez, so relative paths such as `--file`, `--run-id-file` and
-`audit export --output` resolve from that directory. Use absolute paths to
-keep files outside the checkout. Suggested audit and recovery commands
-include the absolute worktree root with `git -C`, so you can run them from
-your original directory. If the path contains a secret, a backslash or
-characters that cannot be displayed safely on one line, Git-Ez omits these
-commands. Return to the affected worktree to inspect its state or look up
-the printed audit ID.
+Git handles the operation. When it needs help, you can
+[review a proposal](#conflict-analysis-review-and-checks),
+[run a check](#when-does---check-run) or
+[answer a question about intent](#when-the-model-asks-for-a-human-decision).
+Use `git-ez COMMAND --help` for supported options. Git-ez does not fetch,
+push, stash local changes or create worktrees automatically.
 
-Integration, resolution and local audit commands require a Git worktree.
-Outside a worktree they exit with status 2 before loading model settings or
-creating an execution report. Provider probes and reading an audit with
-`--path` work outside a repository.
+## Resolve an existing conflict
 
-## Revert and stash pop
+If a native Git command has already stopped, leave the operation in place.
+For example, after `git rebase main` stops on a conflict, run:
 
-- `git ez revert COMMIT` reverts a single non-merge commit. Git-ez stages an
-  accepted resolution and completes the revert. After resolving and staging
-  a stopped revert manually, use `git ez revert --continue`. Use native Git
-  for commit sequences and reverts that require a mainline parent.
-- `git ez stash pop` applies the latest stash from a clean checkout. Pass a
-  selector such as `'stash@{1}'` to apply an older entry. A clean pop drops the
-  selected entry through Git. After a conflict, git-ez stages accepted
-  resolutions and leaves the stash entry available. Review `git status` and
-  `git diff --cached` before dropping the entry yourself. Git-ez uses native
-  pop's default index behavior. If Git also fails to restore untracked files,
-  git-ez leaves the native failure and conflict entries for manual recovery.
-
-## Assistance and verbosity
-
-Integration commands (`merge`, `rebase`, `cherry-pick`, `revert`, including `--continue`, and `stash pop`)
-accept `--quiet`/`-q` and `--verbose`/`-v`. Both control git-ez reporting. Quiet additionally passes native `--quiet` to
-initial merge/rebase commands and direct `commit` calls used by assisted
-resolution. Verbose is not forwarded to Git. The last verbosity option wins.
-Probe uses `--format=text` (the default)
-or `--format=json` to select its stdout report.
-
-Default output identifies the provider and model at the first conflict set
-and reports resolution attempts, diagnostic command exit codes or timeouts,
-and user checks. A capable terminal shows the current model request or tool
-activity on a temporary line.
-
-Use `--verbose` for tool names, paths of files read or edited, proposal
-validation, model request outcomes and reported token counts. The progress
-reporter omits raw tool payloads, hidden reasoning and provider responses.
-Framework console logging is disabled in the executable.
-
-Quiet suppresses assistance progress, timings and successful assisted summaries.
-Errors, warnings, recovery advice, check-failure diagnostics and interactive
-review remain visible. Git-ez does not discard native streams: Git decides which
-messages its own quiet mode suppresses. Cherry-pick has no documented quiet
-option, so its initial native output remains visible. Git rejects `--quiet` with
-`--continue`; continuation is invoked unchanged, preserving editors, errors and
-exit status. Rebase can retain quiet mode from its initial invocation; adding
-`--quiet` only when resuming cannot force an already active operation to be quiet.
-Native hooks and tools can still print their own messages.
-
-Example of an automatic rebase (native output abbreviated, duration illustrative)
-
-```text
-$ git ez rebase main --assume-yes
-CONFLICT (content): Merge conflict in src/network.c
-git-ez: Resolving conflict set 1 (1 file)
-  Model: qwen3:8b (ollama)
-git-ez: Resolution attempt 1 · Preparing proposal...
-git-ez: Conflict set resolved (24.3s)
-Successfully rebased and updated refs/heads/topic.
-git-ez: Rebase completed successfully.
-git-ez: View audit: git -C /path/to/worktree ez audit <id> show
+```sh
+git ez resolve
+git diff --cached
 ```
 
-In verbose mode, statistics cover assistance in the current invocation, including new stops adopted
-by `--continue`; earlier invocations retain their own audits and counts.
-A conflict set is one native Git stop handed to assistance. File occurrences sum
-the number of conflicting paths at those stops, excluding supporting edits and
-without counting revision attempts again. A path conflicted at two stops counts
-twice. Successful summaries count only operations that completed successfully.
-Resolution time is wall time spent handling those conflict sets, including model
-and tool execution, proposal checks, revisions and user review. It excludes
-initial Git execution and subsequent Git continuation.
-Tokens used is the cumulative model token count reported by the provider for the invocation, input and output, including compression
-requests; it appears only when the provider reports usage. On a terminal, the
-active spinner also shows this cumulative count while the operation runs.
-Waiting for a model is shown only around actual model calls; resolver setup
-and scripted/custom resolvers use the broader resolution stage.
+Git-ez stages the accepted resolution and leaves the rebase paused. Review
+the staged diff and stage any further edits with `git add`. Then choose how
+to continue:
+
+- `git rebase --continue` resumes with native Git. Run `git ez resolve` again
+  if you want help at a later conflict.
+- `git ez rebase --continue` resumes with Git and offers assistance if a
+  later commit conflicts.
+
+For a merge, use `git merge --continue` after staging. If you stopped during
+review, inspect `git status` first. The worktree can contain partial edits.
 
 ## Conflict analysis, review and checks
 
 By default, when assistance is needed, git-ez first asks the model to analyze
 the current conflict set with read-only tools. The terminal shows the current
 rebase position when available, followed by context, strategy, and any uncertainty.
-Press Enter to generate a
-proposal, use `g` to enter one line of guidance, or use `q` to leave the conflict
-for native Git. An empty guidance line returns to the menu. If the analysis
-requires a human decision, it opens the arbitration prompt. Choose a listed
-option, enter an instruction with `g`, or leave the conflict for native Git
-with `q`. If analysis fails, use `r` to retry or `p` to generate without analysis.
+
+- Press Enter to generate a proposal.
+- Press `g` to give the model guidance.
+- Press `q` to leave the conflict for native Git.
+
+An empty guidance line returns to the menu. If the model needs a
+[human decision](#when-the-model-asks-for-a-human-decision), answer its
+question before generating a proposal. If analysis fails, use `r` to retry
+or `p` to generate without analysis.
 
 The guidance stays with this conflict set through proposal revisions.
 Use `--assume-yes` (`-y`) to skip preliminary analysis and apply eligible
@@ -153,7 +102,8 @@ action prompt. When the pager is unavailable, the selected view is printed direc
 Both modes show the model's rationale, the configured model and its
 self-reported confidence. Below
 `ez.minConfidence`, the review warns and still allows explicit approval.
-`--assume-yes` stops before staging a proposal below that threshold.
+With `--assume-yes`, git-ez stops before running `--check` or staging a
+proposal below that threshold.
 
 ```text
 Review proposed resolution · Conflict set 1
@@ -232,6 +182,152 @@ matching Git operation. Cleanup uncertainty suppresses automatic recovery advice
 inspect the reported retained state. Unsupported cherry-pick and revert sequences receive
 native Git advice only. Audit paths appear only for retained audits.
 
+### When the model asks for a human decision
+
+If the resolver identifies incompatible branch intentions or a missing decision
+that blocks resolution, interactive assistance asks a question. Select a listed
+option or enter an instruction. The model continues its current session, and
+its partial edits remain available. A decision requested by preliminary analysis
+is available from the first proposal. Your decisions apply to the current
+conflict stop and its proposal revisions. Approve the resulting proposal
+separately in review.
+
+With `--assume-yes`, assistance stops with exit status 1 when a decision is
+required. You can also stop at the interactive prompt. On either stop, the
+working tree and index remain in their current state, including partial edits.
+Inspect them with `git status` before resolving the conflict with native Git.
+
+The model may miss a functional incompatibility, so review the behavior of any
+proposed resolution.
+
+## Record a conflicted merge
+
+Use `git ez merge main --record-conflict` when you want reviewers to see the
+resolution as a separate commit. A clean merge or fast-forward is unchanged.
+For a conflicted merge, git-ez creates two commits:
+
+1. The merge commit records Git's `AUTO_MERGE` snapshot with conflict markers.
+2. Its child records the resolved tree, including supporting edits. Run
+   `git show HEAD` to review the resolution.
+
+Git runs hooks on the native resolved merge. Git-ez creates the pair from
+that merge without another check, even if you approved a failed proposal
+check. If Git signed the merge, git-ez signs both commits with the same
+signing configuration or explicit key. If creating the pair fails, the
+native merge stays in place.
+
+After manual resolution, stage your edits and run
+`git ez merge --continue --record-conflict`. This requires Git's `AUTO_MERGE`
+snapshot and conflict evidence in the index. If either is missing, use
+`git merge --continue` for an ordinary merge. Unstaged changes and untracked
+files that Git allows remain in the checkout.
+
+## Revert and stash pop
+
+- `git ez revert COMMIT` reverts a single non-merge commit. Git-ez stages an
+  accepted resolution and completes the revert. After resolving and staging
+  a stopped revert manually, use `git ez revert --continue`. Use native Git
+  for commit sequences and reverts that require a mainline parent.
+- `git ez stash pop` applies the latest stash from a clean checkout. Pass a
+  selector such as `'stash@{1}'` to apply an older entry. A clean pop drops the
+  selected entry through Git. After a conflict, git-ez stages accepted
+  resolutions and leaves the stash entry available. Review `git status` and
+  `git diff --cached` before dropping the entry yourself. Git-ez uses native
+  pop's default index behavior. If Git also fails to restore untracked files,
+  git-ez leaves the native failure and conflict entries for manual recovery.
+
+## Selecting a worktree
+
+Run `git ez` in the worktree or a subdirectory. To select another directory,
+use `git -C /path/to/worktree ez merge main`. Git changes directory before
+starting git-ez, so relative paths such as `--file`, `--run-id-file` and
+`audit export --output` resolve from that directory. Use absolute paths to
+keep files outside the checkout. Suggested audit and recovery commands
+include the absolute worktree root with `git -C`, so you can run them from
+your original directory. If the path contains a secret, a backslash or
+characters that cannot be displayed safely on one line, Git-Ez omits these
+commands. Return to the affected worktree to inspect its state or look up
+the printed audit ID.
+
+Integration, resolution and local audit commands require a Git worktree.
+Outside a worktree they exit with status 2 before loading model settings or
+creating an execution report. Provider probes and reading an audit with
+`--path` work outside a repository.
+
+## Review one assisted file
+
+Run `git ez audit conflicts` to identify a stop, then
+`git ez audit conflicts 1` to compare the original conflict with
+the selected change. Earlier attempts can include their own diffs against
+the same initial conflict. To measure local audit size before compression, run
+`git ez audit conflicts --format=json | jq .storage`. Add `--view timeline` to
+the single conflict command for tool activity or
+`--format=json` to pipe the result into another program. See the
+[offline conflict views](audit/execution-summary.md#follow-one-conflict).
+
+## Assistance and verbosity
+
+Git-ez keeps native Git stdout and stderr on their original streams. When Git
+succeeds without model assistance, git-ez adds no success summary. Native
+`--continue` retains Git's editor, input and exit status; assistance only resumes
+at a verified subsequent rebase conflict.
+
+Integration commands (`merge`, `rebase`, `cherry-pick`, `revert`, including `--continue`, and `stash pop`)
+accept `--quiet`/`-q` and `--verbose`/`-v`. Both control git-ez reporting. Quiet additionally passes native `--quiet` to
+initial merge/rebase commands and direct `commit` calls used by assisted
+resolution. Verbose is not forwarded to Git. The last verbosity option wins.
+Probe uses `--format=text` (the default)
+or `--format=json` to select its stdout report.
+
+Default output identifies the provider and model at the first conflict set
+and reports resolution attempts, diagnostic command exit codes or timeouts,
+and user checks. A capable terminal shows the current model request or tool
+activity on a temporary line.
+
+Use `--verbose` for tool names, paths of files read or edited, proposal
+validation, model request outcomes and reported token counts. The progress
+reporter omits raw tool payloads, hidden reasoning and provider responses.
+Framework console logging is disabled in the executable.
+
+Quiet suppresses assistance progress, timings and successful assisted summaries.
+Errors, warnings, recovery advice, check-failure diagnostics and interactive
+review remain visible. Git-ez does not discard native streams: Git decides which
+messages its own quiet mode suppresses. Cherry-pick has no documented quiet
+option, so its initial native output remains visible. Git rejects `--quiet` with
+`--continue`; continuation is invoked unchanged, preserving editors, errors and
+exit status. Rebase can retain quiet mode from its initial invocation; adding
+`--quiet` only when resuming cannot force an already active operation to be quiet.
+Native hooks and tools can still print their own messages.
+
+Example of an automatic rebase (native output abbreviated, duration illustrative)
+
+```text
+$ git ez rebase main --assume-yes
+CONFLICT (content): Merge conflict in src/network.c
+git-ez: Resolving conflict set 1 (1 file)
+  Model: qwen3:8b (ollama)
+git-ez: Resolution attempt 1 · Preparing proposal...
+git-ez: Conflict set resolved (24.3s)
+Successfully rebased and updated refs/heads/topic.
+git-ez: Rebase completed successfully.
+git-ez: View audit: git -C /path/to/worktree ez audit <id> show
+```
+
+In verbose mode, statistics cover assistance in the current invocation, including new stops adopted
+by `--continue`; earlier invocations retain their own audits and counts.
+A conflict set is one native Git stop handed to assistance. File occurrences sum
+the number of conflicting paths at those stops, excluding supporting edits and
+without counting revision attempts again. A path conflicted at two stops counts
+twice. Successful summaries count only operations that completed successfully.
+Resolution time is wall time spent handling those conflict sets, including model
+and tool execution, proposal checks, revisions and user review. It excludes
+initial Git execution and subsequent Git continuation.
+Tokens used is the cumulative model token count reported by the provider for the invocation, input and output, including compression
+requests; it appears only when the provider reports usage. On a terminal, the
+active spinner also shows this cumulative count while the operation runs.
+Waiting for a model is shown only around actual model calls; resolver setup
+and scripted/custom resolvers use the broader resolution stage.
+
 ## Streams and terminal capabilities
 
 Stdout carries explicitly requested results (the readable `probe` report or explicit JSON, audit reports, help,
@@ -300,32 +396,3 @@ return 0 for compatibility, 1 for a failed protocol probe, and retain existing
 configuration/output-error handling (2). Configuration/admission errors can stop
 the command before a report is available. Diagnostics use stderr. Formatting does
 not change the three-check protocol or add model calls.
-
-### When the model asks for a human decision
-
-If the resolver identifies incompatible branch intentions or a missing decision
-that blocks resolution, interactive assistance asks a question. Select a listed
-option or enter an instruction. The model continues its current session, and
-its partial edits remain available. A decision requested by preliminary analysis
-is available from the first proposal. Your decisions apply to the current
-conflict stop and its proposal revisions. Approve the resulting proposal
-separately in review.
-
-With `--assume-yes`, assistance stops with exit status 1 when a decision is
-required. You can also stop at the interactive prompt. On either stop, the
-working tree and index remain in their current state, including partial edits.
-Inspect them with `git status` before resolving the conflict with native Git.
-
-The model may miss a functional incompatibility, so review the behavior of any
-proposed resolution.
-
-## Review one assisted file
-
-Run `git ez audit conflicts` to identify a stop, then
-`git ez audit conflicts 1` to compare the original conflict with
-the selected change. Earlier attempts can include their own diffs against
-the same initial conflict. To measure local audit size before compression, run
-`git ez audit conflicts --format=json | jq .storage`. Add `--view timeline` to
-the single conflict command for tool activity or
-`--format=json` to pipe the result into another program. See the
-[offline conflict views](audit/execution-summary.md#follow-one-conflict).

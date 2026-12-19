@@ -35,16 +35,23 @@ func (o executionInstrumentation) StartSpan(ctx context.Context, info *tracing.S
 func usageValues(u *ai.GenerationUsage) map[string]int64 {
 	return map[string]int64{"input_tokens": int64(u.InputTokens), "output_tokens": int64(u.OutputTokens), "total_tokens": int64(u.TotalTokens), "reasoning_tokens": int64(u.ThoughtsTokens), "cached_input_tokens": int64(u.CachedContentTokens), "cache_write_tokens": int64(u.CacheWriteTokens)}
 }
-func providerFailure(err error) error {
+func providerFailure(err error, httpStatus int) error {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return transportFailure(err)
+	}
 	if errors.Is(err, status.ErrInvalidOutput) {
 		return journal.Attribute(err, "resolution", "invalid_model_output", "resolution")
 	}
 	var api *openai.Error
-	if !errors.As(err, &api) {
+	// Ollama returns an untyped error for HTTP failures. Use the status
+	// observed by our transport, never an error string or response body.
+	if errors.As(err, &api) {
+		httpStatus = api.StatusCode
+	} else if httpStatus < 400 {
 		return err
 	}
 	code := "unknown"
-	switch api.StatusCode {
+	switch httpStatus {
 	case 401:
 		code = "authentication_failed"
 	case 403:

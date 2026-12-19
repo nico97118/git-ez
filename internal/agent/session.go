@@ -244,7 +244,7 @@ func (s *session) generate(ctx context.Context, mission []byte) error {
 			s.report.Info("git-ez: %s", failure)
 			return failure
 		}
-		return providerFailure(e)
+		return providerFailure(e, s.lastStatus)
 	}
 	return nil
 }

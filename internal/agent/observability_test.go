@@ -78,12 +78,16 @@ func TestObservedProductionProviderFailure(t *testing.T) {
 }
 func TestProviderTypedClassification(t *testing.T) {
 	for code, want := range map[int]string{401: "authentication_failed", 403: "authorization_failed", 404: "resource_not_found", 429: "rate_or_quota_limited", 503: "service_unavailable", 400: "unknown"} {
-		err := providerFailure(&openai.Error{StatusCode: code})
-		if f := journal.Classify(err); f.Category != "provider" || f.Code != want || f.Retryable != nil {
-			t.Fatal(f)
+		for _, err := range []error{
+			providerFailure(&openai.Error{StatusCode: code}, 0),
+			providerFailure(errors.New("opaque failure"), code),
+		} {
+			if f := journal.Classify(err); f.Category != "provider" || f.Code != want || f.Retryable != nil {
+				t.Fatal(code, f)
+			}
 		}
 	}
-	if journal.Classify(providerFailure(errors.New("authentication 401"))).Category != "unknown" {
+	if journal.Classify(providerFailure(errors.New("authentication 401"), 0)).Category != "unknown" {
 		t.Fatal("matched arbitrary error text")
 	}
 }
@@ -127,7 +131,10 @@ func TestObserverNestedModelsStreamingAndFailedUsage(t *testing.T) {
 }
 
 func TestTypedResolutionAndNetworkFailures(t *testing.T) {
-	if f := journal.Classify(providerFailure(status.Errorf(status.ErrInvalidOutput, "private output"))); f.Category != "resolution" {
+	if f := journal.Classify(providerFailure(status.Errorf(status.ErrInvalidOutput, "private output"), 0)); f.Category != "resolution" {
+		t.Fatal(f)
+	}
+	if f := journal.Classify(providerFailure(context.DeadlineExceeded, 0)); f.Code != "timeout" || f.Category != "provider" {
 		t.Fatal(f)
 	}
 	if f := journal.Classify(transportFailure(&net.DNSError{IsTimeout: true})); f.Code != "timeout" || f.Category != "provider" {

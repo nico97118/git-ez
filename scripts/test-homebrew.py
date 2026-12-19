@@ -20,6 +20,8 @@ for pre in ('v0.1.0-alpha.1', 'v0.1.0-beta.1', 'v0.1.0-rc.1'):
         raise AssertionError('Prerelease admitted to stable formula')
 formula = render(metadata, sums)
 assert formula_tag(formula) == metadata['tag']
+assert formula.count('  on_macos do') == 1
+assert all(len(line) <= 118 for line in formula.splitlines())
 assert '  version "' not in formula
 for invalid in ('', formula.replace('0.1.0', '0.2.0', 2), formula.replace('0.1.0', '0.1.0-rc.1')):
     try:

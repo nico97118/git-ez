@@ -24,9 +24,11 @@ def render(metadata, sums):
              '  desc "AI-assisted native Git integration"',
              '  homepage "https://github.com/nico97118/git-ez"',
              '  license "GPL-3.0-only"',
-             '  depends_on "git"', '  on_macos do', '    depends_on macos: :ventura', '  end', '']
+             '  depends_on "git"', '']
     for system, block in [('darwin', 'on_macos'), ('linux', 'on_linux')]:
         lines.append('  ' + block + ' do')
+        if system == 'darwin':
+            lines.append('    depends_on macos: :ventura')
         for arch, cpu in [('amd64', 'on_intel'), ('arm64', 'on_arm')]:
             name = f'git-ez_{tag}_{system}_{arch}.tar.gz'
             lines += [f'    {cpu} do',
@@ -35,7 +37,8 @@ def render(metadata, sums):
         lines.append('  end')
     lines += ['', '  def install', '    bin.install "git-ez"',
               '    man1.install "docs/man/git-ez.1"',
-              '    doc.install "README.md", "LICENSE", "NOTICE", "source.txt", "build.json", "dependencies.json", "sbom.cdx.json", "third_party"',
+              '    doc.install "README.md", "LICENSE", "NOTICE", "source.txt", "build.json",',
+              '                "dependencies.json", "sbom.cdx.json", "third_party"',
               '  end', '', '  test do',
               f'    assert_equal "git-ez {tag}", shell_output("#{{bin}}/git-ez --version").strip',
               '    assert_match "usage: git ez", shell_output("#{bin}/git-ez --help")',

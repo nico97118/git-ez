@@ -22,7 +22,7 @@ func TestDefaultsAndBounds(t *testing.T) {
 	if e := c.Validate(); e != nil {
 		t.Fatal(e)
 	}
-	if c.MaxFileBytes != 131072 || c.ModelContextTokens != 65536 || c.ToolOutputBytes != 32768 || c.ResolvedAPIKey(func(string) (string, bool) { return "token", true }) != "token" {
+	if c.MaxFileBytes != 32<<20 || c.ModelContextTokens != 65536 || c.ToolOutputBytes != 32768 || c.ResolvedAPIKey(func(string) (string, bool) { return "token", true }) != "token" {
 		t.Fatal("default drift")
 	}
 	changes := []struct {
@@ -126,7 +126,7 @@ func TestNativeGitSettingsAndCABundle(t *testing.T) {
 	g := testutil.Repo(t)
 	testutil.Write(t, g, "ca.pem", "path validation only")
 	testutil.Must(t, g, "config", "ez.model", "generic-model")
-	for key, value := range map[string]string{"endpoint": "http://internal.example/v1", "allowInsecureHttp": "yes", "caBundle": "ca.pem", "timeout": "12.5", "minConfidence": "0.9", "maxFileBytes": "64k", "maxRounds": "500", "validationAttempts": "4", "modelContextTokens": "65536", "modelMaxOutputTokens": "4096", "agentMaxTurns": "41", "agentMaxToolCalls": "200", "toolOutputBytes": "64k", "requestOptions": `{"integer":9007199254740993,"chat_template_kwargs":{"enable_thinking":false}}`} {
+	for key, value := range map[string]string{"endpoint": "http://internal.example/v1", "allowInsecureHttp": "yes", "caBundle": "ca.pem", "timeout": "12.5", "minConfidence": "0.9", "maxFileBytes": "64m", "maxRounds": "500", "validationAttempts": "4", "modelContextTokens": "65536", "modelMaxOutputTokens": "4096", "agentMaxTurns": "41", "agentMaxToolCalls": "200", "toolOutputBytes": "64k", "requestOptions": `{"integer":9007199254740993,"chat_template_kwargs":{"enable_thinking":false}}`} {
 		testutil.Must(t, g, "config", "ez."+key, value)
 	}
 	dir := filepath.Join(g.Dir, "src")
@@ -136,7 +136,7 @@ func TestNativeGitSettingsAndCABundle(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if c.CABundle == nil || *c.CABundle != filepath.Join(g.Dir, "ca.pem") || c.Timeout != 12.5 || c.MaxFileBytes != 65536 || !c.AllowInsecureHTTP {
+	if c.CABundle == nil || *c.CABundle != filepath.Join(g.Dir, "ca.pem") || c.Timeout != 12.5 || c.MaxFileBytes != 64<<20 || !c.AllowInsecureHTTP {
 		t.Fatalf("native parsing %+v", c)
 	}
 	b, e := json.Marshal(c.Redacted())
@@ -255,7 +255,7 @@ func TestStandardGitExampleCanBeIncluded(t *testing.T) {
 	}
 	testutil.Must(t, g, "config", "include.path", example)
 	c, e := Load(context.Background(), g)
-	if e != nil || c.Model != "exact-model-id-on-your-server" || c.MaxFileBytes != 262144 {
+	if e != nil || c.Model != "exact-model-id-on-your-server" || c.MaxFileBytes != Defaults().MaxFileBytes {
 		t.Fatal(c, e)
 	}
 }
@@ -290,7 +290,7 @@ func TestEveryIntegerBudgetBoundary(t *testing.T) {
 		field    func(*Config) *int
 		min, max int
 	}{
-		{"max_file_bytes", func(c *Config) *int { return &c.MaxFileBytes }, 1, 10_000_000},
+		{"max_file_bytes", func(c *Config) *int { return &c.MaxFileBytes }, 1, 64 << 20},
 		{"max_rounds", func(c *Config) *int { return &c.MaxRounds }, 1, 10000},
 		{"validation_attempts", func(c *Config) *int { return &c.ValidationAttempts }, 1, 1000},
 		{"model_context_tokens", func(c *Config) *int { return &c.ModelContextTokens }, 4096, 2_000_000},

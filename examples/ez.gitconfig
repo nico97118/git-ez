@@ -8,7 +8,7 @@
     # caBundle = /absolute/path/to/internal-ca.pem
     timeout = 600
     minConfidence = 0.85
-    maxFileBytes = 256k
+    # maxFileBytes = 64m
     modelContextTokens = 32768
     modelMaxOutputTokens = 8192
     agentMaxTurns = 40

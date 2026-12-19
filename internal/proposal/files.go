@@ -86,7 +86,10 @@ func (f Candidate) Read(g git.Client, limit int64) (*string, error) {
 	if err != nil {
 		return nil, err
 	}
-	raw, err := journal.Read(path, limit)
+	raw, err := journal.ReadSource(path, f.Path, limit)
+	if failure.IsKind(err, failure.FileSize) {
+		return nil, err
+	}
 	if os.IsNotExist(err) && f.Fingerprint == nil {
 		return nil, nil
 	}

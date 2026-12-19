@@ -227,7 +227,7 @@ func (s *session) generate(ctx context.Context, mission []byte) error {
 			return err
 		}
 	}
-	if fatal := s.failure(); failure.IsKind(fatal, failure.Arbitration) || failure.IsKind(fatal, failure.ArbitrationProtocol) {
+	if fatal := s.failure(); failure.ResolutionStop(fatal) {
 		return fatal
 	}
 	for i, message := range history {
@@ -255,6 +255,9 @@ func (s *session) resolutionTools(g *genkit.Genkit, artifact ai.ToolRef) []ai.To
 			return "", tool.Fail(tc, e)
 		}
 		if e := s.verifyProposal(tc); e != nil {
+			if failure.IsKind(e, failure.FileSize) {
+				return "", s.abort(e)
+			}
 			return "", tool.Fail(tc, e)
 		}
 		changed, e := s.fileState(tc)

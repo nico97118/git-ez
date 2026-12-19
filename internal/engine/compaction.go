@@ -128,7 +128,7 @@ func (s *session) supportingBase(head, path string) (*string, error) {
 	if !ok || len(fields) != 3 || fields[1] != "blob" || string(name) != path+"\x00" {
 		return nil, stopped("Unexpected supporting tree entry")
 	}
-	raw, err := g.Blob(s.ctx, git.Stage{Mode: fields[0], OID: fields[2]}, int64(s.engine.Config.MaxFileBytes))
+	raw, err := g.Blob(s.ctx, path, git.Stage{Mode: fields[0], OID: fields[2]}, int64(s.engine.Config.MaxFileBytes))
 	if err != nil {
 		return nil, err
 	}

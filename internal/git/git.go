@@ -342,7 +342,7 @@ func (c Client) safePath(name string, allowLeafSymlink bool) (string, error) {
 	}
 	return p, nil
 }
-func (c Client) Blob(ctx context.Context, s Stage, limit int64) ([]byte, error) {
+func (c Client) Blob(ctx context.Context, name string, s Stage, limit int64) ([]byte, error) {
 	size, e := c.Text(ctx, "cat-file", "-s", s.OID)
 	if e != nil {
 		return nil, e
@@ -352,7 +352,7 @@ func (c Client) Blob(ctx context.Context, s Stage, limit int64) ([]byte, error) 
 		return nil, e
 	}
 	if n > limit {
-		return nil, failure.New(failure.Precondition, "Conflict file exceeds configured size limit")
+		return nil, failure.FileTooLarge(name, n, limit)
 	}
 	r, e := c.Checked(ctx, "cat-file", "blob", s.OID)
 	return r.Stdout, e

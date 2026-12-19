@@ -16,6 +16,7 @@ import (
 
 	"github.com/charmbracelet/x/term"
 
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/process"
@@ -90,7 +91,7 @@ func (s *session) editProposalFile(ctx context.Context, out io.Writer, file file
 	if cleanupUncertain(runErr) || ctx.Err() != nil || restoreErr != nil {
 		return nil, errors.Join(runErr, ctx.Err(), restoreErr, preserve("Editing was interrupted."))
 	}
-	raw, readErr := journal.Read(path, int64(s.engine.Config.MaxFileBytes))
+	raw, readErr := journal.ReadSource(path, file.Path, int64(s.engine.Config.MaxFileBytes))
 	changed := readErr == nil && !bytes.Equal(raw, []byte(*file.Content))
 	if err := verify(); err != nil {
 		if changed || readErr != nil {
@@ -103,6 +104,9 @@ func (s *session) editProposalFile(ctx context.Context, out io.Writer, file file
 			return nil, preserve("Editor exited unsuccessfully.")
 		}
 		return nil, review.EditorFailed(out)
+	}
+	if failure.IsKind(readErr, failure.FileSize) {
+		return nil, preserve(readErr.Error())
 	}
 	if readErr != nil || !proposal.ValidText(raw, file.MarkerSize) {
 		return nil, preserve("Edited contents must be bounded UTF-8 text without conflict markers.")

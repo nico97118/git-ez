@@ -7,11 +7,37 @@ import (
 	"io"
 	"strings"
 
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
+
+// ProviderAdvice only renders known classifications, including when a report
+// comes from an untrusted archive. Never interpolate provider error text.
+func ProviderAdvice(problem *journal.Failure) string {
+	if problem == nil || problem.Category != "provider" {
+		return ""
+	}
+	switch problem.Code {
+	case "network_error":
+		return "Cannot reach the model provider. Check ez.endpoint and the network connection."
+	case "timeout":
+		return "The model request timed out. Check provider availability and ez.timeout."
+	case "authentication_failed":
+		return "Provider authentication failed. Check ez.apiKeyEnv and any overriding ez.apiKey."
+	case "authorization_failed":
+		return "The provider denied access. Check permissions for the configured model."
+	case "resource_not_found":
+		return "The provider could not find the requested resource. Check ez.endpoint and ez.model."
+	case "rate_or_quota_limited":
+		return "The provider limited requests. Check your quota or wait before retrying."
+	case "service_unavailable":
+		return "The provider is unavailable. Check its status and retry later."
+	}
+	return ""
+}
 
 func AnalysisHeader(out io.Writer, progress, oid string, conflicts []resolver.Conflict, display func(string) string) error {
 	color := termstyle.For(out)

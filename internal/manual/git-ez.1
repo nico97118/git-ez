@@ -222,6 +222,9 @@ Repeat at later stops if needed.
 .B git ez probe
 prints a readable provider/model and compatibility-check report.
 Checks not reached are marked NOT RUN.
+For recognized provider errors, the text report suggests what to check.
+Analysis and proposal failures show the same advice on stderr.
+If you change provider settings, start a new invocation to use them.
 Compatibility does not establish conflict-resolution quality.
 The command invokes the configured model and can incur provider charges.
 .PP

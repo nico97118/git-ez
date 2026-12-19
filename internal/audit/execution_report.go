@@ -16,6 +16,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/review"
+	"github.com/nico97118/git-ez-go/internal/terminal"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
 
@@ -258,6 +259,9 @@ func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool
 		color.Text(statusStyle(s.Outcome.Status), review.SafeText(s.Outcome.Status)),
 		s.Outcome.ExitCode, s.Outcome.IntegrationCompleted,
 		s.Conflicts.Encountered, s.Conflicts.ResolvedByLLM, s.Conflicts.Unresolved)
+	if advice := terminal.ProviderAdvice(s.Outcome.Failure); err == nil && advice != "" {
+		_, err = fmt.Fprintln(out, advice)
+	}
 	if v := s.Validation; err == nil && v.Executions > 0 {
 		_, err = fmt.Fprintf(out, "Proposal checks: %d started, %d passed, %d failed, %d timed out, %d interrupted\n",
 			v.Executions, v.Passed, v.Failed, v.TimedOut, v.Interrupted)

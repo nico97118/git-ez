@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nico97118/git-ez-go/internal/journal"
 )
 
 func TestPipedLevelsAndRedaction(t *testing.T) {
@@ -115,5 +117,23 @@ func TestCommandQuotingDoesNotExecuteShellSyntax(t *testing.T) {
 	}
 	if _, err := os.Stat(marker); !os.IsNotExist(err) {
 		t.Fatal("shell injection executed", err)
+	}
+}
+
+func TestProviderAdviceUsesOnlyKnownProviderCodes(t *testing.T) {
+	for code, want := range map[string]string{
+		"network_error": "ez.endpoint", "timeout": "ez.timeout",
+		"authentication_failed": "ez.apiKeyEnv", "authorization_failed": "permissions",
+		"resource_not_found": "ez.model", "rate_or_quota_limited": "quota",
+		"service_unavailable": "retry later",
+	} {
+		if got := ProviderAdvice(&journal.Failure{Category: "provider", Code: code}); !strings.Contains(got, want) {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+	for _, problem := range []*journal.Failure{nil, {Category: "validation", Code: "timeout"}, {Category: "provider", Code: "unknown\x1b[2J"}} {
+		if got := ProviderAdvice(problem); got != "" {
+			t.Errorf("%+v: %q", problem, got)
+		}
 	}
 }

@@ -13,7 +13,7 @@ import (
 )
 
 // PromptAnalysis handles the decision that precedes proposal generation.
-func PromptAnalysis(ctx context.Context, in promptInput, out io.Writer, analysis *resolver.Analysis, color termstyle.Color, display func(string) string) (action, guidance string, err error) {
+func PromptAnalysis(ctx context.Context, in promptInput, out io.Writer, analysis *resolver.Analysis, advice string, color termstyle.Color, display func(string) string) (action, guidance string, err error) {
 	menu := "[Enter] Generate proposal  [g] Guide  [q] Stop assistance"
 	choices := []choice{{"", "Generate proposal"}, {"g", "Provide guidance"}, {"q", "Stop assistance"}}
 	selected, title := "", "Choice:"
@@ -25,7 +25,10 @@ func PromptAnalysis(ctx context.Context, in promptInput, out io.Writer, analysis
 		choices = []choice{{"r", "Retry analysis"}, {"p", "Generate without analysis"}, {"q", "Stop assistance"}}
 		selected = "r"
 		menu = "[r] Retry analysis\n[p] Generate without analysis\n[q] Stop assistance"
-		if _, err = fmt.Fprintln(out, "\n"+color.Text(termstyle.Failure, "Conflict analysis failed.")+" See the local audit for details."); err != nil {
+		if advice == "" {
+			advice = "See the local audit for details."
+		}
+		if _, err = fmt.Fprintf(out, "\n%s\n%s\n", color.Text(termstyle.Failure, "Conflict analysis failed."), advice); err != nil {
 			return "", "", err
 		}
 	default:

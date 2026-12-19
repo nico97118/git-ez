@@ -40,15 +40,18 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 		}
 		report.Detail("  %s resolved (%s)", termstyle.Count(r.ConflictSets, "conflict set"), termstyle.Count(r.ConflictFiles, "file occurrence"))
 		report.Detail("  Resolution time: %.1fs", r.ResolutionTime.Seconds())
-	} else if journal.Classify(err).Code == "record_conflict_failed" {
+	} else if problem := journal.Classify(err); problem.Code == "record_conflict_failed" {
 		report.DiagnosticStyle(termstyle.Failure, "git-ez: Could not record the conflict and resolution commits. Native merge: %s.", r.ResultOID)
 	} else if r.Integrated {
 		report.Warning("git-ez: %s completed · Verification failed", name)
 	} else if r.ConflictSets > 0 {
 		if errors.Is(err, context.Canceled) {
 			report.Warning("git-ez: Conflict resolution interrupted.")
-		} else if journal.Classify(err).Code != "user_quit" {
+		} else if problem.Code != "user_quit" {
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: Unable to resolve conflicts.")
+			if advice := terminal.ProviderAdvice(problem); advice != "" {
+				report.Diagnostic("  %s", advice)
+			}
 		}
 		report.Diagnostic("  The working tree and index were left in their current state.")
 		if prefix := gitPrefix(g.Dir, c.ResolvedAPIKey(nil)); prefix != "" {

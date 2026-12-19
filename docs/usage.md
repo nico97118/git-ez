@@ -65,6 +65,10 @@ Submitting empty guidance returns to the menu. If the model needs a
 [human decision](#when-the-model-asks-for-a-human-decision), answer its
 question before generating a proposal. If analysis fails, choose **Retry
 analysis** or **Generate without analysis** (`r` or `p` in text mode).
+Both options still need the model. For a [provider error](#provider-errors),
+choose **Stop assistance** (`q` in text mode) if you need to change the
+configuration. Inspect `git status` before using `git ez resolve` on the
+remaining conflicts.
 
 The guidance stays with this conflict set through proposal revisions.
 Use `--assume-yes` (`-y`) to skip preliminary analysis and apply eligible
@@ -411,8 +415,9 @@ and existing exit-code policies are unchanged.
 The default report lists provider/model, recorded check outcomes (`OK` or `FAIL`)
 and checks not reached (`NOT RUN`). Transport failures can prevent a check from
 producing an outcome; they are reported without inventing a failed check result.
-Only the recorded safe error message and available HTTP status are included;
-raw model responses and implementation error types are omitted from text.
+The text report shows the HTTP status when available and suggests what to
+check for [recognized provider errors](#provider-errors). It omits raw
+responses and implementation error types.
 
 ```text
 Provider: ollama
@@ -432,3 +437,21 @@ return 0 for compatibility, 1 for a failed protocol probe, and retain existing
 configuration/output-error handling (2). Configuration/admission errors can stop
 the command before a report is available. Diagnostics use stderr. Formatting does
 not change the three-check protocol or add model calls.
+
+### Provider errors
+
+The analysis prompt, proposal failure message and `git ez probe` text report
+use the same provider diagnostics. Check these settings before retrying.
+
+| Diagnostic | What to check |
+| --- | --- |
+| Cannot reach the provider | Verify `ez.endpoint`, network access and whether the server is running. |
+| Request timed out | Check server load and the request limit in `ez.timeout` (seconds). |
+| Authentication failed (401) | Check the environment variable named by `ez.apiKeyEnv`. A configured `ez.apiKey` takes precedence. [Check inherited settings](configuration.md#switching-providers) without printing the key. |
+| Access denied (403) | Verify that your account can use the configured model. |
+| Resource not found (404) | Check both the API path in `ez.endpoint` and the model identifier in `ez.model`. |
+| Rate or quota limit (429) | Check the provider quota or wait for the rate limit to reset. |
+| Service unavailable (503) | Check the provider status and retry later. |
+
+Configuration changes take effect on the next invocation. A probe makes
+real model requests and can incur charges.

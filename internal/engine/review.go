@@ -353,7 +353,7 @@ func (r *proposalLoop) runRevision(a *proposalAttempt, edited *editedProposal, r
 		if err := verifyReviewEvidence(j, a.capture.hashes); err != nil {
 			return "", failure.Wrap(failure.Audit, "Cannot verify proposal evidence before retry", err)
 		}
-		s.engine.Report.Warning(terminal.Revising)
+		s.engine.Report.Warning("%s · Attempt %d of %d", terminal.Revising, r.automatic+1, s.engine.Config.ValidationAttempts)
 		record.Decide("automatic_retry")
 		if m := journal.ExecutionFrom(s.ctx); m != nil {
 			m.Summary.Resolution.AutomaticRetries++

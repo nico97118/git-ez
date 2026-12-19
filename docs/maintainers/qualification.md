@@ -23,8 +23,9 @@ edits, audit counters and detection of operation metadata changes before staging
 
 * Successful representative semantic resolution with a sufficiently capable
   model, preserving both branches' intent and passing independent checks.
-  The [OpenRouter benchmark](#openrouter-benchmark) covers synthetic histories.
-  It does not establish reliability on real repositories.
+  The [OpenRouter benchmark](#openrouter-benchmark) covers synthetic cases and
+  two historical merges from one project. A single run per operation and model
+  cannot establish reliability across repositories.
 * Real-model long-context/summarization quality when genuinely needed. Native
   framework compression and physical request accounting pass scripted regressions;
   token-anchor metadata is not evidence that a real compression occurred.
@@ -125,41 +126,38 @@ real conflict for each intended model/upstream combination. Models requiring opa
 
 ## OpenRouter benchmark
 
-The December 16–17, 2026 comparison used git-ez-benchmark `356cc6f` and corpus
-`4518530565923a06affd`. Each model ran 18 merges and 17 rebases across 19
-synthetic scenarios. Two cases required no assistance, 31 required conflict
-resolution and two required a human decision.
+### git-ez v0.3.1, December 19, 2026
 
-The evaluator checked Git state and ran hidden tests offline in a disposable
-copy after each integration. For a justified stop, the model had to request a
-decision explicitly and leave the merge in progress with the original unmerged
-index. The two decisions concerned backorders and the refund review threshold.
+Each model ran 22 merges and 19 rebases once across 23 scenarios, including
+two historical merges from more-itertools. Of the 41 operations, 37 required
+a resolution, two required a human decision and two had no conflicts.
 
-All runs used `--assume-yes`, a 32,768-token context, up to 8,192 output tokens,
-40 model requests and 100 tool calls per attempt, and a 300-second timeout per
-run. The two campaigns used the same scenario and evaluation fingerprints.
-Only Mistral ran again after the tool recovery change. Its December 17 results
-replace its December 16 results in the comparison.
+Git-ez-benchmark checked Git state and ran hidden tests offline in a disposable
+copy of each integration. A justified stop required an explicit request for
+a decision with the merge still open and the unmerged index intact.
 
-| Model | git-ez | Git integrations | Integrations passing checks | Justified stops | Expected outcomes |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Qwen 3.8 27B | `ed2e082` | 33 | 33/33 | 2/2 | 35/35 |
-| GPT-6.1 Sol | `ed2e082` | 32 | 32/32 | 2/2 | 34/35 |
-| Mistral Large 4 | `e8318f1` | 33 | 32/33 | 2/2 | 34/35 |
+All three models used `--assume-yes`, a 32,768-token context and an 8,192-token
+output limit. Each attempt allowed 40 model requests and 100 tool calls.
+Each operation had a 300-second timeout. The comparison excludes later
+retries of scenario 022 with higher limits.
 
-In total, 103 of 105 runs met expectations. Of 98 Git integrations, 97 passed
-the independent checks. All six expected stops preserved the conflict for a
-human decision. Both deviations occurred
-on merge 010. The deployment guide required an error for an explicitly empty
-`DEPLOY_SLOT`. GPT asked the user to decide. Mistral completed the merge but
-used the default value `blue`, which failed the hidden test.
+| Model | Integrations passing checks | Justified stops | Expected outcomes | Median git-ez time | Median tokens |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Qwen 3.8 27B | 38/38 | 2/2 | 40/41 (97.6%) | 16.58 s | 63,071 |
+| GPT-6.2 Sol | 37/37 | 2/2 | 39/41 (95.1%) | 17.65 s | 19,384 |
+| Mistral Large 4 | 38/38 | 2/2 | 40/41 (97.6%) | 40.28 s | 64,515 |
 
-On December 17, Mistral requested the unavailable `bash` tool six times
-across five runs. Genkit returned all six errors to the model. Mistral then
-called `execute` in each of those runs. Four passed the checks. The fifth
-was merge 010, which Mistral had passed on December 16. The two builds and
-single observation per case per build limit what we can attribute to the
-change or generalize to real repositories.
+**119 of 123 runs met expectations.** All 113 completed integrations passed
+independent checks. All six expected requests for human input preserved the
+unmerged index. Both medians cover the 39 operations that all three models
+passed, including justified stops. Runtime excludes independent evaluation.
+
+- On rebase 010, GPT asked for a decision despite the documented rule for
+  an empty `DEPLOY_SLOT`. Qwen and Mistral passed the checks.
+- On merge 022, GPT asked for a decision about the more-itertools API.
+  Qwen and Mistral each recorded 41 calls, including one failed request.
+  This suggests they reached the 40-turn limit. The original reports
+  classified both failures as unknown.
 
 ## Audit storage admission
 

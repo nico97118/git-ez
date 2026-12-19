@@ -20,7 +20,7 @@ func TestDiscoveryHistoryAndRejectedFinishReachNextModelRequest(t *testing.T) {
 			c, g, fixture, close := setup(t, provider,
 				step{name: "list_files", args: map[string]any{"dirPath": "."}},
 				command("git grep -n main HEAD -- file.txt; git log -1 --format=%s"),
-				read("file.txt"), write("file.txt", "<<<<<<< unfinished\n"), finish(.95),
+				read("file.txt"), write("file.txt", "combined\n=======\n"), finish(.95),
 				write("file.txt", "combined\n"), finish(.95))
 			defer close()
 			result, err := runEngine(t, c, g)
@@ -52,7 +52,7 @@ func TestDiscoveryHistoryAndRejectedFinishReachNextModelRequest(t *testing.T) {
 			if history := outputs(2); !strings.Contains(history, "HEAD:file.txt:1:main") {
 				t.Fatal("actual Git search output absent from next request", history)
 			}
-			if feedback := outputs(5); !strings.Contains(strings.ToLower(feedback), "conflict markers") {
+			if feedback := outputs(5); !strings.Contains(feedback, "Unresolved conflict markers: file.txt (line 2: =======)") {
 				t.Fatal("finish rejection not delivered before repair", feedback)
 			}
 			started, finished, rejected := 0, 0, 0

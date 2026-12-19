@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"os"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
@@ -86,9 +87,26 @@ func CheckText(ctx context.Context, g git.Client, path string, raw []byte, marke
 		return err
 	}
 	if len(markers) > 0 {
-		return failure.New(failure.Execution, "Unresolved conflict markers: "+path)
+		return failure.New(failure.Execution, "Unresolved conflict markers: "+path+" ("+markerDetails(markers)+")")
 	}
 	return nil
+}
+
+// Keep tool feedback short even for a file full of markers.
+func markerDetails(markers []git.ConflictMarker) string {
+	const maxShown = 8
+	var details []string
+	for _, marker := range markers[:min(len(markers), maxShown)] {
+		token := marker.Token
+		if len(token) > 32 {
+			token = fmt.Sprintf("%c repeated %d times", token[0], len(token))
+		}
+		details = append(details, fmt.Sprintf("line %d: %s", marker.Line, token))
+	}
+	if len(markers) > maxShown {
+		details = append(details, fmt.Sprintf("%d more", len(markers)-maxShown))
+	}
+	return strings.Join(details, ", ")
 }
 
 // Read returns nil for a confirmed deletion and a non-nil string for an empty file.

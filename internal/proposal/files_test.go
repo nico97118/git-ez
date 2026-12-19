@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
@@ -13,6 +14,30 @@ import (
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
+
+func TestMarkerFeedbackUsesProposalLines(t *testing.T) {
+	g := testutil.Repo(t)
+	const heading = "Testing\n=======\n"
+	const body = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n"
+	testutil.Commit(t, g, "docs.rst", heading+"old\n"+body+"end\n", "base")
+	// Two separate hunks, an unchanged underline and a missing final newline.
+	raw := heading + "<<<<<<< HEAD\nours\n||||||| base\nbase\n=======\r\ntheirs\n>>>>>>> topic\n" + body + "======= extra"
+	err := proposal.CheckText(t.Context(), g, "docs.rst", []byte(raw), 7, 1024)
+	const want = "Unresolved conflict markers: docs.rst (line 3: <<<<<<<, line 5: |||||||, line 7: =======, line 9: >>>>>>>, line 20: =======)"
+	if err == nil || err.Error() != want {
+		t.Fatalf("got %v, want %s", err, want)
+	}
+}
+
+func TestMarkerFeedbackIsBounded(t *testing.T) {
+	g := testutil.Repo(t)
+	raw := strings.Repeat("<", 500) + " private label\n" + strings.Repeat(">>> topic\n", 10)
+	err := proposal.CheckText(t.Context(), g, "test", []byte(raw), 3, 1024)
+	if err == nil || !strings.Contains(err.Error(), "line 1: < repeated 500 times") ||
+		!strings.HasSuffix(err.Error(), "line 8: >>>, 3 more)") || strings.Contains(err.Error(), "private") {
+		t.Fatalf("unexpected marker details: %v", err)
+	}
+}
 
 func TestCandidatesDistinguishExistingAndNewDeletions(t *testing.T) {
 	g := testutil.Repo(t)

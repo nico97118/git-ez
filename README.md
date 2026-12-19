@@ -69,7 +69,11 @@ git ez merge main
 ```
 
 On a conflict, press Enter after the analysis to generate a proposal.
-Use `v` to view the diff, `a` to accept, `r` to request changes or `q` to stop.
+On compatible terminals, git-ez opens a menu by default. Use the arrow keys
+to select a file and Enter to inspect its diff. Press `r` to request changes,
+`a` to accept the entire proposal or `q` to stop.
+git-ez falls back to text prompts when needed. Use [`--ui=plain`](docs/usage.md#conflict-analysis-review-and-checks)
+to request them explicitly.
 
 **Automate a rebase with tests.** Replace `make test` with your test command.
 

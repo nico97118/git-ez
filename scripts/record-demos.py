@@ -354,7 +354,7 @@ def record_rebase(rec, interactive):
     rec.run(["git", "--no-pager", "log", "--graph", "--oneline", "--all"], chapter="Les branches main et feature")
     if interactive:
         rec.run(
-            ["git", "ez", "rebase", "main", "--ui=rich", "--check", "sh ./check-inventory.sh"],
+            ["git", "ez", "rebase", "main", "--check", "sh ./check-inventory.sh"],
             steps=(
                 (b"Generate proposal", "Analyse du conflit", b"\r"),
                 (b"l Check logs", "Première proposition et échec du check", b"l"),

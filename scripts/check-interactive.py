@@ -153,7 +153,8 @@ if command:
  for provider in ('openai','ollama'):
   plain_cases = ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit', 'plain-views')
   theme_cases = ('rich-theme-light', 'rich-theme-dark', 'rich-theme-no-color') if provider == 'openai' else ()
-  for case in (*plain_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed', 'rich-low-confidence', *theme_cases):
+  fallback_cases = ('auto-dumb', 'auto-unset', 'auto-stderr') if provider == 'openai' else ()
+  for case in (*plain_cases, *fallback_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed', 'rich-low-confidence', *theme_cases):
    action = case.removeprefix('rich-')
    directory=root/(provider+'-'+case);directory.mkdir();requests=[]
    class Model(http.server.BaseHTTPRequestHandler):
@@ -255,6 +256,25 @@ if command:
      argv += ['--check', "printf 'Inventory test failed\\n'; seq 30; exit 1"]
     elif action == 'low-confidence' or case in theme_cases:
      git('config', 'ez.minConfidence', '0.99')
+    if case in fallback_cases:
+     if case == 'auto-stderr':
+      master, slave = pty.openpty()
+      try:
+       os.write(master, b'q\n')
+       result = subprocess.run(argv, cwd=directory, env=env, stdin=slave, capture_output=True, text=True, timeout=60)
+      finally:
+       os.close(slave)
+       os.close(master)
+     else:
+      fallback_env = dict(env, TERM='dumb')
+      if case == 'auto-unset':
+       del fallback_env['TERM']
+      result = rich_run(argv, directory, fallback_env, [(b'Choice:', b'q\r')])
+     assert result.returncode == 1 and len(requests) == 1, result.stderr
+     assert '[q] Stop assistance' in result.stderr and 'Next step' not in result.stderr, result.stderr
+     assert git('ls-files', '--stage', '-z') == index
+     results.append({'provider':provider,'action':case,'exit_code':1,'actual_scripted_model_requests':1,'proposals':0,'result':'passed','current_conflict_state_preserved':True})
+     continue
     if case.startswith('rich-'):
      steps = [(b'Generate proposal', b'\r')]
      if action == 'arbitration-answer':
@@ -341,7 +361,12 @@ if command:
        steps[0] = (re.compile(accent + b'Next step'), b'\r')
        steps[1] = (re.compile(focused_accent + b'All files'), b'\t')
       git('config', 'color.ui', 'false')
-     result = rich_run([*argv, '--ui=rich'], directory, rich_env, steps, background)
+     # Exercise the default through inspection, cancellation and editing as well as explicit modes.
+     if case in theme_cases:
+      argv.append('--ui=auto')
+     elif provider == 'ollama':
+      argv.append('--ui=rich')
+     result = rich_run(argv, directory, rich_env, steps, background)
     elif action == 'plain-views':
      plain_env = dict(env, NO_COLOR='1',
                       GIT_PAGER=shlex.join([sys.executable, str(pager_fixture), 'plain-views']))
@@ -386,7 +411,9 @@ if command:
      if provider=='ollama':
       run_env['NO_COLOR']='1'
      try:
-      with subprocess.Popen([*argv, '--ui=rich'],cwd=directory,env=run_env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=slave,text=True) as child:
+      if provider == 'ollama':
+       argv.append('--ui=rich')
+      with subprocess.Popen(argv,cwd=directory,env=run_env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=slave,text=True) as child:
        os.close(slave)
        slave = None
        reader = threading.Thread(target=drain, daemon=True)

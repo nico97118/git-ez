@@ -47,14 +47,24 @@ By default, when assistance is needed, git-ez first asks the model to analyze
 the current conflict set with read-only tools. The terminal shows the current
 rebase position when available, followed by context, strategy, and any uncertainty.
 
-- Press Enter to generate a proposal.
-- Press `g` to give the model guidance.
-- Press `q` to leave the conflict for native Git.
+The default, `--ui=auto`, opens rich menus with multiline input on compatible
+terminals. Both `auto` and `--ui=rich` fall back to text prompts when standard
+input or standard error is redirected, or when `TERM` is unset, empty or
+`dumb`. Redirecting standard output alone keeps the menus available.
+Use `--ui=plain` for text prompts, for example with a screen reader. The
+option applies to one invocation, including `git ez rebase --continue --ui=plain`.
 
-An empty guidance line returns to the menu. If the model needs a
+In the **Next step** menu, use Up and Down to select an action and Enter
+to confirm. In text mode, type the shortcut and press Enter.
+
+- **Generate proposal** (default) asks the model to edit the files.
+- **Provide guidance** (`g` in text mode) lets you add instructions first.
+- **Stop assistance** (`q` in text mode) leaves the conflict for native Git.
+
+Submitting empty guidance returns to the menu. If the model needs a
 [human decision](#when-the-model-asks-for-a-human-decision), answer its
-question before generating a proposal. If analysis fails, use `r` to retry
-or `p` to generate without analysis.
+question before generating a proposal. If analysis fails, choose **Retry
+analysis** or **Generate without analysis** (`r` or `p` in text mode).
 
 The guidance stays with this conflict set through proposal revisions.
 Use `--assume-yes` (`-y`) to skip preliminary analysis and apply eligible
@@ -70,14 +80,6 @@ version from our side of a conflict, or the staged version of a supporting
 file. An existing `=======` heading underline can stay. A new `========`
 underline passes at the default width, but a new `=======` is ambiguous and
 blocks the proposal.
-
-Use `--ui=rich` for inline menus and multiline guidance on a compatible terminal,
-or `--ui=plain` for text prompts, including with a screen reader. The default,
-`--ui=auto`, uses text prompts for conflict review. Rich mode falls back to text when
-input or the prompt output is redirected, or when terminal capabilities are
-unavailable. The option applies to one invocation, so an operation can be
-resumed with `git ez rebase --continue --ui=plain`. `--assume-yes` retains its
-usual behavior in all UI modes.
 
 During a rebase, review shows the replay step and commit subject. A conflict
 set is one stop in Git's replay. The proposal revision starts at 1 for each

@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
 
 ROOT = Path(__file__).resolve().parents[1]
+INTERACTIVE_REBASE = ["git", "ez", "rebase", "main", "--check", "sh ./check-inventory.sh"]
 CHAPTERS = {
     "Les branches main et feature": "Main and feature branches",
     "Analyse du conflit": "Conflict analysis",
@@ -354,7 +355,7 @@ def record_rebase(rec, interactive):
     rec.run(["git", "--no-pager", "log", "--graph", "--oneline", "--all"], chapter="Les branches main et feature")
     if interactive:
         rec.run(
-            ["git", "ez", "rebase", "main", "--check", "sh ./check-inventory.sh"],
+            INTERACTIVE_REBASE,
             steps=(
                 (b"Generate proposal", "Analyse du conflit", b"\r"),
                 (b"l Check logs", "Première proposition et échec du check", b"l"),
@@ -424,40 +425,71 @@ def record_audit(rec):
             raise RuntimeError(f"Missing audit evidence: {expected}")
 
 
+def live_rebase(worktree, env, mode):
+    """Run the interactive scenario with the user's terminal instead of recording it."""
+    print("Inventory demo · temporary repository · scripted model", flush=True)
+    subprocess.run(["git", "--no-pager", "log", "--graph", "--oneline", "--all"], cwd=worktree, env=env, check=True)
+    args = INTERACTIVE_REBASE.copy()
+    if mode != "auto":
+        args.append("--ui=" + mode)
+    print("\n$ " + shlex.join(args), flush=True)
+    result = subprocess.run(args, cwd=worktree, env=env)
+    if result.returncode == 0:
+        result = subprocess.run(["sh", "./check-inventory.sh"], cwd=worktree, env=env)
+    subprocess.run(["git", "status", "--short", "--branch"], cwd=worktree, env=env, check=True)
+    return result.returncode
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--binary", type=Path, required=True)
-    parser.add_argument("--output", type=Path, default=ROOT / "docs/assets/casts.js")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--output", type=Path, default=ROOT / "docs/assets/casts.js")
+    mode.add_argument("--live", nargs="?", const="auto", choices=("auto", "rich", "plain"),
+                      help="Try the interactive rebase in a temporary repository without writing recordings")
     args = parser.parse_args()
     recordings = []
     with tempfile.TemporaryDirectory(prefix="git-ez-demo-") as directory:
-        root = Path(directory)
+        root = Path(directory).resolve()
         tools = root / "bin"
         tools.mkdir()
         (tools / "git-ez").symlink_to(args.binary.resolve(strict=True))
-        pager = root / "pager.py"
-        pager.write_text(DEMO_PAGER, encoding="utf-8")
         env = {
             k: v for k, v in os.environ.items()
             if not k.startswith(("GIT_", "EZ_", "GENKIT_", "OTEL_"))
-            and k not in ("OPENAI_API_KEY", "OLLAMA_API_KEY", "NO_COLOR", "COLORTERM")
+            and k not in ("OPENAI_API_KEY", "OLLAMA_API_KEY")
         }
         env.update({
-            "PATH": str(tools) + os.pathsep + env["PATH"], "TERM": "xterm-256color",
-            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_EDITOR": "true",
+            "PATH": str(tools) + os.pathsep + env["PATH"],
+            "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z",
-            "GIT_PAGER": shlex.join([sys.executable, str(pager)]), "LC_ALL": "C.UTF-8",
+            "LC_ALL": "C.UTF-8",
         })
+        if args.live:
+            for key in ("GIT_EDITOR", "GIT_PAGER"):
+                if key in os.environ:
+                    env[key] = os.environ[key]
+            if not any(env.get(key) for key in ("GIT_EDITOR", "VISUAL", "EDITOR")):
+                env["GIT_EDITOR"] = "vim"
+        else:
+            pager = root / "pager.py"
+            pager.write_text(DEMO_PAGER, encoding="utf-8")
+            env.pop("NO_COLOR", None)
+            env.pop("COLORTERM", None)
+            env.update(TERM="xterm-256color", GIT_EDITOR="true",
+                       GIT_PAGER=shlex.join([sys.executable, str(pager)]))
         server = ThreadingHTTPServer(("127.0.0.1", 0), Fixture)
         thread = Thread(target=server.serve_forever)
         thread.start()
         try:
             endpoint = f"http://127.0.0.1:{server.server_port}/v1/chat/completions"
-            for interactive in (False, True):
+            for interactive in ((True,) if args.live else (False, True)):
                 server.analyzed = server.received_failure = False
                 server.requests = server.proposals = server.proposal_step = 0
                 worktree = root / ("interactive" if interactive else "automatic")
                 setup(worktree, env, endpoint, interactive=interactive)
+                if args.live:
+                    return live_rebase(worktree, env, args.live)
                 rec = Recording(worktree, env)
                 record_rebase(rec, interactive)
                 if not interactive and not server.received_failure:
@@ -482,4 +514,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

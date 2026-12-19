@@ -150,6 +150,14 @@ python3 scripts/record-demos.py --binary /tmp/git-ez-demo
 python3 scripts/check-docs.py
 ```
 
+To try the same rebase in your terminal without changing the recordings, run
+`GIT_EDITOR=vim python3 scripts/record-demos.py --binary /tmp/git-ez-demo --live`.
+Use `--live plain` for text prompts. The live demo honors `GIT_EDITOR` and
+`GIT_PAGER` while keeping global Git settings isolated. Press Enter to generate
+the first proposal. In rich review, press `l` to read the failed check, then
+`q` in `less` to return. Select `inventory.c` and press `e` to edit it.
+Saving a change reruns the check. The temporary repository is removed on exit.
+
 In [GitHub Pages settings](https://github.com/nico97118/git-ez/settings/pages),
 select **Deploy from a branch**, then **main** and **/docs**. GitHub Pages
 publishes the showcase at `/git-ez/`, the manual at `/git-ez/man/` and

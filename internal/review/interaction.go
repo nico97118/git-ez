@@ -53,6 +53,7 @@ type choice struct {
 type promptInput interface {
 	choose(context.Context, io.Writer, string, string, []choice, string) (string, error)
 	prompt(context.Context, io.Writer, string) (string, error)
+	pauseAfterLogs(context.Context, io.Writer) error
 }
 
 var errPromptAborted = errors.New("terminal prompt aborted")

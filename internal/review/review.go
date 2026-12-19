@@ -108,7 +108,7 @@ type Proposal struct {
 	Diagnostic        string
 	ValidationCommand string
 	Check             *validation.Result
-	InspectCheck      func(context.Context, io.Writer) error
+	InspectCheck      func(context.Context, io.Writer) (inline bool, err error)
 	Model             string
 	Confidence        float64
 	MinConfidence     float64
@@ -158,6 +158,16 @@ func (i *Input) choose(ctx context.Context, out io.Writer, label, menu string, _
 	return i.prompt(ctx, out, label)
 }
 
+const endOfLogs = "End of check logs. Scroll up to read them."
+
+func (i *Input) pauseAfterLogs(ctx context.Context, out io.Writer) error {
+	if !i.tty || !termstyle.IsTTY(out) {
+		return nil
+	}
+	_, err := i.prompt(ctx, out, "\n"+endOfLogs+" Press Enter to return to review.")
+	return err
+}
+
 const invalidChoice = "Choose one of the displayed actions."
 
 func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (action, feedback string, err error) {
@@ -203,11 +213,11 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 		case "a", "accept":
 			return string(ProposalAccept), "", nil
 		case "v", "view diff":
-			err = p.inspect(ctx, out, inspectDiff, -1)
+			err = p.inspect(ctx, in, out, inspectDiff, -1)
 		case "c", "view conflict":
-			err = p.inspect(ctx, out, inspectConflict, -1)
+			err = p.inspect(ctx, in, out, inspectConflict, -1)
 		case "l", "check logs":
-			err = p.inspect(ctx, out, inspectCheck, -1)
+			err = p.inspect(ctx, in, out, inspectCheck, -1)
 		case "q", "quit", "s", "stop":
 			return string(ProposalStop), "", nil
 		case "r", "revise", "retry", "reject":
@@ -230,7 +240,7 @@ func Prompt(ctx context.Context, in promptInput, out io.Writer, p Proposal) (act
 
 // Both menus allow another choice after a display failure, unless the
 // evidence is compromised, cleanup is uncertain or the user cancelled.
-func (p Proposal) inspect(ctx context.Context, out io.Writer, view ProposalDecision, index int) error {
+func (p Proposal) inspect(ctx context.Context, in promptInput, out io.Writer, view ProposalDecision, index int) error {
 	var err error
 	switch {
 	case view == inspectDiff && p.Inspect != nil:
@@ -238,7 +248,11 @@ func (p Proposal) inspect(ctx context.Context, out io.Writer, view ProposalDecis
 	case view == inspectConflict && p.InspectConflict != nil:
 		err = p.InspectConflict(ctx, out, index)
 	case view == inspectCheck && p.InspectCheck != nil:
-		err = p.InspectCheck(ctx, out)
+		var inline bool
+		inline, err = p.InspectCheck(ctx, out)
+		if err == nil && inline {
+			return in.pauseAfterLogs(ctx, out)
+		}
 	default:
 		_, err = fmt.Fprintln(out, invalidChoice)
 		return err

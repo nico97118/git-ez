@@ -134,8 +134,8 @@ func (s Display) writeConflictComparison(ctx context.Context, out io.Writer, col
 	}
 }
 
-func (s Display) ShowCheckLogs(ctx context.Context, out io.Writer, command string, check *validation.Result) error {
-	return pager.DisplayRendered(ctx, s.Git, out, func(dst io.Writer, _ termstyle.Color) error {
+func (s Display) ShowCheckLogs(ctx context.Context, in io.Reader, out io.Writer, command string, check *validation.Result) (inline bool, err error) {
+	return pager.DisplayLogs(ctx, s.Git, in, out, func(dst io.Writer) error {
 		header := "Check logs\n  Command: " + SafeText(command)
 		if code := check.ReturnCode; code != nil {
 			header += fmt.Sprintf("\n  Exit code: %d", *code)

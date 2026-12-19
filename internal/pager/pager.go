@@ -31,7 +31,8 @@ func lookup(g git.Client, key string) (string, bool) {
 	return "", false
 }
 func DisplayReader(ctx context.Context, g git.Client, input io.Reader, out, diagnostics io.Writer) error {
-	return displayReader(ctx, g, command(ctx, g, out), input, out, diagnostics, "FRX")
+	_, err := displayReader(ctx, g, command(ctx, g, out), input, out, diagnostics, "FRX")
+	return err
 }
 
 func command(ctx context.Context, g git.Client, out io.Writer) string {
@@ -54,10 +55,10 @@ func command(ctx context.Context, g git.Client, out io.Writer) string {
 	}
 }
 
-func displayReader(ctx context.Context, g git.Client, pager string, input io.Reader, out, diagnostics io.Writer, lessOptions string) error {
+func displayReader(ctx context.Context, g git.Client, pager string, input io.Reader, out, diagnostics io.Writer, lessOptions string) (inline bool, err error) {
 	direct := func() error { _, e := io.Copy(out, input); return e }
 	if pager == "" || pager == "cat" {
-		return direct()
+		return true, direct()
 	}
 	env := g.Env
 	if env == nil {
@@ -69,26 +70,26 @@ func displayReader(ctx context.Context, g git.Client, pager string, input io.Rea
 	}
 	result, e := process.Run(ctx, process.Request{Args: []string{"/bin/sh", "-c", pager}, Dir: g.Dir, Env: env, Stdin: input, Stdout: out, Stderr: diagnostics, Foreground: true})
 	if e != nil || ctx.Err() != nil {
-		return errors.Join(e, ctx.Err())
+		return false, errors.Join(e, ctx.Err())
 	}
 	if result.ExitCode == 126 || result.ExitCode == 127 {
 		if seeker, ok := input.(io.Seeker); ok {
 			if _, err := seeker.Seek(0, io.SeekStart); err != nil {
-				return err
+				return false, err
 			}
 		}
-		return direct()
+		return true, direct()
 	}
 	if result.ExitCode != 0 {
-		return failure.New(failure.Execution, fmt.Sprintf("Pager exited with status %d", result.ExitCode))
+		return false, failure.New(failure.Execution, fmt.Sprintf("Pager exited with status %d", result.ExitCode))
 	}
-	return nil
+	return false, nil
 }
 
 // DisplayRendered spools the sanitized display before lending the terminal
 // to the pager. The seekable input allows a full fallback if the pager fails
 // to start, and closing the pager early cannot interrupt the renderer.
-func DisplayRendered(ctx context.Context, g git.Client, out io.Writer, render func(io.Writer, termstyle.Color) error) (err error) {
+func DisplayRendered(ctx context.Context, g git.Client, out io.Writer, render func(io.Writer, termstyle.Color) error) error {
 	pager := command(ctx, g, out)
 	tty := termstyle.IsTTY(out)
 	inUse, _ := lookup(g, "GIT_PAGER_IN_USE")
@@ -103,22 +104,40 @@ func DisplayRendered(ctx context.Context, g git.Client, out io.Writer, render fu
 	if err != nil {
 		return err
 	}
+	_, err = displayFile(ctx, g, pager, out, "FR", func(dst io.Writer) error {
+		return render(dst, termstyle.Color(color))
+	})
+	return err
+}
+
+// DisplayLogs keeps even a one-screen log open in less by default. It reports
+// direct output so the review can wait before redrawing over the logs.
+func DisplayLogs(ctx context.Context, g git.Client, in io.Reader, out io.Writer, render func(io.Writer) error) (inline bool, err error) {
+	// A pager can wait on /dev/tty even when review answers come from a pipe.
+	var pager string
+	if termstyle.IsTTY(in) {
+		pager = command(ctx, g, out)
+	}
+	return displayFile(ctx, g, pager, out, "R", render)
+}
+
+func displayFile(ctx context.Context, g git.Client, pager string, out io.Writer, lessOptions string, render func(io.Writer) error) (inline bool, err error) {
 	file, err := os.CreateTemp("", "git-ez-proposed-diff-")
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer os.Remove(file.Name())
 	defer file.Close()
-	if err := render(file, termstyle.Color(color)); err != nil {
-		return err
+	if err := render(file); err != nil {
+		return false, err
 	}
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return err
+		return false, err
 	}
 	if terminal, ok := out.(*os.File); ok && termstyle.IsTTY(terminal) {
 		state, stateErr := term.GetState(terminal.Fd())
 		if stateErr != nil {
-			return stateErr
+			return false, stateErr
 		}
 		defer func() {
 			if restoreErr := term.Restore(terminal.Fd(), state); restoreErr != nil {
@@ -126,5 +145,5 @@ func DisplayRendered(ctx context.Context, g git.Client, out io.Writer, render fu
 			}
 		}()
 	}
-	return displayReader(ctx, g, pager, file, out, out, "FR")
+	return displayReader(ctx, g, pager, file, out, out, lessOptions)
 }

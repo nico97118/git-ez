@@ -225,6 +225,11 @@ quitting it returns to the same review before acceptance. Explicit `--ui=auto`
 also exercises theme selection with and without color. Check text fallback
 with redirected stdin, redirected stderr, an unset `TERM` and `TERM=dumb`.
 Verify that `--ui=plain` still selects text in a capable terminal.
+For failed checks, verify that a short log stays open in the default `less`
+until dismissed. With paging disabled, dismissing inline logs must not approve
+the proposal. With a pager, returning to review must take only one dismissal.
+With piped answers and stderr on a terminal, verify that logs print without
+launching a pager or consuming the next answer.
 Qualify both modes on supported release systems before release.
 On a real terminal, verify resize, SSH and terminal multiplexing, the
 plain flow with a screen reader, and rich prompt cancellation and restoration.

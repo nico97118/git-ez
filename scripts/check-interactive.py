@@ -104,6 +104,14 @@ with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporar
  pager_fixture = root / 'pager-fixture.py'
  pager_fixture.write_text("""import os, sys
 diff = sys.stdin.read()
+if sys.argv[1] == 'logs':
+    sys.stdout.write(diff)
+    if diff.startswith('Check logs'):
+        assert os.environ['LESS'] == 'R'
+        print('Reading check logs', flush=True)
+        with open(os.ttyname(sys.stderr.fileno())) as terminal:
+            assert terminal.readline().strip() == 'q'
+    sys.exit(0)
 if sys.argv[1] == 'plain-views':
     if 'Git conflict context' in diff:
         for name in ('file.txt', 'shipping.txt'):
@@ -154,8 +162,9 @@ if command:
   plain_cases = ('accept','quit','revise','eof','validation','interrupt','arbitration','arbitration-eof','arbitration-answer','analysis-arbitration-answer','analysis-arbitration-quit', 'plain-views')
   theme_cases = ('rich-theme-light', 'rich-theme-dark', 'rich-theme-no-color') if provider == 'openai' else ()
   fallback_cases = ('auto-dumb', 'auto-unset', 'auto-stderr') if provider == 'openai' else ()
-  for case in (*plain_cases, *fallback_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed', 'rich-low-confidence', *theme_cases):
+  for case in (*plain_cases, 'plain-logs', *fallback_cases, 'rich-arbitration-answer', 'rich-quit', 'rich-interrupt', 'rich-inspect', 'rich-edit', 'rich-context', 'rich-failed', 'rich-low-confidence', *theme_cases):
    action = case.removeprefix('rich-')
+   piped_validation = case == 'validation' and provider == 'ollama'
    directory=root/(provider+'-'+case);directory.mkdir();requests=[]
    class Model(http.server.BaseHTTPRequestHandler):
     def log_message(self,*args):pass
@@ -251,7 +260,7 @@ if command:
      argv += ['--check', 'grep -q policy shipping.txt']
      if provider == 'ollama':
       git('config', 'ez.minConfidence', '0.99')
-    elif action == 'failed':
+    elif action in ('failed', 'plain-logs'):
      git('config', 'ez.validationAttempts', '1')
      argv += ['--check', "printf 'Inventory test failed\\n'; seq 30; exit 1"]
     elif action == 'low-confidence' or case in theme_cases:
@@ -323,6 +332,8 @@ if command:
       steps += [
        (b'l Check logs', b'\r'),
        (b'l Check logs', b'l'),
+       # A key dismissing inline output must never reach the approval menu.
+       (b'End of check logs', b'a') if provider == 'openai' else (b'Reading check logs', b'q\r'),
        (b'l Check logs', b'\t'),
        ('❯ [r] Revise with feedback'.encode(), b'a'),
       ]
@@ -339,7 +350,8 @@ if command:
      if action == 'inspect':
       rich_env['GIT_PAGER'] = shlex.join([sys.executable, str(pager_fixture), 'plain' if provider == 'openai' else 'color'])
      if action == 'failed':
-      rich_env['GIT_PAGER'] = 'cat'
+      rich_env.pop('LESS', None)
+      rich_env['GIT_PAGER'] = 'cat' if provider == 'openai' else shlex.join([sys.executable, str(pager_fixture), 'logs'])
      if action == 'context':
       rich_env['GIT_PAGER'] = a.context_pager or shlex.join([
        sys.executable, str(context_pager), 'add-add' if add_add else 'shared-base'])
@@ -367,6 +379,19 @@ if command:
      elif provider == 'ollama':
       argv.append('--ui=rich')
      result = rich_run(argv, directory, rich_env, steps, background)
+    elif action == 'plain-logs':
+     pager = 'cat' if provider == 'openai' else 'git-ez-missing-pager'
+     result = rich_run([*argv, '--ui=plain'], directory, dict(env, NO_COLOR='1', GIT_PAGER=pager), [
+      (b'Choice:', b'\r'),
+      (b'[l] Check logs', b'l\r'),
+      (b'Press Enter to return to review.', b'\r'),
+      (b'[l] Check logs', b'q\r'),
+     ])
+     assert result.returncode == 1 and len(requests) == 4, result.stderr
+     assert result.stderr.index('30\r\n') < result.stderr.index('End of check logs'), result.stderr
+     assert git('ls-files', '--stage', '-z') == index
+     results.append({'provider':provider,'action':case,'exit_code':1,'actual_scripted_model_requests':4,'proposals':1,'result':'passed','current_conflict_state_preserved':True})
+     continue
     elif action == 'plain-views':
      plain_env = dict(env, NO_COLOR='1',
                       GIT_PAGER=shlex.join([sys.executable, str(pager_fixture), 'plain-views']))
@@ -392,7 +417,7 @@ if command:
      assert b'Review proposed resolution' in output and output.count(b'Choice:\n') >= 2,(provider,output)
      child.send_signal(signal.SIGINT);child.wait(timeout=15);tail,_=child.communicate();output.extend(tail)
      result=types.SimpleNamespace(returncode=child.returncode,stdout=output.decode(errors='replace'),stderr='')
-    elif action=='accept':
+    elif action == 'accept' or piped_validation:
      # Attach stderr only: Git stdout and scripted answers still use pipes.
      master, slave = pty.openpty()
      chunks = []
@@ -408,6 +433,9 @@ if command:
         return
        chunks.append(data)
      run_env = dict(env)
+     if piped_validation:
+      # Detect a pager launch without waiting for input from the controlling terminal.
+      run_env['GIT_PAGER'] = 'echo unexpected-pager; cat'
      if provider=='ollama':
       run_env['NO_COLOR']='1'
      try:
@@ -549,6 +577,8 @@ if command:
      continue
     if case == 'rich-failed':
      presentation = result.stderr
+     assert presentation.count('End of check logs') == (1 if provider == 'openai' else 0), presentation
+     assert presentation.count('Reading check logs') == (1 if provider == 'ollama' else 0), presentation
      assert result.returncode == 0 and len(requests) == 4, presentation
      assert file.read_text() == 'combined\n' and git('status', '--porcelain') == '', presentation
      assert 'Check failed (exit 1)' in presentation and 'Inventory test failed' in presentation, presentation
@@ -640,7 +670,7 @@ if command:
      assert 'Git status finished (exit 0)' in presentation
      assert 'Diagnostic command finished (exit 7)' in presentation
      assert 'private diagnostic payload' not in presentation
-    else:
+    elif not piped_validation:
      assert 'Waiting for model response' not in presentation
     assert 'Applying or investigating resolution' not in presentation
     assert 'filePath' not in presentation and 'read_file' not in presentation
@@ -651,6 +681,7 @@ if command:
     assert presentation.index(analysis_title)<presentation.index(review_title),(provider,action,presentation)
     if action!='interrupt':assert analysis_title not in result.stdout and review_title not in result.stdout and 'Choice:\n' in result.stderr,(provider,action,result.stdout,result.stderr)
     if action=='validation':
+     assert 'unexpected-pager' not in presentation and 'End of check logs' not in presentation, presentation
      first_review=presentation.split(review_title,2)[1]
      assert 'Check failed (exit 1)\n  check-feedback' in first_review, first_review
      assert 'git-ez: Validation failed.' not in presentation and 'Validating resolution' not in presentation, presentation

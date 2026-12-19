@@ -29,7 +29,7 @@ func TestCandidatesDistinguishExistingAndNewDeletions(t *testing.T) {
 	if err != nil || len(files) != 1 || files[0].Path != "new" {
 		t.Fatal(files, err)
 	}
-	if content, err := files[0].Read(g, 128); err != nil || content != nil {
+	if content, err := files[0].Read(t.Context(), g, 128); err != nil || content != nil {
 		t.Fatal(content, err)
 	}
 }
@@ -49,7 +49,12 @@ func TestCandidatesKeepAdmittedWidthsAndReadSupportingAttributes(t *testing.T) {
 		if files[i].MarkerSize != width {
 			t.Fatal(files)
 		}
-		if _, err := files[i].Read(g, 128); err != nil {
+		_, err := files[i].Read(t.Context(), g, 128)
+		if width == 3 {
+			if !failure.IsKind(err, failure.Execution) {
+				t.Fatalf("accepted new separator at the configured width: %v", err)
+			}
+		} else if err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -63,10 +68,10 @@ func TestSupportingFileSizeCountsBytesAndIncludesBoundary(t *testing.T) {
 	if err != nil || len(files) != 1 {
 		t.Fatal(files, err)
 	}
-	if text, err := files[0].Read(g, 4); err != nil || text == nil || *text != "éé" {
+	if text, err := files[0].Read(t.Context(), g, 4); err != nil || text == nil || *text != "éé" {
 		t.Fatal(text, err)
 	}
-	if _, err := files[0].Read(g, 3); !failure.IsKind(err, failure.FileSize) {
+	if _, err := files[0].Read(t.Context(), g, 3); !failure.IsKind(err, failure.FileSize) {
 		t.Fatal(err)
 	}
 }

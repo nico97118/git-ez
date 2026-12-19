@@ -253,6 +253,11 @@ as documented in [terminal behavior](../usage.md).
 
 - A real Git conflict with a shorter `conflict-marker-size` must stay unmerged
   when a resolver leaves the native markers in the file.
+- Compare added separators with native `git diff --check` at short, default
+  and long marker widths. Preserve existing heading underlines and allow
+  longer ones. Reject an added separator even if an identical line already
+  exists. Keep explicit start, base and end markers blocking throughout the file.
+  An independent engine rejection must leave the index unmerged.
 - Automatic and interactive staging must verify each selected path against the
   proposal before native continuation. Cover a discarded executable bit with
   `core.fileMode=false`, as well as native clean filters and index hints.

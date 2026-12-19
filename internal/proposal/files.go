@@ -76,12 +76,23 @@ func Candidates(ctx context.Context, g git.Client, conflicts []resolver.Conflict
 	return files, nil
 }
 
-func ValidText(raw []byte, markerSize int) bool {
-	return utf8.Valid(raw) && bytes.IndexByte(raw, 0) < 0 && !git.HasConflictMarkers(raw, markerSize)
+// CheckText validates the same captured bytes for agent, engine and editor.
+func CheckText(ctx context.Context, g git.Client, path string, raw []byte, markerSize int, limit int64) error {
+	if !utf8.Valid(raw) || bytes.IndexByte(raw, 0) >= 0 {
+		return failure.New(failure.Execution, "Invalid binary or non-UTF-8 proposal: "+path)
+	}
+	markers, err := g.ProposalMarkers(ctx, path, raw, markerSize, limit)
+	if err != nil {
+		return err
+	}
+	if len(markers) > 0 {
+		return failure.New(failure.Execution, "Unresolved conflict markers: "+path)
+	}
+	return nil
 }
 
 // Read returns nil for a confirmed deletion and a non-nil string for an empty file.
-func (f Candidate) Read(g git.Client, limit int64) (*string, error) {
+func (f Candidate) Read(ctx context.Context, g git.Client, limit int64) (*string, error) {
 	path, err := g.SafePath(f.Path)
 	if err != nil {
 		return nil, err
@@ -99,8 +110,8 @@ func (f Candidate) Read(g git.Client, limit int64) (*string, error) {
 	if f.Fingerprint == nil || fmt.Sprintf("%x", sha256.Sum256(raw)) != f.Fingerprint.Hash {
 		return nil, failure.New(failure.Execution, "Proposed contents changed during evidence capture: "+f.Path)
 	}
-	if !ValidText(raw, f.MarkerSize) {
-		return nil, failure.New(failure.Execution, "Unresolved conflict markers, binary or non-UTF-8 proposal: "+f.Path)
+	if err := CheckText(ctx, g, f.Path, raw, f.MarkerSize, limit); err != nil {
+		return nil, err
 	}
 	text := string(raw)
 	return &text, nil

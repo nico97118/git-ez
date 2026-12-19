@@ -7,8 +7,6 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -45,39 +43,6 @@ func markerBlocks(c resolver.Conflict) []string {
 	return blocks
 }
 
-// Only compare admitted bytes. No checkout, external diff driver or repository
-// attributes should be involved in reconstructing the observed conflict.
-func (s *session) evidenceDiff(before, after *string) (string, error) {
-	dir, err := os.MkdirTemp("", "git-ez-diff-")
-	if err != nil {
-		return "", err
-	}
-	defer os.RemoveAll(dir)
-	names := []string{"before", "after"}
-	for i, p := range []*string{before, after} {
-		if p == nil {
-			names[i] = "/dev/null"
-			continue
-		}
-		if err = os.WriteFile(filepath.Join(dir, names[i]), []byte(*p), 0600); err != nil {
-			return "", err
-		}
-	}
-	if before == nil && after == nil {
-		return "", nil
-	}
-	g := s.engine.Git
-	g.Dir = dir
-	result, err := g.Run(s.ctx, "diff", "--no-index", "--text", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", "-U3", "--", names[0], names[1])
-	if err != nil {
-		return "", err
-	}
-	if result.ExitCode > 1 || result.ExitCode < 0 {
-		return "", stopped("Cannot compare conflict evidence")
-	}
-	return string(result.Stdout), nil
-}
-
 func (s *session) writeConflict(record *journal.Conflict, kind, content string) error {
 	name := fmt.Sprintf("conflict-%04d.diff", record.Number)
 	j := s.patches
@@ -112,7 +77,7 @@ func (s *session) initialConflict(record *journal.Conflict, c resolver.Conflict,
 	if len(blocks) > 0 {
 		return s.writeConflict(record, "markers", strings.Join(blocks, "\n"))
 	}
-	delta, err := s.evidenceDiff(c.Ours, c.Theirs)
+	delta, err := s.engine.Git.DiffText(s.ctx, c.Ours, c.Theirs)
 	if err != nil {
 		return err
 	}
@@ -159,7 +124,7 @@ func (s *session) selectedConflicts(stop resolver.Stop, files []fileEvidence, re
 		if !ok {
 			return stopped("Missing proposed conflict path")
 		}
-		patch, err := s.evidenceDiff(c.Marked, after)
+		patch, err := s.engine.Git.DiffText(s.ctx, c.Marked, after)
 		if err != nil {
 			return err
 		}
@@ -259,7 +224,7 @@ func (s *session) compareEntry(c *journal.Conflict) error {
 		data := string(raw)
 		parts[i] = &data
 	}
-	delta, err := s.evidenceDiff(parts[0], parts[1])
+	delta, err := s.engine.Git.DiffText(s.ctx, parts[0], parts[1])
 	if err != nil {
 		return err
 	}

@@ -116,7 +116,7 @@ func (s *session) verifyProposal(ctx context.Context) error {
 		return err
 	}
 	for _, f := range files {
-		if _, err := f.Read(s.g, int64(s.config.MaxFileBytes)); err != nil {
+		if _, err := f.Read(ctx, s.g, int64(s.config.MaxFileBytes)); err != nil {
 			return err
 		}
 	}

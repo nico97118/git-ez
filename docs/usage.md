@@ -61,6 +61,16 @@ Use `--assume-yes` (`-y`) to skip preliminary analysis and apply eligible
 proposals without prompting. Both modes verify the proposal and Git state
 before staging and check the resulting index before continuing.
 
+Git-Ez rejects explicit conflict markers such as `<<<<<<< HEAD`, `||||||| base`
+and `>>>>>>> topic` anywhere in a proposed file. For lines starting with `=`,
+it follows Git's `diff --check` rule. Only added lines with exactly
+`conflict-marker-size` equals signs (seven by default) followed by whitespace
+or the end of the line count as separators. The comparison uses the index
+version from our side of a conflict, or the staged version of a supporting
+file. An existing `=======` heading underline can stay. A new `========`
+underline passes at the default width, but a new `=======` is ambiguous and
+blocks the proposal.
+
 Use `--ui=rich` for inline menus and multiline guidance on a compatible terminal,
 or `--ui=plain` for text prompts, including with a screen reader. The default,
 `--ui=auto`, uses text prompts for conflict review. Rich mode falls back to text when

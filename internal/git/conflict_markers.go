@@ -5,7 +5,10 @@ package git
 import (
 	"bytes"
 	"context"
+	"fmt"
+	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
 )
@@ -47,29 +50,102 @@ func (c Client) ConflictMarkerSizes(ctx context.Context, paths []string) (map[st
 	return sizes, nil
 }
 
-// HasConflictMarkers also recognizes standard markers in rewritten content.
-// For shorter widths, recognize labeled markers only: a short bare separator
-// such as === can legitimately be part of the text.
-func HasConflictMarkers(content []byte, size int) bool {
-	for len(content) > 0 {
-		line, rest, _ := bytes.Cut(content, []byte{'\n'})
-		content = rest
-		if len(line) == 0 {
+// ConflictMarker identifies only the repeated symbols, never the trailing label.
+type ConflictMarker struct {
+	Line  int
+	Token string
+}
+
+func (m ConflictMarker) separator() bool { return m.Token[0] == '=' }
+
+// ConflictMarkers returns candidate markers in file order, with one-based lines.
+func ConflictMarkers(content []byte, size int) []ConflictMarker {
+	if size <= 0 {
+		size = defaultMarkerSize
+	}
+	var markers []ConflictMarker
+	number := 0
+	for line := range bytes.SplitSeq(content, []byte{'\n'}) {
+		number++
+		if len(line) == 0 || strings.IndexByte("=<|>", line[0]) < 0 {
 			continue
 		}
-		switch line[0] {
-		case '<', '|', '=', '>':
-			n := 1
-			for n < len(line) && line[n] == line[0] {
-				n++
-			}
-			if n >= defaultMarkerSize {
-				return true
-			}
-			if size > 0 && n == size && line[0] != '=' && n < len(line) && line[n] == ' ' {
-				return true
-			}
+		n := 1
+		for n < len(line) && line[n] == line[0] {
+			n++
+		}
+		// Git requires the exact separator width followed by whitespace or
+		// end of line. Explicit markers retain stricter safeguards.
+		marked := n >= defaultMarkerSize || (n == size && n < len(line) && line[n] == ' ')
+		if line[0] == '=' {
+			marked = n == size && (n == len(line) || line[n] == ' ' || line[n] == '\t' || line[n] == '\r')
+		}
+		if marked {
+			markers = append(markers, ConflictMarker{Line: number, Token: string(line[:n])})
 		}
 	}
-	return false
+	return markers
+}
+
+// ProposalMarkers keeps explicit markers anywhere. Only ambiguous separators
+// need a diff against our index entry (stage 2, or 0 for a supporting file).
+func (g Client) ProposalMarkers(ctx context.Context, path string, raw []byte, size int, limit int64) ([]ConflictMarker, error) {
+	markers := ConflictMarkers(raw, size)
+	first := slices.IndexFunc(markers, ConflictMarker.separator)
+	if first < 0 {
+		return markers, nil
+	}
+	index, err := g.Checked(ctx, "ls-files", "--stage", "-z", "--", path)
+	if err != nil {
+		return nil, err
+	}
+	for entry, err := range IndexEntries(index.Stdout) {
+		if err != nil {
+			return nil, err
+		}
+		if entry.Path != path || (entry.Number != 0 && entry.Number != 2) {
+			continue
+		}
+		old, err := g.Blob(ctx, path, entry.Stage, limit)
+		if err != nil {
+			return nil, err
+		}
+		if !bytes.Contains(old, []byte(markers[first].Token)) {
+			return markers, nil
+		}
+		before, after := string(old), string(raw)
+		diff, err := g.DiffText(ctx, &before, &after)
+		if err != nil {
+			return nil, err
+		}
+		added, err := addedSeparatorLines(diff)
+		if err != nil {
+			return nil, err
+		}
+		return slices.DeleteFunc(markers, func(m ConflictMarker) bool {
+			return m.separator() && !added[m.Line]
+		}), nil
+	}
+	return markers, nil
+}
+
+// In a unified diff, only additions and context advance the new file's line.
+func addedSeparatorLines(diff string) (map[int]bool, error) {
+	added := make(map[int]bool)
+	var line int
+	for row := range strings.SplitSeq(diff, "\n") {
+		switch {
+		case strings.HasPrefix(row, "@@ "):
+			var oldRange string
+			if _, err := fmt.Sscanf(row, "@@ %s +%d", &oldRange, &line); err != nil {
+				return nil, failure.New(failure.Execution, "Invalid Git diff hunk header")
+			}
+		case strings.HasPrefix(row, "+"), strings.HasPrefix(row, " "):
+			if strings.HasPrefix(row, "+=") {
+				added[line] = true
+			}
+			line++
+		}
+	}
+	return added, nil
 }

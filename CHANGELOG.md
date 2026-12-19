@@ -2,6 +2,16 @@
 
 Release Please generates new entries from Conventional Commits.
 
+## [0.3.2](https://github.com/nico97118/git-ez/compare/v0.3.1...v0.3.2) (2026-12-19)
+
+
+### Bug Fixes
+
+* **proposal:** identify residual conflict markers by line and symbol ([5824ab2](https://github.com/nico97118/git-ez/commit/5824ab2e924f4ce9f4fe4c9d7fb9e0130e129907))
+* **proposal:** reject only newly added Git conflict separators ([e43886e](https://github.com/nico97118/git-ez/commit/e43886efdf27f35d7bb24e8f545292f19eb1c992))
+* **rebase:** keep Git metadata independent of ez.maxFileBytes ([0a65ba4](https://github.com/nico97118/git-ez/commit/0a65ba41b37fe1f841a0659f8c311880cbbd3301))
+* **resolution:** enforce a configurable 32 MiB file limit before staging ([38873ad](https://github.com/nico97118/git-ez/commit/38873ad4a7c243a7937dc6f9414d5783c0084b7d))
+
 ## [0.3.1](https://github.com/nico97118/git-ez/compare/v0.3.0...v0.3.1) (2026-12-18)
 
 

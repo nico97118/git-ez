@@ -81,8 +81,24 @@ func ExecutionExitCode(r Request, code int, err error) int {
 	return failure.ExecutionExitCode(r.Command, r.Continue, r.Interactive, code, err)
 }
 
+type hintedError struct {
+	error
+	hint func(io.Writer)
+}
+
+func (e hintedError) Unwrap() error { return e.error }
+
+// WithHint keeps follow-up instructions after the primary diagnostic without
+// changing the original error's message, classification or exit status.
+func WithHint(err error, hint func(io.Writer)) error {
+	return &hintedError{err, hint}
+}
+
 func diagnostic(w io.Writer, e error) int {
 	_, _ = fmt.Fprintln(w, termstyle.For(w).Text(termstyle.Failure, "git-ez:")+" "+safeText(e.Error()))
+	if detail, ok := e.(*hintedError); ok {
+		detail.hint(w)
+	}
 	return failure.ExitCode(e)
 }
 func safeText(s string) string {

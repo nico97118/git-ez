@@ -93,7 +93,7 @@ func (c Config) Validate() error {
 		return invalid("provider must be openai or ollama")
 	}
 	if strings.TrimSpace(c.Model) == "" {
-		return invalid("model is required")
+		return invalid("ez.model is required")
 	}
 	if c.APIKey != nil && strings.TrimSpace(*c.APIKey) == "" {
 		return invalid("api_key must be a non-empty string")

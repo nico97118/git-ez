@@ -256,7 +256,7 @@ if command:
     elif action == 'low-confidence' or case in theme_cases:
      git('config', 'ez.minConfidence', '0.99')
     if case.startswith('rich-'):
-     steps = [(b'Proceed with proposed strategy', b'\r')]
+     steps = [(b'Generate proposal', b'\r')]
      if action == 'arbitration-answer':
       steps += [
        (b'Enter an instruction', b'\x1b[A\r'),
@@ -422,7 +422,7 @@ if command:
       # The form title and review section titles use the same adaptive accent.
       for title in (b'Next step', b'Proposed files', b'Review actions'):
        assert re.search(accent + re.escape(title), raw), (title, raw)
-      for focused in (b'Proceed with proposed strategy', b'All files', b'[r] Revise with feedback'):
+      for focused in (b'Generate proposal', b'All files', b'[r] Revise with feedback'):
        assert re.search(focused_accent + re.escape(focused), raw), (focused, raw)
      results.append({'provider':provider,'action':case,'exit_code':0,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
@@ -588,7 +588,7 @@ if command:
      results.append({'provider':provider,'action':case,'exit_code':result.returncode,'actual_scripted_model_requests':len(requests),'proposals':1,'result':'passed','current_conflict_state_preserved':False})
      continue
     if action == 'accept' and provider == 'openai':
-     assert '\x1b[1mConflict analysis (model-reported)\x1b[0m' in result.stderr, result.stderr
+     assert '\x1b[1mModel analysis\x1b[0m' in result.stderr, result.stderr
      assert '\x1b[33mConflict detected' in result.stderr, result.stderr
      assert 'file.txt  \x1b[32m+1\x1b[0m \x1b[31m-1\x1b[0m' in result.stderr, result.stderr
     else:
@@ -616,7 +616,7 @@ if command:
     assert 'Applying or investigating resolution' not in presentation
     assert 'filePath' not in presentation and 'read_file' not in presentation
     assert 'Agent confidence:' not in presentation,(provider,action,presentation)
-    analysis_title='Conflict analysis (model-reported)'
+    analysis_title='Model analysis'
     review_title='Review proposed resolution'
     assert analysis_title in presentation and review_title in presentation,(provider,action,presentation)
     assert presentation.index(analysis_title)<presentation.index(review_title),(provider,action,presentation)

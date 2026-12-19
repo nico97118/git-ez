@@ -356,7 +356,7 @@ def record_rebase(rec, interactive):
         rec.run(
             ["git", "ez", "rebase", "main", "--ui=rich", "--check", "sh ./check-inventory.sh"],
             steps=(
-                (b"Proceed with proposed strategy", "Analyse du conflit", b"\r"),
+                (b"Generate proposal", "Analyse du conflit", b"\r"),
                 (b"l Check logs", "Première proposition et échec du check", b"l"),
                 (b"Press q to return", "Journaux du check", b"q\r"),
                 (b"Tab actions", None, b"\x1b[Bv"),

@@ -14,8 +14,8 @@ import (
 
 // PromptAnalysis handles the decision that precedes proposal generation.
 func PromptAnalysis(ctx context.Context, in promptInput, out io.Writer, analysis *resolver.Analysis, color termstyle.Color, display func(string) string) (action, guidance string, err error) {
-	menu := "[Enter] Proceed with proposed strategy\n[g] Provide guidance\n[q] Stop assistance"
-	choices := []choice{{"", "Proceed with proposed strategy"}, {"g", "Provide guidance"}, {"q", "Stop assistance"}}
+	menu := "[Enter] Generate proposal  [g] Guide  [q] Stop assistance"
+	choices := []choice{{"", "Generate proposal"}, {"g", "Provide guidance"}, {"q", "Stop assistance"}}
 	selected, title := "", "Choice:"
 	if _, rich := in.(richInput); rich {
 		title = "Next step"
@@ -29,7 +29,7 @@ func PromptAnalysis(ctx context.Context, in promptInput, out io.Writer, analysis
 			return "", "", err
 		}
 	default:
-		if _, err = fmt.Fprintf(out, "\n%s\n\n%s\n%s\n%s\n", color.Text(termstyle.Heading, "Conflict analysis (model-reported)"), color.Text(termstyle.Heading, "Context"), display(analysis.Summary), display(analysis.Intent)); err != nil {
+		if _, err = fmt.Fprintf(out, "\n%s\n%s\n%s\n", color.Text(termstyle.Heading, "Model analysis"), display(analysis.Summary), display(analysis.Intent)); err != nil {
 			return "", "", err
 		}
 		if strings.TrimSpace(analysis.Strategy) != "" {
@@ -45,9 +45,12 @@ func PromptAnalysis(ctx context.Context, in promptInput, out io.Writer, analysis
 		if analysis.Arbitration != nil {
 			return string(AnalysisArbitrate), "", nil
 		}
+		if _, err = fmt.Fprintln(out, "\nYou will review the files before staging."); err != nil {
+			return "", "", err
+		}
 	}
 	for {
-		answer, readErr := in.choose(ctx, out, title, formatMenu(color, menu), choices, selected)
+		answer, readErr := in.choose(ctx, out, title, "\n"+menu+"\n", choices, selected)
 		if readErr != nil {
 			return "", "", readErr
 		}

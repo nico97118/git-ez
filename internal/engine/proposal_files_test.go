@@ -84,7 +84,7 @@ func TestEngineChecksAddedSeparatorsAfterResolverReturns(t *testing.T) {
 				}
 				return
 			}
-			if err == nil || !strings.Contains(err.Error(), "conflict markers") || r.Integrated || r.ResolverCalls != 1 || testutil.Must(t, g, "ls-files", "-u") == "" {
+			if err == nil || !strings.Contains(err.Error(), "file.txt (line 8: =======)") || r.Integrated || r.ResolverCalls != 1 || testutil.Must(t, g, "ls-files", "-u") == "" {
 				t.Fatalf("expected unmerged index without retry: integrated=%t, calls=%d, err=%v", r.Integrated, r.ResolverCalls, err)
 			}
 		})

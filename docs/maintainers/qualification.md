@@ -257,7 +257,9 @@ as documented in [terminal behavior](../usage.md).
   and long marker widths. Preserve existing heading underlines and allow
   longer ones. Reject an added separator even if an identical line already
   exists. Keep explicit start, base and end markers blocking throughout the file.
-  An independent engine rejection must leave the index unmerged.
+  Verify that a rejected `finish` reports the file, one-based proposal lines
+  and marker symbols in the next model request. Omit labels and unchanged
+  underlines. An independent engine rejection must leave the index unmerged.
 - Automatic and interactive staging must verify each selected path against the
   proposal before native continuation. Cover a discarded executable bit with
   `core.fileMode=false`, as well as native clean filters and index hints.

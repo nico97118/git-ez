@@ -315,6 +315,38 @@ func TestOfflineProbeChecksEndpointBeforeReporting(t *testing.T) {
 	run("https://example.invalid:bad/private", 2)
 }
 
+func TestProbeRejectsInvalidConfigurationBeforeDispatch(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+	g := testutil.Repo(t)
+	t.Chdir(g.Dir)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusBadRequest)
+	}))
+	defer server.Close()
+	testutil.Must(t, g, "config", "ez.endpoint", server.URL)
+	for _, tc := range []struct{ key, value, diagnostic string }{
+		{"ez.model", " ", "ez.model is required"},
+		{"ez.requestOptions", "private-value", "ez.requestoptions"},
+		{"ez.unsupported", "private-value", "ez.unsupported"},
+	} {
+		testutil.Must(t, g, "config", "ez.model", "fixture")
+		testutil.Must(t, g, "config", tc.key, tc.value)
+		for _, args := range [][]string{{"probe"}, {"probe", "--format=json"}, {"probe", "--offline"}, {"probe", "--offline", "--format=json"}} {
+			var out, diag bytes.Buffer
+			code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+			if code != 2 || out.Len() != 0 || calls.Load() != 0 || !strings.Contains(diag.String(), tc.diagnostic) || strings.Contains(diag.String(), "private-value") {
+				t.Fatal(tc.key, args, code, out.String(), diag.String(), calls.Load())
+			}
+		}
+		testutil.Must(t, g, "config", "--unset", tc.key)
+	}
+}
+
 func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -350,10 +382,31 @@ func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {
 	testutil.Must(t, g, "config", "ez.endpoint", server.URL+"/v1/chat/completions")
 	var out, err bytes.Buffer
 	code := cli.RunCLI(context.Background(), []string{"probe", "--format=json"}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
-	var report map[string]any
-	if code != 0 || calls.Load() != 3 || json.Unmarshal(out.Bytes(), &report) != nil || report["status"] != "compatible" || err.Len() != 0 {
+	if code != 0 || calls.Load() != 3 || err.Len() != 0 {
 		t.Fatal(code, out.String(), err.String())
 	}
+	checkReport := func(status string, count int) {
+		t.Helper()
+		var report map[string]any
+		if json.Unmarshal(out.Bytes(), &report) != nil || report["status"] != status ||
+			report["provider"] != "openai" || report["model"] != "fixture" || report["base_url"] != server.URL+"/v1" ||
+			report["model_calls"] != float64(count) || report["mode"] != nil || (report["error"] != nil) != (status == "failed") {
+			t.Fatal(out.String())
+		}
+		checks, ok := report["checks"].([]any)
+		if !ok || len(checks) != count {
+			t.Fatal(out.String())
+		}
+		names := []string{"chat", "tool_call", "tool_result_roundtrip"}
+		for i, raw := range checks {
+			check, ok := raw.(map[string]any)
+			passed := status == "compatible" || i < count-1
+			if !ok || check["name"] != names[i] || check["ok"] != passed {
+				t.Fatal(out.String())
+			}
+		}
+	}
+	checkReport("compatible", 3)
 
 	out.Reset()
 	code = cli.RunCLI(context.Background(), []string{"probe"}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
@@ -398,7 +451,8 @@ func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {
 				t.Fatal(code, calls.Load(), out.String(), err.String())
 			}
 			if len(args) > 1 {
-				if json.Unmarshal(out.Bytes(), &report) != nil || report["status"] != "failed" || strings.Contains(out.String(), check.advice) {
+				checkReport("failed", i+1)
+				if strings.Contains(out.String(), check.advice) {
 					t.Fatal(out.String())
 				}
 			} else if !strings.Contains(out.String(), "[FAIL] "+check.label) || strings.Count(out.String(), "[NOT RUN]") != 2-i ||

@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/journal"
 )
 
 // One attempt shares admission, evidence and recovery across ordinary calls,
@@ -27,7 +28,7 @@ type modelCalls struct {
 func (c *modelCalls) begin(provider string, request map[string]any, size int) (int, error) {
 	index, admitted := c.budget.reserveModel()
 	if !admitted {
-		return 0, c.abort(fail("Actual model request limit exceeded"))
+		return 0, c.abort(journal.Attribute(fail("Actual model request limit exceeded"), "resolution", "model_request_limit", "resolution"))
 	}
 	return index, c.record("model_request", map[string]any{"number": index, "provider": provider, "request": request, "input_bytes": size})
 }

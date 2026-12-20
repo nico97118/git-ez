@@ -136,6 +136,8 @@ func TestModelAdviceUsesOnlyKnownCodes(t *testing.T) {
 		"invalid_model_output": "invalid response",
 		"no_valid_analysis":    "without analysis",
 		"no_verified_proposal": "git diff",
+		"model_request_limit":  "ez.agentMaxTurns",
+		"tool_request_limit":   "ez.agentMaxToolCalls",
 	} {
 		if got := ModelAdvice(&journal.Failure{Category: "resolution", Code: code}); !strings.Contains(got, want) {
 			t.Errorf("%s: %q", code, got)

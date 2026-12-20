@@ -12,10 +12,33 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/cli"
 	"github.com/nico97118/git-ez-go/internal/config"
+	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
+
+// A foreground --continue can fail without an engine error. Git owns the
+// exit status and diagnostics. Only describe the index observed at exit.
+func nativeStopHint(ctx context.Context, g git.Client, c config.Config, unmerged *int, report *terminal.Reporter) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	prefix := gitPrefix(g.Dir, recoverySecrets(ctx, g, c)...)
+	if prefix == "" {
+		report.Diagnostic("git-ez: Inspect Git status in the affected worktree before retrying.")
+		return
+	}
+	switch {
+	case unmerged == nil:
+		report.Diagnostic("git-ez: Inspect the current state with %s status.", prefix)
+	case *unmerged > 0:
+		report.Diagnostic("git-ez: %s. Resolve and stage the conflicts before continuing.", termstyle.Count(*unmerged, "unmerged path"))
+		report.Diagnostic("  For help with supported text conflicts, run %s ez resolve.", prefix)
+	default:
+		report.Diagnostic("git-ez: No unmerged paths. Check the Git error and review %s diff --cached before retrying.", prefix)
+	}
+}
 
 // Recovery advice observes current native state; it never resumes Git or a model.
 func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.Request, out io.Writer) {
@@ -35,11 +58,9 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 		fmt.Fprintf(out, "A Git sequence is still in progress. Review and stage any remaining resolutions, then continue with native Git:\n  %s %s --continue\nTo abort the sequence:\n  %s %s --abort\n", prefix, operation, prefix, operation)
 		return
 	}
-	if q.Command == "merge" && q.RecordConflict {
-		if _, found, err := g.AutoMergeTree(ctx); err != nil || !found {
-			fmt.Fprintf(out, "Cannot resume --record-conflict without the native AUTO_MERGE tree. To continue without the separate conflict commit:\n  %s merge --continue\n", prefix)
-			return
-		}
+	if q.RecordConflict && !engine.CanRecordConflict(ctx, g) {
+		fmt.Fprintf(out, "After resolving and staging, you can continue with an ordinary merge:\n  %s merge --continue\n", prefix)
+		return
 	}
 	fmt.Fprintf(out, "%s is still in progress. Review the current changes and stage any remaining resolutions, then resume with:\n  %s ez %s\n", q.Command, prefix, hintCommand(q.ContinuationArgs(), secrets))
 	fmt.Fprintf(out, "Or use native Git:\n  %s %s --continue\nTo abort the operation:\n  %s %s --abort\n", prefix, q.Command, prefix, q.Command)

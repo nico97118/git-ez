@@ -21,6 +21,10 @@ import (
 
 func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.Request, r engine.Result, err error, report *terminal.Reporter, diagnostics io.Writer) {
 	name := strings.ToUpper(q.Command[:1]) + q.Command[1:]
+	if err == nil && r.NativeStatus != nil && *r.NativeStatus != 0 {
+		nativeStopHint(ctx, g, c, r.UnmergedPaths, report)
+		return
+	}
 	if err == nil {
 		if r.ResolverCalls == 0 {
 			return
@@ -71,7 +75,7 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 	if total := r.TokensInput + r.TokensOutput; total > 0 {
 		report.Detail("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
 	}
-	if err == nil || q.Command == "resolve" || q.Command == "stash-pop" || r.Integrated {
+	if err == nil || q.Command == "resolve" || q.Command == "stash-pop" || r.Integrated || journal.Classify(err).Stage == "preflight" {
 		return
 	}
 	// Only suggest recovery for an operation observed under our checkout

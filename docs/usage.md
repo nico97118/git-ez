@@ -63,6 +63,23 @@ the worktree identifies a single paused operation. This includes
 Review the staged diff first. A conflict can also exist without any operation
 to continue, for example after a stash pop.
 
+### If continuation fails
+
+Git handles the current stop when you run `git ez <operation> --continue`.
+Git-ez preserves Git's output and exit status. If the command fails, use the
+state reported for the worktree.
+
+- **Unmerged paths remain.** Resolve and stage those paths, or run
+  `git ez resolve` for supported text conflicts. Review the result before
+  trying to continue again.
+- **No unmerged paths.** Read Git's error and inspect `git diff --cached`.
+  A hook or editor can stop a commit even after every conflict is staged.
+  Correct the reported problem before retrying.
+
+If Git-ez cannot determine the index state, inspect `git status` in the
+affected worktree. A new integration refused at startup does not carry its
+options over to another operation already in progress.
+
 ## Conflict analysis, review and checks
 
 By default, when assistance is needed, git-ez first asks the model to analyze
@@ -275,10 +292,12 @@ signing configuration or explicit key. If creating the pair fails, the
 native merge stays in place.
 
 After manual resolution, stage your edits and run
-`git ez merge --continue --record-conflict`. This requires Git's `AUTO_MERGE`
-snapshot and conflict evidence in the index. If either is missing, use
-`git merge --continue` for an ordinary merge. Unstaged changes and untracked
-files that Git allows remain in the checkout.
+`git ez merge --continue --record-conflict`. This requires a local branch,
+Git's `AUTO_MERGE` snapshot and conflict evidence in the index. The pending
+`MERGE_HEAD` must point directly to one commit. If Git retained an annotated
+tag instead, or another requirement is missing, review the staged diff and
+use `git merge --continue` for an ordinary merge. Unstaged changes and
+untracked files that Git allows remain in the checkout.
 
 ## Revert and stash pop
 

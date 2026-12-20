@@ -59,17 +59,6 @@ func TestNativeRecoveryHintRedactsCredentialsBeforeShellQuoting(t *testing.T) {
 	}
 }
 
-func TestRecordConflictHintWithoutNativeTree(t *testing.T) {
-	g := testutil.Conflicted(t)
-	testutil.Must(t, g, "update-ref", "-d", "AUTO_MERGE")
-	var out bytes.Buffer
-	continuationHint(context.Background(), g, config.Defaults(), cli.Request{Command: "merge", RecordConflict: true}, &out)
-	if strings.Contains(out.String(), "ez merge --continue") || !strings.Contains(out.String(), "AUTO_MERGE") ||
-		!strings.Contains(out.String(), gitPrefix(g.Dir)+" merge --continue") {
-		t.Fatal(out.String())
-	}
-}
-
 func TestRecoveryAvoidsAmbiguousSequencerCommands(t *testing.T) {
 	g := testutil.Conflicted(t)
 	testutil.Must(t, g, "merge", "--quit")

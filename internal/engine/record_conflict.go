@@ -4,25 +4,56 @@
 package engine
 
 import (
+	"context"
 	"strings"
 
+	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/terminal"
 )
 
-func (s *session) captureRawMerge(target string) error {
-	parent, err := s.metadata("MERGE_HEAD")
-	if err != nil || parent != target {
-		return stopped("--record-conflict requires a merge with one upstream parent")
+type pendingMerge struct {
+	branch, before, target, tree string
+}
+
+// CanRecordConflict is advisory. Continuation always repeats these checks
+// under the checkout lock before letting Git commit.
+func CanRecordConflict(ctx context.Context, g git.Client) bool {
+	_, err := inspectPendingMerge(ctx, g)
+	return err == nil
+}
+
+func inspectPendingMerge(ctx context.Context, g git.Client) (pendingMerge, error) {
+	var m pendingMerge
+	m.branch, _ = g.Text(ctx, "symbolic-ref", "HEAD")
+	m.before, _ = g.CommitOID(ctx, "HEAD")
+	m.target, _ = g.CommitOID(ctx, "MERGE_HEAD")
+	if !strings.HasPrefix(m.branch, "refs/heads/") || m.before == "" || m.target == "" {
+		return pendingMerge{}, bad("--record-conflict requires a merge in progress on a local branch")
 	}
-	tree, found, err := s.engine.Git.AutoMergeTree(s.ctx)
+	evidence, err := g.HasConflictEvidence(ctx)
 	if err != nil {
-		return err
+		return pendingMerge{}, err
+	}
+	if !evidence {
+		return pendingMerge{}, bad("--record-conflict found no evidence of a merge conflict in the index")
+	}
+	m.tree, err = rawMergeTree(ctx, g, m.target)
+	return m, err
+}
+
+func rawMergeTree(ctx context.Context, g git.Client, target string) (string, error) {
+	parent, err := g.ReadMetadata(ctx, "MERGE_HEAD", 4096)
+	if err != nil || strings.TrimSpace(string(parent)) != target {
+		return "", stopped("--record-conflict requires MERGE_HEAD to name a single commit directly")
+	}
+	tree, found, err := g.AutoMergeTree(ctx)
+	if err != nil {
+		return "", err
 	}
 	if !found {
-		return stopped("--record-conflict requires the native AUTO_MERGE tree")
+		return "", stopped("--record-conflict requires the native AUTO_MERGE tree")
 	}
-	s.rawMergeTree = tree
-	return nil
+	return tree, nil
 }
 
 // The native merge has already completed. Publish

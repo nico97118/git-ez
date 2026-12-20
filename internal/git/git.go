@@ -182,8 +182,12 @@ func (c Client) AutoMergeTree(ctx context.Context) (oid string, found bool, err 
 	return oid, err == nil, err
 }
 
-// HasResolveUndo reports whether the index still records resolved conflict stages.
-func (c Client) HasResolveUndo(ctx context.Context) (bool, error) {
+// HasConflictEvidence covers both sides of staging for --record-conflict.
+func (c Client) HasConflictEvidence(ctx context.Context) (bool, error) {
+	conflicts, err := c.Conflicts(ctx)
+	if err != nil || len(conflicts) > 0 {
+		return len(conflicts) > 0, err
+	}
 	r, err := c.Checked(ctx, "ls-files", "--resolve-undo", "-z")
 	return len(r.Stdout) > 0, err
 }

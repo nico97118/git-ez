@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="384f6096ef007a05d20ed6f628f3f3664e970177245cbc98fb9a386bc820fb6f" />
+    <meta name="source-sha256" content="a64c487fb8b5445377d668e11a25bac0b31337bf11596d7055e02782a4db9759" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -135,7 +135,9 @@
       determines whether the operation can continue. Options that configure the
       initial Git operation cannot be changed here. Only rebase --continue
       accepts --check. It checks proposals at later conflicts after Git advances
-      past the manually resolved stop.</dd>
+      past the manually resolved stop. If Git refuses to continue, resolve and
+      stage any unmerged paths first. If none remain, inspect Git's error and
+      the staged diff before retrying.</dd>
   <dt id="quiet"><a class="permalink" href="#quiet"><b>--quiet</b>,
     <b>-q</b></a></dt>
   <dd>Suppress git-ez progress and successful assisted summaries. Also request

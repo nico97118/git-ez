@@ -334,13 +334,19 @@ func TestProbeRejectsInvalidConfigurationBeforeDispatch(t *testing.T) {
 		w.WriteHeader(http.StatusBadRequest)
 	}))
 	defer server.Close()
-	testutil.Must(t, g, "config", "ez.endpoint", server.URL)
+	testutil.Must(t, g, "config", "ez.provider", "ollama")
+	testutil.Write(t, g, "invalid.pem", "private-value")
 	for _, tc := range []struct{ key, value, diagnostic string }{
+		{"ez.endpoint", server.URL + "/private-value/responses", "ez.endpoint"},
+		{"ez.endpoint", "http://127.0.0.1:99999/private-value", "ez.endpoint"},
+		{"ez.caBundle", "invalid.pem", "ez.caBundle"},
+		{"ez.requestOptions", `{"num_ctx":"private-value"}`, "ez.requestOptions"},
 		{"ez.model", " ", "ez.model is required"},
 		{"ez.requestOptions", "private-value", "ez.requestoptions"},
 		{"ez.unsupported", "private-value", "ez.unsupported"},
 	} {
 		testutil.Must(t, g, "config", "ez.model", "fixture")
+		testutil.Must(t, g, "config", "ez.endpoint", server.URL)
 		testutil.Must(t, g, "config", tc.key, tc.value)
 		for _, args := range [][]string{{"probe"}, {"probe", "--format=json"}, {"probe", "--offline"}, {"probe", "--offline", "--format=json"}} {
 			var out, diag bytes.Buffer

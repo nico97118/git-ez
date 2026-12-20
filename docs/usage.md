@@ -496,7 +496,7 @@ use exit codes for success/failure and offline audit evidence when needed. There
 is no integration JSON-output option. The engine's structured result and audit
 schema are retained. Probe now defaults to readable text; `--format=json` preserves
 the JSON schema. Audit and help output use terminal styling when available. JSON, version output
-and existing exit-code policies are unchanged.
+and exit statuses for live probes are described below.
 
 ## Provider probe
 
@@ -567,11 +567,16 @@ Conflict-resolution quality was not tested.
 ```
 
 Use `git ez probe --format=json > compatibility.json` for structured data,
-including recorded response evidence. The JSON schema is unchanged. Both formats
-return 0 for compatibility, 1 for a failed protocol probe, and retain existing
-configuration/output-error handling (2). Configuration/admission errors can stop
-the command before a report is available. Diagnostics use stderr. Formatting does
-not change the three-check protocol or add model calls.
+including recorded response evidence. Both formats return 0 for compatibility,
+1 for a failed live check (including transport errors) or 2 for invalid local
+settings or output errors. Both probe modes validate the endpoint, CA bundle
+and native Ollama options before any request. A local configuration error
+writes a diagnostic to stderr and leaves stdout empty.
+
+**Migration for scripts.** Earlier live probes could return 1 and a failed
+report for an unsupported endpoint, invalid PEM file or incompatible Ollama
+option. Handle exit 2 before parsing stdout. A write error can leave partial
+output. Formatting does not change the three checks or add model calls.
 
 The live JSON report is unversioned. Read `provider`, `model`, `base_url`,
 `model_calls` and `status` (`compatible` or `failed`). The `checks` array

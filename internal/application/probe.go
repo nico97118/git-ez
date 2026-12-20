@@ -9,7 +9,6 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/nico97118/git-ez-go/internal/agent"
 	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/review"
@@ -79,11 +78,8 @@ var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 // Keep the offline report separate from the live protocol results. Only
 // include the server origin, as a configured URL path may contain a token.
-func offlineProbe(c config.Config, format string, out io.Writer) (int, error) {
-	origin, err := agent.CheckProviderSettings(c)
-	if err != nil {
-		return 2, err
-	}
+func offlineProbe(c config.Config, origin, format string, out io.Writer) (int, error) {
+	var err error
 	model := c.Model
 	key := c.ResolvedAPIKey(nil)
 	source, detail := credentialDescription(c, key)

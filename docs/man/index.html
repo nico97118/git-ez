@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="9a9009108912002be55629293c44468560ab25173cef951f5c59e2be96dfb844" />
+    <meta name="source-sha256" content="d043c57b699b67c4803df8546c910aa2cee3cd716411ff0c5aae5d2bf8c4b8b7" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -332,8 +332,11 @@
     model and can incur provider charges.</p>
 <p class="Pp">Use <b>--format=json</b> for the structured live report, including
     on protocol failure. <b>--format=text</b> explicitly selects the default
-    human format. Reports use stdout; diagnostics use stderr. Configuration
-    errors may prevent any report. Exit codes remain unchanged.</p>
+    human format. Reports use stdout; diagnostics use stderr. Both modes return
+    2 with empty stdout for invalid local settings, including unsupported
+    endpoints, invalid CA bundles and invalid Ollama options. A failed live
+    check returns 1 with a report. Success returns 0. Output failures return 2
+    and can leave incomplete output.</p>
 </section>
 <section class="Sh">
 <h2 class="Sh" id="CONFIGURATION"><a class="permalink" href="#CONFIGURATION">CONFIGURATION</a></h2>

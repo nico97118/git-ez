@@ -401,9 +401,9 @@ func TestSetupShortPathAndTargetedModelEdit(t *testing.T) {
 
 func TestSetupRetriesOnlyInvalidFields(t *testing.T) {
 	g := setupRepo(t)
-	text := setupCLI(t, setupAnswers("1", "", "custom", "e", "s", "not-a-url", "https://bad:port/private-path", "https://host.example.invalid/private-path",
+	text := setupCLI(t, setupAnswers("1", "", "custom", "e", "s", "not-a-url", "https://bad:port/private-path", "https://bad:99999/private-path", "https://host.example.invalid/private-path",
 		"e", "not-valid", "CUSTOM_VAR", "e", "o", "8k", "4095", "8192", "8192", "", "2048", "y", "s", "n"), 0)
-	for _, want := range []string{"Enter a model ID", "HTTPS server URL", "Invalid provider endpoint", "environment variable name", "between 4096 and 2000000", "between 1 and 8191"} {
+	for _, want := range []string{"Enter a model ID", "HTTPS server URL", "Invalid provider endpoint", "between 1 and 65535", "environment variable name", "between 4096 and 2000000", "between 1 and 8191"} {
 		if !strings.Contains(text, want) {
 			t.Fatal(want, text)
 		}

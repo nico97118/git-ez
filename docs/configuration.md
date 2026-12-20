@@ -307,6 +307,10 @@ inherited key active again. Older versions can reject empty keys.
 Git-ez never falls back to ambient SDK credentials. Avoid printing the
 contents of a configuration file that may contain a key.
 
+Omit the port to use the scheme default or specify a port from 1 to 65535.
+Setup, offline checks and provider requests reject an empty or out-of-range
+port. Git operations that need no provider keep their native behavior.
+
 OpenAI-compatible endpoints accept base/full Chat Completions URLs, not Responses.
 Native Ollama accepts its base or `/api/chat` URL. Ollama options include native
 sampling/generation controls and `reasoning`/`think`; options nested in `options`

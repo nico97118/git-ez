@@ -211,6 +211,10 @@ that a detached `HEAD` or cleared resolve-undo data prevents a repeated
 `--record-conflict` hint. `TestRecordConflictFallback` covers an annotated
 tag in `MERGE_HEAD` and a missing `AUTO_MERGE` tree. It verifies the refusal,
 the native fallback and the exact tree committed after manual staging.
+`TestAssistedMergeReportsStagedChangesAfterHookFailure` verifies that the
+staged resolution remains available after a rejected commit. `TestStashPop`
+checks retained entries, including an untracked-file collision before
+assistance, without suggesting a continuation or abort command.
 `TestProviderAdviceAcrossConflictAndProbe` checks both provider protocols
 with a local server, including rejected credentials, malformed JSON, network failure,
 retained conflict stages and the separation of text advice from JSON.

@@ -86,6 +86,11 @@ func TestStashPop(t *testing.T) {
 				t.Fatal(len(fake.Calls), diagnostics.String())
 			}
 			if scenario == "failed-check" || scenario == "rejected" || scenario == "untracked-collision" {
+				if !strings.Contains(diagnostics.String(), gitAt(g.Dir)+" stash list") ||
+					!strings.Contains(diagnostics.String(), "1 unmerged path") ||
+					strings.Contains(diagnostics.String(), "--continue") || strings.Contains(diagnostics.String(), "--abort") {
+					t.Fatal(diagnostics.String())
+				}
 				if code == 0 || testutil.Must(t, g, "ls-files", "--unmerged") == "" {
 					t.Fatalf("native failure lost its unresolved state: %d %s %s", code, &out, &diagnostics)
 				}

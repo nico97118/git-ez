@@ -74,7 +74,8 @@ state reported for the worktree.
   trying to continue again.
 - **No unmerged paths.** Read Git's error and inspect `git diff --cached`.
   A hook or editor can stop a commit even after every conflict is staged.
-  Correct the reported problem before retrying.
+  Correct the reported problem before retrying. This also applies if a hook
+  rejected a commit after Git-ez staged an approved proposal.
 
 If Git-ez cannot determine the index state, inspect `git status` in the
 affected worktree. A new integration refused at startup does not carry its
@@ -312,6 +313,9 @@ untracked files that Git allows remain in the checkout.
   `git diff --cached` before dropping the entry yourself. Git-ez uses native
   pop's default index behavior. If Git also fails to restore untracked files,
   git-ez leaves the native failure and conflict entries for manual recovery.
+  Inspect `git stash list` and the affected files before applying or dropping
+  an entry. Resolve any remaining conflicts in place. Stash pop has no
+  continuation or abort command.
 
 ## Selecting a worktree
 

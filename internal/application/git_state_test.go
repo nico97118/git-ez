@@ -12,6 +12,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/application"
 	"github.com/nico97118/git-ez-go/internal/cli"
 	"github.com/nico97118/git-ez-go/internal/locking"
+	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
@@ -76,6 +77,40 @@ func TestGitPreflightAdvice(t *testing.T) {
 	}
 }
 
+func TestAssistedMergeReportsStagedChangesAfterHookFailure(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "merge", "--abort")
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	testutil.Must(t, g, "config", "ez.endpoint", "http://127.0.0.1:1")
+	head := testutil.Must(t, g, "rev-parse", "HEAD")
+	rejectCommit(t, g.Dir)
+	t.Chdir(g.Dir)
+	merged := "merged\n"
+	f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &merged}, Decision: resolver.Decision{Rationale: "Combine both changes", Confidence: .95}}
+	var out, diag bytes.Buffer
+	code := cli.RunCLI(t.Context(), []string{"merge", "feature", "-y", "--quiet"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
+	if code != 1 || len(f.Calls) != 1 || testutil.Must(t, g, "show", ":file.txt") != "merged" || testutil.Must(t, g, "rev-parse", "HEAD") != head {
+		t.Fatal(code, out.String(), diag.String())
+	}
+	if !strings.Contains(diag.String(), gitAt(g.Dir)+" diff --cached") || !strings.Contains(diag.String(), "hook-refused") ||
+		strings.Contains(diag.String(), "Unable to resolve conflicts") || strings.Contains(diag.String(), " ez resolve") {
+		t.Fatal(diag.String())
+	}
+}
+
+func rejectCommit(t *testing.T, root string) {
+	t.Helper()
+	path := filepath.Join(root, ".git", "hooks", "pre-commit")
+	if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("#!/bin/sh\necho hook-refused >&2\nexit 1\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFailedNativeContinuationReportsObservedIndex(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
@@ -97,13 +132,7 @@ func TestFailedNativeContinuationReportsObservedIndex(t *testing.T) {
 				testutil.Write(t, g, "file.txt", "manual\n")
 				testutil.Must(t, g, "add", "file.txt")
 				if state == "hook" {
-					path := filepath.Join(g.Dir, ".git", "hooks", "pre-commit")
-					if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
-						t.Fatal(err)
-					}
-					if err := os.WriteFile(path, []byte("#!/bin/sh\necho hook-refused >&2\nexit 1\n"), 0700); err != nil {
-						t.Fatal(err)
-					}
+					rejectCommit(t, g.Dir)
 					want = gitAt(g.Dir) + " diff --cached"
 				} else {
 					testutil.Must(t, g, "update-index", "--clear-resolve-undo")

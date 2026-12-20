@@ -245,7 +245,8 @@ func TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy(t *tes
 					expected = 130
 				}
 				hints := diag.String()
-				if code != expected || !strings.Contains(hints, gitAt(g.Dir)+" ez "+op+" --continue") ||
+				if code != expected || !strings.Contains(hints, "1 unmerged path. Inspect with "+gitAt(g.Dir)+" status") ||
+					!strings.Contains(hints, gitAt(g.Dir)+" ez "+op+" --continue") ||
 					!strings.Contains(hints, gitAt(g.Dir)+" "+op+" --continue") || strings.Contains(hints, "synthetic") ||
 					strings.Contains(hints, "--check=") != (op == "rebase") || (op == "rebase" && !strings.Contains(hints, "<redacted>")) {
 					t.Fatal(code, out.String(), diag.String())

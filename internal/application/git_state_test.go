@@ -80,6 +80,7 @@ func TestGitPreflightAdvice(t *testing.T) {
 func TestAssistedMergeReportsStagedChangesAfterHookFailure(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_EDITOR", "true")
 	g := testutil.Conflicted(t)
 	testutil.Must(t, g, "merge", "--abort")
 	testutil.Must(t, g, "config", "ez.model", "fixture")
@@ -90,13 +91,32 @@ func TestAssistedMergeReportsStagedChangesAfterHookFailure(t *testing.T) {
 	merged := "merged\n"
 	f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &merged}, Decision: resolver.Decision{Rationale: "Combine both changes", Confidence: .95}}
 	var out, diag bytes.Buffer
-	code := cli.RunCLI(t.Context(), []string{"merge", "feature", "-y", "--quiet"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
+	app := application.Application{Resolver: f}
+	streams := cli.Streams{Out: &out, Err: &diag}
+	code := cli.RunCLI(t.Context(), []string{"merge", "feature", "-y", "--quiet"}, "test", streams, app)
 	if code != 1 || len(f.Calls) != 1 || testutil.Must(t, g, "show", ":file.txt") != "merged" || testutil.Must(t, g, "rev-parse", "HEAD") != head {
 		t.Fatal(code, out.String(), diag.String())
 	}
 	if !strings.Contains(diag.String(), gitAt(g.Dir)+" diff --cached") || !strings.Contains(diag.String(), "hook-refused") ||
 		strings.Contains(diag.String(), "Unable to resolve conflicts") || strings.Contains(diag.String(), " ez resolve") {
 		t.Fatal(diag.String())
+	}
+
+	tree := testutil.Must(t, g, "write-tree")
+	target := testutil.Must(t, g, "rev-parse", "feature")
+	if err := os.WriteFile(filepath.Join(g.Dir, ".git", "hooks", "pre-commit"), []byte("#!/bin/sh\nexit 0\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	diag.Reset()
+	code = cli.RunCLI(t.Context(), []string{"merge", "--continue", "--quiet"}, "test", streams, app)
+	if code != 0 || len(f.Calls) != 1 || testutil.Must(t, g, "rev-parse", "HEAD^{tree}") != tree ||
+		testutil.Must(t, g, "log", "-1", "--format=%P") != head+" "+target ||
+		testutil.Must(t, g, "status", "--porcelain") != "" {
+		t.Fatal("failed to commit the staged merge on retry", code, diag.String())
+	}
+	report := readExecutionReport(t, app, "")
+	if !report.Summary.Operation.Continuation || !report.Summary.Outcome.IntegrationCompleted || report.AuditPath != nil {
+		t.Fatal(report.Summary)
 	}
 }
 

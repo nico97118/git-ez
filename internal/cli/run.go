@@ -127,7 +127,7 @@ func helpText(r Request, color termstyle.Color) string {
 	fmt.Fprintf(&b, "%s %s", color.Text(termstyle.Heading, "usage:"), path)
 	switch r.Command {
 	case "":
-		fmt.Fprintf(&b, " {%s} ...\n\nLocal Git integration with traceable AI conflict resolution.\nUse git -C <directory> ez <command> to run in another worktree.\n", strings.Join(commands, ","))
+		fmt.Fprintf(&b, " {%s} ...\n\nLocal Git integration with traceable AI conflict resolution.\nUse git -C <directory> ez <command> to run in another worktree.\nFor first-time model setup, see git ez probe --help.\n", strings.Join(commands, ","))
 	case "audit":
 		if r.AuditCommand == "" {
 			b.WriteString(" [run-id] [show|inspect|conflicts|export] [arguments] [options]\n       git ez audit list [options]\n\nUse a full ID or a unique prefix of at least eight characters. Omit it for the latest finalized execution. Without arguments, browse audits on a terminal or show the latest summary.\n")
@@ -155,6 +155,23 @@ func helpText(r Request, color termstyle.Color) string {
 		b.WriteString(" [options]\n\nResolve and stage existing conflicts. Resume the Git operation yourself.\n")
 	case "probe":
 		b.WriteString(" [--offline] [--format text|json]\n\nUse --offline to inspect model settings without contacting a provider.\nBy default, test tool calling with the configured model. This may incur charges.\nReports use stdout. Use --format=json for JSON. Diagnostics use stderr.\n")
+		b.WriteString(`
+First setup in a repository with no existing ez.* settings
+  Choose one provider and replace MODEL_ID with a model that supports tools.
+
+  Local Ollama
+    git config --local ez.provider ollama
+    git config --local ez.model MODEL_ID
+
+  OpenAI-compatible server
+    git config --local ez.provider openai
+    git config --local ez.model MODEL_ID
+    git config --local ez.endpoint https://YOUR_SERVER/v1/chat/completions
+    git config --local ez.apiKeyEnv MY_MODEL_TOKEN
+
+  Keep tokens in the environment. An inherited ez.apiKey takes precedence.
+  Run git ez probe --offline and check the server and credential source first.
+`)
 	default:
 		fmt.Fprintf(&b, " [options] <target> [--check SHELL-COMMAND]\n       %s --continue [--assume-yes] [--ui=auto|plain|rich] [--quiet] [--verbose] [--run-id-file PATH]", path)
 		if r.continuationOption("check") {

@@ -204,6 +204,8 @@ streams and refusal to continue after evidence replacement.
 
 ## Offline configuration checks
 
+`TestFirstModelSetup` follows the missing-model diagnostic to the local
+help examples and checks the Ollama defaults in a fresh repository.
 `TestOfflineProbeReportsEffectiveSettingsWithoutRequests` exercises both
 formats against a local HTTP fixture. It checks the origin, credential
 precedence, redaction, unchanged local configuration and zero requests.

@@ -87,13 +87,15 @@ func (c Config) Redacted() Config {
 	return c
 }
 
+var missingModel = failure.New(failure.Configuration, "ez.model is required")
+
 func (c Config) Validate() error {
 	invalid := func(message string) error { return failure.New(failure.Configuration, message) }
 	if c.Provider != "openai" && c.Provider != "ollama" {
 		return invalid("provider must be openai or ollama")
 	}
 	if strings.TrimSpace(c.Model) == "" {
-		return invalid("ez.model is required")
+		return missingModel
 	}
 	if c.APIKey != nil && strings.TrimSpace(*c.APIKey) == "" {
 		return invalid("api_key must be a non-empty string")
@@ -295,7 +297,11 @@ func Load(ctx context.Context, g git.Client) (Config, error) {
 		c.CABundle = &resolved
 	}
 	if err := c.Validate(); err != nil {
-		return c, failure.Wrap(failure.Configuration, "Invalid Git configuration: "+err.Error()+". Configure ez.model and provider settings with git config.", err)
+		advice := "Configure ez.model and provider settings with git config."
+		if err == missingModel {
+			advice = "In your repository, run 'git config --local ez.model MODEL_ID' with your provider's model ID. See 'git ez probe --help' for setup examples."
+		}
+		return c, failure.Wrap(failure.Configuration, "Invalid Git configuration: "+err.Error()+". "+advice, err)
 	}
 	return c, nil
 }

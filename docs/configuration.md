@@ -14,6 +14,24 @@ It invokes the model and may incur charges. A successful probe confirms protocol
 compatibility only. You can [try a small merge](#opt-in-local-smoke-test) in
 a temporary repository before working on your own code.
 
+## First setup
+
+Run `git ez probe --help` for setup commands even when no model is configured.
+In a repository with no inherited `ez.*` settings, an installed Ollama model
+that supports tools needs just two settings to check the local defaults:
+
+```sh
+git config --local ez.provider ollama
+git config --local ez.model qwen3:8b
+git ez probe --offline
+```
+
+Replace `qwen3:8b` with your model ID. Expect the server to be
+`http://localhost:11434` and no credential for an anonymous local server.
+Before a live request, [match the context limits](#ollama) to your server.
+For a hosted model, use the [OpenAI-compatible](#openai-compatible-apis)
+or [OpenRouter](#openrouter) settings instead.
+
 ## Switching providers
 
 Changing `ez.provider` leaves other Git settings in place. Before running

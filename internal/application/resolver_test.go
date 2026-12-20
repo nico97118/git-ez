@@ -117,6 +117,39 @@ func testCLIResolvesUsingActualGenkitAdapter(t *testing.T, manual bool) {
 	}
 }
 
+func TestFirstModelSetup(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+	t.Setenv("LOCAL_MODEL_API_KEY", "")
+	g := testutil.Repo(t)
+	t.Chdir(g.Dir)
+	var out, diag bytes.Buffer
+	run := func(args ...string) int {
+		out.Reset()
+		diag.Reset()
+		return cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+	}
+	if code := run("probe", "--offline", "--format=json"); code != 2 || out.Len() != 0 ||
+		!strings.Contains(diag.String(), "git config --local ez.model MODEL_ID") || !strings.Contains(diag.String(), "git ez probe --help") {
+		t.Fatal(code, out.String(), diag.String())
+	}
+	if code := run("probe", "--help"); code != 0 || diag.Len() != 0 || !strings.Contains(out.String(), "git ez probe --offline") {
+		t.Fatal(code, out.String(), diag.String())
+	}
+	for _, cmd := range []string{"git config --local ez.provider ollama", "git config --local ez.model MODEL_ID"} {
+		if !strings.Contains(out.String(), cmd) {
+			t.Fatal("missing setup command", cmd)
+		}
+		testutil.Must(t, g, strings.Fields(strings.ReplaceAll(cmd, "MODEL_ID", "fixture"))[1:]...)
+	}
+	if code := run("probe", "--offline"); code != 0 || diag.Len() != 0 || !strings.Contains(out.String(), "Model: fixture") ||
+		!strings.Contains(out.String(), "Server: http://localhost:11434") || !strings.Contains(out.String(), "None found") {
+		t.Fatal(code, out.String(), diag.String())
+	}
+}
+
 func TestOfflineProbeReportsEffectiveSettingsWithoutRequests(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")

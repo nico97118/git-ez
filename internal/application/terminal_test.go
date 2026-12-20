@@ -292,7 +292,8 @@ func TestMissingModelShowsDiagnosticBeforeAudit(t *testing.T) {
 		cli.Streams{Out: io.Discard, Err: &diagnostics}, application.Application{})
 	before, _, ok := strings.Cut(diagnostics.String(), "git-ez: View audit:")
 	if code != 2 || !ok || !strings.Contains(before, "Git operation did not start.") ||
-		!strings.Contains(before, "ez.model is required") || strings.Count(diagnostics.String(), "View audit:") != 1 {
+		!strings.Contains(before, "ez.model is required") || !strings.Contains(before, "git config --local ez.model MODEL_ID") ||
+		!strings.Contains(before, "git ez probe --help") || strings.Count(diagnostics.String(), "View audit:") != 1 {
 		t.Fatal(code, diagnostics.String())
 	}
 }

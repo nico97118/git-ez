@@ -199,6 +199,11 @@ regression checks JSON stdout on success and incompatibility.
 `TestGitPreflightAdvice` checks admission diagnostics and offline reports
 without calling a resolver. A paused rebase and an unmerged detached index
 take precedence over a branch-switch suggestion.
+`TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy`
+interrupts the resolver during merge, rebase, cherry-pick and revert. It
+checks manual staging followed by git-ez continuation after an automatic
+stop and native abort after an interactive stop. Both paths must leave the
+original interrupted report readable by ID and the checkout clean.
 `TestBusyCheckoutDoesNotSuggestTakingOver` checks that an invocation refused
 the checkout lock offers no continuation or abort command.
 `TestResolveSuggestsOnlyThePausedNativeOperation` checks the native handoff

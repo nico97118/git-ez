@@ -98,12 +98,15 @@ func (s *session) replayPosition(identity rebaseIdentity) *position {
 	if e != nil {
 		return nil
 	}
-	p.OID, e = s.engine.Git.CommitOID(s.ctx, oid)
-	if e != nil {
+	// A revision lookup alone can follow a symbolic ref or fall back to
+	// a branch named REBASE_HEAD when the actual marker is absent.
+	ref, e := s.engine.Git.Text(s.ctx, "rev-parse", "--symbolic-full-name", "--verify", "--end-of-options", "REBASE_HEAD")
+	if e != nil || ref != "REBASE_HEAD" {
 		return nil
 	}
-	head, e := s.engine.Git.CommitOID(s.ctx, "REBASE_HEAD")
-	if e != nil || head != p.OID {
+	// The recorded stop must contain the full ID, never a revision expression.
+	p.OID, e = s.engine.Git.CommitOID(s.ctx, "REBASE_HEAD")
+	if e != nil || oid != p.OID {
 		return nil
 	}
 	if identity.Backend == "rebase-merge" {
@@ -127,6 +130,14 @@ func (s *session) replayPosition(identity rebaseIdentity) *position {
 		}
 		if len(fields) <= i || !strings.HasPrefix(p.OID, fields[i]) {
 			return nil
+		}
+		// Match an abbreviation against objects only. A revision lookup
+		// could accept a ref whose name happens to be a short prefix.
+		if fields[i] != p.OID {
+			resolved, err := s.engine.Git.Text(s.ctx, "rev-parse", "--disambiguate="+fields[i])
+			if err != nil || resolved != p.OID {
+				return nil
+			}
 		}
 	}
 	return p
@@ -165,10 +176,7 @@ func (s *session) continueNative() (Result, error) {
 	var previous *position
 	var merge pendingMerge
 	if q.Operation == "rebase" {
-		identity, _ := s.readRebaseIdentity()
-		if identity != nil {
-			previous = s.replayPosition(*identity)
-		}
+		previous = s.position()
 	} else if q.RecordConflict {
 		merge, e = inspectPendingMerge(s.ctx, g)
 		if e != nil {

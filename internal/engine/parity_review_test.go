@@ -144,3 +144,55 @@ func TestProposalCheckCannotSwitchBranchAtSameOID(t *testing.T) {
 		})
 	}
 }
+
+// Git owns the current stop. Only an identifiable transition can transfer
+// the following conflict to git-ez, even if Git itself can keep replaying.
+func TestContinuationRequiresVerifiablePreviousStop(t *testing.T) {
+	for _, fault := range []string{"short done prefix", "matching ref alias", "symbolic stopped-sha", "homonymous branch", "symbolic REBASE_HEAD", "invalid step", "wrong commit"} {
+		t.Run(fault, func(t *testing.T) {
+			g, f := fixture(t)
+			first := testutil.Must(t, g, "rev-parse", "HEAD")
+			second := testutil.Commit(t, g, "file.txt", "second\n", "second")
+			if r, err := g.Run(t.Context(), "rebase", "--merge", "main"); err != nil || r.ExitCode != 1 {
+				t.Fatal(r, err)
+			}
+			testutil.Write(t, g, "file.txt", "manual\n")
+			testutil.Must(t, g, "add", "file.txt")
+			switch fault {
+			case "short done prefix", "matching ref alias":
+				// A ref can make even a one-digit prefix parse as a revision.
+				target := second
+				if fault == "matching ref alias" {
+					target = first
+				}
+				testutil.Must(t, g, "branch", first[:1], target)
+				testutil.Write(t, g, ".git/rebase-merge/done", "pick "+first[:1]+" feature\n")
+			case "symbolic stopped-sha":
+				testutil.Write(t, g, ".git/rebase-merge/stopped-sha", "REBASE_HEAD\n")
+			case "homonymous branch":
+				testutil.Must(t, g, "update-ref", "-d", "REBASE_HEAD")
+				testutil.Must(t, g, "update-ref", "refs/heads/REBASE_HEAD", first)
+			case "symbolic REBASE_HEAD":
+				testutil.Must(t, g, "update-ref", "refs/heads/alias", first)
+				testutil.Must(t, g, "symbolic-ref", "REBASE_HEAD", "refs/heads/alias")
+			case "invalid step":
+				testutil.Write(t, g, ".git/rebase-merge/msgnum", "invalid\n")
+			case "wrong commit":
+				testutil.Write(t, g, ".git/rebase-merge/stopped-sha", second+"\n")
+			}
+			en := newEngine(t, g, f)
+			r, err := en.Run(t.Context(), engine.Request{Operation: "rebase", Continue: true})
+			if err != nil || r.NativeStatus == nil || *r.NativeStatus == 0 || r.Integrated || len(f.Calls) != 0 || r.Directory != "" {
+				t.Fatal("unverified stop transferred to assistance", r, err, len(f.Calls))
+			}
+			if testutil.Must(t, g, "rev-parse", "REBASE_HEAD") != second || testutil.Must(t, g, "show", "HEAD:file.txt") != "manual" ||
+				testutil.Must(t, g, "ls-files", "-u") == "" {
+				t.Fatal("Git did not reach the next manual conflict")
+			}
+			testutil.Must(t, g, "rebase", "--abort")
+			if testutil.Must(t, g, "rev-parse", "HEAD") != second || testutil.Must(t, g, "status", "--porcelain") != "" {
+				t.Fatal("could not restore the original branch")
+			}
+		})
+	}
+}

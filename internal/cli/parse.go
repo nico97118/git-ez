@@ -76,7 +76,7 @@ func (r Request) continuationOption(name string) bool {
 	return false
 }
 
-// Arity 0 is a switch and 1 requires a single value.
+// Optional values must be attached so a following revision stays positional.
 func specs(command, subcommand string) []flagSpec {
 	s := []flagSpec{{"help", "h", 0}}
 	if command == "" {
@@ -121,7 +121,7 @@ func specs(command, subcommand string) []flagSpec {
 		}
 	} else if command == "merge" {
 		s = append(s, flagSpec{"record-conflict", "", 0})
-		s = append(s, flagSpec{"ff", "", 0}, flagSpec{"no-ff", "", 0}, flagSpec{"ff-only", "", 0}, flagSpec{"message", "m", 1}, flagSpec{"file", "F", 1}, flagSpec{"log", "", 1}, flagSpec{"no-log", "", 0}, flagSpec{"cleanup", "", 1}, flagSpec{"verify-signatures", "", 0}, flagSpec{"no-verify-signatures", "", 0})
+		s = append(s, flagSpec{"ff", "", 0}, flagSpec{"no-ff", "", 0}, flagSpec{"ff-only", "", 0}, flagSpec{"message", "m", 1}, flagSpec{"file", "F", 1}, flagSpec{"log", "", optionalValue}, flagSpec{"no-log", "", 0}, flagSpec{"cleanup", "", 1}, flagSpec{"verify-signatures", "", 0}, flagSpec{"no-verify-signatures", "", 0})
 	}
 	return s
 }
@@ -318,20 +318,15 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 				if flag.arity == 0 && attached {
 					return r, usage("Option --" + name + " takes no value")
 				}
-				if !attached {
-					switch {
-					case name == "log":
-						value = "20"
-					case name == "gpg-sign":
-						// A bare signing option uses the default key.
-					case flag.arity > 0:
-						if i+1 < len(args) && !isOption(args[i+1]) {
-							i++
-							value = args[i]
-						} else if flag.arity == 1 {
-							return r, usage("Option --" + name + " requires a value")
-						}
+				if !attached && flag.name == "log" {
+					value = "20"
+				}
+				if !attached && flag.arity == 1 {
+					if i+1 == len(args) || isOption(args[i+1]) {
+						return r, usage("Option --" + name + " requires a value")
 					}
+					i++
+					value = args[i]
 				}
 				if e = apply(flag.name, value); e != nil {
 					return r, e
@@ -360,11 +355,12 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 					value := ""
 					if flag.arity > 0 {
 						value = cluster[j+1:]
-						if value == "" && arg != "-S" && i+1 < len(args) && !isOption(args[i+1]) {
+						if value == "" && flag.arity == 1 {
+							if i+1 == len(args) || isOption(args[i+1]) {
+								return r, usage("Option -" + flag.short + " requires a value")
+							}
 							i++
 							value = args[i]
-						} else if value == "" && flag.arity == 1 {
-							return r, usage("Option -" + flag.short + " requires a value")
 						}
 						j = len(cluster)
 					}

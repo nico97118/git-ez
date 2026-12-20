@@ -484,3 +484,26 @@ func TestSetupArguments(t *testing.T) {
 		t.Fatal(out.String(), diag.String())
 	}
 }
+
+func TestOptionalValuesPreserveTheTarget(t *testing.T) {
+	for _, tc := range []struct{ canonical, equivalent []string }{
+		{[]string{"--log=20"}, []string{"--lo"}},
+		{[]string{"--log=5"}, []string{"--lo=5"}},
+		{[]string{"--gpg-sign"}, []string{"--gpg-s"}},
+		{[]string{"-y", "-S"}, []string{"-yS"}},
+		{[]string{"-y", "--gpg-sign=key"}, []string{"-ySkey"}},
+	} {
+		parse := func(flags []string) Request {
+			t.Helper()
+			args := append(append([]string{"merge"}, flags...), "topic")
+			r, err := Parse(args)
+			if err != nil || r.Target == nil || *r.Target != "topic" {
+				t.Fatal(args, err)
+			}
+			return r
+		}
+		if !reflect.DeepEqual(parse(tc.canonical), parse(tc.equivalent)) {
+			t.Errorf("%v and %v differ", tc.canonical, tc.equivalent)
+		}
+	}
+}

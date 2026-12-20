@@ -23,7 +23,11 @@ A successful save alone confirms neither authentication nor model compatibility.
 Use native `git config` for scripts. The prompts can change.
 
 For scripts, spell out long options. Abbreviations can become ambiguous
-when new options are added. Conflict resolution defaults to interactive
+when new options are added. Attach optional arguments as `--log=5`,
+`--gpg-sign=KEY` or `-SKEY`. A bare `--log` or `-S` leaves the next word
+as the target, including in `git ez merge -yS topic`.
+
+Conflict resolution defaults to interactive
 review and `--ui=auto`. Pass `--assume-yes` (`-y`) for automatic approval.
 `--quiet` only changes reporting. It does not approve proposals.
 

@@ -238,11 +238,11 @@ func (s *session) continueNative() (Result, error) {
 	if previous == nil || following == nil || previous.rebaseIdentity != following.rebaseIdentity || following.Step <= previous.Step || following.OID == previous.OID || !strings.HasPrefix(previous.Branch, "refs/heads/") {
 		return s.result, nil
 	}
-	conflicts, e := g.Conflicts(s.ctx)
+	s.pendingIndex, e = g.ReadIndex(s.ctx)
 	if e != nil {
 		return s.result, e
 	}
-	if len(conflicts) == 0 {
+	if len(s.pendingIndex.Conflicts) == 0 {
 		return s.result, nil
 	}
 	s.branch = strings.TrimPrefix(previous.Branch, "refs/heads/")

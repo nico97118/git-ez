@@ -282,11 +282,37 @@ type Stage struct {
 }
 type Conflicts map[string]map[int]Stage
 
+// IndexSnapshot binds the conflict stages to the complete index that Git
+// reported in the same read, including paths it merged cleanly.
+type IndexSnapshot struct {
+	Entries   []byte
+	Conflicts Conflicts
+}
+
+func (c Client) ReadIndex(ctx context.Context) (IndexSnapshot, error) {
+	r, err := c.Checked(ctx, "ls-files", "--stage", "-z")
+	if err != nil {
+		return IndexSnapshot{}, err
+	}
+	conflicts, err := parseConflicts(r.Stdout, true)
+	if err != nil {
+		return IndexSnapshot{}, err
+	}
+	return IndexSnapshot{Entries: r.Stdout, Conflicts: conflicts}, nil
+}
+
 func ParseUnmerged(raw []byte) (Conflicts, error) {
+	return parseConflicts(raw, false)
+}
+
+func parseConflicts(raw []byte, fullIndex bool) (Conflicts, error) {
 	out := Conflicts{}
 	for entry, err := range IndexEntries(raw) {
 		if err != nil {
 			return nil, err
+		}
+		if fullIndex && entry.Number == 0 {
+			continue
 		}
 		if !utf8.ValidString(entry.Path) {
 			return nil, failure.New(failure.Precondition, "Non-UTF-8 filenames require manual resolution")

@@ -324,6 +324,10 @@ as documented in [terminal behavior](../usage.md).
   Verify that a rejected `finish` reports the file, one-based proposal lines
   and marker symbols in the next model request. Omit labels and unchanged
   underlines. An independent engine rejection must leave the index unmerged.
+- `TestAdmissionRejectsConcurrentIndexChanges` stages a manual resolution or
+  an unrelated file between conflict discovery and admission. The resolver
+  must stay idle, the external change must survive in the index and worktree,
+  and `HEAD` must not advance.
 - Automatic and interactive staging must verify each selected path against the
   proposal before native continuation. Cover a discarded executable bit with
   `core.fileMode=false`, as well as native clean filters and index hints.

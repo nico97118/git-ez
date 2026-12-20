@@ -115,7 +115,7 @@ func (s *session) guard(head, symbolic string, index []byte, identity *position)
 		return e
 	}
 	if !bytes.Equal(index, actual.Stdout) {
-		return stopped("Resolver changed the index; staging belongs to the engine")
+		return stopped("Git index changed during resolution. Review git diff --cached before continuing")
 	}
 	if s.capture != nil {
 		if e = sequence.Verify(*s.capture); e != nil {
@@ -200,12 +200,12 @@ func (s *session) verifyNoConflicts() error {
 
 func cleanupUncertain(err error) bool { return failure.IsKind(err, failure.Cleanup) }
 
-func (s *session) resolve(stages git.Conflicts) (err error) {
+func (s *session) resolve(index git.IndexSnapshot) (err error) {
 	started := time.Now()
 	s.result.ConflictSets++
-	s.result.ConflictFiles += len(stages)
-	s.engine.Report.Resolving(s.result.ConflictSets, len(stages), s.engine.Config.Model, s.engine.Config.Provider)
-	err = s.resolveOnce(stages)
+	s.result.ConflictFiles += len(index.Conflicts)
+	s.engine.Report.Resolving(s.result.ConflictSets, len(index.Conflicts), s.engine.Config.Model, s.engine.Config.Provider)
+	err = s.resolveOnce(index)
 	s.describeArbitration(err)
 	if s.logs != nil && !cleanupUncertain(err) && s.ctx.Err() == nil {
 		if packErr := s.logs.CommitStop(); packErr != nil && s.engine.Err != nil {
@@ -220,8 +220,8 @@ func (s *session) resolve(stages git.Conflicts) (err error) {
 	return err
 }
 
-func (s *session) resolveOnce(stages git.Conflicts) error {
-	r, err := s.admitStop(stages)
+func (s *session) resolveOnce(index git.IndexSnapshot) error {
+	r, err := s.admitStop(index)
 	if err != nil {
 		return err
 	}
@@ -236,7 +236,7 @@ func (s *session) resolveOnce(stages git.Conflicts) error {
 	return loop.run()
 }
 
-func (s *session) admitStop(stages git.Conflicts) (*admittedStop, error) {
+func (s *session) admitStop(index git.IndexSnapshot) (*admittedStop, error) {
 	g := s.engine.Git
 	var control conflictstate.Control
 	if s.manual != nil {
@@ -256,28 +256,17 @@ func (s *session) admitStop(stages git.Conflicts) (*admittedStop, error) {
 	if e != nil {
 		return nil, e
 	}
-	index, e := g.Checked(s.ctx, "ls-files", "--stage", "-z")
-	if e != nil {
-		return nil, e
-	}
+	stages := index.Conflicts
 	var tracked *conflictstate.Tracked
 	if s.request.Interactive || len(s.request.Validation) > 0 {
-		tracked, e = conflictstate.Track(s.ctx, g, index.Stdout)
+		tracked, e = conflictstate.Track(s.ctx, g, index.Entries)
 		if e != nil {
 			return nil, e
 		}
 	}
 	var identity *position
 	symbolic := strings.TrimSpace(string(ref.Stdout))
-	if s.manual != nil {
-		current, err := g.Conflicts(s.ctx)
-		if err != nil {
-			return nil, err
-		}
-		if !maps.EqualFunc(stages, current, maps.Equal) {
-			return nil, stopped("Unmerged index entries changed before resolution")
-		}
-	} else {
+	if s.manual == nil {
 		identity = s.position()
 		if s.request.Operation != "rebase" && (head != s.before || symbolic != "refs/heads/"+s.branch) {
 			return nil, stopped("Native Git changed branch/head before the conflict stop")
@@ -286,7 +275,7 @@ func (s *session) admitStop(stages git.Conflicts) (*admittedStop, error) {
 			return nil, stopped("Rebase conflict must retain native detached HEAD")
 		}
 	}
-	if e = s.guard(head, symbolic, index.Stdout, identity); e != nil {
+	if e = s.guard(head, symbolic, index.Entries, identity); e != nil {
 		return nil, e
 	}
 	baseline, e := s.baseline()
@@ -306,7 +295,7 @@ func (s *session) admitStop(stages git.Conflicts) (*admittedStop, error) {
 		session: s, stopID: journal.ID(), round: s.result.ConflictSets,
 		stages: stages, baseline: baseline,
 		stop:   resolver.Stop{HeadOID: head, Conflicts: conflicts},
-		branch: symbolic, identity: identity, index: index.Stdout, control: control, tracked: tracked,
+		branch: symbolic, identity: identity, index: index.Entries, control: control, tracked: tracked,
 	}, nil
 }
 

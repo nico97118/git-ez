@@ -115,6 +115,23 @@ func TestLiteralPathsSafePathsAndUTF8(t *testing.T) {
 		}
 	}
 }
+func TestReadIndexRetainsStageZeroAlongsideConflicts(t *testing.T) {
+	g := testutil.Conflicted(t)
+	testutil.Write(t, g, "other.txt", "already staged\n")
+	testutil.Must(t, g, "add", "other.txt")
+	index, err := g.ReadIndex(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(index.Conflicts) != 1 || len(index.Conflicts["file.txt"]) != 3 ||
+		!bytes.Contains(index.Entries, []byte(" 0\tother.txt\x00")) {
+		t.Fatal("missing staged or unmerged entries", string(index.Entries))
+	}
+	if _, err := git.ParseUnmerged(index.Entries); err == nil {
+		t.Fatal("expected --unmerged output to reject stage zero")
+	}
+}
+
 func TestDiscoveryLinkedWorktreeAndMetadata(t *testing.T) {
 	g := testutil.Repo(t)
 	testutil.Commit(t, g, "file", "base", "base")

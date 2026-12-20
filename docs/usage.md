@@ -83,6 +83,13 @@ If Git-ez cannot determine the index state, inspect `git status` in the
 affected worktree. A new integration refused at startup does not carry its
 options over to another operation already in progress.
 
+Avoid changing the same checkout from another terminal or IDE during
+assistance. The git-ez lock coordinates git-ez commands only. If another
+process resolves a conflict or stages an unrelated file after conflict
+discovery, git-ez stops when it detects the changed index. Check
+`git status` and `git diff --cached` before deciding which conflicts
+still need work.
+
 ## Conflict analysis, review and checks
 
 By default, when assistance is needed, git-ez first asks the model to analyze

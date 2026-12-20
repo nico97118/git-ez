@@ -419,6 +419,18 @@ The text report shows the HTTP status when available and suggests what to
 check for [recognized provider errors](#provider-errors). It omits raw
 responses and implementation error types.
 
+Use the first failed check to narrow down the problem.
+
+- **Chat response** — Check `ez.model` and `ez.requestOptions` if the reply
+  did not contain the requested marker or included an unexpected tool call.
+- **Native tool calling** — Check that the model and endpoint support native
+  tool calls. A text description of a call cannot execute an action.
+- **Response after tool execution** — The initial call worked. Check whether
+  the endpoint or proxy preserves the tool result and its link to that call.
+
+The probe stops at the first mismatch. A check marked `NOT RUN` gives no
+information about compatibility.
+
 ```text
 Provider: ollama
 Model: qwen3:8b

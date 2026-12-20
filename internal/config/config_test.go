@@ -399,3 +399,42 @@ func TestCABundleUsesExactWorktreeName(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupReadsTypedValuesFromBothGlobalFiles(t *testing.T) {
+	g := testutil.Repo(t)
+	home := t.TempDir()
+	g.Env = []string{"HOME=" + home, "GIT_CONFIG_NOSYSTEM=1"}
+	testutil.Write(t, git.Client{Dir: home}, ".config/git/config", "[ez]\nmodelContextTokens = 32k\ncommitTrailer = off\nmaxRounds = 2\n")
+	testutil.Must(t, g, "config", "--file", filepath.Join(home, ".gitconfig"), "ez.maxRounds", "5")
+	testutil.Must(t, g, "config", "--local", "ez.commitTrailer", "on")
+	testutil.Must(t, g, "config", "--local", "ez.modelContextTokens", "bad")
+	c, err := ReadSetup(t.Context(), g, true)
+	if err != nil || c.ModelContextTokens != 32768 || c.CommitTrailer || c.MaxRounds != 5 {
+		t.Fatal("global setup must parse typed values from the winning global file", err)
+	}
+}
+
+func TestSetupReadsGlobalDefaultsWithoutRepositoryOverrides(t *testing.T) {
+	g := testutil.Repo(t)
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	g.Env = testutil.SetEnv(g.Env, "GIT_CONFIG_GLOBAL", global)
+	ctx := t.Context()
+	c, err := ReadSetup(ctx, g, true)
+	if err != nil || c.Model != "" {
+		t.Fatal("first setup needs no existing global file", err)
+	}
+	testutil.Write(t, g, "included", "[ez]\nmodel = global\nprovider = ollama\nmaxRounds = 4\ncommitTrailer = off\n")
+	testutil.Must(t, g, "config", "--global", "include.path", filepath.Join(g.Dir, "included"))
+	testutil.Must(t, g, "config", "--local", "ez.model", "local")
+	testutil.Must(t, g, "config", "--local", "ez.apiKey", "private")
+	testutil.Must(t, g, "config", "--local", "ez.maxRounds", "2")
+	testutil.Must(t, g, "config", "--local", "ez.commitTrailer", "on")
+	c, err = ReadSetup(ctx, g, true)
+	if err != nil || c.Model != "global" || c.Provider != "ollama" || c.APIKey != nil || c.MaxRounds != 4 || c.CommitTrailer {
+		t.Fatal("global setup included local settings", err)
+	}
+	c, err = ReadSetup(ctx, g, false)
+	if err != nil || c.Model != "local" || c.Provider != "ollama" || c.APIKey == nil || c.MaxRounds != 2 || !c.CommitTrailer {
+		t.Fatal("local setup did not read effective settings", err)
+	}
+}

@@ -19,6 +19,20 @@ Git handles the operation. When it needs help, you can
 Use `git-ez COMMAND --help` for supported options. Git-ez does not fetch,
 push, stash local changes or create worktrees automatically.
 
+## When Git-ez cannot start
+
+Run `git status` in the affected worktree first. A refusal before integration
+exits with status 2. Git-ez leaves your changes in place.
+
+| State | Next step |
+| --- | --- |
+| Operation in progress | Finish the existing operation before starting another. A paused rebase normally detaches `HEAD`. Stay at that stop. |
+| Unmerged index | Review the conflicts, then resolve and stage them manually or use `git ez resolve` for supported text files. |
+| Detached `HEAD` outside an operation | Preserve any commits you want to keep on a branch, then switch to the intended local branch. |
+| Dirty checkout | Save staged, unstaged and untracked work before retrying. |
+| No unmerged entries | Review `git diff --cached`. A resolved operation can still be waiting for continuation. |
+| No matching operation | Check the worktree and operation name. Only use `--continue` for an operation Git has left in progress. |
+
 ## Resolve an existing conflict
 
 If a native Git command has already stopped, leave the operation in place.

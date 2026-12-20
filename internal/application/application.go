@@ -19,6 +19,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/pager"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/review"
@@ -253,6 +254,9 @@ func runOperation(ctx context.Context, en *engine.Engine, q cli.Request, streams
 	operationSummary(ctx, en.Git, c, q, r, e, report, streams.Err)
 
 	if e != nil {
+		if advice := terminal.GitAdvice(journal.Classify(e)); advice != "" {
+			e = fmt.Errorf("%w. %s", e, advice)
+		}
 		return failure.ExitCode(e), e
 	}
 	if r.NativeStatus != nil {

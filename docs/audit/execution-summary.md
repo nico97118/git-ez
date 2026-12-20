@@ -442,6 +442,12 @@ unmerged paths.
   (`context_wall_exceeded`, including empty HTTP 400 or 413 responses),
   an incomplete reply with an explicit length stop (`response_truncated`) and
   a response exceeding the local 16 MiB limit (`response_too_large`).
+  Git preflight failures use category `git` and stage `preflight`.
+  The codes `operation_in_progress`, `unmerged_index`, `detached_head`,
+  `dirty_worktree`, `no_unmerged_entries` and `no_active_operation` describe
+  the [state at admission](../usage.md#when-git-ez-cannot-start). The last
+  code refers to the requested operation. Inspect the current worktree
+  before acting on a saved report.
 
 The compact report omits detailed prompts, repository contents and tool payloads.
 It can still identify the worktree, so review it before publishing. Use the

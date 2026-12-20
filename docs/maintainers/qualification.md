@@ -196,6 +196,9 @@ The explicitly changed human stdout/review contracts are described in
 with real Git and deterministic resolvers. The scripted native adapter regression
 checks verbose metadata, redaction and absence of unrestricted payloads; the probe
 regression checks JSON stdout on success and incompatibility.
+`TestGitPreflightAdvice` checks admission diagnostics and offline reports
+without calling a resolver. A paused rebase and an unmerged detached index
+take precedence over a branch-switch suggestion.
 `TestProviderAdviceAcrossConflictAndProbe` checks both provider protocols
 with a local server, including rejected credentials, malformed JSON, network failure,
 retained conflict stages and the separation of text advice from JSON.

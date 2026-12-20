@@ -259,7 +259,11 @@ func renderExecution(out io.Writer, report journal.ExecutionReport, machine bool
 		color.Text(statusStyle(s.Outcome.Status), review.SafeText(s.Outcome.Status)),
 		s.Outcome.ExitCode, s.Outcome.IntegrationCompleted,
 		s.Conflicts.Encountered, s.Conflicts.ResolvedByLLM, s.Conflicts.Unresolved)
-	if advice := terminal.ModelAdvice(s.Outcome.Failure); err == nil && advice != "" {
+	advice := terminal.GitAdvice(s.Outcome.Failure)
+	if advice == "" {
+		advice = terminal.ModelAdvice(s.Outcome.Failure)
+	}
+	if err == nil && advice != "" {
 		_, err = fmt.Fprintln(out, advice)
 	}
 	if v := s.Validation; err == nil && v.Executions > 0 {

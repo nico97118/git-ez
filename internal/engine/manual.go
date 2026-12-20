@@ -21,7 +21,7 @@ func (s *session) resolveExisting() (Result, error) {
 		return s.result, err
 	}
 	if len(stages) == 0 {
-		return s.result, bad("No unmerged index entries to resolve")
+		return s.result, gitPrecondition("no_unmerged_entries", "No unmerged index entries to resolve")
 	}
 
 	control, err := conflictstate.CaptureControl(s.ctx, g)

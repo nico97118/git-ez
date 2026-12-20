@@ -28,6 +28,10 @@ func ModelAdvice(problem *journal.Failure) string {
 			return "The model stopped without a valid analysis. Retry or generate a proposal without analysis."
 		case "no_verified_proposal":
 			return "The model stopped without a verified proposal. Review any edits with git diff before retrying."
+		case "model_request_limit":
+			return "Model request limit reached. Review ez.agentMaxTurns before retrying. Summaries also count."
+		case "tool_request_limit":
+			return "Tool request limit reached. Review ez.agentMaxToolCalls before retrying. Each call in a batch counts."
 		}
 		return ""
 	}

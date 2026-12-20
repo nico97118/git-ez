@@ -436,6 +436,8 @@ unmerged paths.
   A provider response that cannot be decoded as JSON (`malformed_response`)
   differs from an invalid model output (`invalid_model_output`) or a model
   stopping without a verified proposal (`no_verified_proposal`).
+  Resolution codes `model_request_limit` and `tool_request_limit` identify
+  local per-attempt limits. A provider throttle uses `rate_or_quota_limited`.
 
 The compact report omits detailed prompts, repository contents and tool payloads.
 It can still identify the worktree, so review it before publishing. Use the

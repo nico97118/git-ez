@@ -143,6 +143,17 @@ does not control Git metadata, model context or tool output.
 
 ### Tool calls and commit trailers
 
+Two limits apply separately to each attempt.
+
+- **Model request limit** (`ez.agentMaxTurns`) counts actual requests,
+  including requests to summarize history and retries after a context rejection.
+- **Tool request limit** (`ez.agentMaxToolCalls`) counts each requested tool.
+  If a batch exceeds the remaining allowance, none of that batch runs.
+
+Review the attempt with `git ez audit inspect` before raising a limit. Repeated
+calls without progress may warrant switching models or finishing manually.
+A higher limit can increase costs. Changes apply on the next invocation.
+
 If the model requests an unknown tool, it can use the error to correct its
 next call within the same attempt. This does not reset either budget. A final
 request for human arbitration can still stop the attempt at the tool limit.

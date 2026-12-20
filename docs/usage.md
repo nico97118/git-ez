@@ -481,3 +481,8 @@ A model can edit files and then stop without submitting a verified proposal.
 Inspect `git status` and `git diff` in the affected worktree before retrying.
 Git-ez leaves those edits in place. You can finish the resolution manually
 and stage the files you have reviewed.
+
+If an attempt reaches a [request limit](configuration.md#tool-calls-and-commit-trailers),
+the diagnostic names the relevant setting. Check `ez.agentMaxTurns` for model
+requests and `ez.agentMaxToolCalls` for tools. Neither setting changes the
+provider's rate limit or quota.

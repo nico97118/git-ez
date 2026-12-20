@@ -280,6 +280,9 @@ func TestNestedSummarizationCannotExceedActualRequestBudget(t *testing.T) {
 	if e == nil || r.Integrated || len(f.requests) != 20 || f.summaries < 1 {
 		t.Fatal("nested requests bypassed budget", r, e, len(f.requests), f.summaries)
 	}
+	if problem := executionSummary(t, r.Directory).Outcome.Failure; problem == nil || problem.Code != "model_request_limit" {
+		t.Fatal(problem)
+	}
 }
 
 func TestProbeDistinguishesProviderTimeoutFromCancellation(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"github.com/firebase/genkit/go/ai"
 	"github.com/firebase/genkit/go/ai/tool"
 	"github.com/nico97118/git-ez-go/internal/failure"
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 )
 
@@ -73,7 +74,7 @@ func (s *session) admitTools(requests []*ai.Part) error {
 	}
 	// A terminal arbitration request may stop an exhausted attempt.
 	if !s.budget.reserveTools(len(requests), arbitration) {
-		return s.abort(fail("Tool request budget exceeded"))
+		return s.abort(journal.Attribute(fail("Tool request budget exceeded"), "resolution", "tool_request_limit", "resolution"))
 	}
 	return nil
 }

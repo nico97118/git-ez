@@ -332,17 +332,19 @@ func TestHardBudgetsAndNoRetry(t *testing.T) {
 			defer close()
 			expectedRequests := 1
 			expectedTools := float64(0)
-			var reason string
+			var reason, limitCode string
 			switch kind {
 			case "models":
 				c.AgentMaxTurns = 1
 				expectedTools = 1
 				reason = "Actual model request limit exceeded"
+				limitCode = "model_request_limit"
 			case "tools", "unknown":
 				c.AgentMaxToolCalls = 1
 				expectedRequests = 2
 				expectedTools = 1
 				reason = "Tool request budget exceeded"
+				limitCode = "tool_request_limit"
 				if kind == "unknown" {
 					f.steps[0] = step{name: "unknown", args: map[string]any{}}
 				}
@@ -376,6 +378,12 @@ func TestHardBudgetsAndNoRetry(t *testing.T) {
 			}
 			if reason != "" && !strings.Contains(string(sessionRaw), reason) {
 				t.Fatal("wrong exhaustion reason", string(sessionRaw))
+			}
+			if limitCode != "" {
+				problem := executionSummary(t, r.Directory).Outcome.Failure
+				if problem == nil || problem.Category != "resolution" || problem.Code != limitCode {
+					t.Fatal("wrong limit in execution summary", problem)
+				}
 			}
 			after, err := os.ReadFile(g.Dir + "/file.txt")
 			if err != nil || string(after) != string(contents) || testutil.Must(t, g, "ls-files", "--stage") != before {

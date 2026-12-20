@@ -615,6 +615,9 @@ func TestContextWallExhaustionFailsWithAdvice(t *testing.T) {
 		t.Fatal(r, e)
 	}
 	chain := errorMessageChain(e)
+	if problem := executionSummary(t, r.Directory).Outcome.Failure; problem == nil || problem.Code != "context_wall_exceeded" {
+		t.Fatal(problem)
+	}
 	if !strings.Contains(chain, "context limit") || !strings.Contains(chain, "ez.modelContextTokens") {
 		t.Fatal("actionable context wall advice missing", chain)
 	}

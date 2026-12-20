@@ -42,7 +42,14 @@ func Probe(ctx context.Context, c config.Config) (json.RawMessage, *journal.Fail
 			return json.RawMessage(`{"status":"failed","error":{"type":"capture_error"}}`), journal.Classify(err)
 		}
 		if e != nil {
-			return b, journal.Classify(providerFailure(e, s.lastStatus))
+			if s.lengthLimited {
+				e = journal.Attribute(e, "provider", "response_truncated", "resolution")
+			} else if s.recovery.rejection.Load() != nil {
+				e = journal.Attribute(e, "provider", "context_wall_exceeded", "resolution")
+			} else {
+				e = providerFailure(e, s.lastStatus)
+			}
+			return b, journal.Classify(e)
 		}
 		return b, nil
 	}

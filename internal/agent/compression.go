@@ -49,21 +49,9 @@ func (s *contextRecovery) next(hasHistory bool) (*contextWallRejection, bool) {
 	return wall, true
 }
 
-// contextWallFailure reports that the provider's usable context is below the
-// declared configuration: recovery is exhausted, so the user must lower
-// ez.modelContextTokens. The merge and the worktree remain intact.
+// The recovery heuristic also covers empty 400/413 responses from gateways.
+// Keep the original error detail in local audit events only.
 func (s *contextRecovery) contextWallFailure(wall *contextWallRejection) error {
-	message := fmt.Sprintf("Provider rejected the model request as longer than its context limit (HTTP %d)", wall.status)
-	if wall.message != "" {
-		message += ": " + wall.message
-	}
-	if s.wallAttempts > 0 {
-		message += fmt.Sprintf(" %d context recovery attempt(s) did not bring the request under the limit.", s.wallAttempts)
-	}
-	message += fmt.Sprintf(" The provider's usable context is below the declared ez.modelContextTokens (%d); lower ez.modelContextTokens", s.window)
-	if last := s.lastInput.Load(); last > 0 {
-		message += fmt.Sprintf(" below the last reported input (%d tokens)", last)
-	}
-	message += " and resume."
+	message := fmt.Sprintf("Request rejected (HTTP %d). Check the request size and the model's context limit against ez.modelContextTokens (%d).", wall.status, s.window)
 	return journal.Attribute(fail(message), "provider", "context_wall_exceeded", "resolution")
 }

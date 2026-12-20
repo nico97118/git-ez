@@ -22,6 +22,7 @@ import (
 
 	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/engine"
+	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
@@ -482,6 +483,45 @@ func TestOpenRouterCompatibleConfiguration(t *testing.T) {
 	}
 }
 
+func TestIncompleteReplyLengthLimit(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "")
+	for provider, reply := range map[string]string{
+		"openai": `{"choices":[{"finish_reason":"length","message":{"role":"assistant","content":"partial"}}]}`,
+		"ollama": `{"done":true,"done_reason":"length","message":{"role":"assistant","content":"partial"}}`,
+	} {
+		t.Run(provider, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				if calls.Add(1) == 1 {
+					http.Error(w, "context length exceeded", 400)
+					return
+				}
+				_, _ = io.WriteString(w, reply)
+			}))
+			defer server.Close()
+			c := config.Defaults()
+			c.Provider, c.Endpoint, c.Model = provider, server.URL, "fixture"
+			for _, code := range []string{"context_wall_exceeded", "response_truncated"} {
+				_, problem := Probe(t.Context(), c)
+				if problem == nil || problem.Code != code {
+					t.Fatal(code, problem)
+				}
+			}
+			g := testutil.Conflicted(t)
+			before := testutil.Must(t, g, "ls-files", "-u")
+			result, err := runEngine(t, c, g)
+			if err == nil || result.Integrated || calls.Load() != 3 || testutil.Must(t, g, "ls-files", "-u") != before {
+				t.Fatal(result, err, calls.Load())
+			}
+			problem := executionSummary(t, result.Directory).Outcome.Failure
+			if problem == nil || problem.Category != "provider" || problem.Code != "response_truncated" {
+				t.Fatal(problem)
+			}
+		})
+	}
+}
+
 func TestProviderResponseLimitAfterDecompression(t *testing.T) {
 	block := strings.Repeat(" ", 1<<20)
 	for _, extra := range []int{0, 1} {
@@ -513,7 +553,7 @@ func TestProviderResponseLimitAfterDecompression(t *testing.T) {
 			}
 			response, err := transport.RoundTrip(request)
 			if extra > 0 {
-				if response != nil || err == nil || !strings.Contains(err.Error(), "response exceeds the 16 MiB limit") || s.failure() == nil {
+				if response != nil || err == nil || !strings.Contains(err.Error(), "response exceeds the 16 MiB limit") || journal.Classify(s.failure()).Code != "response_too_large" {
 					t.Fatalf("expected a terminal size error, got %v, %v", response, err)
 				}
 				return

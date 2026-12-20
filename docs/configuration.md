@@ -190,12 +190,18 @@ estimation, compression or byte admission policy is used for model context.
 Some providers reject prompts longer than the window they advertise. When a
 provider rejects a request as too long, git-ez records the rejection locally,
 lowers the native compression threshold, and resends the conversation from its
-last completed turn, bounded to two recoveries. If the limit is still exceeded,
-the failure reports the last reported input size and the
-`ez.modelContextTokens` value to lower; the merge, rebase, or cherry-pick and
-its worktree remain in place to resume. The 65536 default favors large-context
-models: set an explicit capacity for smaller models, and the advice on a
-rejected run names the input size to go below.
+last completed turn, bounded to two recoveries. An empty HTTP 400 or 413
+response also triggers this heuristic. Check the gateway's request size
+limit before assuming that the model ran out of context. If recovery fails, the
+standard terminal output shows the configured window and, when available,
+the last reported input size. Lower `ez.modelContextTokens` to match the
+actual capacity and trigger compression earlier. Keep it above
+`ez.modelMaxOutputTokens`. The current Git operation and worktree remain
+in place for inspection.
+
+If the provider cuts a reply short, check the output allowance and remaining
+context together. Increasing `ez.modelMaxOutputTokens` leaves less room for
+input. Options in `ez.requestOptions` can override the native output limit.
 
 `ez.agentMaxContextBytes` is retired and ignored, including malformed old values.
 Other unknown settings are errors. Large diffs,

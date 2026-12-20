@@ -428,8 +428,8 @@ unmerged paths.
   retryability are unavailable; neither can be inferred from these counts.
 - **Failures.** The summary exposes typed category, code and stage values where
   attribution is possible. For recognized provider and resolution failures,
-  `git ez audit show`
-  derives troubleshooting advice from the recorded category and code, offline.
+  `git ez audit show` derives troubleshooting advice from the recorded
+  category and code, offline.
   Neither raw exception messages nor the advice are part of the JSON summary.
   If you quit after an analysis failure, the final outcome records your
   interruption. Use `git ez audit inspect` for the preceding attempts.
@@ -438,6 +438,10 @@ unmerged paths.
   stopping without a verified proposal (`no_verified_proposal`).
   Resolution codes `model_request_limit` and `tool_request_limit` identify
   local per-attempt limits. A provider throttle uses `rate_or_quota_limited`.
+  The provider category distinguishes a suspected input size limit
+  (`context_wall_exceeded`, including empty HTTP 400 or 413 responses),
+  an incomplete reply with an explicit length stop (`response_truncated`) and
+  a response exceeding the local 16 MiB limit (`response_too_large`).
 
 The compact report omits detailed prompts, repository contents and tool payloads.
 It can still identify the worktree, so review it before publishing. Use the

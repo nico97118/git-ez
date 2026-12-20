@@ -143,6 +143,9 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 	if err = s.failure(); err != nil {
 		return decision, err
 	}
+	if s.lengthLimited && s.analysis == nil && s.finish == nil {
+		return decision, journal.Attribute(fail("Model response cut short by a length limit"), "provider", "response_truncated", "resolution")
+	}
 	if analysis != nil {
 		if s.analysis == nil {
 			return decision, journal.Attribute(fail("Model stopped without a valid conflict analysis"), "resolution", "no_valid_analysis", "resolution")
@@ -222,7 +225,7 @@ func (s *session) generate(ctx context.Context, mission []byte) error {
 		if !retry {
 			break
 		}
-		s.report.Info("git-ez: Provider rejected the request as too long (HTTP %d); compressing context and retrying (recovery %d of %d)", wall.status, s.recovery.wallAttempts, maxContextWallAttempts)
+		s.report.Info("git-ez: Request rejected (HTTP %d). Compressing context and retrying (recovery %d of %d)", wall.status, s.recovery.wallAttempts, maxContextWallAttempts)
 		if err := s.record("context_recovery", map[string]any{"attempt": s.recovery.wallAttempts, "status_code": wall.status, "detail": wall.message, "last_input_tokens": s.recovery.lastInput.Load(), "threshold": s.recovery.trigger}); err != nil {
 			return err
 		}
@@ -240,9 +243,13 @@ func (s *session) generate(ctx context.Context, mission []byte) error {
 
 	if e != nil {
 		if wall != nil {
-			failure := s.recovery.contextWallFailure(wall)
-			s.report.Info("git-ez: %s", failure)
-			return failure
+			// Keep the provider's error body in local evidence only.
+			detail := fmt.Sprintf("HTTP %d · configured context: %d tokens", wall.status, s.recovery.window)
+			if last := s.recovery.lastInput.Load(); last > 0 {
+				detail += fmt.Sprintf(" · last reported input: %d tokens", last)
+			}
+			s.report.Info("git-ez: %s", detail)
+			return s.recovery.contextWallFailure(wall)
 		}
 		return providerFailure(e, s.lastStatus)
 	}

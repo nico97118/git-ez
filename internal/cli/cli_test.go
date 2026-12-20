@@ -60,13 +60,13 @@ func TestCheckOptionContext(t *testing.T) {
 }
 
 func TestAssumeYesAlias(t *testing.T) {
-	for _, op := range []string{"rebase", "merge", "cherry-pick", "resolve"} {
-		args := []string{op}
-		if op != "resolve" {
-			args = append(args, "--continue")
-		}
+	for _, args := range [][]string{
+		{"rebase", "--continue"}, {"merge", "--continue"}, {"cherry-pick", "--continue"},
+		{"revert", "--continue"}, {"resolve"}, {"stash", "pop"},
+	} {
+		op := strings.Join(args, " ")
 		defaultRequest, err := Parse(args)
-		if err != nil || !defaultRequest.Interactive {
+		if err != nil || !defaultRequest.Interactive || defaultRequest.UI != options.UIAuto {
 			t.Fatalf("%s default: %+v, %v", op, defaultRequest, err)
 		}
 		for _, flag := range []string{"-i", "--interactive"} {
@@ -82,7 +82,7 @@ func TestAssumeYesAlias(t *testing.T) {
 		if err != nil || !reflect.DeepEqual(short, long) {
 			t.Fatalf("%s -yq: %+v, %v", op, short, err)
 		}
-		if !strings.Contains(helpText(Request{Command: op}, false), "--assume-yes, -y") {
+		if !strings.Contains(helpText(defaultRequest, false), "--assume-yes, -y") {
 			t.Errorf("%s help omits interactive alias", op)
 		}
 	}

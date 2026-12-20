@@ -527,6 +527,7 @@ func TestResolveSuccessMatchesJournal(t *testing.T) {
 }
 
 func TestReviewQuitPreservesProposalCheckInExport(t *testing.T) {
+	schemas := schemaDirectory(t)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	for _, check := range []string{"true", "false"} {
@@ -572,6 +573,7 @@ func TestReviewQuitPreservesProposalCheckInExport(t *testing.T) {
 				if code := cli.RunCLI(context.Background(), args, "test", streams, app); code != 0 {
 					t.Fatal(code, diagnostics.String())
 				}
+				checkPublishedJSON(t, schemas, "audit/conflict-view-v2", out.Bytes())
 				type validation struct{ Status string }
 				var response struct {
 					Version int `json:"schema_version"`
@@ -593,6 +595,56 @@ func TestReviewQuitPreservesProposalCheckInExport(t *testing.T) {
 				t.Fatalf("report %+v, diagnostics %s", report, diagnostics.String())
 			}
 		})
+	}
+}
+
+func TestCLIReportHandoffOnConfigurationFailure(t *testing.T) {
+	schemas := schemaDirectory(t)
+	g := setupRepo(t)
+	var out, diag bytes.Buffer
+	run := func(want int, args ...string) {
+		t.Helper()
+		out.Reset()
+		diag.Reset()
+		streams := cli.Streams{Out: &out, Err: &diag}
+		if code := cli.RunCLI(t.Context(), args, "test", streams, application.Application{Version: "test"}); code != want {
+			t.Fatalf("%v: exit %d, want %d: %s", args, code, want, diag.String())
+		}
+	}
+	// Usage errors precede dispatch. Invalid settings can still have a report.
+	run(2, "merge", "--run-id-file", "id")
+	if _, err := os.Stat("id"); !os.IsNotExist(err) || out.Len() != 0 || diag.Len() == 0 {
+		t.Fatal("usage error published an ID or used the wrong stream", err)
+	}
+	run(0, "audit", "list", "--format=json")
+	checkPublishedJSON(t, schemas, "audit/run-list-v1", out.Bytes())
+	var list struct{ Runs []struct{ ID string } }
+	if json.Unmarshal(out.Bytes(), &list) != nil || len(list.Runs) != 0 || diag.Len() != 0 {
+		t.Fatal(out.String(), diag.String())
+	}
+	run(2, "merge", "topic", "--run-id-file", "id")
+	raw, err := os.ReadFile("id")
+	id := strings.TrimSpace(string(raw))
+	if err != nil || !journal.IsExecutionID(id) || out.Len() != 0 || diag.Len() == 0 {
+		t.Fatal("missing configuration failure handoff", err, diag.String())
+	}
+	run(0, "audit", id, "export", "--output", "failed.audit")
+	for _, args := range [][]string{{"audit", id, "show"}, {"audit", "show", "--path", "failed.audit"}} {
+		run(0, append(args, "--format=json")...)
+		checkPublishedJSON(t, schemas, "audit/execution-report-v2", out.Bytes())
+		var report journal.ExecutionReport
+		if err := json.Unmarshal(out.Bytes(), &report); err != nil || diag.Len() != 0 ||
+			report.Summary.ExecutionID != id || report.Summary.Outcome.Status != "failed" ||
+			report.Summary.Outcome.ExitCode != 2 || report.Summary.Outcome.IntegrationCompleted {
+			t.Fatal(args, err, diag.String())
+		}
+	}
+	// A damaged journal must not contaminate the JSON output for healthy runs.
+	testutil.Write(t, g, ".git/ez/audits/"+journal.ID()+"/run.json", "{")
+	run(0, "audit", "list", "--format=json")
+	checkPublishedJSON(t, schemas, "audit/run-list-v1", out.Bytes())
+	if json.Unmarshal(out.Bytes(), &list) != nil || len(list.Runs) != 1 || list.Runs[0].ID != id || diag.Len() == 0 {
+		t.Fatal(out.String(), diag.String())
 	}
 }
 

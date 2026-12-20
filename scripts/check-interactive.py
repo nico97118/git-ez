@@ -100,7 +100,44 @@ def resize_prompt(child, slave):
 with tempfile.TemporaryDirectory(prefix='git-ez-interactive-smoke-') as temporary:
  root=pathlib.Path(temporary)
  bin_dir=root/'bin';bin_dir.mkdir();(bin_dir/'git-ez').symlink_to(binary)
- env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','GENKIT_','OTEL_')) and k not in ('OPENAI_API_KEY','OLLAMA_API_KEY','NO_COLOR')}
+ env={k:v for k,v in os.environ.items() if not k.startswith(('GIT_','GENKIT_','OTEL_')) and k not in ('OPENAI_API_KEY','OLLAMA_API_KEY','LOCAL_MODEL_API_KEY','OPENROUTER_API_KEY','NO_COLOR')}
+ # Exercise actual terminal echo and restoration, not just captured text.
+ for mode in ('plain', 'rich'):
+    config = root / ('setup-' + mode + '.gitconfig')
+    setup_env = dict(env, TERM='xterm-256color', GIT_CONFIG_GLOBAL=str(config), GIT_CONFIG_NOSYSTEM='1')
+    key = b'fixture-setup-secret'
+    argv = [str(binary), 'setup', '--global', '--ui=' + mode]
+    edit = (b'Save these settings', b'\x1b[A\r' if mode == 'rich' else b'e\r')
+    steps = [
+        (b'Ollama', b'\r'), (b'Model ID', b'fixture\r'), edit,
+        (b'What would you like to change', b'\x1b[B\x1b[B\r' if mode == 'rich' else b'a\r'),
+        (b'Environment variable (recommended)', b'\x1b[B\r' if mode == 'rich' else b'g\r'),
+    ]
+    interrupted = rich_run(argv, root, setup_env, steps + [
+        (b'API key (hidden input', lambda child, _: child.send_signal(signal.SIGINT)),
+    ])
+    assert interrupted.returncode == 130 and not config.exists()
+    results.append({'action': 'setup-interrupt-' + mode, 'exit_code': 130, 'result': 'passed'})
+    result = rich_run(argv, root, setup_env, steps + [
+        (b'API key (hidden input', key + b'\r'),
+        edit,
+        (b'What would you like to change', b'\x1b[B\x1b[B\x1b[B\r' if mode == 'rich' else b'o\r'),
+        (b'Context window [', b'32768\r'),
+        (b'Max output tokens [', b'32768\r'),
+        (b'between 1 and 32767', b'4096\r'),
+        (b'Reasoning', b'\x1b[B\r' if mode == 'rich' else b'y\r'),
+        (b'Save these settings', b'\x1b[A\x1b[A\r' if mode == 'rich' else b's\r'),
+        (b'live probe', b'\r'),
+    ])
+    assert result.returncode == 0 and key.decode() not in result.stderr
+    assert key in config.read_bytes()
+    def setting(name):
+        return subprocess.check_output(['git', 'config', '--file', str(config), '--get', name],
+                                       cwd=root, env=setup_env, text=True).strip()
+    assert setting('ez.modelContextTokens') == '32768'
+    assert setting('ez.modelMaxOutputTokens') == '4096'
+    assert json.loads(setting('ez.requestOptions')) == {'reasoning': True}
+    results.append({'action': 'setup-masked-' + mode, 'exit_code': 0, 'result': 'passed'})
  pager_fixture = root / 'pager-fixture.py'
  pager_fixture.write_text("""import os, sys
 diff = sys.stdin.read()

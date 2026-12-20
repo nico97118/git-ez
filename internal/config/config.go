@@ -55,8 +55,11 @@ func (c Config) TimeoutDuration() time.Duration {
 	return time.Duration(c.Timeout * float64(time.Second))
 }
 func (c Config) ResolvedAPIKey(lookup func(string) (string, bool)) string {
-	if c.APIKey != nil && *c.APIKey != "" {
+	if c.APIKey != nil {
 		return *c.APIKey
+	}
+	if c.APIKeyEnv == "" {
+		return ""
 	}
 	if lookup == nil {
 		lookup = os.LookupEnv
@@ -87,6 +90,13 @@ func (c Config) Redacted() Config {
 	return c
 }
 
+// Token bounds are shared by configuration validation and interactive setup.
+const (
+	MinContextTokens = 4096
+	MaxContextTokens = 2_000_000
+	MaxOutputTokens  = 128000
+)
+
 var missingModel = failure.New(failure.Configuration, "ez.model is required")
 
 func (c Config) Validate() error {
@@ -100,7 +110,7 @@ func (c Config) Validate() error {
 	if c.APIKey != nil && strings.TrimSpace(*c.APIKey) == "" {
 		return invalid("api_key must be a non-empty string")
 	}
-	if !endpointAllowed(c.Endpoint, c.AllowInsecureHTTP) {
+	if !EndpointAllowed(c.Endpoint, c.AllowInsecureHTTP) {
 		return invalid("endpoint must use HTTPS; for a trusted HTTP server set allow_insecure_http=true explicitly")
 	}
 	if c.CABundle != nil {
@@ -115,7 +125,7 @@ func (c Config) Validate() error {
 	for _, r := range []struct {
 		name        string
 		v, min, max float64
-	}{{"timeout", c.Timeout, .1, 3600}, {"min_confidence", c.MinConfidence, 0, 1}, {"max_file_bytes", float64(c.MaxFileBytes), 1, 64 << 20}, {"max_rounds", float64(c.MaxRounds), 1, 10000}, {"validation_attempts", float64(c.ValidationAttempts), 1, 1000}, {"model_context_tokens", float64(c.ModelContextTokens), 4096, 2_000_000}, {"model_max_output_tokens", float64(c.ModelMaxOutputTokens), 1, 128000}, {"agent_max_turns", float64(c.AgentMaxTurns), 1, 1000}, {"agent_max_tool_calls", float64(c.AgentMaxToolCalls), 1, 10000}, {"tool_output_bytes", float64(c.ToolOutputBytes), 1024, 1_000_000}} {
+	}{{"timeout", c.Timeout, .1, 3600}, {"min_confidence", c.MinConfidence, 0, 1}, {"max_file_bytes", float64(c.MaxFileBytes), 1, 64 << 20}, {"max_rounds", float64(c.MaxRounds), 1, 10000}, {"validation_attempts", float64(c.ValidationAttempts), 1, 1000}, {"model_context_tokens", float64(c.ModelContextTokens), MinContextTokens, MaxContextTokens}, {"model_max_output_tokens", float64(c.ModelMaxOutputTokens), 1, MaxOutputTokens}, {"agent_max_turns", float64(c.AgentMaxTurns), 1, 1000}, {"agent_max_tool_calls", float64(c.AgentMaxToolCalls), 1, 10000}, {"tool_output_bytes", float64(c.ToolOutputBytes), 1024, 1_000_000}} {
 		if math.IsNaN(r.v) || math.IsInf(r.v, 0) || r.v < r.min || r.v > r.max {
 			return invalid(fmt.Sprintf("%s must be between %g and %g", r.name, r.min, r.max))
 		}
@@ -123,6 +133,12 @@ func (c Config) Validate() error {
 	if c.ModelMaxOutputTokens >= c.ModelContextTokens {
 		return invalid("model_max_output_tokens must be smaller than model_context_tokens")
 	}
+	return c.ValidateRequestOptions()
+}
+
+// ValidateRequestOptions checks the shared policy before provider-specific rules.
+func (c Config) ValidateRequestOptions() error {
+	invalid := func(message string) error { return failure.New(failure.Configuration, message) }
 	if c.RequestOptions == nil {
 		return invalid("request_options must be an object")
 	}
@@ -235,10 +251,13 @@ func readValues(ctx context.Context, g git.Client, global bool) (map[string]sett
 }
 
 func applyCredentials(c *Config, values map[string]setting) {
-	if key, ok := values["ez.apikey"]; ok {
+	env, selected := values["ez.apikeyenv"]
+	// An explicit selector paired with an empty key masks an inherited key.
+	// A lower-scope selector must never reactivate a token for an empty key.
+	if key, ok := values["ez.apikey"]; ok && (key.value != "" || !selected || key.scope > env.scope) {
 		c.APIKey = &key.value
 	}
-	if env, ok := values["ez.apikeyenv"]; ok {
+	if selected {
 		c.APIKeyEnv = env.value
 	} else if values["ez.provider"].value == "ollama" {
 		c.APIKeyEnv = "LOCAL_MODEL_API_KEY"
@@ -253,7 +272,7 @@ func Load(ctx context.Context, g git.Client) (Config, error) {
 	if err := c.Validate(); err != nil {
 		advice := "Configure ez.model and provider settings with git config."
 		if err == missingModel {
-			advice = "In your repository, run 'git config --local ez.model MODEL_ID' with your provider's model ID. See 'git ez probe --help' for setup examples."
+			advice = "Run 'git ez setup' in your repository or use 'git config --local ez.model MODEL_ID' with your provider's model ID. See 'git ez probe --help' for setup examples."
 		}
 		return c, failure.Wrap(failure.Configuration, "Invalid Git configuration: "+err.Error()+". "+advice, err)
 	}
@@ -490,11 +509,11 @@ func finiteNumbers(v any) bool {
 	return true
 }
 
-// endpointAllowed implements the reference admission policy, not an HTTP URL
+// EndpointAllowed implements the reference admission policy, not an HTTP URL
 // validator. Python urlsplit does not validate ports or percent-encoded paths;
 // the provider must still reject unusable endpoints at connection time. Preserve
 // that boundary even for a clean integration that never calls a provider.
-func endpointAllowed(raw string, allowHTTP bool) bool {
+func EndpointAllowed(raw string, allowHTTP bool) bool {
 	for len(raw) > 0 && raw[0] <= 0x20 {
 		raw = raw[1:]
 	}

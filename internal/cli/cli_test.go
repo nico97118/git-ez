@@ -463,3 +463,24 @@ func TestContinuationArgsRoundTrip(t *testing.T) {
 		}
 	}
 }
+
+func TestSetupArguments(t *testing.T) {
+	local, err := Parse([]string{"setup"})
+	if err != nil || local.Global || local.UI != "auto" {
+		t.Fatal(local, err)
+	}
+	global, err := Parse([]string{"setup", "--global", "--ui=plain"})
+	if err != nil || !global.Global || global.UI != "plain" {
+		t.Fatal(global, err)
+	}
+	for _, args := range [][]string{{"setup", "target"}, {"setup", "--g"}, {"setup", "--global=false"}, {"setup", "-y"}, {"setup", "--check", "true"}, {"probe", "--global"}} {
+		if _, err := Parse(args); err == nil {
+			t.Fatal("accepted", args)
+		}
+	}
+	var out, diag bytes.Buffer
+	if RunCLI(t.Context(), []string{"setup", "--help"}, "test", Streams{Out: &out, Err: &diag}, nil) != 0 ||
+		!strings.Contains(out.String(), "--global") || !strings.Contains(out.String(), "Choose Edit") || !strings.Contains(out.String(), "ollama ls") || diag.Len() != 0 {
+		t.Fatal(out.String(), diag.String())
+	}
+}

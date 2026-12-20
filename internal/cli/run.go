@@ -127,7 +127,7 @@ func helpText(r Request, color termstyle.Color) string {
 	fmt.Fprintf(&b, "%s %s", color.Text(termstyle.Heading, "usage:"), path)
 	switch r.Command {
 	case "":
-		fmt.Fprintf(&b, " {%s} ...\n\nLocal Git integration with traceable AI conflict resolution.\nUse git -C <directory> ez <command> to run in another worktree.\nFor first-time model setup, see git ez probe --help.\n", strings.Join(commands, ","))
+		fmt.Fprintf(&b, " {%s} ...\n\nLocal Git integration with traceable AI conflict resolution.\nUse git -C <directory> ez <command> to run in another worktree.\nRun git ez setup to configure a model in this repository.\n", strings.Join(commands, ","))
 	case "audit":
 		if r.AuditCommand == "" {
 			b.WriteString(" [run-id] [show|inspect|conflicts|export] [arguments] [options]\n       git ez audit list [options]\n\nUse a full ID or a unique prefix of at least eight characters. Omit it for the latest finalized execution. Without arguments, browse audits on a terminal or show the latest summary.\n")
@@ -153,10 +153,24 @@ func helpText(r Request, color termstyle.Color) string {
 		b.WriteString(" [options] [stash@{N}]\n\nApply a stash and review any conflict resolution. If Git hits a conflict, the stash entry is retained.\n")
 	case "resolve":
 		b.WriteString(" [options]\n\nResolve and stage existing conflicts. Resume the Git operation yourself.\n")
+	case "setup":
+		b.WriteString(` [--global] [--ui=auto|plain|rich]
+
+Configure a model in this repository. Use --global to edit user defaults
+instead, even outside a repository. Select a provider, type a model ID
+and review the proposed defaults. For local Ollama models, run 'ollama ls'.
+Choose Edit to change one setting. Only Save writes changes.
+Authentication: environment variable (recommended), API key in Git config
+(masked input, plain-text storage), or no authentication. Local choices
+can override inherited keys without changing your global configuration.
+Ollama uses git-ez token limits automatically. Advanced settings let you
+adjust those limits and reasoning without editing JSON.
+The offline check makes no requests. An optional live probe may incur charges.
+`)
 	case "probe":
 		b.WriteString(" [--offline] [--format text|json]\n\nUse --offline to inspect model settings without contacting a provider.\nBy default, test tool calling with the configured model. This may incur charges.\nReports use stdout. Use --format=json for JSON. Diagnostics use stderr.\n")
 		b.WriteString(`
-First setup in a repository with no existing ez.* settings
+Run git ez setup for guided configuration, or configure a fresh repository manually.
   Choose one provider and replace MODEL_ID with a model that supports tools.
 
   Local Ollama
@@ -169,7 +183,7 @@ First setup in a repository with no existing ez.* settings
     git config --local ez.endpoint https://YOUR_SERVER/v1/chat/completions
     git config --local ez.apiKeyEnv MY_MODEL_TOKEN
 
-  Keep tokens in the environment. An inherited ez.apiKey takes precedence.
+  Prefer environment variables. A nonempty ez.apiKey takes precedence.
   Run git ez probe --offline and check the server and credential source first.
 `)
 	default:

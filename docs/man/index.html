@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="daba04771af55c328990770a5c179fced4a45a3a013363c9780f62e44c4d7acd" />
+    <meta name="source-sha256" content="9a9009108912002be55629293c44468560ab25173cef951f5c59e2be96dfb844" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -26,6 +26,7 @@
         <a href="#REBASE_OPTIONS">Rebase options</a>
         <a href="#TERMINAL_OUTPUT">Terminal output</a>
         <a href="#RESOLVE">Resolve</a>
+        <a href="#SETUP">Setup</a>
         <a href="#PROBE">Probe</a>
         <a href="#CONFIGURATION">Configuration</a>
         <a href="#AUDIT">Audit</a>
@@ -58,6 +59,8 @@
     [<i>arguments</i>] [<i>options</i>]
   <br/>
   <b>git ez audit list</b> [<i>options</i>]
+  <br/>
+  <b>git ez setup</b> [<b>--global</b>] [<b>--ui=auto|plain|rich</b>]
   <br/>
   <b>git ez probe</b> [<i>options</i>]
   <br/>
@@ -273,6 +276,39 @@
 <p class="Pp">After staging, git-ez suggests a native continuation when it can
     identify the paused operation. Review the staged diff first. If the
     operation is unclear, inspect <b>git status</b>.</p>
+</section>
+<section class="Sh">
+<h2 class="Sh" id="SETUP"><a class="permalink" href="#SETUP">SETUP</a></h2>
+<p class="Pp"><b>git ez setup</b> asks for a provider and a model ID with tool
+    support. Enter the ID directly. Use ollama ls separately to list installed
+    local models. The default scope is the current repository. Use
+    <b>--global</b> to edit user defaults, including outside a repository.
+    Repository settings can override those defaults. Use --ui=plain for text
+    prompts.</p>
+<p class="Pp">Review the proposed server and authentication. Choose Edit to
+    change one setting and return to review. Invalid input prompts again for
+    that field. Changing the server prompts for authentication again. Choose an
+    environment variable (recommended), a key in Git config or no
+    authentication. Key entry is masked, but Git stores the key in plain text.
+    Anyone who can read the file can use the key. An existing key can be kept
+    for the same destination. Review the effect on stored or inherited keys
+    before saving. Local setup leaves the global file unchanged.</p>
+<p class="Pp">A nonempty ez.apiKey overrides ez.apiKeyEnv. Setup can mask an
+    inherited key with an empty ez.apiKey and an explicit ez.apiKeyEnv in the
+    same scope. A lower-priority variable cannot activate an empty key. An empty
+    variable name selects no authentication when no key is active.</p>
+<p class="Pp">Review the offline check and choose Save to apply the listed
+    changes. Enter cancels a pending save. If nothing changed, Continue skips
+    writing. For Ollama, choose Edit then Advanced Ollama settings to adjust the
+    limits. By default, ez.modelContextTokens supplies num_ctx and
+    ez.modelMaxOutputTokens supplies num_predict. No ez.requestOptions is
+    required. Entering a new limit removes the corresponding JSON override.
+    Reasoning follows the model by default. Choose On or Off to override it.
+    Unrelated options are kept unless you explicitly reset the entire object.
+    The optional live probe uses the reviewed settings and may incur charges.
+    Without a key for the standard OpenAI or OpenRouter endpoint, setup saves
+    your choices and explains how to supply a key before probing. A failed probe
+    leaves saved settings intact.</p>
 </section>
 <section class="Sh">
 <h2 class="Sh" id="PROBE"><a class="permalink" href="#PROBE">PROBE</a></h2>

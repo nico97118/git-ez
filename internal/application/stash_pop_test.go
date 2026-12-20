@@ -5,6 +5,7 @@ package application_test
 import (
 	"bytes"
 	"context"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -20,7 +21,7 @@ func TestStashPop(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_EDITOR", "true")
 
-	for _, scenario := range []string{"clean", "conflict", "failed-check", "rejected", "untracked-collision"} {
+	for _, scenario := range []string{"clean", "conflict", "failed-check", "rejected", "interrupted", "untracked-collision"} {
 		t.Run(scenario, func(t *testing.T) {
 			g := testutil.Repo(t)
 			testutil.Commit(t, g, "file.txt", "base\n", "base")
@@ -63,11 +64,35 @@ func TestStashPop(t *testing.T) {
 			var out, diagnostics bytes.Buffer
 			streams := cli.Streams{Out: &out, Err: &diagnostics}
 			app := application.Application{Resolver: fake}
+			if scenario == "interrupted" {
+				app.Resolver = interruptedResolver{}
+			}
 			t.Chdir(g.Dir)
 			if scenario == "failed-check" || scenario == "clean" {
 				args = append(args, "--check", "false")
 			}
 			code := cli.RunCLI(context.Background(), append(args, "-y"), "test", streams, app)
+			if scenario == "interrupted" {
+				stopped := readExecutionReport(t, app, "")
+				if code != 1 || stopped.Summary.Outcome.Status != "interrupted" ||
+					testutil.Must(t, g, "ls-files", "-u") == "" ||
+					!strings.Contains(testutil.Must(t, g, "diff", "--", "file.txt"), "partial proposal") ||
+					testutil.Must(t, g, "stash", "list", "--format=%H") != newest+"\n"+target ||
+					!strings.Contains(diagnostics.String(), gitAt(g.Dir)+" stash list") ||
+					strings.Contains(diagnostics.String(), "--continue") || strings.Contains(diagnostics.String(), "--abort") {
+					t.Fatal(code, stopped.Summary.Outcome, diagnostics.String())
+				}
+				diagnostics.Reset()
+				app.Resolver = fake
+				code = cli.RunCLI(t.Context(), []string{"resolve", "-y"}, "test", streams, app)
+				finished := readExecutionReport(t, app, "")
+				if finished.Summary.ExecutionID == stopped.Summary.ExecutionID || finished.Summary.Outcome.IntegrationCompleted {
+					t.Fatal("resolve must record a separate staging-only execution", finished.Summary.Outcome)
+				}
+				if data, err := os.ReadFile("extra.txt"); err != nil || string(data) != "stashed untracked\n" {
+					t.Fatal("lost restored untracked content", string(data), err)
+				}
+			}
 			if testutil.Must(t, g, "rev-parse", "HEAD") != before {
 				t.Fatal("stash pop changed HEAD")
 			}
@@ -106,7 +131,14 @@ func TestStashPop(t *testing.T) {
 				testutil.Must(t, g, "ls-files", "--others") != "extra.txt" {
 				t.Fatalf("stash resolution did not stage the proposal or restore the untracked file: %d %s %s", code, &out, &diagnostics)
 			}
-			if len(fake.Calls) != 1 || fake.Calls[0].Operation != "stash-pop" || fake.Calls[0].Target.OID != target || len(fake.Calls[0].Conflicts) != 1 {
+			if len(fake.Calls) != 1 || len(fake.Calls[0].Conflicts) != 1 {
+				t.Fatalf("unexpected resolver input: %+v", fake.Calls)
+			}
+			if scenario == "interrupted" {
+				if fake.Calls[0].Operation != "resolve" {
+					t.Fatal(fake.Calls[0].Operation)
+				}
+			} else if fake.Calls[0].Operation != "stash-pop" || fake.Calls[0].Target.OID != target {
 				t.Fatalf("unexpected resolver input: %+v", fake.Calls)
 			}
 			c := fake.Calls[0].Conflicts[0]

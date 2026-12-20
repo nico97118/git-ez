@@ -232,7 +232,10 @@ the native fallback and the exact tree committed after manual staging.
 `TestAssistedMergeReportsStagedChangesAfterHookFailure` verifies that the
 staged resolution remains available after a rejected commit. `TestStashPop`
 checks retained entries, including an untracked-file collision before
-assistance, without suggesting a continuation or abort command.
+assistance, without suggesting a continuation or abort command. After an
+interrupted pop of an older entry, it also verifies that `git ez resolve`
+stages the resolution while preserving both stash entries, the restored
+untracked file and the original `HEAD`.
 `TestProviderAdviceAcrossConflictAndProbe` checks both provider protocols
 with a local server, including rejected credentials, malformed JSON, network failure,
 retained conflict stages and the separation of text advice from JSON.

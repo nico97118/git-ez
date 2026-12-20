@@ -211,7 +211,10 @@ are gone.
   discard changes made during resolution.
 
 Only use these commands for an operation Git reports as active. A conflicted
-`stash pop` has no continuation or abort command.
+`stash pop` has no continuation or abort command. Inspect `git stash list`
+and any restored untracked files. If the index still has unmerged entries,
+resolve them in place with `git ez resolve` or stage your edits manually.
+Do not pop the same entry again to resume.
 
 ### When does `--check` run?
 

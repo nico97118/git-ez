@@ -222,6 +222,8 @@ Repeat at later stops if needed.
 .B git ez probe
 prints a readable provider/model and compatibility-check report.
 Checks not reached are marked NOT RUN.
+On a protocol mismatch, the text report suggests what to check for the
+failed step (chat, native tool calling or the reply after tool execution).
 For recognized provider errors, the text report suggests what to check.
 Analysis and proposal failures show the same advice on stderr.
 If you change provider settings, start a new invocation to use them.

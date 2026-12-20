@@ -34,8 +34,10 @@ func probeText(raw []byte, color termstyle.Color, advice string) (string, error)
 	for _, check := range report.Checks {
 		checks[check.Name] = check.OK
 	}
-	for _, check := range []struct{ name, label string }{
-		{"chat", "Chat response"}, {"tool_call", "Native tool calling"}, {"tool_result_roundtrip", "Response after tool execution"},
+	for _, check := range []struct{ name, label, advice string }{
+		{"chat", "Chat response", "The model did not return the expected chat reply. Check ez.model and ez.requestOptions."},
+		{"tool_call", "Native tool calling", "The expected tool call was missing or invalid. Check that the model and endpoint support native tool calls."},
+		{"tool_result_roundtrip", "Response after tool execution", "The model did not return the expected tool result. Check that the endpoint preserves tool calls and their results."},
 	} {
 		status := "NOT RUN"
 		var style termstyle.Style
@@ -45,6 +47,8 @@ func probeText(raw []byte, color termstyle.Color, advice string) (string, error)
 			if ok {
 				status = "OK"
 				style = termstyle.Success
+			} else if advice == "" {
+				advice = check.advice
 			}
 		}
 		fmt.Fprintf(&out, "[%s] %s\n", color.Text(style, status), check.label)
@@ -53,15 +57,13 @@ func probeText(raw []byte, color termstyle.Color, advice string) (string, error)
 		out.WriteString("\nProvider protocol is compatible.\n")
 	} else {
 		out.WriteString("\nProvider protocol compatibility could not be confirmed.\n")
-		if report.Error != nil {
-			if advice != "" {
-				fmt.Fprintln(&out, advice)
-			} else if report.Error.Message != "" {
-				fmt.Fprintf(&out, "Reason: %s\n", review.SafeText(report.Error.Message))
-			}
-			if report.Error.StatusCode != nil {
-				fmt.Fprintf(&out, "HTTP status: %d\n", *report.Error.StatusCode)
-			}
+		if advice != "" {
+			fmt.Fprintln(&out, advice)
+		} else if report.Error != nil && report.Error.Message != "" {
+			fmt.Fprintf(&out, "Reason: %s\n", review.SafeText(report.Error.Message))
+		}
+		if report.Error != nil && report.Error.StatusCode != nil {
+			fmt.Fprintf(&out, "HTTP status: %d\n", *report.Error.StatusCode)
 		}
 	}
 	out.WriteString("Conflict-resolution quality was not tested.")

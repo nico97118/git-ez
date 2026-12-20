@@ -126,17 +126,17 @@ func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {
 	testutil.Must(t, g, "config", "ez.model", "fixture")
 	t.Chdir(g.Dir)
 	var calls atomic.Int32
-	var mismatch atomic.Bool
+	var mismatchAt atomic.Int32
 	markerPattern := regexp.MustCompile(`ez-[a-f0-9]{32}`)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var request map[string]any
 		_ = json.NewDecoder(r.Body).Decode(&request)
 		raw, _ := json.Marshal(request)
 		marker := markerPattern.FindString(string(raw))
-		if mismatch.Load() {
+		call := calls.Add(1)
+		if call == mismatchAt.Load() {
 			marker = "incompatible"
 		}
-		call := calls.Add(1)
 		message := map[string]any{"role": "assistant", "content": marker}
 		reason := "stop"
 		if call%3 == 2 {
@@ -184,23 +184,30 @@ func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {
 	if code := cli.RunCLI(t.Context(), []string{"probe"}, "test", cli.Streams{Out: &out, Err: &err}, application.Application{}); code != 0 || calls.Load() != 15 {
 		t.Fatal(code, calls.Load(), err.String())
 	}
-	mismatch.Store(true)
-	for _, args := range [][]string{{"probe"}, {"probe", "--format=json"}} {
-		out.Reset()
-		err.Reset()
-		code = cli.RunCLI(context.Background(), args, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
-		if code != 1 || err.Len() != 0 {
-			t.Fatal(code, out.String(), err.String())
-		}
-		if len(args) > 1 {
-			if json.Unmarshal(out.Bytes(), &report) != nil || report["status"] != "failed" {
+	for i, check := range []struct{ label, advice string }{
+		{"Chat response", "Check ez.model"},
+		{"Native tool calling", "support native tool calls"},
+		{"Response after tool execution", "preserves tool calls and their results"},
+	} {
+		mismatchAt.Store(int32(i + 1))
+		for _, args := range [][]string{{"probe"}, {"probe", "--format=json"}} {
+			calls.Store(0)
+			out.Reset()
+			err.Reset()
+			code = cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &err}, application.Application{})
+			if code != 1 || err.Len() != 0 || calls.Load() != mismatchAt.Load() {
+				t.Fatal(code, calls.Load(), out.String(), err.String())
+			}
+			if len(args) > 1 {
+				if json.Unmarshal(out.Bytes(), &report) != nil || report["status"] != "failed" || strings.Contains(out.String(), check.advice) {
+					t.Fatal(out.String())
+				}
+			} else if !strings.Contains(out.String(), "[FAIL] "+check.label) || strings.Count(out.String(), "[NOT RUN]") != 2-i ||
+				!strings.Contains(out.String(), check.advice) || strings.Contains(out.String(), "incompatible") {
 				t.Fatal(out.String())
 			}
-		} else if !bytes.Contains(out.Bytes(), []byte("[FAIL] Chat response")) || !bytes.Contains(out.Bytes(), []byte("[NOT RUN] Native tool calling")) {
-			t.Fatal(out.String())
 		}
 	}
-
 }
 
 type failedProbeWriter struct{}

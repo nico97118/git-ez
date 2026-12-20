@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="aa79ecc8dde43637adf208df89c5e0f32bea74375f4a612e6adc0570e12a59c0" />
+    <meta name="source-sha256" content="2701490efdd8cd56d5061530381a1f959f18cffbb541956428e27ef56847ca18" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -272,7 +272,9 @@
 <section class="Sh">
 <h2 class="Sh" id="PROBE"><a class="permalink" href="#PROBE">PROBE</a></h2>
 <p class="Pp"><b>git ez probe</b> prints a readable provider/model and
-    compatibility-check report. Checks not reached are marked NOT RUN. For
+    compatibility-check report. Checks not reached are marked NOT RUN. On a
+    protocol mismatch, the text report suggests what to check for the failed
+    step (chat, native tool calling or the reply after tool execution). For
     recognized provider errors, the text report suggests what to check. Analysis
     and proposal failures show the same advice on stderr. If you change provider
     settings, start a new invocation to use them. Compatibility does not

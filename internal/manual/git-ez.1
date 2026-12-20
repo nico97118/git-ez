@@ -218,6 +218,11 @@ After resolving a native rebase conflict, inspect the staged changes with
 Stage any edits you make to the resolution and invoke
 .BR "git rebase --continue" .
 Repeat at later stops if needed.
+.PP
+After staging, git-ez suggests a native continuation when it can identify
+the paused operation. Review the staged diff first. If the operation is
+unclear, inspect
+.BR "git status" .
 .SH PROBE
 .B git ez probe
 prints a readable provider/model and compatibility-check report.

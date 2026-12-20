@@ -77,7 +77,8 @@ func TestResolveLeavesNativeRebaseAtItsCurrentStop(t *testing.T) {
 			}
 			if code != 0 || testutil.Must(t, g, "ls-files", "--unmerged") != "" ||
 				testutil.Must(t, g, "show", ":file.txt") != "combined" ||
-				!strings.Contains(diagnostics.String(), "Resolutions staged.") {
+				!strings.Contains(diagnostics.String(), "Resolutions staged.") ||
+				!strings.Contains(diagnostics.String(), gitAt(g.Dir)+" rebase --continue") {
 				t.Fatal(code, diagnostics.String())
 			}
 
@@ -88,6 +89,53 @@ func TestResolveLeavesNativeRebaseAtItsCurrentStop(t *testing.T) {
 				testutil.Must(t, g, "show", "HEAD:file.txt") != "reviewed by the caller" ||
 				testutil.Must(t, g, "show", "-s", "--format=%B", "HEAD") != "feature" {
 				t.Fatal("native Git did not retain the caller's final resolution and message")
+			}
+		})
+	}
+}
+
+func TestResolveSuggestsOnlyThePausedNativeOperation(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	for _, op := range []string{"merge", "am", "rebase", "cherry-pick", "revert", "none"} {
+		t.Run(op, func(t *testing.T) {
+			g := testutil.Conflicted(t)
+			if op == "none" {
+				testutil.Must(t, g, "merge", "--quit")
+			} else if op != "merge" {
+				testutil.Must(t, g, "merge", "--abort")
+				args := []string{op, "feature"}
+				if op == "rebase" {
+					args = []string{"rebase", "--apply", "feature"}
+				} else if op == "am" {
+					patch := testutil.Must(t, g, "format-patch", "-1", "--output-directory", t.TempDir(), "feature")
+					args = []string{"am", "--3way", patch}
+				}
+				if r, err := g.Run(t.Context(), args...); err != nil || r.ExitCode == 0 || testutil.Must(t, g, "ls-files", "-u") == "" {
+					t.Fatal(r, err)
+				}
+			}
+			t.Chdir(g.Dir)
+			testutil.Must(t, g, "config", "ez.model", "fixture")
+			testutil.Must(t, g, "config", "ez.endpoint", "http://127.0.0.1:1")
+			head := testutil.Must(t, g, "rev-parse", "HEAD")
+			text := "combined\n"
+			f := &testutil.FakeResolver{Edits: map[string]*string{"file.txt": &text}, Decision: resolver.Decision{Rationale: "Combine both changes", Confidence: .95}}
+			var out, diag bytes.Buffer
+			code := cli.RunCLI(t.Context(), []string{"resolve", "-y"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{Resolver: f})
+			if code != 0 || testutil.Must(t, g, "rev-parse", "HEAD") != head || testutil.Must(t, g, "show", ":file.txt") != "combined" {
+				t.Fatal(code, diag.String())
+			}
+			if op == "none" {
+				if strings.Contains(diag.String(), "--continue") {
+					t.Fatal(diag.String())
+				}
+				return
+			}
+			review := strings.Index(diag.String(), gitAt(g.Dir)+" diff --cached")
+			resume := strings.Index(diag.String(), gitAt(g.Dir)+" "+op+" --continue")
+			if review < 0 || resume < review || strings.Count(diag.String(), "--continue") != 1 {
+				t.Fatal(diag.String())
 			}
 		})
 	}

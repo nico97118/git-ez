@@ -199,6 +199,12 @@ regression checks JSON stdout on success and incompatibility.
 `TestGitPreflightAdvice` checks admission diagnostics and offline reports
 without calling a resolver. A paused rebase and an unmerged detached index
 take precedence over a branch-switch suggestion.
+`TestBusyCheckoutDoesNotSuggestTakingOver` checks that an invocation refused
+the checkout lock offers no continuation or abort command.
+`TestResolveSuggestsOnlyThePausedNativeOperation` checks the native handoff
+for merge, cherry-pick, revert, am, apply-based rebase and an unmerged
+index without an operation. Conflicting markers and a sequencer alone must
+never produce a guessed continuation or abort command.
 `TestProviderAdviceAcrossConflictAndProbe` checks both provider protocols
 with a local server, including rejected credentials, malformed JSON, network failure,
 retained conflict stages and the separation of text advice from JSON.

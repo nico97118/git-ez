@@ -69,3 +69,29 @@ func TestRecordConflictHintWithoutNativeTree(t *testing.T) {
 		t.Fatal(out.String())
 	}
 }
+
+func TestRecoveryAvoidsAmbiguousSequencerCommands(t *testing.T) {
+	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "merge", "--quit")
+	testutil.Write(t, g, ".git/sequencer/todo", "revert deadbeef\n")
+	var out bytes.Buffer
+	hint := func(op string) string {
+		out.Reset()
+		continuationHint(t.Context(), g, config.Defaults(), cli.Request{Command: op, Continue: true}, &out)
+		return out.String()
+	}
+	if text := hint("cherry-pick"); text != "" {
+		t.Fatal(text)
+	}
+	testutil.Write(t, g, ".git/REVERT_HEAD", testutil.Must(t, g, "rev-parse", "feature")+"\n")
+	if text := hint("cherry-pick"); text != "" {
+		t.Fatal(text)
+	}
+	if text := hint("revert"); !strings.Contains(text, " revert --continue") || strings.Contains(text, " ez revert") {
+		t.Fatal(text)
+	}
+	testutil.Write(t, g, ".git/CHERRY_PICK_HEAD", testutil.Must(t, g, "rev-parse", "HEAD")+"\n")
+	if text := hint("revert"); text != "" {
+		t.Fatal(text)
+	}
+}

@@ -4,11 +4,13 @@ package application_test
 
 import (
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 
 	"github.com/nico97118/git-ez-go/internal/application"
 	"github.com/nico97118/git-ez-go/internal/cli"
+	"github.com/nico97118/git-ez-go/internal/locking"
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
@@ -70,5 +72,24 @@ func TestGitPreflightAdvice(t *testing.T) {
 				t.Fatal(code, out.String(), diag.String())
 			}
 		})
+	}
+}
+
+func TestBusyCheckoutDoesNotSuggestTakingOver(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	g := testutil.Conflicted(t)
+	t.Chdir(g.Dir)
+	lock, err := locking.Acquire(t.Context(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+
+	var diag bytes.Buffer
+	code := cli.RunCLI(t.Context(), []string{"merge", "--continue"}, "test", cli.Streams{Err: &diag}, application.Application{})
+	if code != 2 || !strings.Contains(diag.String(), "wait before retrying") ||
+		strings.Contains(diag.String(), "--continue") || strings.Contains(diag.String(), "--abort") {
+		t.Fatal(code, diag.String())
 	}
 }

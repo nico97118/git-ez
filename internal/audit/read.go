@@ -189,6 +189,11 @@ func discover(ctx context.Context, g git.Client, warnings io.Writer, includeNati
 			if errors.Is(err, errReportVersion) {
 				continue
 			}
+			// A journal can precede its report. Keep it discoverable even if
+			// the published report is damaged.
+			if err != nil && !os.IsNotExist(err) && warnings != nil {
+				fmt.Fprintln(warnings, "Warning: unreadable execution report:", entry.Name())
+			}
 			if err == nil && archived(report) {
 				idx := report.Index
 				if idx == nil || idx.Count < 0 || len(idx.Created) > 8192 || len(idx.Branch) > 8192 || len(idx.Status) > 8192 {

@@ -376,14 +376,11 @@ func visitArchive(ctx context.Context, f *os.File, name string, visit archiveVis
 	if err != nil {
 		return err
 	}
-	var report journal.ExecutionReport
-	if err = json.Unmarshal(raw, &report); err != nil {
+	report, err := decodeExecutionReport(raw, "")
+	if err != nil {
 		return err
 	}
 	id := report.Summary.ExecutionID
-	if report.SchemaVersion != journal.ExecutionReportVersion || report.Summary.SchemaVersion != 1 || !journal.IsExecutionID(id) {
-		return fmt.Errorf("Invalid execution report in archive")
-	}
 	var run savedRun
 	if report.AuditPath != nil {
 		if *report.AuditPath != "run.json" {

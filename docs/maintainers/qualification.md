@@ -342,6 +342,10 @@ use synthetic local providers and processes. Cross-compilation alone does
 not establish native terminal behavior on a target platform. Run the
 native suites and installed checks on each release target.
 
+`TestSignaledNativeContinuationReport` uses a Git wrapper to send SIGTERM
+only to the foreground child during `merge --continue`. The latest report
+and the exported archive must both preserve the negative native status.
+
 The installed plain review fixture verifies the check outcome and failure
 excerpt before the approval controls. Returning from the diff or conflict
 pager repeats the scope, check status and compact actions without printing

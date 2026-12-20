@@ -140,42 +140,131 @@ func (c Config) Validate() error {
 	return nil
 }
 
-func readValues(ctx context.Context, g git.Client) (map[string]string, error) {
-	r, e := g.Run(ctx, "config", "--null", "--get-regexp", `^ez\.`)
-	if e != nil {
-		return nil, e
+// GlobalFiles lists Git's user files in increasing precedence. Git reads
+// both XDG and ~/.gitconfig, but --global edits only the last existing
+// file, defaulting to ~/.gitconfig on first use.
+func GlobalFiles(g git.Client) ([]string, error) {
+	env := g.Env
+	if env == nil {
+		env = os.Environ()
 	}
-	if r.ExitCode != 0 && r.ExitCode != 1 {
-		return nil, failure.New(failure.Configuration, "Cannot read ez.* Git configuration")
-	}
-	if !utf8.Valid(r.Stdout) {
-		return nil, failure.New(failure.Configuration, "Cannot decode ez.* Git configuration")
-	}
-	values := map[string]string{}
-	for _, entry := range strings.Split(string(r.Stdout), "\x00") {
-		if entry == "" {
-			continue
+	var home, xdg, override string
+	var explicit bool
+	for _, entry := range env {
+		key, value, _ := strings.Cut(entry, "=")
+		switch key {
+		case "HOME":
+			home = value
+		case "XDG_CONFIG_HOME":
+			xdg = value
+		case "GIT_CONFIG_GLOBAL":
+			override, explicit = value, true
 		}
-		key, value, _ := strings.Cut(entry, "\n")
-		values[strings.ToLower(key)] = value
+	}
+	absolute := func(path string) string {
+		if filepath.IsAbs(path) {
+			return path
+		}
+		return g.Dir + "/" + path
+	}
+	if explicit {
+		if override == "" {
+			return nil, failure.New(failure.Configuration, "GIT_CONFIG_GLOBAL cannot be empty for global setup.")
+		}
+		return []string{absolute(override)}, nil
+	}
+	if home == "" {
+		return nil, failure.New(failure.Configuration, "Set HOME or GIT_CONFIG_GLOBAL to locate the global Git configuration.")
+	}
+	if xdg == "" {
+		xdg = home + "/.config"
+	}
+	return []string{absolute(xdg + "/git/config"), absolute(home + "/.gitconfig")}, nil
+}
+
+type setting struct {
+	value string
+	scope int
+	args  []string // Use the same source when asking Git for a typed value.
+}
+
+func readValues(ctx context.Context, g git.Client, global bool) (map[string]setting, error) {
+	sources := [][]string{{"config"}}
+	if global {
+		files, err := GlobalFiles(g)
+		if err != nil {
+			return nil, err
+		}
+		sources = nil
+		for _, path := range files {
+			sources = append(sources, []string{"config", "--file", path, "--includes"})
+		}
+	}
+	values := map[string]setting{}
+	// Git emits settings in precedence order, with includes in the same scope.
+	var previous string
+	rank := 0
+	for _, args := range sources {
+		r, err := g.Run(ctx, append(args, "--show-scope", "--null", "--get-regexp", `^ez\.`)...)
+		if err != nil {
+			return nil, err
+		}
+		if r.ExitCode != 0 && r.ExitCode != 1 {
+			return nil, failure.New(failure.Configuration, "Cannot read ez.* Git configuration")
+		}
+		if !utf8.Valid(r.Stdout) {
+			return nil, failure.New(failure.Configuration, "Cannot decode ez.* Git configuration")
+		}
+		data := string(r.Stdout)
+		for data != "" {
+			scope, rest, _ := strings.Cut(data, "\x00")
+			entry, tail, ok := strings.Cut(rest, "\x00")
+			if !ok {
+				return nil, failure.New(failure.Configuration, "Cannot decode Git configuration scope")
+			}
+			key, value, _ := strings.Cut(entry, "\n")
+			if scope != previous {
+				rank++
+				previous = scope
+			}
+			values[strings.ToLower(key)] = setting{value, rank, args}
+			data = tail
+		}
 	}
 	return values, nil
 }
 
-func applyCredentials(c *Config, values map[string]string) {
-	if value, ok := values["ez.apikey"]; ok {
-		c.APIKey = &value
+func applyCredentials(c *Config, values map[string]setting) {
+	if key, ok := values["ez.apikey"]; ok {
+		c.APIKey = &key.value
 	}
-	if value, ok := values["ez.apikeyenv"]; ok {
-		c.APIKeyEnv = value
-	} else if values["ez.provider"] == "ollama" {
+	if env, ok := values["ez.apikeyenv"]; ok {
+		c.APIKeyEnv = env.value
+	} else if values["ez.provider"].value == "ollama" {
 		c.APIKeyEnv = "LOCAL_MODEL_API_KEY"
 	}
 }
 
 func Load(ctx context.Context, g git.Client) (Config, error) {
+	c, err := ReadSetup(ctx, g, false)
+	if err != nil {
+		return c, err
+	}
+	if err := c.Validate(); err != nil {
+		advice := "Configure ez.model and provider settings with git config."
+		if err == missingModel {
+			advice = "In your repository, run 'git config --local ez.model MODEL_ID' with your provider's model ID. See 'git ez probe --help' for setup examples."
+		}
+		return c, failure.Wrap(failure.Configuration, "Invalid Git configuration: "+err.Error()+". "+advice, err)
+	}
+	return c, nil
+}
+
+// ReadSetup reads the starting settings before the user supplies a model.
+// A global edit must never import repository settings into the user's defaults.
+func ReadSetup(ctx context.Context, g git.Client, global bool) (Config, error) {
 	c := Defaults()
-	values, err := readValues(ctx, g)
+	values, err := readValues(ctx, g, global)
 	if err != nil {
 		return c, err
 	}
@@ -216,13 +305,13 @@ func Load(ctx context.Context, g git.Client) (Config, error) {
 	}
 	sort.Strings(keys)
 	for _, key := range keys {
-		v := values[key]
+		v, args := values[key].value, values[key].args
 		if set, ok := setters[key]; ok {
 			set(v)
 			continue
 		}
 		if target, ok := ints[key]; ok {
-			p, err := g.Run(ctx, "config", "--type=int", "--get", key)
+			p, err := g.Run(ctx, append(args, "--type=int", "--get", key)...)
 			if err != nil {
 				return c, err
 			}
@@ -245,7 +334,7 @@ func Load(ctx context.Context, g git.Client) (Config, error) {
 			continue
 		}
 		if target, ok := bools[key]; ok {
-			p, err := g.Run(ctx, "config", "--type=bool", "--get", key)
+			p, err := g.Run(ctx, append(args, "--type=bool", "--get", key)...)
 			if err != nil {
 				return c, err
 			}
@@ -295,13 +384,6 @@ func Load(ctx context.Context, g git.Client) (Config, error) {
 			return c, failure.Wrap(failure.Configuration, "Cannot resolve CA bundle path", err)
 		}
 		c.CABundle = &resolved
-	}
-	if err := c.Validate(); err != nil {
-		advice := "Configure ez.model and provider settings with git config."
-		if err == missingModel {
-			advice = "In your repository, run 'git config --local ez.model MODEL_ID' with your provider's model ID. See 'git ez probe --help' for setup examples."
-		}
-		return c, failure.Wrap(failure.Configuration, "Invalid Git configuration: "+err.Error()+". "+advice, err)
 	}
 	return c, nil
 }

@@ -147,7 +147,7 @@ func (s *session) stepWithEditors(sequenceEditor, commitEditor string, files []*
 		if len(args) > 0 && (args[0] == "commit" || (args[0] == "merge" && len(args) > 1 && args[1] == "--continue")) {
 			return r, journal.Attribute(stopped("Native Git commit/continuation failed: "+strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�"))), "git", "command_failed", "integration")
 		}
-		stages, e := g.Conflicts(s.ctx)
+		s.pendingIndex, e = g.ReadIndex(s.ctx)
 		if e != nil {
 			return r, e
 		}
@@ -162,7 +162,7 @@ func (s *session) stepWithEditors(sequenceEditor, commitEditor string, files []*
 			}
 			s.autoResolved = found && current != prior
 		}
-		if (len(stages) == 0 || !active) && !s.autoResolved {
+		if (len(s.pendingIndex.Conflicts) == 0 || !active) && !s.autoResolved {
 			return r, journal.Attribute(stopped("Native Git command failed: "+strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�"))), "git", "command_failed", "integration")
 		}
 	}
@@ -209,11 +209,9 @@ func (s *session) integrate(resumed bool) error {
 			confirm()
 			lastStop = p
 		}
-		stages, err := g.Conflicts(s.ctx)
-		if err != nil {
-			return err
-		}
-		if len(stages) == 0 {
+		index := s.pendingIndex
+		s.pendingIndex = git.IndexSnapshot{}
+		if len(index.Conflicts) == 0 {
 			active, err := g.Active(s.ctx)
 			if err != nil {
 				return err
@@ -222,11 +220,11 @@ func (s *session) integrate(resumed bool) error {
 				return stopped("Git stopped without resolvable conflicts; inspect Git state")
 			}
 		} else {
-			s.observeConflictSet(len(stages))
+			s.observeConflictSet(len(index.Conflicts))
 			if s.result.ConflictSets >= s.engine.Config.MaxRounds {
 				return stopped("Maximum conflict rounds exceeded")
 			}
-			if err = s.resolve(stages); err != nil {
+			if err := s.resolve(index); err != nil {
 				return err
 			}
 			pendingLLM = true

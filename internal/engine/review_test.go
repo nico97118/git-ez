@@ -281,22 +281,55 @@ func TestAutomaticRevisionChecksAndAuditsTheEntireProposal(t *testing.T) {
 	}
 }
 
-// Mutate the worktree after check verification and before the retry starts.
-type retryWriter func()
+// Only the text before the first format verb is fixed across runs.
+func progressPrefix(format string) string {
+	prefix, _, _ := strings.Cut(format, "%")
+	return prefix
+}
 
-func (mutate retryWriter) Write(p []byte) (int, error) {
-	if bytes.Contains(p, []byte(terminal.Revising)) {
-		mutate()
+// Use synchronous progress messages to change Git state at a known boundary.
+type progressMutation struct {
+	message string
+	change  func()
+}
+
+func (m progressMutation) Write(p []byte) (int, error) {
+	if bytes.Contains(p, []byte(m.message)) {
+		m.change()
 	}
 	return len(p), nil
+}
+
+func TestAdmissionRejectsConcurrentIndexChanges(t *testing.T) {
+	for _, path := range []string{"file.txt", "external.txt"} {
+		t.Run(path, func(t *testing.T) {
+			g, f := fixture(t)
+			en := newEngine(t, g, f)
+			before := testutil.Must(t, g, "rev-parse", "HEAD")
+			var index string
+			en.Report = terminal.New(progressMutation{progressPrefix(terminal.Resolving), func() {
+				testutil.Write(t, g, path, "external change\n")
+				testutil.Must(t, g, "add", "--", path)
+				index = testutil.Must(t, g, "ls-files", "--stage")
+			}}, terminal.Default, "")
+			r, err := en.Run(t.Context(), engine.Request{Operation: "merge", Target: "main"})
+			if index == "" || err == nil || !strings.Contains(err.Error(), "Git index changed") || len(f.Calls) != 0 || r.Integrated {
+				t.Fatal("stale index reached assistance", err, len(f.Calls), r.Integrated)
+			}
+			if testutil.Must(t, g, "ls-files", "--stage") != index || testutil.Must(t, g, "rev-parse", "HEAD") != before ||
+				testutil.Must(t, g, "diff", "--", path) != "" {
+				t.Fatal("external change was modified")
+			}
+		})
+	}
 }
 
 func TestAutomaticRevisionRejectsConcurrentChanges(t *testing.T) {
 	g, f := fixture(t)
 	en := newEngine(t, g, f)
-	en.Report = terminal.New(retryWriter(func() {
+	en.Report = terminal.New(progressMutation{terminal.Revising, func() {
 		testutil.Write(t, g, "file.txt", "external edit\n")
-	}), terminal.Default, "")
+	}}, terminal.Default, "")
 	r, err := en.Run(t.Context(), engine.Request{Operation: "merge", Target: "main", Validation: []string{"false"}})
 	if err == nil || !strings.Contains(err.Error(), "Worktree changed before the next revision") || r.Integrated || len(f.Calls) != 1 {
 		t.Fatal(r, err, len(f.Calls))

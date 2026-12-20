@@ -74,6 +74,7 @@ type session struct {
 	target, onto   resolver.Pin
 	plan           *Plan
 	capture        *sequence.Capture
+	pendingIndex   git.IndexSnapshot // Captured at the native conflict stop, consumed and cleared by integrate.
 	autoResolved   bool
 	rerere         bool
 	prefix         []string

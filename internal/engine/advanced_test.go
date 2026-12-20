@@ -219,7 +219,7 @@ func TestNativeContinuationOwnershipAndTransfer(t *testing.T) {
 				if e != nil {
 					t.Fatal(done, e)
 				}
-				if strings.Contains(progress.String(), "Resolving conflict set") != second {
+				if strings.Contains(progress.String(), progressPrefix(terminal.Resolving)) != second {
 					t.Fatal(progress.String())
 				}
 				if second {

@@ -16,11 +16,11 @@ type manualStop struct {
 
 func (s *session) resolveExisting() (Result, error) {
 	g := s.engine.Git
-	stages, err := g.Conflicts(s.ctx)
+	index, err := g.ReadIndex(s.ctx)
 	if err != nil {
 		return s.result, err
 	}
-	if len(stages) == 0 {
+	if len(index.Conflicts) == 0 {
 		return s.result, gitPrecondition("no_unmerged_entries", "No unmerged index entries to resolve")
 	}
 
@@ -63,8 +63,8 @@ func (s *session) resolveExisting() (Result, error) {
 		return s.result, err
 	}
 	return s.runJournaled(func() error {
-		s.observeConflictSet(len(stages))
-		if err := s.resolve(stages); err != nil {
+		s.observeConflictSet(len(index.Conflicts))
+		if err := s.resolve(index); err != nil {
 			return err
 		}
 		if err := s.verifyNoConflicts(); err != nil {

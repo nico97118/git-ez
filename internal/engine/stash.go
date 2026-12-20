@@ -51,18 +51,18 @@ func (s *session) popStash() (Result, error) {
 		if err != nil {
 			return err
 		}
-		stages, err := g.Conflicts(s.ctx)
+		index, err := g.ReadIndex(s.ctx)
 		if err != nil {
 			return err
 		}
-		if r.ExitCode != 0 && (r.ExitCode != 1 || len(stages) == 0) {
+		if r.ExitCode != 0 && (r.ExitCode != 1 || len(index.Conflicts) == 0) {
 			return journal.Attribute(stopped("Native Git stash pop failed: "+strings.TrimSpace(strings.ToValidUTF8(string(r.Stderr), "�"))), "git", "command_failed", "integration")
 		}
 		if err := s.guardStashHead(); err != nil {
 			return err
 		}
 		if r.ExitCode == 0 {
-			if len(stages) != 0 {
+			if len(index.Conflicts) != 0 {
 				return stopped("Git stash pop left unmerged entries")
 			}
 			return s.completed()
@@ -87,8 +87,8 @@ func (s *session) popStash() (Result, error) {
 			return err
 		}
 		s.manual = &manualStop{head: s.before, symbolic: "refs/heads/" + s.branch, control: control}
-		s.observeConflictSet(len(stages))
-		if err := s.resolve(stages); err != nil {
+		s.observeConflictSet(len(index.Conflicts))
+		if err := s.resolve(index); err != nil {
 			return err
 		}
 		if err := s.verifyNoConflicts(); err != nil {

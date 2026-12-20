@@ -120,7 +120,7 @@ func (report *Reporter) Arbitration(operation string, stop error, request resolv
 }
 
 func (r *Reporter) Resolving(set, files int, model, provider string) {
-	r.Highlight(termstyle.Warning, "git-ez: Resolving conflict set %d (%s)", set, termstyle.Count(files, "file"))
+	r.Highlight(termstyle.Warning, Resolving, set, termstyle.Count(files, "file"))
 	if set == 1 {
 		r.Info("  Model: %s (%s)", model, provider)
 	} else {
@@ -154,6 +154,7 @@ func (r *Reporter) Preparing(ctx context.Context, attempt int) func() {
 }
 
 const (
+	Resolving  = "git-ez: Resolving conflict set %d (%s)"
 	Resolved   = "git-ez: Conflict set resolved (%.1fs)"
 	Revising   = "git-ez: Check failed · Revising proposal"
 	Analyzing  = "Preparing conflict analysis"

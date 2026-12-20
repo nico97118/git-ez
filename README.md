@@ -109,7 +109,7 @@ Run `git ez audit show` for the latest summary or
 - [Usage](docs/usage.md) — rebase, cherry-pick, revert, stash pop and automation
 - [Configuration](docs/configuration.md) — providers, credentials and limits
 - [Audits](docs/audit/execution-summary.md) — inspect a conflict, export a run or read results in CI
-- [Benchmarks](docs/maintainers/qualification.md#openrouter-benchmark) · [Compatibility](docs/compatibility.md) · [Release policy](docs/maintainers/release-policy.md)
+- [Benchmarks](docs/maintainers/qualification.md#openrouter-benchmark) · [Compatibility and public contracts](docs/compatibility.md#cli-and-configuration-contracts) · [Release policy](docs/maintainers/release-policy.md)
 
 Git-ez is experimental. Minor releases before 1.0 may introduce breaking changes.
 

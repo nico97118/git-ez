@@ -37,24 +37,24 @@ Add `~/.local/bin` to your `PATH` if needed, then run `git ez --version`.
 
 ### 1. Configure a model
 
-For local [Ollama](docs/configuration.md#ollama), run these commands in your
-repository. Replace `qwen3:8b` with an installed model that supports tool calls.
-[Check for inherited credentials](docs/configuration.md#switching-providers)
-before switching providers.
+In a repository with no existing `ez.*` settings, start with an installed
+[Ollama](docs/configuration.md#ollama) model that supports tools. Replace
+`qwen3:8b` with its ID.
 
 ```sh
-git config ez.provider ollama
-git config ez.model qwen3:8b
-git config ez.endpoint http://localhost:11434/api/chat
-git config ez.apiKeyEnv LOCAL_MODEL_API_KEY
-git config ez.modelContextTokens 32768
-git config ez.requestOptions '{"num_ctx":32768}'
-git ez probe
+git config --local ez.provider ollama
+git config --local ez.model qwen3:8b
+git ez probe --offline
 ```
+
+Check the server and credential source. For local Ollama, expect
+`http://localhost:11434` and usually no key. [Review inherited settings](docs/configuration.md#switching-providers)
+if either looks wrong. [Match the context limits](docs/configuration.md#ollama)
+to your model before running `git ez probe` to test tool calling. This live
+test may incur charges.
 
 For [OpenAI-compatible APIs](docs/configuration.md#openai-compatible-apis) or
 [OpenRouter](docs/configuration.md#openrouter), follow the linked setup guide.
-`git ez probe` tests tool calling and may incur charges.
 
 > **Use a trusted repository and endpoint.** The model can run shell commands
 > with your privileges and send repository contents to the provider.

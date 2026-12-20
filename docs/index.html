@@ -410,7 +410,7 @@ git config --local ez.apiKeyEnv LOCAL_MODEL_API_KEY
 git config --local ez.modelContextTokens 32768
 git config --local ez.modelMaxOutputTokens 8192
 git config --local ez.requestOptions '{&quot;num_ctx&quot;:32768,&quot;reasoning&quot;:true}'
-git ez probe</pre
+git ez probe --offline</pre
               >
             </div>
             <p class="small">
@@ -434,7 +434,7 @@ git config --local ez.provider openai
 git config --local ez.model YOUR_MODEL
 git config --local ez.endpoint https://YOUR_SERVER/v1/chat/completions
 git config --local ez.apiKeyEnv MY_MODEL_TOKEN
-git ez probe</pre
+git ez probe --offline</pre
               >
             </div>
             <p class="small">
@@ -465,7 +465,7 @@ git config --local ez.apiKeyEnv OPENROUTER_API_KEY
 git config --local ez.modelContextTokens 65536
 git config --local ez.modelMaxOutputTokens 8192
 git config --local ez.requestOptions '{&quot;max_completion_tokens&quot;:null,&quot;max_tokens&quot;:8192,&quot;provider&quot;:{&quot;require_parameters&quot;:true}}'
-git ez probe</pre
+git ez probe --offline</pre
               >
             </div>
             <p class="small">
@@ -478,11 +478,16 @@ git ez probe</pre
             </p>
           </div>
           <p class="small">
+            <span
+              data-fr="La vérification hors ligne ne contacte aucun fournisseur. Vérifiez le serveur et la source des identifiants avant de lancer"
+              data-en="The offline check contacts no provider. Review the server and credential source before running"
+              >The offline check contacts no provider. Review the server and credential source before running</span
+            >
             <code>git ez probe</code>
             <span
-              data-fr="appelle le modèle configuré et peut entraîner des frais."
-              data-en="calls the configured model and may incur charges."
-              >calls the configured model and may incur charges.</span
+              data-fr="pour tester les appels d’outils. Ce test peut entraîner des frais."
+              data-en="to test tool calling. This live test may incur charges."
+              >to test tool calling. This live test may incur charges.</span
             >
           </p>
           <div class="doclinks">

@@ -388,17 +388,18 @@ func TestHardBudgetsAndNoRetry(t *testing.T) {
 func TestForbiddenGitMutationAndManagedTimeout(t *testing.T) {
 	for _, kind := range []string{"forbidden", "hidden-control", "timeout"} {
 		t.Run(kind, func(t *testing.T) {
-			script := "git add file.txt"
+			call := command("git add file.txt")
 			if kind == "hidden-control" {
-				script = "printf changed > .git/MERGE_HEAD"
+				call = command("printf changed > .git/MERGE_HEAD")
 			}
 			if kind == "timeout" {
-				script = "printf partial; sleep 5"
+				call = command("printf partial; sleep 5")
+				// Keep the default HTTP timeout for the scripted model.
+				call.args["timeout"] = .2
 			}
-			steps := []step{command(script), read("file.txt"), write("file.txt", "combined\n"), finish(.95)}
+			steps := []step{call, read("file.txt"), write("file.txt", "combined\n"), finish(.95)}
 			c, g, _, close := setup(t, "openai", steps...)
 			defer close()
-			c.Timeout = .2
 			r, e := runEngine(t, c, g)
 			if kind == "hidden-control" {
 				if e == nil || r.Integrated {

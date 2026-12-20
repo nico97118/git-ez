@@ -23,8 +23,9 @@ stable has never shipped.
 - Release Please continues the current channel unless explicitly redirected. Fixes can ship as
   patches on main. Features start a minor. Breaking changes start a minor
   before 1.0 and a major afterward. Even 0.99.0 can advance to 0.100.0.
-- Before 1.0.0, review command syntax, exit codes, configuration and
-  documented machine-readable output for compatibility and document migrations.
+- Review the [public contracts](../compatibility.md#compatibility-and-migrations)
+  even before 1.0.0. Document incompatible changes and migration steps in the
+  affected guide and the `BREAKING CHANGE:` footer.
 - Alpha, beta and RC are optional at every major. Choose them when testing
   would benefit users, especially before breaking changes. Published versions
   only advance. A beta can go straight to stable.

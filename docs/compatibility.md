@@ -56,9 +56,31 @@ reading its fields. Allow additional fields and ignore JSON key order.
 | `audit ID show` | [Execution report v2](audit/execution-report-v2.schema.json) with [summary v1](audit/execution-summary-v1.schema.json) |
 | `audit ID conflicts [NUMBER-OR-ID]` | [Conflict view v2](audit/conflict-view-v2.schema.json) |
 
-Use the full execution ID in scripts. The internal journal version is
-independent of these reports. A missing metric or a null value does not
-imply zero. See [audit usage in CI](audit/execution-summary.md#read-the-report-in-ci).
+Use a fresh `--run-id-file` path for each operation. Keep its exit status
+even if no ID is published. With the full ID, `audit ID show` returning 0
+means the report was read successfully. Check
+`execution_summary.outcome.exit_code` for the original result.
+A missing metric or a null value does not imply zero.
+
+### Compatibility and migrations
+
+The [release policy](maintainers/release-policy.md#development-on-main)
+applies to documented commands, options, defaults, exit codes, output
+streams and configuration keys, including their types, limits and precedence.
+Prompts, completion internals and the on-disk journal are implementation
+details. Use the published reports for automation.
+
+Each JSON contract has its own version. Within a version, producers can
+add optional fields. Removing or renaming a required field, changing its
+type, nullability or meaning, or emitting values outside a documented
+enumeration requires a new version. Stop on unsupported versions.
+
+- [Live probe migration](usage.md#test-the-provider) — handle exit 2 before
+  parsing stdout. Older live JSON has no `schema_version`. Both live and
+  offline reports now use version 1 with different schemas.
+- [Audit migration](audit/execution-summary.md#read-the-report-in-ci) —
+  export old reports before upgrading from v1. A v2 report with an
+  incomplete or contradictory outcome is rejected even in an archive.
 
 ## Git behavior
 

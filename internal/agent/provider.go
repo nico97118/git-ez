@@ -44,6 +44,12 @@ func baseURL(endpoint, provider string) string {
 	return strings.TrimSuffix(strings.TrimRight(endpoint, "/"), suffix)
 }
 
+// SameEndpoint compares the request bases used by the adapter. A custom
+// path on a known host is still a different destination.
+func SameEndpoint(endpoint, preset, provider string) bool {
+	return baseURL(endpoint, provider) == baseURL(preset, provider)
+}
+
 func providerEndpoint(endpoint, provider string) (string, *url.URL, error) {
 	base := baseURL(endpoint, provider)
 	if strings.HasSuffix(base, "/responses") {
@@ -75,20 +81,52 @@ func loadCABundle(path *string) (*x509.CertPool, error) {
 // CheckProviderSettings runs the adapter's local checks without creating a
 // model or recording metadata. Only the origin is safe to report.
 func CheckProviderSettings(c config.Config) (string, error) {
-	_, target, err := providerEndpoint(c.Endpoint, c.Provider)
+	origin, err := ProviderOrigin(c)
 	if err != nil {
-		return "", failure.Wrap(failure.Configuration, "Check ez.endpoint. "+err.Error(), err)
+		return "", err
 	}
 	if _, err := loadCABundle(c.CABundle); err != nil {
 		return "", failure.Wrap(failure.Configuration, "Check ez.caBundle. Provide a readable PEM file containing CA certificates.", err)
 	}
 	if c.Provider == "ollama" {
-		// Native errors can contain arbitrary option names from Git config.
-		if _, err := nativeOptions(c, func(string, any) error { return nil }); err != nil {
-			return "", failure.Wrap(failure.Configuration, "Check ez.requestOptions. Use supported Ollama options and value types.", err)
+		if _, err := InspectOllama(c); err != nil {
+			return "", err
 		}
 	}
+	return origin, nil
+}
+
+// ProviderOrigin validates the adapter URL and omits potentially private paths.
+func ProviderOrigin(c config.Config) (string, error) {
+	_, target, err := providerEndpoint(c.Endpoint, c.Provider)
+	if err != nil {
+		return "", failure.Wrap(failure.Configuration, "Check ez.endpoint. "+err.Error(), err)
+	}
 	return target.Scheme + "://" + target.Host, nil
+}
+
+// OllamaSettings contains the effective request values after native overrides.
+// A nil limit means the request leaves that limit up to the server.
+type OllamaSettings struct {
+	Context, Output *int
+	Reasoning       any // bool, model-specific string, or nil
+}
+
+// InspectOllama uses the same normalization as a live request, without a model.
+func InspectOllama(c config.Config) (OllamaSettings, error) {
+	wire, err := nativeOptions(c, func(string, any) error { return nil })
+	if err != nil {
+		// Native errors can contain arbitrary option names from Git config.
+		return OllamaSettings{}, failure.Wrap(failure.Configuration, "Check ez.requestOptions. Use supported Ollama options and value types.", err)
+	}
+	options := wire["options"].(map[string]any)
+	limit := func(key string) *int {
+		if n, ok := options[key].(int); ok {
+			return &n
+		}
+		return nil
+	}
+	return OllamaSettings{Context: limit("num_ctx"), Output: limit("num_predict"), Reasoning: wire["think"]}, nil
 }
 
 type chatConfig struct {
@@ -150,8 +188,13 @@ func (s *session) authorizationKey() string {
 
 func (s *session) newTransport(base *http.Transport, target *url.URL) *providerTransport {
 	s.budget.maxModels, s.budget.maxTools = s.config.AgentMaxTurns, s.config.AgentMaxToolCalls
+	key := s.authorizationKey
+	if s.config.APIKeyEnv == "" {
+		// Explicit anonymous access must also omit the SDK's local sentinel.
+		key = s.key
+	}
 	return &providerTransport{
-		base: base, target: target, key: s.authorizationKey,
+		base: base, target: target, key: key,
 		protocol: providerProtocol{provider: s.config.Provider, mission: s.permanent},
 		calls:    &s.modelCalls, progress: s.providerProgress,
 	}

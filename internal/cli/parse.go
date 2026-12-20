@@ -46,7 +46,7 @@ type Request struct {
 	AuditOutput           string
 	Conflict, View        string
 	Latest                bool
-	Offline               bool
+	Offline, Global       bool
 	Verbose               bool
 	Quiet                 bool
 	Format                string
@@ -62,7 +62,7 @@ type flagSpec struct {
 
 const optionalValue = 2
 
-var commands = []string{"rebase", "merge", "cherry-pick", "revert", "stash", "resolve", "probe", "audit", "completion", "man"}
+var commands = []string{"rebase", "merge", "cherry-pick", "revert", "stash", "resolve", "setup", "probe", "audit", "completion", "man"}
 var auditCommands = []string{"list", "show", "inspect", "export", "conflicts"}
 var runPrefix = regexp.MustCompile(`^[0-9a-f]{8,32}$`)
 
@@ -103,6 +103,9 @@ func specs(command, subcommand string) []flagSpec {
 	if command == "completion" || command == "man" || command == "stash" {
 		return s
 	}
+	if command == "setup" {
+		return append(s, flagSpec{"global", "", 0}, flagSpec{"ui", "", 1})
+	}
 	if command == "probe" {
 		return append(s, flagSpec{"offline", "", 0}, flagSpec{"format", "", 1})
 	}
@@ -133,8 +136,8 @@ func longFlag(name string, spec []flagSpec) (flagSpec, error) {
 	}
 	matches := []flagSpec{}
 	for _, s := range spec {
-		// Require the full name for the run ID output file.
-		if s.name != "run-id-file" && strings.HasPrefix(s.name, name) {
+		// Require full names for options that select a write destination.
+		if s.name != "run-id-file" && s.name != "global" && strings.HasPrefix(s.name, name) {
 			matches = append(matches, s)
 		}
 	}
@@ -268,6 +271,8 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 		case "path":
 			value = pathArgument(value)
 			r.AuditPath = &value
+		case "global":
+			r.Global = true
 		case "offline":
 			r.Offline = true
 		case "format":
@@ -418,7 +423,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 				return r, usage("Expected audit [run-id] command [arguments], got " + arg)
 			}
 			literal = false
-		} else if r.Command == "resolve" || r.Command == "probe" {
+		} else if r.Command == "resolve" || r.Command == "probe" || r.Command == "setup" {
 			unknown = append(unknown, arg)
 		} else if r.Target == nil {
 			value := arg
@@ -455,7 +460,7 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 	if r.Command == "stash" {
 		return r, usage("stash requires the pop subcommand")
 	}
-	if r.Command == "probe" || r.Command == "resolve" || r.Command == "stash-pop" {
+	if r.Command == "setup" || r.Command == "probe" || r.Command == "resolve" || r.Command == "stash-pop" {
 		return r, nil
 	}
 	if r.Continue {

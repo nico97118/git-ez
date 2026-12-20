@@ -438,3 +438,47 @@ func TestSetupReadsGlobalDefaultsWithoutRepositoryOverrides(t *testing.T) {
 		t.Fatal("local setup did not read effective settings", err)
 	}
 }
+
+func TestSetupCanMaskAnInheritedKey(t *testing.T) {
+	g := testutil.Repo(t)
+	g.Env = testutil.SetEnv(g.Env, "GIT_CONFIG_GLOBAL", filepath.Join(t.TempDir(), "gitconfig"))
+	testutil.Must(t, g, "config", "--global", "ez.apiKey", "inherited")
+	testutil.Must(t, g, "config", "--local", "ez.model", "fixture")
+	testutil.Must(t, g, "config", "--local", "ez.apiKeyEnv", "SELECTED_TOKEN")
+	check := func(want string) {
+		t.Helper()
+		c, err := Load(t.Context(), g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := c.ResolvedAPIKey(func(name string) (string, bool) {
+			if name != "SELECTED_TOKEN" {
+				t.Fatal("unexpected credential lookup")
+			}
+			return "selected", true
+		})
+		if got != want {
+			t.Fatal("unexpected credential source")
+		}
+	}
+	check("inherited")
+	testutil.Must(t, g, "config", "--local", "ez.apiKey", "")
+	check("selected")
+	testutil.Must(t, g, "config", "--local", "ez.apiKeyEnv", "")
+	check("")
+	testutil.Must(t, g, "config", "--local", "--unset", "ez.apiKey")
+	check("inherited")
+	testutil.Must(t, g, "config", "--global", "ez.apiKey", "")
+	testutil.Must(t, g, "config", "--local", "ez.apiKeyEnv", "SELECTED_TOKEN")
+	check("selected")
+	testutil.Must(t, g, "config", "--global", "ez.apiKeyEnv", "INHERITED_TOKEN")
+	testutil.Must(t, g, "config", "--local", "--unset", "ez.apiKeyEnv")
+	testutil.Must(t, g, "config", "--local", "ez.apiKey", "")
+	c, err := ReadSetup(t.Context(), g, false)
+	if err != nil || c.Validate() == nil || c.ResolvedAPIKey(func(string) (string, bool) {
+		t.Fatal("an invalid empty key must not resolve an inherited token")
+		return "", false
+	}) != "" {
+		t.Fatal("expected an invalid local mask", err)
+	}
+}

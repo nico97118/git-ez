@@ -81,6 +81,8 @@ func browseConflicts(ctx context.Context, g git.Client, q cli.Request, streams c
 func (a Application) Execute(ctx context.Context, q cli.Request, streams cli.Streams) (int, error) {
 	g := git.Client{Dir: "."}
 	switch q.Command {
+	case "setup":
+		return runSetup(ctx, g, q, streams)
 	case "probe":
 		return runProbe(ctx, g, q, streams)
 	case "audit":
@@ -198,8 +200,12 @@ func runProbe(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 	if q.Offline {
 		return offlineProbe(c, q.Format, streams.Out)
 	}
+	return liveProbe(ctx, c, q.Format, streams)
+}
+
+func liveProbe(ctx context.Context, c config.Config, format string, streams cli.Streams) (int, error) {
 	body, problem := agent.Probe(ctx, c)
-	if q.Format != "json" {
+	if format != "json" {
 		readable, err := probeText(body, termstyle.For(streams.Out), terminal.ModelAdvice(problem))
 		if err != nil {
 			return 2, failure.Wrap(failure.Precondition, "Cannot render provider probe report", err)

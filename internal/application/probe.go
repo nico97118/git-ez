@@ -86,17 +86,7 @@ func offlineProbe(c config.Config, format string, out io.Writer) (int, error) {
 	}
 	model := c.Model
 	key := c.ResolvedAPIKey(nil)
-	source, detail := "none", "None found. Check ez.apiKeyEnv if the server requires a key."
-	if c.APIKey != nil {
-		source, detail = "git", "ez.apiKey overrides ez.apiKeyEnv. Check inherited Git settings before switching providers."
-	} else if key != "" {
-		source, detail = "environment", "Environment variable selected by ez.apiKeyEnv"
-		if envName.MatchString(c.APIKeyEnv) && !strings.Contains(c.APIKeyEnv, key) {
-			detail = "Environment variable " + c.APIKeyEnv
-		}
-	} else if envName.MatchString(c.APIKeyEnv) {
-		detail = "None found. " + c.APIKeyEnv + " is unset or empty."
-	}
+	source, detail := credentialDescription(c, key)
 	if key != "" {
 		model = strings.ReplaceAll(model, key, "<redacted>")
 		origin = strings.ReplaceAll(origin, key, "<redacted>")
@@ -116,4 +106,21 @@ func offlineProbe(c config.Config, format string, out io.Writer) (int, error) {
 		return 2, failure.Wrap(failure.Precondition, "Cannot write offline configuration report", err)
 	}
 	return 0, nil
+}
+
+func credentialDescription(c config.Config, key string) (string, string) {
+	source, detail := "none", "None found. Check ez.apiKeyEnv if the server requires a key."
+	if c.APIKey != nil {
+		source, detail = "git", "ez.apiKey overrides ez.apiKeyEnv. Check inherited Git settings before switching providers."
+	} else if c.APIKeyEnv == "" {
+		detail = "No authentication"
+	} else if key != "" {
+		source, detail = "environment", "Environment variable selected by ez.apiKeyEnv"
+		if envName.MatchString(c.APIKeyEnv) && !strings.Contains(c.APIKeyEnv, key) {
+			detail = "Environment variable " + c.APIKeyEnv
+		}
+	} else if envName.MatchString(c.APIKeyEnv) {
+		detail = "None found. " + c.APIKeyEnv + " is unset or empty."
+	}
+	return source, detail
 }

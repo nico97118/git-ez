@@ -568,3 +568,28 @@ func TestProviderResponseLimitAfterDecompression(t *testing.T) {
 		})
 	}
 }
+
+func TestExplicitAnonymousProbeOmitsAuthorization(t *testing.T) {
+	t.Setenv("OPENAI_API_KEY", "ambient")
+	t.Setenv("LOCAL_MODEL_API_KEY", "ambient")
+	t.Setenv("OLLAMA_API_KEY", "ambient")
+	for _, provider := range []string{"openai", "ollama"} {
+		t.Run(provider, func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				calls.Add(1)
+				if _, exists := r.Header["Authorization"]; exists {
+					t.Error("anonymous request included Authorization")
+				}
+				w.WriteHeader(http.StatusUnauthorized)
+			}))
+			defer server.Close()
+			c := config.Defaults()
+			c.Model, c.Provider, c.Endpoint, c.APIKeyEnv = "fixture", provider, server.URL, ""
+			Probe(t.Context(), c)
+			if calls.Load() != 1 {
+				t.Fatal("expected one request to the local fixture")
+			}
+		})
+	}
+}

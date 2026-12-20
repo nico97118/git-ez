@@ -91,9 +91,6 @@ func (s *session) popStash() (Result, error) {
 		if err := s.resolve(index); err != nil {
 			return err
 		}
-		if err := s.verifyNoConflicts(); err != nil {
-			return err
-		}
 		s.confirmResolution()
 		return nil
 	})

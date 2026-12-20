@@ -333,6 +333,11 @@ as documented in [terminal behavior](../usage.md).
   `core.fileMode=false`, as well as native clean filters and index hints.
   If a verification filter replaces a selected entry or adds an unrelated one,
   HEAD must stay unchanged and the audit must report failed staging.
+- `TestConcurrentChangeAfterVerifiedStaging` changes the index, switches
+  branches at the same commit, edits the merge message or invalidates the
+  replay position after staging. Stop before native continuation or standalone
+  success. Preserve the observed index and record the proposal as staged
+  without counting a completed resolution.
 - Proposal discovery must include edits hidden by `assume-unchanged` or
   `skip-worktree`, and interactive review must show their proposed contents.
   An unrelated native stage-0 symlink must stay outside the proposal.

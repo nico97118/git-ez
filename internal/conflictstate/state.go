@@ -59,7 +59,7 @@ func (c Control) Verify() error {
 			return err
 		}
 		if digest != c.digests[name] {
-			return fmt.Errorf("Git operation metadata changed before approval: %s", name)
+			return fmt.Errorf("Git operation metadata changed during resolution: %s", name)
 		}
 	}
 	return nil

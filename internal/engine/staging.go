@@ -134,10 +134,9 @@ func (r *admittedStop) stageAndVerify(paths []string, files []fileEvidence) erro
 			}
 		}
 	}
-	if err = s.guard(r.stop.HeadOID, r.branch, staged.Stdout, r.identity); err != nil {
-		return err
-	}
-	if err = r.verifyMetadata(); err != nil {
+	// From now on the verified stage-zero entries are the expected index.
+	r.index = staged.Stdout
+	if err = r.verify(); err != nil {
 		return err
 	}
 	for path, record := range r.records {

@@ -18,7 +18,10 @@ Git hooks, filters, signing programs and editors also execute with caller privil
 Repository content and diagnostic output can be sent to the selected provider.
 Credentials registered in configuration are filtered from retained evidence;
 this is not a general secret-scanning guarantee for arbitrary repository content.
-Use environment-based credentials and never commit tokens or personal audit runs.
+Prefer environment-based credentials. The optional Git config method masks
+input but stores the key in plain text. Anyone who can read the file, including
+local tools running as you, can read that key. Never commit tokens or personal
+audit runs.
 Audit data is private local storage and can itself contain sensitive source code.
 Offline audit consultation does not invoke a model.
 

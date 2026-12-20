@@ -37,9 +37,23 @@ Add `~/.local/bin` to your `PATH` if needed, then run `git ez --version`.
 
 ### 1. Configure a model
 
-In a repository with no existing `ez.*` settings, start with an installed
-[Ollama](docs/configuration.md#ollama) model that supports tools. Replace
-`qwen3:8b` with its ID.
+Run the [guided setup](docs/configuration.md#first-setup) in your repository.
+
+```sh
+git ez setup
+```
+
+Choose a provider and type a model ID that supports tools. For local Ollama
+models, run `ollama ls` to find the ID. Review the defaults and choose **Save**
+or **Edit** to change a specific setting. The optional live probe may incur
+charges. Use `git ez setup --global` for user defaults across repositories.
+
+Prefer an environment variable for [authentication](docs/configuration.md#authentication).
+Git stores a key entered directly in Git config in plain text. For Ollama,
+git-ez supplies both token limits automatically. No JSON is required.
+
+For manual setup with [Ollama](docs/configuration.md#ollama) in a fresh
+repository, replace `qwen3:8b` with your installed model ID.
 
 ```sh
 git config --local ez.provider ollama

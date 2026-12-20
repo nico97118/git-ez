@@ -1,8 +1,8 @@
 # Configuration
 
-Choose one provider and run its commands inside your repository.
-Git-ez uses native Git settings. Replace `--local` with `--global` to set
-defaults across repositories. Local values override global ones.
+Start with [guided setup](#first-setup) or use the manual commands below.
+Both use native Git settings. A local value overrides the same global key.
+In the manual commands, replace `--local` with `--global` to set user defaults.
 
 - [Ollama](#ollama) for a local model
 - [OpenAI-compatible APIs](#openai-compatible-apis) for Chat Completions
@@ -18,7 +18,82 @@ working on your own code.
 
 ## First setup
 
-Run `git ez probe --help` for setup commands even when no model is configured.
+| Command | Starting values | Where changes go |
+| --- | --- | --- |
+| `git ez setup` | Effective settings, including inherited values | This repository (`git config --local`) |
+| `git ez setup --global` | Global settings and their includes | User defaults (`git config --global`), even outside a repository |
+
+Global setup reads `$XDG_CONFIG_HOME/git/config` (by default
+`~/.config/git/config`) followed by `~/.gitconfig`. Git writes to
+`~/.gitconfig` unless only the XDG file exists. `GIT_CONFIG_GLOBAL`
+selects a single file for both operations. If another process holds the
+lock, a first save leaves the destination absent.
+
+1. Select Ollama, an OpenAI-compatible server or OpenRouter. OpenRouter
+   uses the OpenAI-compatible adapter. If the configured provider is
+   unknown, select its replacement here.
+2. Type a model ID with tool support. Use `ollama ls` separately to find
+   local model IDs, or enter an OpenRouter ID such as `vendor/model`.
+   Setup never fetches a model list. Press Enter to keep a displayed ID.
+3. Review the server, [authentication](#authentication) and any [Ollama
+   limits](#ollama). Choose **Save**, **Edit** or **Cancel**. Enter cancels
+   a pending save. When nothing changed, **Continue** skips writing.
+4. Choose whether to run a live probe. **No** is the default. **Yes**
+   contacts the reviewed provider and may incur charges. A failed probe
+   leaves saved settings in place.
+
+**Edit** changes just the selected setting. Choose **Model** to correct a
+typo, **Server** for a custom URL, or **Authentication** to change how a
+key is supplied. The preview hides URL paths and key values. Changing the
+server asks for authentication again. Changing provider asks for a model
+and may require a decision about existing request options. Incompatible
+options can be reset to `{}` in the selected scope, or you can go back
+and choose another provider. No reset happens without confirmation.
+
+If input is invalid, correct that field without restarting. Setup checks
+syntax and limits locally. It cannot confirm that a model exists or
+supports tools offline. For the standard OpenAI and OpenRouter endpoints,
+a missing key leaves the settings saved and shows how to configure the
+key before trying `git ez probe`. No live test is offered in this case.
+This applies to both the base URL and the full `/chat/completions` URL,
+with or without a trailing slash. Other paths remain custom endpoints.
+
+Use `--ui=plain` for text prompts. Automatic mode uses rich menus on capable
+terminals and falls back to text. For unattended configuration use native
+`git config` commands. Setup stages changes under Git's configuration lock
+and replaces the selected file in one operation. Resolve any conflicting
+worktree or command overrides before saving.
+
+A global setup tests the global settings you reviewed. Run
+`git ez probe --offline` inside a repository to check its effective overrides.
+
+### Authentication
+
+| Choice | What to enter | Result |
+| --- | --- | --- |
+| **Environment variable** (recommended default) | A name such as `OPENROUTER_API_KEY` | Git stores the name. Set the token separately in your environment. |
+| **Store API key in Git config** | The key at the masked prompt | Git stores the key **in plain text** in the selected file. Anyone able to read it can use the key. |
+| **No authentication** | Nothing | Git-ez sends no Authorization header, even with a provider token in the environment. |
+
+New presets select an environment variable by default. Local Ollama can
+run with `LOCAL_MODEL_API_KEY` unset. To explicitly disable credentials,
+choose **Edit** then **Authentication** and **No authentication**.
+For a hosted model, prefer the environment. Masking protects the terminal
+display only. Git-ez restricts the file to its owner when saving a new key.
+Do not store a key in a shared configuration or commit a file containing it.
+
+When editing the same destination, setup preselects the current method.
+Press Enter at the masked prompt to keep an existing key. Switching
+providers selects the new preset's variable. Setup never silently reuses
+a stored token for a different server. The save action identifies any key it will replace or clear.
+An inherited key stays in its original file. Choosing another method in
+the repository overrides it locally. When saving a key or variable name,
+setup saves the provider and endpoint alongside it so future changes to
+global defaults cannot redirect a repository credential.
+
+### Manual alternative
+
+Run `git ez probe --help` for examples even when no model is configured.
 In a repository with no inherited `ez.*` settings, an installed Ollama model
 that supports tools needs just two settings to check the local defaults:
 
@@ -44,9 +119,10 @@ If the report shows `ez.apiKey`, find its scope without printing the key:
 git config --show-scope --name-only --get-regexp '^ez\.apikey$'
 ```
 
-A configured `ez.apiKey` overrides `ez.apiKeyEnv` even if the key is global
-and the environment variable name is local. Remove any key meant for another
-provider from the scope that defines it before contacting the new endpoint.
+A nonempty `ez.apiKey` overrides `ez.apiKeyEnv` even if the key is global
+and the variable name is local. Use `git ez setup` to choose another method
+for this repository without deleting the global key. With manual configuration,
+[check both settings](#credentials-and-provider-options) before contacting the new server.
 If the report names an environment variable from your previous provider,
 set `ez.apiKeyEnv` to the new variable name before continuing. Review the
 endpoint path privately, as the report only shows the server origin.
@@ -56,8 +132,8 @@ such as OpenRouter routing options and repeat the offline check.
 ## Ollama
 
 Start Ollama and choose an installed model that supports tools. This example
-uses the default local endpoint and a 32,768-token context. Adjust both context
-values together to match your server.
+uses the default local endpoint and a 32,768-token context. Set the limits
+to match your model. You can leave `ez.requestOptions` unset.
 
 ```sh
 git config --local ez.provider ollama
@@ -66,8 +142,38 @@ git config --local ez.endpoint http://localhost:11434/api/chat
 git config --local ez.apiKeyEnv LOCAL_MODEL_API_KEY
 git config --local ez.modelContextTokens 32768
 git config --local ez.modelMaxOutputTokens 8192
-git config --local ez.requestOptions '{"num_ctx":32768,"reasoning":true}'
 ```
+
+Git-ez sends these values to Ollama automatically on each request.
+
+| Setup field | Git setting | Ollama request |
+| --- | --- | --- |
+| Context window | `ez.modelContextTokens` | `options.num_ctx` |
+| Max output tokens | `ez.modelMaxOutputTokens` | `options.num_predict` |
+| Reasoning | Model default, or `reasoning` in `ez.requestOptions` | `think` when explicitly set |
+
+From the review, choose **Edit** then **Advanced Ollama settings**.
+Press Enter to keep an individual value. Enter whole token counts from
+4,096 to 2,000,000 for context and 1 to 128,000 for output. Reserve fewer
+output tokens than the context window. Leave reasoning at **Model default** unless
+your model supports an explicit **On** or **Off**. A custom reasoning level
+is preserved by default.
+
+Use `ez.requestOptions` only for additions or overrides. For example, on a
+fresh configuration, this changes sampling and reasoning while both token
+limits still follow git-ez.
+
+```sh
+git config --local ez.requestOptions '{"temperature":0.2,"reasoning":true}'
+```
+
+An explicit `num_ctx` or `num_predict` overrides the corresponding request
+value. Setup shows any difference. Pressing Enter keeps the override.
+Typing a limit removes just that override, including any nested copy under
+`options`. Changing reasoning replaces any `think` or `reasoning` aliases.
+Other options stay intact. Git stores the JSON as a single value. Editing
+inherited options saves the updated object locally, leaving the global file
+unchanged. A manual `git config` command replaces the whole object.
 
 Leave `LOCAL_MODEL_API_KEY` unset for a local server without authentication.
 Qwen3 8B is an example for testing connectivity. Its qualification did not
@@ -102,9 +208,9 @@ git config --local ez.modelMaxOutputTokens 8192
 git config --local ez.requestOptions '{"max_completion_tokens":null,"max_tokens":8192,"provider":{"require_parameters":true}}'
 ```
 
-Supply `OPENROUTER_API_KEY` privately in the process environment through your secret
-manager; never put its value in commands, Git configuration, logs or commits. An
-existing `ez.apiKey` takes precedence: use a fresh repository for isolated tests.
+For this example, supply `OPENROUTER_API_KEY` privately through your secret
+manager. Keep its value out of commands, logs and commits. A nonempty
+`ez.apiKey` takes precedence. Use a fresh repository for isolated tests.
 `OPENROUTER_API_KEY` is used only when selected by `ez.apiKeyEnv`.
 The explicit token options replace the adapter's OpenAI default with OpenRouter's
 `max_tokens` budget. Match the declared context/output capacities to the selected
@@ -132,8 +238,8 @@ conflict needs assistance.
 | model | required | Exact provider model identifier |
 | commitTrailer | true | Record automatic conflict resolution and the model identifier in commit messages |
 | endpoint | provider default | OpenAI: `https://api.openai.com/v1/chat/completions`; Ollama: `http://localhost:11434/api/chat` |
-| apiKey | unset | Explicit credential, takes precedence over selected environment token |
-| apiKeyEnv | provider default | `OPENAI_API_KEY` or Ollama `LOCAL_MODEL_API_KEY`; anonymous local servers allowed |
+| apiKey | unset | A nonempty key takes precedence. An empty value requires an explicit apiKeyEnv at the same or a higher priority. |
+| apiKeyEnv | provider default | `OPENAI_API_KEY` or Ollama `LOCAL_MODEL_API_KEY`. Empty disables environment lookup. |
 | allowInsecureHttp | false | Explicit permission for a trusted non-loopback HTTP endpoint; loopback HTTP is supported |
 | caBundle | unset | Native Git-expanded path to a regular CA bundle |
 | requestOptions | `{}` | JSON object of native provider/model options; explicit options retain reference precedence |
@@ -189,10 +295,17 @@ if a later autosquash step replaces the commit message.
 
 ### Credentials and provider options
 
-Use an explicit `ez.apiKeyEnv` for private credentials rather than storing tokens
-in repository configuration. Only the selected environment source is used; there
-is no implicit SDK credential fallback. `ez.apiKey` overrides it when configured.
-Do not commit either real credentials or audit traces containing private source.
+Setup uses the existing pair of Git settings. A nonempty `ez.apiKey` wins.
+Setup writes an empty `ez.apiKey` alongside `ez.apiKeyEnv` to mask an
+inherited key. The variable name selects the environment source. With both
+values empty, authentication is disabled. An empty local `ez.apiKey` cannot
+activate a variable inherited from global settings. Select the variable
+explicitly in the same scope or a higher-priority one, or use `git ez setup`
+to choose an authentication method. Removing a local override can make an
+inherited key active again. Older versions can reject empty keys.
+
+Git-ez never falls back to ambient SDK credentials. Avoid printing the
+contents of a configuration file that may contain a key.
 
 OpenAI-compatible endpoints accept base/full Chat Completions URLs, not Responses.
 Native Ollama accepts its base or `/api/chat` URL. Ollama options include native
@@ -205,8 +318,8 @@ capabilities remain the endpoint/model's responsibility; `probe` tests native to
 ### Context and storage limits
 
 Genkit configures its native input threshold as context capacity minus output
-reservation. Configure actual Ollama `num_ctx` consistently with the declaration;
-explicit native generation options otherwise retain precedence. No custom token
+reservation. Let Ollama use the derived limits to keep this threshold and the
+request in sync. Native overrides affect only the request. No custom token
 estimation, compression or byte admission policy is used for model context.
 
 Some providers reject prompts longer than the window they advertise. When a

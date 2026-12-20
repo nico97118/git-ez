@@ -1,7 +1,11 @@
 # Using git-ez
 
-[Configure a model](configuration.md) and choose a command. Start new
-integrations in a clean [worktree](#selecting-a-worktree).
+Run [`git ez setup`](configuration.md#first-setup) in the repository or
+`git ez setup --global` for user defaults. Select a provider and type the
+model ID. At review, **Edit** lets you change a single setting, including
+[Ollama limits and reasoning](configuration.md#ollama). Choose **Save**
+to write the settings, then optionally test the connection.
+Start new integrations in a clean [worktree](#selecting-a-worktree).
 
 | Task | Example |
 | --- | --- |
@@ -522,7 +526,8 @@ local model can produce the following report.
 `origin` contains the scheme, host and optional port. The JSON report omits
 URL paths, key values, variable names and request options. `credential_source`
 is `git` for an explicit `ez.apiKey`, `environment` for a nonempty selected
-environment variable, or `none`. An anonymous server can work without a key.
+environment variable, or `none`. The text report distinguishes [explicitly
+disabled authentication](configuration.md#authentication) from an unset variable.
 Exit 0 means the local checks passed. Configuration errors exit 2 with
 a diagnostic on stderr and no report. A write failure also exits 2.
 Only a live probe can test the connection, authentication and tool support.
@@ -588,7 +593,7 @@ use the same provider diagnostics. Check these settings before retrying.
 | --- | --- |
 | Cannot reach the provider | Verify `ez.endpoint`, network access and whether the server is running. |
 | Request timed out | Check server load and the request limit in `ez.timeout` (seconds). |
-| Authentication failed (401) | Check the environment variable named by `ez.apiKeyEnv`. A configured `ez.apiKey` takes precedence. [Check inherited settings](configuration.md#switching-providers) without printing the key. |
+| Authentication failed (401) | Check the environment variable named by `ez.apiKeyEnv`. A nonempty `ez.apiKey` takes precedence. [Check inherited settings](configuration.md#switching-providers) without printing the key. |
 | Access denied (403) | Verify that your account can use the configured model. |
 | Resource not found (404) | Check both the API path in `ez.endpoint` and the model identifier in `ez.model`. |
 | Rate or quota limit (429) | Check the provider quota or wait for the rate limit to reset. |

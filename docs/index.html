@@ -373,9 +373,21 @@ git ez --version</pre
           </h3>
           <p>
             <span
-              data-fr="Dans votre dépôt, configurez un modèle capable d’appeler des outils. Si vous changez de fournisseur,"
-              data-en="In your repository, configure a model that supports tool calls. When switching providers,"
-              >In your repository, configure a model that supports tool calls. When switching providers,</span
+              data-fr="Lancez"
+              data-en="Run"
+              >Run</span
+            >
+            <code>git ez setup</code>
+            <span
+              data-fr="dans votre dépôt ou"
+              data-en="in your repository or"
+              >in your repository or</span
+            >
+            <code>git ez setup --global</code>
+            <span
+              data-fr="pour vos réglages par défaut. Choisissez un fournisseur et saisissez l’identifiant d’un modèle capable d’appeler des outils. Vérifiez les réglages, puis choisissez « Save » ou « Edit » pour modifier un champ. Privilégiez une variable d’environnement pour la clé. Git la stocke en clair si vous l’enregistrez directement. Si vous changez de fournisseur,"
+              data-en="for user defaults. Choose a provider and type a model ID with tool support. Review the settings, then choose Save or Edit to change one field. Prefer an environment variable for your key. Git stores it in plain text if you save it directly. When switching providers,"
+              >for user defaults. Choose a provider and type a model ID with tool support. Review the settings, then choose Save or Edit to change one field. Prefer an environment variable for your key. Git stores it in plain text if you save it directly. When switching providers,</span
             >
             <a
               href="https://github.com/nico97118/git-ez/blob/main/docs/configuration.md#switching-providers"
@@ -409,18 +421,14 @@ git config --local ez.endpoint http://localhost:11434/api/chat
 git config --local ez.apiKeyEnv LOCAL_MODEL_API_KEY
 git config --local ez.modelContextTokens 32768
 git config --local ez.modelMaxOutputTokens 8192
-git config --local ez.requestOptions '{&quot;num_ctx&quot;:32768,&quot;reasoning&quot;:true}'
 git ez probe --offline</pre
               >
             </div>
             <p class="small">
               <span
-                data-fr="Adaptez les limites de contexte et de sortie à votre modèle. Si le fournisseur refuse quand même une demande trop longue, git-ez compresse la conversation et réessaie, puis indique comment abaisser le contexte déclaré."
-                data-en="Set the context and output limits to match your model. If the provider still rejects a request as too long, git-ez compresses the conversation and retries, then advises how to lower the declared context."
-                >Set the context and output limits to match your model. If the
-                provider still rejects a request as too long, git-ez compresses
-                the conversation and retries, then advises how to lower the
-                declared context.</span
+                data-fr="Utilisez ollama ls pour trouver l’identifiant d’un modèle local. Ollama reprend les limites de git-ez. Dans le menu « Edit », les réglages avancés permettent de modifier ces limites et le raisonnement sans saisir de JSON."
+                data-en="Use ollama ls to find local model IDs. Ollama uses the git-ez token limits automatically. Choose Edit then Advanced Ollama settings to adjust limits and reasoning without entering JSON."
+                >Use ollama ls to find local model IDs. Ollama uses the git-ez token limits automatically. Choose Edit then Advanced Ollama settings to adjust limits and reasoning without entering JSON.</span
               >
             </p>
           </div>

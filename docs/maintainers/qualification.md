@@ -211,6 +211,48 @@ only `ez.model`. `TestNativeGitSettingsAndCABundle` exercises the documented
 limits, booleans and numeric conversions through Git. See the
 [public contracts](../compatibility.md#cli-and-configuration-contracts).
 
+## Guided setup
+
+`TestSetupReadsGlobalDefaultsWithoutRepositoryOverrides` checks Git includes
+and typed settings. `TestSetupGlobalFiles` checks precedence and the write
+target when XDG and home files coexist. `TestSetupFirstGlobalSaveRespectsExistingLock`
+keeps a missing destination absent on lock contention.
+`TestSetupLocalAndGlobal` exercises both scopes, including
+a global edit outside a repository, provider switching and review edits.
+`TestSetupStopsBeforeWriting` checks cancellation, invalid input and inherited
+keys. `TestSetupRejectsDuplicateBeforeChangingProvider` covers an ambiguous
+write. `TestSetupProbesOnlyOnExplicitConsent` checks the saved global target,
+zero requests by default and a failed opt-in probe against a local fixture.
+
+`TestSetupShortPathAndTargetedModelEdit` checks the four-response Ollama
+path and changing a free-form ID without repeating provider selection.
+`TestSetupRetriesOnlyInvalidFields` and `TestSetupRetriesMaskedKeyWithoutLeakingIt`
+exercise retries in place. `TestSetupRepairsInvalidInheritedFields` checks
+that local corrections preserve the global file. `TestSetupOpenRouterNextSteps`
+covers missing credentials and the separate live probe decision.
+`TestSetupEquivalentEndpoints` distinguishes base and full URLs from custom
+paths. `TestSetupRepairsUnknownProvider` replaces an invalid inherited provider.
+`TestSetupEmptyLocalKeyRejectsInheritedSelectorBeforeProbe` verifies zero
+requests with a local empty key and a global variable selector.
+`TestSetupIncompatibleOptionsAllowBack` covers returning to provider selection.
+
+`TestSetupAuthenticationScopes` checks that local choices preserve the global
+file. `TestSetupConfirmsStoredKeyChanges` covers replacement, clearing and
+Git trace output. `TestSetupKeepsLocalCredentialsWithTheirServer` checks
+that changing global defaults cannot redirect a local credential.
+Tests also exercise config locks, included keys and
+higher-priority overrides. `TestExplicitAnonymousProbeOmitsAuthorization`
+checks both providers with ambient tokens present. The interactive CLI
+qualification checks masked input and terminal restoration after saving
+or interrupting setup in rich and plain modes using a temporary global file.
+
+`TestSetupOllamaAutomaticLimits` checks the actual request body against a
+loopback server with no `ez.requestOptions`. `TestSetupOllamaCustomOptions`
+covers nested and inherited overrides, reasoning aliases, numeric precision
+and Git traces. `TestSetupOllamaRejectsInvalidLimitsAndCancels` checks that
+invalid input and cancellation leave the file unchanged. The rich and plain
+terminal journeys edit both limits and enable reasoning.
+
 ## Offline configuration checks
 
 `TestFirstModelSetup` follows the missing-model diagnostic to the local

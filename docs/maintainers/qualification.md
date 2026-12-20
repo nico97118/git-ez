@@ -211,6 +211,18 @@ only `ez.model`. `TestNativeGitSettingsAndCABundle` exercises the documented
 limits, booleans and numeric conversions through Git. See the
 [public contracts](../compatibility.md#cli-and-configuration-contracts).
 
+`TestOptionalValuesPreserveTheTarget` checks abbreviated and clustered
+options against their long forms. `TestCLIReportHandoffOnConfigurationFailure`
+distinguishes a syntax error from a configuration failure, verifies the
+reported exit code locally and after export, and checks warning separation
+on a partially unreadable audit list. `TestListWarnsAboutUnreadableReport`
+checks that text and JSON list a journal without a finalized report and
+warn only about a damaged report. `TestAuditRejectsIncompleteOutcomes`
+covers missing fields and contradictory failure categories both locally
+and in archives.
+`TestReviewQuitPreservesProposalCheckInExport` validates the JSON conflict
+detail after interruption for both passing and failing checks.
+
 ## Guided setup
 
 `TestSetupReadsGlobalDefaultsWithoutRepositoryOverrides` checks Git includes

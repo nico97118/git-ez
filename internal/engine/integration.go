@@ -192,9 +192,11 @@ func (s *session) integrate(resumed bool) error {
 	}
 	for needsResolution {
 		if q.RecordConflict {
-			if err := s.captureRawMerge(s.target.OID); err != nil {
+			tree, err := rawMergeTree(s.ctx, g, s.target.OID)
+			if err != nil {
 				return err
 			}
+			s.rawMergeTree = tree
 		}
 		if q.Operation == "rebase" {
 			p := s.position()

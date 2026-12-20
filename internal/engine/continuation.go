@@ -163,36 +163,15 @@ func (s *session) continueNative() (Result, error) {
 		}
 	}
 	var previous *position
-	branch, before, base := "", "", ""
+	var merge pendingMerge
 	if q.Operation == "rebase" {
 		identity, _ := s.readRebaseIdentity()
 		if identity != nil {
-			branch, before, base = identity.Branch, identity.Before, identity.Onto
 			previous = s.replayPosition(*identity)
 		}
 	} else if q.RecordConflict {
-		branch, _ = s.text("symbolic-ref", "HEAD")
-		before, _ = g.CommitOID(s.ctx, "HEAD")
-		base, _ = g.CommitOID(s.ctx, integrationTargetMarker(q.Operation))
-	}
-	if q.RecordConflict {
-		if !strings.HasPrefix(branch, "refs/heads/") || before == "" || base == "" {
-			return s.result, bad("--record-conflict requires a merge in progress on a local branch")
-		}
-		conflicts, err := g.Conflicts(s.ctx)
-		if err != nil {
-			return s.result, err
-		}
-		if len(conflicts) == 0 {
-			resolved, err := g.HasResolveUndo(s.ctx)
-			if err != nil {
-				return s.result, err
-			}
-			if !resolved {
-				return s.result, bad("--record-conflict found no evidence of a merge conflict in the index")
-			}
-		}
-		if e = s.captureRawMerge(base); e != nil {
+		merge, e = inspectPendingMerge(s.ctx, g)
+		if e != nil {
 			return s.result, e
 		}
 	}
@@ -228,13 +207,14 @@ func (s *session) continueNative() (Result, error) {
 		if e != nil {
 			return s.result, e
 		}
-		if current != branch {
+		if current != merge.branch {
 			return s.result, stopped("Git completed; checked-out branch changed before recording the merge conflict")
 		}
-		s.branch = strings.TrimPrefix(branch, "refs/heads/")
-		s.before = before
-		s.target.OID = base
-		s.request.Target = base
+		s.branch = strings.TrimPrefix(merge.branch, "refs/heads/")
+		s.before = merge.before
+		s.target.OID = merge.target
+		s.request.Target = merge.target
+		s.rawMergeTree = merge.tree
 		if e = s.startJournal(); e != nil {
 			return s.result, e
 		}

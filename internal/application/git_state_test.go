@@ -5,6 +5,7 @@ package application_test
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -75,6 +76,70 @@ func TestGitPreflightAdvice(t *testing.T) {
 	}
 }
 
+func TestFailedNativeContinuationReportsObservedIndex(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_EDITOR", "true")
+	for _, state := range []string{"unmerged", "hook", "missing evidence", "detached"} {
+		t.Run(state, func(t *testing.T) {
+			g := testutil.Conflicted(t)
+			t.Chdir(g.Dir)
+			testutil.Must(t, g, "config", "ez.timeout", "invalid")
+			args := []string{"merge", "--continue", "--quiet"}
+			want := gitAt(g.Dir) + " ez resolve"
+			if state == "detached" {
+				testutil.Must(t, g, "merge", "--abort")
+				testutil.Must(t, g, "switch", "--detach")
+				if r, err := g.Run(t.Context(), "merge", "feature"); err != nil || r.ExitCode != 1 {
+					t.Fatal(r, err)
+				}
+			} else if state != "unmerged" {
+				testutil.Write(t, g, "file.txt", "manual\n")
+				testutil.Must(t, g, "add", "file.txt")
+				if state == "hook" {
+					path := filepath.Join(g.Dir, ".git", "hooks", "pre-commit")
+					if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(path, []byte("#!/bin/sh\necho hook-refused >&2\nexit 1\n"), 0700); err != nil {
+						t.Fatal(err)
+					}
+					want = gitAt(g.Dir) + " diff --cached"
+				} else {
+					testutil.Must(t, g, "update-index", "--clear-resolve-undo")
+				}
+			}
+			head := testutil.Must(t, g, "rev-parse", "HEAD")
+			index := testutil.Must(t, g, "ls-files", "--stage")
+			exit := 2
+			if state == "missing evidence" || state == "detached" {
+				args = append(args, "--record-conflict")
+				want = gitAt(g.Dir) + " merge --continue"
+			} else {
+				native, err := g.Run(t.Context(), "merge", "--continue")
+				if err != nil || native.ExitCode == 0 {
+					t.Fatal(native, err)
+				}
+				exit = native.ExitCode
+			}
+			var out, diag bytes.Buffer
+			f := &testutil.FakeResolver{}
+			app := application.Application{Resolver: f}
+			code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diag}, app)
+			if code != exit || len(f.Calls) != 0 || !strings.Contains(diag.String(), want) || strings.Contains(diag.String(), "ez merge --continue") ||
+				strings.Contains(diag.String(), " ez resolve") != (state == "unmerged") || (state == "hook" && !strings.Contains(diag.String(), "hook-refused")) {
+				t.Fatal(code, exit, out.String(), diag.String())
+			}
+			if testutil.Must(t, g, "rev-parse", "HEAD") != head || testutil.Must(t, g, "ls-files", "--stage") != index {
+				t.Fatal("continuation changed the rejected state")
+			}
+			if report := readExecutionReport(t, app, ""); report.Summary.Outcome.ExitCode != exit || report.Summary.Outcome.IntegrationCompleted {
+				t.Fatal(report.Summary.Outcome)
+			}
+		})
+	}
+}
+
 func TestBusyCheckoutDoesNotSuggestTakingOver(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
@@ -91,5 +156,54 @@ func TestBusyCheckoutDoesNotSuggestTakingOver(t *testing.T) {
 	if code != 2 || !strings.Contains(diag.String(), "wait before retrying") ||
 		strings.Contains(diag.String(), "--continue") || strings.Contains(diag.String(), "--abort") {
 		t.Fatal(code, diag.String())
+	}
+}
+
+func TestRecordConflictFallback(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	t.Setenv("GIT_EDITOR", "true")
+	for _, tc := range []struct{ name, reason string }{
+		{"annotated tag", "MERGE_HEAD to name a single commit directly"},
+		{"missing tree", "requires the native AUTO_MERGE tree"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			g := testutil.Conflicted(t)
+			t.Chdir(g.Dir)
+			if tc.name == "annotated tag" {
+				testutil.Must(t, g, "merge", "--abort")
+				testutil.Must(t, g, "tag", "-a", "release", "-m", "Annotated release", "feature")
+				if r, err := g.Run(t.Context(), "merge", "--no-ff", "release"); err != nil || r.ExitCode != 1 {
+					t.Fatal(r, err)
+				}
+				if testutil.Must(t, g, "cat-file", "-t", "MERGE_HEAD") != "tag" {
+					t.Fatal("expected Git to retain the tag object in MERGE_HEAD")
+				}
+				testutil.Must(t, g, "rev-parse", "--verify", "AUTO_MERGE^{tree}")
+			} else {
+				testutil.Must(t, g, "update-ref", "-d", "AUTO_MERGE")
+			}
+			testutil.Write(t, g, "file.txt", "resolved\n")
+			testutil.Must(t, g, "add", "file.txt")
+			head := testutil.Must(t, g, "rev-parse", "HEAD")
+			target := testutil.Must(t, g, "rev-parse", "MERGE_HEAD")
+			tree := testutil.Must(t, g, "write-tree")
+
+			var diag bytes.Buffer
+			f := &testutil.FakeResolver{}
+			code := cli.RunCLI(t.Context(), []string{"merge", "--continue", "--record-conflict"}, "test", cli.Streams{Err: &diag}, application.Application{Resolver: f})
+			if code != 2 || len(f.Calls) != 0 || !strings.Contains(diag.String(), tc.reason) ||
+				!strings.Contains(diag.String(), gitAt(g.Dir)+" merge --continue") || strings.Contains(diag.String(), "ez merge --continue") {
+				t.Fatal(code, diag.String())
+			}
+			if testutil.Must(t, g, "rev-parse", "HEAD") != head || testutil.Must(t, g, "rev-parse", "MERGE_HEAD") != target ||
+				testutil.Must(t, g, "write-tree") != tree {
+				t.Fatal("refusal changed the pending merge")
+			}
+			testutil.Must(t, g, "-c", "core.editor=true", "merge", "--continue")
+			if testutil.Must(t, g, "rev-parse", "HEAD^{tree}") != tree {
+				t.Fatal("native continuation lost the staged resolution")
+			}
+		})
 	}
 }

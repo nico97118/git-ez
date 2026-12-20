@@ -103,6 +103,8 @@ Git determines whether the operation can continue. Options that configure
 the initial Git operation cannot be changed here.
 Only rebase --continue accepts --check. It checks proposals at later
 conflicts after Git advances past the manually resolved stop.
+If Git refuses to continue, resolve and stage any unmerged paths first.
+If none remain, inspect Git's error and the staged diff before retrying.
 .TP
 .BR --quiet ", " -q
 Suppress git-ez progress and successful assisted summaries. Also request native

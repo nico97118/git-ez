@@ -205,6 +205,12 @@ the checkout lock offers no continuation or abort command.
 for merge, cherry-pick, revert, am, apply-based rebase and an unmerged
 index without an operation. Conflicting markers and a sequencer alone must
 never produce a guessed continuation or abort command.
+`TestFailedNativeContinuationReportsObservedIndex` compares the native exit
+status with unresolved paths and a rejecting commit hook. It also checks
+that a detached `HEAD` or cleared resolve-undo data prevents a repeated
+`--record-conflict` hint. `TestRecordConflictFallback` covers an annotated
+tag in `MERGE_HEAD` and a missing `AUTO_MERGE` tree. It verifies the refusal,
+the native fallback and the exact tree committed after manual staging.
 `TestProviderAdviceAcrossConflictAndProbe` checks both provider protocols
 with a local server, including rejected credentials, malformed JSON, network failure,
 retained conflict stages and the separation of text advice from JSON.

@@ -229,13 +229,23 @@ func TestProviderProbeBothProtocols(t *testing.T) {
 			defer server.Close()
 			c := config.Defaults()
 			c.Provider = provider
-			c.Model = "fixture"
+			// A short key can also occur in public enum values.
+			key := "a"
+			c.APIKey = &key
+			c.Model = "fixture-a"
 			c.Endpoint = server.URL + "/v1/chat/completions"
 			if provider == "ollama" {
 				c.Endpoint = server.URL + "/api/chat"
 			}
 			report, problem := Probe(context.Background(), c)
-			if problem != nil || count.Load() != 3 || !strings.Contains(string(report), `"status":"compatible"`) {
+			var result struct {
+				Version                 int `json:"schema_version"`
+				Provider, Model, Status string
+				Checks                  []struct{ Name string }
+			}
+			if problem != nil || count.Load() != 3 || json.Unmarshal(report, &result) != nil ||
+				result.Version != 1 || result.Provider != provider || result.Status != "compatible" ||
+				result.Model != "fixture-<redacted>" || len(result.Checks) != 3 || result.Checks[0].Name != "chat" {
 				t.Fatal(problem, count.Load(), string(report))
 			}
 		})

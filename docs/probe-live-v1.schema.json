@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Git-ez live provider compatibility report v1",
+  "type": "object",
+  "required": ["schema_version", "provider", "model", "base_url", "status", "model_calls", "checks"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "provider": {"enum": ["openai", "ollama"]},
+    "model": {"type": "string", "minLength": 1},
+    "base_url": {"type": "string", "minLength": 1},
+    "status": {"enum": ["compatible", "failed"]},
+    "model_calls": {"type": "integer", "minimum": 0, "maximum": 3},
+    "checks": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "required": ["name", "ok"],
+        "properties": {
+          "name": {"enum": ["chat", "tool_call", "tool_result_roundtrip"]},
+          "ok": {"type": "boolean"}
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "required": ["status_code"],
+      "properties": {"status_code": {"type": ["integer", "null"]}}
+    }
+  },
+  "if": {"properties": {"status": {"const": "compatible"}}},
+  "then": {
+    "not": {"required": ["error"]},
+    "properties": {
+      "model_calls": {"const": 3},
+      "checks": {
+        "items": {"properties": {"ok": {"const": true}}},
+        "allOf": [
+          {"contains": {"properties": {"name": {"const": "chat"}}}},
+          {"contains": {"properties": {"name": {"const": "tool_call"}}}},
+          {"contains": {"properties": {"name": {"const": "tool_result_roundtrip"}}}}
+        ]
+      }
+    }
+  },
+  "else": {"required": ["error"]}
+}

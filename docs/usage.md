@@ -460,7 +460,7 @@ and scripted/custom resolvers use the broader resolution stage.
 Stdout carries explicitly requested results (the readable `probe` report or explicit JSON, audit reports, help,
 version) and native Git stdout. Progress, assisted summaries, review, warnings,
 errors and recovery instructions use stderr. Probe emits its selected report on stdout even on protocol failure.
-Use `git ez probe --format=json` for the original structured report. Audit pager behavior is unchanged.
+Use `git ez probe --format=json` for the [live compatibility report](probe-live-v1.schema.json).
 
 Git-ez styles human-readable output when the destination stream is a terminal
 and `TERM` is set to a value other than `dumb`. Bold identifies headings, green
@@ -494,9 +494,9 @@ been replaced by human summaries on stderr, omitted on native-only success. Revi
 also moved from stdout to stderr. Scripts parsing those human strings must adapt;
 use exit codes for success/failure and offline audit evidence when needed. There
 is no integration JSON-output option. The engine's structured result and audit
-schema are retained. Probe now defaults to readable text; `--format=json` preserves
-the JSON schema. Audit and help output use terminal styling when available. JSON, version output
-and exit statuses for live probes are described below.
+schema are retained. Probe defaults to readable text. Use `--format=json`
+for the versioned reports described below. Audit and help output use
+terminal styling when available.
 
 ## Provider probe
 
@@ -578,14 +578,21 @@ report for an unsupported endpoint, invalid PEM file or incompatible Ollama
 option. Handle exit 2 before parsing stdout. A write error can leave partial
 output. Formatting does not change the three checks or add model calls.
 
-The live JSON report is unversioned. Read `provider`, `model`, `base_url`,
+The [live report v1](probe-live-v1.schema.json) adds `schema_version: 1`
+to the previously unversioned JSON. Existing report fields are retained.
+When reading older output, treat an absent version as legacy. Read the
+schema for the command you ran. Both probe formats have a version 1.
+
+Read `provider`, `model`, `base_url`,
 `model_calls` and `status` (`compatible` or `failed`). The `checks` array
 records completed checks in this order, `chat`, `tool_call`, then
 `tool_result_roundtrip`. Each entry has a `name` and a Boolean `ok`.
 A protocol mismatch records the failed check. A transport error can leave
 the array empty. On failure, `error.status_code` can be null when no HTTP
-error status was available. Treat raw responses and implementation-specific
-error types as diagnostic evidence. They can vary with the provider.
+error status was available. Treat timestamps, notes, raw responses and
+implementation-specific error types as diagnostic evidence. They can vary
+with the provider. The live report can contain URL paths and response
+content. Review it before sharing.
 The offline report has its own `mode` and `schema_version` and never
 reports a compatibility status.
 

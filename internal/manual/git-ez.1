@@ -288,7 +288,8 @@ The command invokes the configured model and can incur provider charges.
 .PP
 Use
 .B --format=json
-for the structured live report, including on protocol failure.
+for the version 1 live report, including on protocol failure.
+The live and offline JSON reports have separate schemas.
 .B --format=text
 explicitly selects the default human format. Reports use stdout; diagnostics use
 stderr. Both modes return 2 with empty stdout for invalid local settings,

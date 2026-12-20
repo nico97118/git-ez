@@ -276,6 +276,12 @@ It covers invalid models, unknown keys, JSON syntax, endpoint paths and
 ports, unreadable certificate data and incompatible native Ollama options.
 `TestCLIProbeUsesNativeConfigurationAndJSONStdout` checks the live JSON
 fields and ordered results on success and at each protocol mismatch.
+It validates stdout against the [live schema](../probe-live-v1.schema.json).
+`TestLiveProbeSchemaRequiresDistinctChecks` rejects a successful report if
+any check is replaced by a duplicate, even with different response data.
+`TestProviderAdviceAcrossConflictAndProbe` also validates HTTP authentication
+failures. `TestProviderProbeBothProtocols` checks that key redaction preserves
+public statuses and check names on both providers.
 
 ## Terminal presentation qualification
 

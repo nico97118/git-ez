@@ -51,7 +51,7 @@ reading its fields. Allow additional fields and ignore JSON key order.
 | Command | Contract |
 | --- | --- |
 | `probe --offline` | [Configuration check v1](probe-offline-v1.schema.json) |
-| `probe` | [Live compatibility report](usage.md#test-the-provider), unversioned |
+| `probe` | [Live compatibility report v1](probe-live-v1.schema.json) |
 | `audit list` | [Run list v1](audit/run-list-v1.schema.json) |
 | `audit ID show` | [Execution report v2](audit/execution-report-v2.schema.json) with [summary v1](audit/execution-summary-v1.schema.json) |
 | `audit ID conflicts [NUMBER-OR-ID]` | [Conflict view v2](audit/conflict-view-v2.schema.json) |

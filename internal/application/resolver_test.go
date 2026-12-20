@@ -360,6 +360,7 @@ func TestProbeRejectsInvalidConfigurationBeforeDispatch(t *testing.T) {
 }
 
 func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {
+	schemas := schemaDirectory(t)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_CONFIG_COUNT", "0")
@@ -399,6 +400,7 @@ func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {
 	}
 	checkReport := func(status string, count int) {
 		t.Helper()
+		checkPublishedJSON(t, schemas, "probe-live-v1", out.Bytes())
 		var report map[string]any
 		if json.Unmarshal(out.Bytes(), &report) != nil || report["status"] != status ||
 			report["provider"] != "openai" || report["model"] != "fixture" || report["base_url"] != server.URL+"/v1" ||
@@ -495,6 +497,7 @@ func TestAuditConsultationDoesNotLoadModelConfiguration(t *testing.T) {
 }
 
 func TestProviderAdviceAcrossConflictAndProbe(t *testing.T) {
+	schemas := schemaDirectory(t)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_CONFIG_COUNT", "0")
@@ -561,7 +564,8 @@ func TestProviderAdviceAcrossConflictAndProbe(t *testing.T) {
 				t.Fatal(out, diag)
 			}
 			out, diag = run(1, "probe", "--format=json")
-			if !json.Valid([]byte(out)) || !strings.Contains(out, `"status_code":401`) || strings.Contains(out, advice) || diag != "" || calls.Load() != 4 {
+			checkPublishedJSON(t, schemas, "probe-live-v1", []byte(out))
+			if !strings.Contains(out, `"status_code":401`) || strings.Contains(out, advice) || diag != "" || calls.Load() != 4 {
 				t.Fatal(out, diag, calls.Load())
 			}
 			status.Store(http.StatusOK)

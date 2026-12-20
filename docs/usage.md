@@ -465,6 +465,9 @@ use the same provider diagnostics. Check these settings before retrying.
 | Rate or quota limit (429) | Check the provider quota or wait for the rate limit to reset. |
 | Service unavailable (503) | Check the provider status and retry later. |
 | Invalid JSON from the provider | Check that `ez.endpoint` serves the API selected by `ez.provider`. A proxy may have returned an HTML page. |
+| Reply cut short | The provider signaled a length limit. Check `ez.modelMaxOutputTokens`, native output options and the space left in the context window. |
+| Request may be too large | Check the gateway's request size limit. If the model's input capacity is lower than configured, reduce `ez.modelContextTokens` to trigger earlier compression. |
+| Response exceeded 16 MiB | Reduce the output size or check the endpoint. This cap applies to the whole decompressed HTTP response. |
 
 Configuration changes take effect on the next invocation. A probe makes
 real model requests and can incur charges.

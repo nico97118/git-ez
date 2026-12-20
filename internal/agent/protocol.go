@@ -83,6 +83,7 @@ func (p providerProtocol) prepare(ctx context.Context, body io.Reader) (map[stri
 type providerReply struct {
 	value            any
 	missingReference bool
+	lengthLimited    bool
 	usage            map[string]any
 }
 
@@ -97,12 +98,19 @@ func (p providerProtocol) decode(data []byte, request map[string]any, index int)
 	if !ok {
 		return reply, nil
 	}
-	// Genkit synthesizes absent refs. The compatibility probe must still
-	// verify the provider's actual OpenAI wire identity, as Python did.
+	// Preserve the provider's stop reason for incomplete replies. Genkit
+	// reports a normal stop even when Ollama sends done_reason=length.
+	if p.provider == "ollama" {
+		reply.lengthLimited = object["done_reason"] == "length"
+	}
 	if p.provider == "openai" {
 		choices, _ := object["choices"].([]any)
-		for _, choice := range choices {
+		for i, choice := range choices {
 			item, _ := choice.(map[string]any)
+			if i == 0 { // The adapter uses the first choice.
+				reply.lengthLimited = item["finish_reason"] == "length"
+			}
+			// Genkit synthesizes absent refs. Probe checks the wire identity.
 			message, _ := item["message"].(map[string]any)
 			calls, _ := message["tool_calls"].([]any)
 			for _, call := range calls {

@@ -125,8 +125,11 @@ func TestModelAdviceUsesOnlyKnownCodes(t *testing.T) {
 		"network_error": "ez.endpoint", "timeout": "ez.timeout",
 		"authentication_failed": "ez.apiKeyEnv", "authorization_failed": "permissions",
 		"resource_not_found": "ez.model", "rate_or_quota_limited": "quota",
-		"service_unavailable": "retry later",
-		"malformed_response":  "ez.provider",
+		"service_unavailable":   "retry later",
+		"malformed_response":    "ez.provider",
+		"response_truncated":    "ez.modelMaxOutputTokens",
+		"response_too_large":    "16 MiB",
+		"context_wall_exceeded": "ez.modelContextTokens",
 	} {
 		if got := ModelAdvice(&journal.Failure{Category: "provider", Code: code}); !strings.Contains(got, want) {
 			t.Errorf("%s: %q", code, got)

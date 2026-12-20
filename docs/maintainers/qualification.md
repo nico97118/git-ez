@@ -310,6 +310,11 @@ as documented in [terminal behavior](../usage.md).
   consumes the rejection once and stays inside the same request budget.
 - A successful HTTP response must fit the 16 MiB decoded body limit. Test the
   exact boundary and one byte over with a compressed local provider fixture.
+- Distinguish a rejected context from an incomplete reply with a native
+  `length` stop on both providers. Check the probe diagnosis, unchanged
+  conflict stages and recorded failure code. An empty HTTP 413 response
+  must not be presented as proof of model context exhaustion. Provider error bodies must
+  stay out of terminal advice, including after context recovery.
 
 ## Execution observability
 

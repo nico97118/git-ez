@@ -22,6 +22,7 @@ type modelCalls struct {
 	budget                   requestBudget
 	recovery                 contextRecovery
 	lastStatus               int
+	lengthLimited            bool
 	missingWireToolReference bool
 }
 
@@ -54,6 +55,7 @@ type providerTransport struct {
 
 func (t *providerTransport) RoundTrip(original *http.Request) (*http.Response, error) {
 	t.calls.lastStatus = 0
+	t.calls.lengthLimited = false
 	r := original.Clone(original.Context())
 	defer r.Body.Close()
 	if r.URL.Scheme != t.target.Scheme || r.URL.Host != t.target.Host {
@@ -115,7 +117,8 @@ func (t *providerTransport) readResponse(ctx context.Context, response *http.Res
 	}
 	if len(data) > maxModelResponseBytes {
 		_ = t.calls.record("model_body_failure", map[string]any{"number": index, "received_bytes": len(data), "duration_seconds": time.Since(started).Seconds(), "reason": "response_too_large"})
-		return nil, t.calls.abort(fail(fmt.Sprintf("Model response exceeds the %d MiB limit", maxModelResponseBytes>>20)))
+		err := fail(fmt.Sprintf("Model response exceeds the %d MiB limit", maxModelResponseBytes>>20))
+		return nil, t.calls.abort(journal.Attribute(err, "provider", "response_too_large", "resolution"))
 	}
 	reply, e := t.protocol.decode(data, request, index)
 	if e != nil {
@@ -125,6 +128,7 @@ func (t *providerTransport) readResponse(ctx context.Context, response *http.Res
 		return nil, e
 	}
 	if reply.usage != nil {
+		t.calls.lengthLimited = reply.lengthLimited
 		t.calls.missingWireToolReference = reply.missingReference
 		if e = t.calls.record("resource_usage", reply.usage); e != nil {
 			return nil, e

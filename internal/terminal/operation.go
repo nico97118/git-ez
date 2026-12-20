@@ -39,6 +39,12 @@ func ModelAdvice(problem *journal.Failure) string {
 		return ""
 	}
 	switch problem.Code {
+	case "response_truncated":
+		return "The provider cut the reply short. Check ez.modelMaxOutputTokens and the model's context window."
+	case "response_too_large":
+		return "The provider response exceeded 16 MiB. Reduce the output limit or check ez.endpoint."
+	case "context_wall_exceeded":
+		return "The request may be too large. Check the endpoint's request size limit and compare ez.modelContextTokens with the model's context window."
 	case "malformed_response":
 		return "The provider returned invalid JSON. Check ez.endpoint and the API selected by ez.provider."
 	case "network_error":

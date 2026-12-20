@@ -237,16 +237,24 @@ func TestProviderAdviceAcrossConflictAndProbe(t *testing.T) {
 	for _, provider := range []string{"openai", "ollama"} {
 		t.Run(provider, func(t *testing.T) {
 			var calls atomic.Int32
-			var malformed atomic.Bool
+			var status atomic.Int32
+			status.Store(http.StatusUnauthorized)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				w.Header().Set("Content-Type", "application/json")
-				if malformed.Load() {
+				code := int(status.Load())
+				w.WriteHeader(code)
+				switch code {
+				case http.StatusOK:
 					_, _ = w.Write([]byte("private response"))
+				case http.StatusBadRequest:
+					_, _ = w.Write([]byte(`{"error":"context length exceeded: private response"}`))
+				case http.StatusRequestEntityTooLarge:
+					// A gateway may reject the payload before it reaches the model.
 					return
+				default:
+					_, _ = w.Write([]byte(`{"error":{"message":"private response","type":"fixture"}}`))
 				}
-				w.WriteHeader(http.StatusUnauthorized)
-				_, _ = w.Write([]byte(`{"error":{"message":"private response","type":"fixture"}}`))
 			}))
 			defer server.Close()
 			g := testutil.Conflicted(t)
@@ -291,13 +299,24 @@ func TestProviderAdviceAcrossConflictAndProbe(t *testing.T) {
 			if !json.Valid([]byte(out)) || !strings.Contains(out, `"status_code":401`) || strings.Contains(out, advice) || diag != "" || calls.Load() != 4 {
 				t.Fatal(out, diag, calls.Load())
 			}
-			malformed.Store(true)
+			status.Store(http.StatusOK)
 			out, diag = run(1, "probe")
 			if !strings.Contains(out, "invalid JSON. Check ez.endpoint") || diag != "" {
 				t.Fatal(out, diag)
 			}
 			out, diag = run(1, "resolve", "-y")
 			if out != "" || !strings.Contains(diag, "invalid JSON. Check ez.endpoint") || testutil.Must(t, g, "ls-files", "-u") != unmerged {
+				t.Fatal(out, diag)
+			}
+			status.Store(http.StatusBadRequest)
+			out, diag = run(1, "resolve", "-y")
+			if out != "" || strings.Count(diag, "ez.modelContextTokens") != 1 || !strings.Contains(diag, "HTTP 400") {
+				t.Fatal(out, diag)
+			}
+			status.Store(http.StatusRequestEntityTooLarge)
+			out, diag = run(1, "probe")
+			if !strings.Contains(out, "HTTP status: 413") || !strings.Contains(out, "request size limit") ||
+				strings.Contains(out, "Lower ez.modelContextTokens") || diag != "" {
 				t.Fatal(out, diag)
 			}
 			server.Close()

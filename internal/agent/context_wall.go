@@ -15,8 +15,7 @@ import (
 // with the generic scrubbed error.
 const maxContextWallProbeBytes = 64 << 10
 
-// contextWallDetailRunes bounds the provider wording retained for local-only
-// diagnostics and user advice.
+// contextWallDetailRunes bounds provider wording retained in local audit events.
 const contextWallDetailRunes = 256
 
 // maxContextWallAttempts bounds reactive recoveries after a provider rejects a
@@ -24,8 +23,7 @@ const contextWallDetailRunes = 256
 // resends the conversation from its last turn seam.
 const maxContextWallAttempts = 2
 
-// contextWallRejection records that a provider refused a request because the
-// conversation exceeded the provider's usable context. The message is a
+// contextWallRejection records a suspected input size limit. The message is a
 // bounded, local-only snippet of the provider's own error text.
 type contextWallRejection struct {
 	status  int

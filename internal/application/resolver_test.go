@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -114,6 +115,171 @@ func testCLIResolvesUsingActualGenkitAdapter(t *testing.T, manual bool) {
 		testutil.Must(t, g, "ls-files", "--unmerged") != "") {
 		t.Fatal("expected staged resolution on the original detached HEAD")
 	}
+}
+
+func TestOfflineProbeReportsEffectiveSettingsWithoutRequests(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+	g := testutil.Repo(t)
+	t.Chdir(g.Dir)
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		calls.Add(1)
+		w.WriteHeader(http.StatusUnauthorized)
+	}))
+	defer server.Close()
+	testutil.Must(t, g, "config", "ez.endpoint", server.URL+"/private-path/v1")
+	testutil.Must(t, g, "config", "ez.requestOptions", "{\"private\":\"hidden-option\"}")
+	for _, tc := range []struct{ source, detail, key string }{
+		{"none", "FIXTURE_TOKEN is unset or empty", ""},
+		{"environment", "Environment variable FIXTURE_TOKEN", "environment-secret"},
+		{"git", "ez.apiKey overrides ez.apiKeyEnv", "inherited-secret"},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			t.Setenv("FIXTURE_TOKEN", "environment-secret")
+			if tc.source == "none" {
+				t.Setenv("FIXTURE_TOKEN", "")
+			}
+			settings := "[ez]\napiKeyEnv = FIXTURE_TOKEN\n"
+			if tc.source == "git" {
+				settings += "apiKey = inherited-secret\n"
+			}
+			testutil.Write(t, g, ".git/fixture-global", settings)
+			t.Setenv("GIT_CONFIG_GLOBAL", g.Dir+"/.git/fixture-global")
+			testutil.Must(t, g, "config", "ez.model", "fixture\n\x1b"+tc.key)
+			before := testutil.Must(t, g, "config", "--local", "--list")
+			for _, format := range []string{"text", "json"} {
+				var out, diag bytes.Buffer
+				code := cli.RunCLI(t.Context(), []string{"probe", "--offline", "--format=" + format}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+				if code != 0 || diag.Len() != 0 || calls.Load() != 0 || testutil.Must(t, g, "config", "--local", "--list") != before {
+					t.Fatal(code, diag.String(), calls.Load())
+				}
+				for _, secret := range []string{"environment-secret", "inherited-secret", "private-path", "hidden-option", "\x1b"} {
+					if strings.Contains(out.String(), secret) {
+						t.Fatal("unexpected private or control data", format)
+					}
+				}
+				if strings.Contains(out.String(), "FIXTURE_TOKEN") != (format == "text" && tc.source != "git") {
+					t.Fatal("unexpected visibility of the environment variable name", format, tc.source)
+				}
+				if format == "text" {
+					for _, want := range []string{server.URL, tc.detail, "No provider contacted", "git ez probe", "fixture\\n"} {
+						if !strings.Contains(out.String(), want) {
+							t.Fatal(want, out.String())
+						}
+					}
+					continue
+				}
+				wantModel := "fixture\n\x1b"
+				if tc.key != "" {
+					wantModel += "<redacted>"
+				}
+				var report map[string]any
+				if json.Unmarshal(out.Bytes(), &report) != nil || report["schema_version"] != float64(1) || report["mode"] != "offline" ||
+					report["provider"] != "openai" || report["credential_source"] != tc.source || report["origin"] != server.URL ||
+					report["model"] != wantModel || report["status"] != nil || report["checks"] != nil {
+					t.Fatal(out.String())
+				}
+			}
+		})
+	}
+}
+
+func TestOfflineProbeHidesUnsafeCredentialNames(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+	g := testutil.Repo(t)
+	t.Chdir(g.Dir)
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	for _, name := range []string{"TOKEN\nServer: fake\x1b", "TOKEN_PRIVATE_VALUE"} {
+		t.Setenv(name, "PRIVATE_VALUE")
+		testutil.Must(t, g, "config", "ez.apiKeyEnv", name)
+		var out, diag bytes.Buffer
+		code := cli.RunCLI(t.Context(), []string{"probe", "--offline"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+		if code != 0 || diag.Len() != 0 || !strings.Contains(out.String(), "Credential: Environment variable") ||
+			strings.Contains(out.String(), "TOKEN") || strings.Contains(out.String(), "PRIVATE_VALUE") {
+			t.Fatal("unsafe credential description", code)
+		}
+	}
+}
+
+func TestOfflineProbeChecksProviderSettings(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+	t.Setenv("LOCAL_MODEL_API_KEY", "")
+	g := testutil.Repo(t)
+	t.Chdir(g.Dir)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		t.Error("offline check contacted the provider")
+	}))
+	defer server.Close()
+	testutil.Must(t, g, "config", "ez.provider", "ollama")
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	testutil.Must(t, g, "config", "ez.endpoint", server.URL)
+	testutil.Must(t, g, "config", "ez.caBundle", "private.pem")
+	cert := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: server.Certificate().Raw})
+	for _, tc := range []struct{ name, bundle, options, setting string }{
+		{"invalid CA", "private contents", `{}`, "ez.caBundle"},
+		{"OpenRouter options", string(cert), `{"provider":{"require_parameters":true}}`, "ez.requestOptions"},
+		{"wrong type", string(cert), `{"num_ctx":"private"}`, "ez.requestOptions"},
+		{"sensitive option name", string(cert), `{"private":true}`, "ez.requestOptions"},
+		{"valid", string(cert), `{"num_ctx":32768,"tags":["private"]}`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			testutil.Write(t, g, "private.pem", tc.bundle)
+			testutil.Must(t, g, "config", "ez.requestOptions", tc.options)
+			for _, format := range []string{"text", "json"} {
+				var out, diag bytes.Buffer
+				code := cli.RunCLI(t.Context(), []string{"probe", "--offline", "--format=" + format}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+				if tc.setting == "" {
+					if code != 0 || diag.Len() != 0 || !strings.Contains(out.String(), server.URL) {
+						t.Fatal(code, out.String(), diag.String())
+					}
+				} else if code != 2 || out.Len() != 0 || !strings.Contains(diag.String(), tc.setting) {
+					t.Fatal(code, out.String(), diag.String())
+				}
+				if strings.Contains(out.String()+diag.String(), "private") {
+					t.Fatal("exposed private configuration")
+				}
+			}
+		})
+	}
+}
+
+func TestOfflineProbeChecksEndpointBeforeReporting(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+	t.Setenv("LOCAL_MODEL_API_KEY", "")
+	g := testutil.Repo(t)
+	settings := g.Dir + "/.git/fixture-global"
+	t.Setenv("GIT_CONFIG_GLOBAL", settings)
+	t.Chdir(t.TempDir())
+	testutil.Must(t, g, "config", "--file", settings, "ez.provider", "ollama")
+	testutil.Must(t, g, "config", "--file", settings, "ez.model", "fixture")
+	run := func(endpoint string, want int) string {
+		t.Helper()
+		if endpoint != "" {
+			testutil.Must(t, g, "config", "--file", settings, "ez.endpoint", endpoint)
+		}
+		var out, diag bytes.Buffer
+		code := cli.RunCLI(t.Context(), []string{"probe", "--offline"}, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+		if code != want || want != 0 && (out.Len() != 0 || !strings.Contains(diag.String(), "ez.endpoint") || strings.Contains(diag.String(), "private")) {
+			t.Fatal(code, out.String(), diag.String())
+		}
+		return out.String()
+	}
+	if text := run("", 0); !strings.Contains(text, "Provider: ollama") || !strings.Contains(text, "Server: http://localhost:11434") {
+		t.Fatal(text)
+	}
+	run("https://example.invalid/private/responses", 2)
+	run("https://example.invalid:bad/private", 2)
 }
 
 func TestCLIProbeUsesNativeConfigurationAndJSONStdout(t *testing.T) {

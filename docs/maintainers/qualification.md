@@ -202,6 +202,22 @@ commands share one byte stream with exact, contiguous ranges and ordered JSONL
 records. Tests cover binary bytes, streaming credential filtering, empty
 streams and refusal to continue after evidence replacement.
 
+## Offline configuration checks
+
+`TestOfflineProbeReportsEffectiveSettingsWithoutRequests` exercises both
+formats against a local HTTP fixture. It checks the origin, credential
+precedence, redaction, unchanged local configuration and zero requests.
+Only text identifies an inherited environment variable.
+`TestOfflineProbeHidesUnsafeCredentialNames` covers control characters and
+names containing the key. `TestOfflineProbeChecksProviderSettings` checks
+custom PEM bundles and native Ollama options in both formats. Invalid
+settings must return 2 with empty stdout and a diagnostic that omits
+private paths, option names and values.
+`TestOfflineProbeChecksEndpointBeforeReporting` checks Ollama defaults
+outside a checkout and rejects malformed or unsupported endpoint URLs.
+The [offline report](../usage.md#check-settings-offline) must never claim
+protocol compatibility.
+
 ## Terminal presentation qualification
 
 Terminal changes must preserve native Git routing/continuation, check and

@@ -496,6 +496,38 @@ and existing exit-code policies are unchanged.
 
 ## Provider probe
 
+### Check settings offline
+
+Run `git ez probe --offline` before sending a request. It reads the effective
+Git configuration and checks the provider URL, any custom PEM CA bundle
+and, for Ollama, the supported request options and their value types.
+It works outside a checkout too. It does not change settings, start an agent,
+contact a provider or create an audit.
+
+Review the model, server origin and credential source. The text report
+names the selected environment variable even when it is unset or empty.
+It only shows standard shell identifiers that do not contain the key itself.
+The JSON report omits variable names and key values.
+If the server or key source is unexpected, [check inherited settings](configuration.md#switching-providers)
+before continuing.
+
+`git ez probe --offline --format=json` writes a separate report to stdout.
+For example, with an anonymous local model:
+
+```json
+{"schema_version":1,"mode":"offline","provider":"ollama","model":"qwen3:8b","origin":"http://localhost:11434","credential_source":"none"}
+```
+
+`origin` contains the scheme, host and optional port. The JSON report omits
+URL paths, key values, variable names and request options. `credential_source`
+is `git` for an explicit `ez.apiKey`, `environment` for a nonempty selected
+environment variable, or `none`. An anonymous server can work without a key.
+Exit 0 means the local checks passed. Configuration errors exit 2 with
+a diagnostic on stderr and no report. A write failure also exits 2.
+Only a live probe can test the connection, authentication and tool support.
+
+### Test the provider
+
 `git ez probe` invokes the configured model and checks protocol compatibility.
 The default report lists provider/model, recorded check outcomes (`OK` or `FAIL`)
 and checks not reached (`NOT RUN`). Transport failures can prevent a check from

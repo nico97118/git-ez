@@ -154,7 +154,7 @@ func helpText(r Request, color termstyle.Color) string {
 	case "resolve":
 		b.WriteString(" [options]\n\nResolve and stage existing conflicts. Resume the Git operation yourself.\n")
 	case "probe":
-		b.WriteString(" [--format text|json]\n\nWrite a readable compatibility report to stdout; use --format=json for JSON. Diagnostics use stderr.\n")
+		b.WriteString(" [--offline] [--format text|json]\n\nUse --offline to inspect model settings without contacting a provider.\nBy default, test tool calling with the configured model. This may incur charges.\nReports use stdout. Use --format=json for JSON. Diagnostics use stderr.\n")
 	default:
 		fmt.Fprintf(&b, " [options] <target> [--check SHELL-COMMAND]\n       %s --continue [--assume-yes] [--ui=auto|plain|rich] [--quiet] [--verbose] [--run-id-file PATH]", path)
 		if r.continuationOption("check") {

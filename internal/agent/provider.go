@@ -22,6 +22,9 @@ import (
 	"github.com/firebase/genkit/go/plugins/ollama"
 	"github.com/openai/openai-go"
 	"github.com/openai/openai-go/option"
+
+	"github.com/nico97118/git-ez-go/internal/config"
+	"github.com/nico97118/git-ez-go/internal/failure"
 )
 
 const maxModelResponseBytes = 16 << 20
@@ -41,6 +44,53 @@ func baseURL(endpoint, provider string) string {
 	return strings.TrimSuffix(strings.TrimRight(endpoint, "/"), suffix)
 }
 
+func providerEndpoint(endpoint, provider string) (string, *url.URL, error) {
+	base := baseURL(endpoint, provider)
+	if strings.HasSuffix(base, "/responses") {
+		return "", nil, fail("Chat Completions is required; Responses endpoints are unsupported")
+	}
+	suffix := "/chat/completions"
+	if provider == "ollama" {
+		suffix = "/api/chat"
+	}
+	target, e := url.Parse(base + suffix)
+	if e != nil || target.Host == "" {
+		return "", nil, fail("Invalid provider endpoint")
+	}
+	return base, target, nil
+}
+
+func loadCABundle(path *string) (*x509.CertPool, error) {
+	if path == nil {
+		return nil, nil
+	}
+	roots := x509.NewCertPool()
+	data, err := os.ReadFile(*path)
+	if err != nil || !roots.AppendCertsFromPEM(data) {
+		return nil, fail("Cannot load custom CA bundle")
+	}
+	return roots, nil
+}
+
+// CheckProviderSettings runs the adapter's local checks without creating a
+// model or recording metadata. Only the origin is safe to report.
+func CheckProviderSettings(c config.Config) (string, error) {
+	_, target, err := providerEndpoint(c.Endpoint, c.Provider)
+	if err != nil {
+		return "", failure.Wrap(failure.Configuration, "Check ez.endpoint. "+err.Error(), err)
+	}
+	if _, err := loadCABundle(c.CABundle); err != nil {
+		return "", failure.Wrap(failure.Configuration, "Check ez.caBundle. Provide a readable PEM file containing CA certificates.", err)
+	}
+	if c.Provider == "ollama" {
+		// Native errors can contain arbitrary option names from Git config.
+		if _, err := nativeOptions(c, func(string, any) error { return nil }); err != nil {
+			return "", failure.Wrap(failure.Configuration, "Check ez.requestOptions. Use supported Ollama options and value types.", err)
+		}
+	}
+	return target.Scheme + "://" + target.Host, nil
+}
+
 type chatConfig struct {
 	compat_oai.RequestConfig
 	MaxCompletionTokens int64 `json:"maxCompletionTokens"`
@@ -57,25 +107,13 @@ func (s *session) model(ctx context.Context) (*genkit.Genkit, ai.ModelRef, error
 	// Replace Genkit's implicit process-global OTel provider. Context-local
 	// observers remain active. No exporter/development plugin is registered.
 	localInstrumentation.Do(func() { tracing.SetInstrumentation(aix.Observer{}) })
-	base := baseURL(s.config.Endpoint, s.config.Provider)
-	if strings.HasSuffix(base, "/responses") {
-		return nil, ai.ModelRef{}, fail("Chat Completions is required; Responses endpoints are unsupported")
+	base, target, e := providerEndpoint(s.config.Endpoint, s.config.Provider)
+	if e != nil {
+		return nil, ai.ModelRef{}, e
 	}
-	suffix := "/chat/completions"
-	if s.config.Provider == "ollama" {
-		suffix = "/api/chat"
-	}
-	target, e := url.Parse(base + suffix)
-	if e != nil || target.Host == "" {
-		return nil, ai.ModelRef{}, fail("Invalid provider endpoint")
-	}
-	var roots *x509.CertPool
-	if s.config.CABundle != nil {
-		roots = x509.NewCertPool()
-		b, e := os.ReadFile(*s.config.CABundle)
-		if e != nil || !roots.AppendCertsFromPEM(b) {
-			return nil, ai.ModelRef{}, fail("Cannot load custom CA bundle")
-		}
+	roots, e := loadCABundle(s.config.CABundle)
+	if e != nil {
+		return nil, ai.ModelRef{}, e
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}

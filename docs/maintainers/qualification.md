@@ -516,6 +516,12 @@ exit and the bounded fallback for a child that ignores SIGINT.
 
 ### Execution reports
 
+`TestCLIJSONMatchesPublishedSchemas` runs a scripted resolution in a
+temporary checkout. It validates the exact stdout of the offline probe,
+audit list, execution report with nested summary, conflict list and single
+conflict detail against their [published schemas](../compatibility.md#json-for-automation).
+The test resolves schema references locally.
+
 Outside a worktree, check that integration, resolution and local audit commands
 return Git's discovery error before reading provider settings, publishing an
 execution report or writing a run ID. Verify that a scripted probe and

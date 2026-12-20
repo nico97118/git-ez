@@ -511,8 +511,9 @@ The JSON report omits variable names and key values.
 If the server or key source is unexpected, [check inherited settings](configuration.md#switching-providers)
 before continuing.
 
-`git ez probe --offline --format=json` writes a separate report to stdout.
-For example, with an anonymous local model:
+`git ez probe --offline --format=json` writes a separate
+[offline report](probe-offline-v1.schema.json) to stdout. An anonymous
+local model can produce the following report.
 
 ```json
 {"schema_version":1,"mode":"offline","provider":"ollama","model":"qwen3:8b","origin":"http://localhost:11434","credential_source":"none"}

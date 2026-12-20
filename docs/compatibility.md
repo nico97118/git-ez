@@ -31,6 +31,24 @@ review and `--ui=auto`. Pass `--assume-yes` (`-y`) for automatic approval.
   with exit 1. An [offline check](usage.md#check-settings-offline) can
   succeed without a key. Neither tests resolution quality.
 
+### JSON for automation
+
+Request `--format=json` explicitly. Read one object from stdout and handle
+the exit status separately. Check the version for each report before
+reading its fields. Allow additional fields and ignore JSON key order.
+
+| Command | Contract |
+| --- | --- |
+| `probe --offline` | [Configuration check v1](probe-offline-v1.schema.json) |
+| `probe` | [Live compatibility report](usage.md#test-the-provider), unversioned |
+| `audit list` | [Run list v1](audit/run-list-v1.schema.json) |
+| `audit ID show` | [Execution report v2](audit/execution-report-v2.schema.json) with [summary v1](audit/execution-summary-v1.schema.json) |
+| `audit ID conflicts [NUMBER-OR-ID]` | [Conflict view v2](audit/conflict-view-v2.schema.json) |
+
+Use the full execution ID in scripts. The internal journal version is
+independent of these reports. A missing metric or a null value does not
+imply zero. See [audit usage in CI](audit/execution-summary.md#read-the-report-in-ci).
+
 ## Git behavior
 
 Git-ez delegates integration to native Git and uses its configuration, hooks

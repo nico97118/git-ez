@@ -91,6 +91,9 @@ func New(ctx context.Context, g git.Client, c config.Config, r resolver.Resolver
 }
 func bad(message string) error     { return failure.New(failure.Precondition, message) }
 func stopped(message string) error { return failure.New(failure.Execution, message) }
+func gitPrecondition(code, message string) error {
+	return journal.Attribute(bad(message), "git", code, "preflight")
+}
 
 // Run owns a copy so a late configuration load never affects another run.
 func (e Engine) Run(ctx context.Context, q Request) (result Result, err error) {
@@ -285,27 +288,29 @@ func validateRequest(q Request) error {
 func (s *session) text(args ...string) (string, error) { return s.engine.Git.Text(s.ctx, args...) }
 func (s *session) admit(requireCleanCheckout bool) (string, error) {
 	g := s.engine.Git
-	r, e := g.Run(s.ctx, "symbolic-ref", "-q", "HEAD")
-	if e != nil {
-		return "", e
-	}
-	ref := strings.TrimSpace(string(r.Stdout))
-	if !strings.HasPrefix(ref, "refs/heads/") {
-		return "", bad("A local branch must be checked out")
-	}
+	// A paused rebase normally detaches HEAD. Diagnose the existing
+	// operation or unmerged index before suggesting a branch switch.
 	active, e := g.Active(s.ctx)
 	if e != nil {
 		return "", e
 	}
 	if active {
-		return "", bad("A Git operation is already in progress")
+		return "", gitPrecondition("operation_in_progress", "A Git operation is already in progress")
 	}
 	stages, e := g.Conflicts(s.ctx)
 	if e != nil {
 		return "", e
 	}
 	if len(stages) > 0 {
-		return "", bad("Unmerged index entries require manual resolution")
+		return "", gitPrecondition("unmerged_index", "The index contains unresolved conflicts")
+	}
+	r, e := g.Run(s.ctx, "symbolic-ref", "-q", "HEAD")
+	if e != nil {
+		return "", e
+	}
+	ref := strings.TrimSpace(string(r.Stdout))
+	if !strings.HasPrefix(ref, "refs/heads/") {
+		return "", gitPrecondition("detached_head", "A local branch must be checked out")
 	}
 	if requireCleanCheckout {
 		r, e = g.Checked(s.ctx, "status", "--porcelain", "--untracked-files=all")
@@ -313,7 +318,7 @@ func (s *session) admit(requireCleanCheckout bool) (string, error) {
 			return "", e
 		}
 		if len(r.Stdout) > 0 {
-			return "", bad("Repository must be clean before integration")
+			return "", gitPrecondition("dirty_worktree", "Repository must be clean before integration")
 		}
 	}
 	for _, identity := range []string{"GIT_AUTHOR_IDENT", "GIT_COMMITTER_IDENT"} {

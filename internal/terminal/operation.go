@@ -14,6 +14,29 @@ import (
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
+// GitAdvice also appears in saved reports. Never infer a live continuation
+// command from a historical failure.
+func GitAdvice(problem *journal.Failure) string {
+	if problem == nil || problem.Category != "git" || problem.Stage != "preflight" {
+		return ""
+	}
+	switch problem.Code {
+	case "dirty_worktree":
+		return "Check git status for staged, unstaged and untracked files. Save your changes before retrying."
+	case "detached_head":
+		return "Preserve any detached commits, then switch to a local branch before starting an integration."
+	case "operation_in_progress":
+		return "Check git status and finish the existing operation before starting another."
+	case "unmerged_index":
+		return "Review git status. Resolve and stage the conflicts manually or use git ez resolve for supported text conflicts."
+	case "no_unmerged_entries":
+		return "Check git status and review any staged changes with git diff --cached."
+	case "no_active_operation":
+		return "Check git status to see which operation is active in this worktree."
+	}
+	return ""
+}
+
 // ModelAdvice only renders known classifications, including when a report
 // comes from an untrusted archive. Never interpolate provider error text.
 func ModelAdvice(problem *journal.Failure) string {

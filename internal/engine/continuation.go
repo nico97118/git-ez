@@ -151,7 +151,7 @@ func (s *session) continueNative() (Result, error) {
 		return s.result, e
 	}
 	if !active {
-		return s.result, bad("No " + q.Operation + " in progress")
+		return s.result, gitPrecondition("no_active_operation", "No "+q.Operation+" in progress")
 	}
 	if q.Operation == "cherry-pick" || q.Operation == "revert" {
 		seq, e := g.HasMarker(s.ctx, "sequencer")

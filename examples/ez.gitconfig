@@ -1,5 +1,6 @@
 # Standard Git configuration. Copy the chosen settings into your global or local config.
 # No path to this file or to the git-ez checkout is required at runtime.
+# Check the server and credential source with git ez probe --offline before a live probe.
 [ez]
     provider = openai
     model = exact-model-id-on-your-server

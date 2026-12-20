@@ -9,10 +9,12 @@ defaults across repositories. Local values override global ones.
 - [OpenRouter](#openrouter) for a model routed through OpenRouter
 - [All settings](#all-settings) for limits, validation and credentials
 
-After setup, run [`git ez probe`](usage.md#provider-probe) to check tool calling.
-It invokes the model and may incur charges. A successful probe confirms protocol
-compatibility only. You can [try a small merge](#opt-in-local-smoke-test) in
-a temporary repository before working on your own code.
+After setup, run [`git ez probe --offline`](usage.md#check-settings-offline).
+Check the server and credential source before running `git ez probe` to test
+tool calling. The second command invokes the model and may incur charges.
+A successful live probe confirms protocol compatibility only. You can
+[try a small merge](#opt-in-local-smoke-test) in a temporary repository before
+working on your own code.
 
 ## First setup
 
@@ -34,20 +36,22 @@ or [OpenRouter](#openrouter) settings instead.
 
 ## Switching providers
 
-Changing `ez.provider` leaves other Git settings in place. Before running
-`git ez probe`, check the endpoint and credential source. These commands
-show the scope of any explicit key without printing its value:
+Changing `ez.provider` leaves other Git settings in place. Use
+`git ez probe --offline` to check the destination and credential source.
+If the report shows `ez.apiKey`, find its scope without printing the key:
 
 ```sh
-git config --get ez.endpoint
-git config --get ez.apiKeyEnv
 git config --show-scope --name-only --get-regexp '^ez\.apikey$'
 ```
 
 A configured `ez.apiKey` overrides `ez.apiKeyEnv` even if the key is global
 and the environment variable name is local. Remove any key meant for another
 provider from the scope that defines it before contacting the new endpoint.
-Check `ez.requestOptions` for settings specific to the previous provider.
+If the report names an environment variable from your previous provider,
+set `ez.apiKeyEnv` to the new variable name before continuing. Review the
+endpoint path privately, as the report only shows the server origin.
+When switching to Ollama, replace any incompatible `ez.requestOptions`
+such as OpenRouter routing options and repeat the offline check.
 
 ## Ollama
 

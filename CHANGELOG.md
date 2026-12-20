@@ -2,6 +2,43 @@
 
 Release Please generates new entries from Conventional Commits.
 
+## [0.5.0](https://github.com/nico97118/git-ez/compare/v0.4.0...v0.5.0) (2026-12-20)
+
+
+### ⚠ BREAKING CHANGES
+
+* **probe:** Live probes now return 2 with empty stdout for invalid provider URLs, CA bundles and native Ollama options that previously produced a failed report with exit 1. Check the exit status before parsing stdout.
+
+### Features
+
+* **cli:** explain provider failures and suggest what to check ([4ce9a15](https://github.com/nico97118/git-ez/commit/4ce9a15229368cf106234da44b9b765c427e596f))
+* **config:** guide first-time users from a missing model to a local check ([c17e7b9](https://github.com/nico97118/git-ez/commit/c17e7b9af3fe59638518b3450427a7f1bd8d360f))
+* **probe:** inspect effective model settings without contacting a provider ([fb1cb7d](https://github.com/nico97118/git-ez/commit/fb1cb7dba08eae0ed3b882d5ece8874c18a019de))
+* **probe:** publish the live JSON report as schema version 1 ([1b61202](https://github.com/nico97118/git-ez/commit/1b6120296a9a522eeef13be93bf89e1373d4b242))
+* **probe:** suggest a next step for each failed compatibility check ([f7bcbd5](https://github.com/nico97118/git-ez/commit/f7bcbd5fd06fda7bc9085f81f645e84253482cbf))
+* **setup:** guide repository configuration and support --global ([6ab0032](https://github.com/nico97118/git-ez/commit/6ab0032a20b9385ab365b1c1e0ea06cf930fc9e1))
+
+
+### Bug Fixes
+
+* **agent:** classify provider timeouts and Ollama HTTP failures ([377a64c](https://github.com/nico97118/git-ez/commit/377a64c2b109cab771b2df4a9af03417cfff17e3))
+* **agent:** distinguish model and tool request limits ([87f2422](https://github.com/nico97118/git-ez/commit/87f242240dd582ad8246a59daddcd9026c612455))
+* **agent:** distinguish truncated replies from context and response size limits ([ff11153](https://github.com/nico97118/git-ez/commit/ff1115308a28b4f6ce9c6cd73651f26249068c5a))
+* **audit:** reject incomplete or contradictory execution outcomes ([7437b2b](https://github.com/nico97118/git-ez/commit/7437b2be2751358d1ff724cc5138acc525d7c19a))
+* **cli:** explain Git preconditions before starting an integration ([f932ba1](https://github.com/nico97118/git-ez/commit/f932ba125ff40b1952cb36971a3619e76f9fcb62))
+* **cli:** explain malformed replies and incomplete conflict resolutions ([a3e603b](https://github.com/nico97118/git-ez/commit/a3e603b4d1fbd63a5edab15df1de2cb59e5f8348))
+* **cli:** guide failed continuations using the observed index ([0811e9d](https://github.com/nico97118/git-ez/commit/0811e9d0264cfb485e64aa4cdd201950e0a3ca07))
+* **cli:** preserve revision arguments after optional flags ([1559878](https://github.com/nico97118/git-ez/commit/15598781c91316dd41909f66a8ab53b60bf35794))
+* **cli:** report staged resolutions and retained stash conflicts accurately ([25138bf](https://github.com/nico97118/git-ez/commit/25138bf3306d69773990e6444ca727d417809c97))
+* **cli:** suggest native continuation only for an identified Git operation ([10f198a](https://github.com/nico97118/git-ez/commit/10f198a39604a3133adaf8895a73350bbe9f7d4e))
+* **config:** reject unusable provider ports before connecting ([4c2fa67](https://github.com/nico97118/git-ez/commit/4c2fa6795011827c6cc202ea27851d0b636d0d5a))
+* **engine:** recheck staged entries and Git state before continuation ([f2bf6ba](https://github.com/nico97118/git-ez/commit/f2bf6baf26f178564f02522e9848ede99dbcdccb))
+* **engine:** reject concurrent index changes before requesting a proposal ([eec911a](https://github.com/nico97118/git-ez/commit/eec911aee6f078c9e5514828fdb35a5ff3f5fe52))
+* **probe:** reject invalid provider settings before live checks ([06f283b](https://github.com/nico97118/git-ez/commit/06f283ba8508c89d3164ebee36535ee22751e09b))
+* **rebase:** keep the observed replay position through conflict admission ([f02e598](https://github.com/nico97118/git-ez/commit/f02e59881e4810d35786d2d1ff09e7ac21f14f2a))
+* **rebase:** require a verified replay position before resuming assistance ([90ef6f9](https://github.com/nico97118/git-ez/commit/90ef6f92cbb2df90b861f8a8ae08ce56368271bb))
+* **staging:** let Git release its index lock on interruption ([95dafbe](https://github.com/nico97118/git-ez/commit/95dafbe51b86f079827d33da25589d1588a354c5))
+
 ## [0.4.0](https://github.com/nico97118/git-ez/compare/v0.3.2...v0.4.0) (2026-12-19)
 
 

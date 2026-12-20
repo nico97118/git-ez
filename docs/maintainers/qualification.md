@@ -19,6 +19,19 @@ Genkit fixture exercises a detached conflict with no active operation.
 Separate engine regressions verify preservation of existing staged and unstaged
 edits, audit counters and detection of operation metadata changes before staging.
 
+## Rebase continuation
+
+`TestContinuationRequiresVerifiablePreviousStop` checks a symbolic
+`stopped-sha`, a mismatched commit, an invalid step and a `done` prefix
+too short to identify an object, even when a ref with that name points to
+the expected commit or a different one. A symbolic `REBASE_HEAD` or a
+branch of that name in place of the missing marker must also prevent
+assistance. Git must retain its exit status and the manual resolution at
+the next conflict. No resolver or assistance journal
+may start, and native abort must restore the branch.
+`TestNativeContinuationOwnershipAndTransfer` covers both rebase backends,
+including a valid abbreviated commit in the merge backend's `done` list.
+
 ## Material acceptance requirements still open
 
 * Successful representative semantic resolution with a sufficiently capable

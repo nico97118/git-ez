@@ -51,8 +51,10 @@ to continue:
 
 - `git rebase --continue` resumes with native Git. Run `git ez resolve` again
   if you want help at a later conflict.
-- `git ez rebase --continue` resumes with Git and offers assistance if a
-  later commit conflicts.
+- `git ez rebase --continue` resumes with Git and offers assistance if it
+  can verify that the same rebase has advanced to a new conflicting commit.
+  If the stop cannot be identified, Git keeps control. Inspect `git status`
+  and resolve the current conflict manually or with `git ez resolve`.
 
 For a merge, use `git merge --continue` after staging. If you stopped during
 review, inspect `git status` first. The worktree can contain partial edits.

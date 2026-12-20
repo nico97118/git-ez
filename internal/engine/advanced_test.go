@@ -200,6 +200,11 @@ func TestNativeContinuationOwnershipAndTransfer(t *testing.T) {
 				if e != nil || r.ExitCode == 0 {
 					t.Fatal(r, e)
 				}
+				if backend == "merge" && second {
+					// Git can record a valid abbreviated commit in the done list.
+					short := testutil.Must(t, g, "rev-parse", "--short", "REBASE_HEAD")
+					testutil.Write(t, g, ".git/rebase-merge/done", "pick "+short+" feature\n")
+				}
 				index := testutil.Must(t, g, "ls-files", "--stage")
 				en := newEngine(t, g, f)
 				var progress bytes.Buffer

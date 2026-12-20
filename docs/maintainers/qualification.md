@@ -32,6 +32,13 @@ may start, and native abort must restore the branch.
 `TestNativeContinuationOwnershipAndTransfer` covers both rebase backends,
 including a valid abbreviated commit in the merge backend's `done` list.
 
+`TestRebaseRejectsRedirectedBranchBeforeFirstStop` changes the destination
+branch from a post-checkout hook. `TestRebaseRejectsChangedStopBeforeAssistance`
+changes the branch, original commit, base or step between discovery and
+admission. `TestNativeContinuationRejectsReplacedReplayPosition` changes
+the next step during the handoff from native Git. Each must preserve the
+unmerged index without invoking the resolver or advancing a branch.
+
 ## Material acceptance requirements still open
 
 * Successful representative semantic resolution with a sufficiently capable

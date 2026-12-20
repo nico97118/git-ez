@@ -56,6 +56,11 @@ to continue:
   If the stop cannot be identified, Git keeps control. Inspect `git status`
   and resolve the current conflict manually or with `git ez resolve`.
 
+If git-ez reports a change to the rebase branch, base or replay position,
+stop and inspect `git status`, `git branch -vv` and `git rebase --show-current-patch`.
+Confirm the intended branch and commit before continuing or aborting.
+Another Git process or a hook may have changed the operation.
+
 For a merge, use `git merge --continue` after staging. If you stopped during
 review, inspect `git status` first. The worktree can contain partial edits.
 

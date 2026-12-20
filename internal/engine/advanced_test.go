@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/options"
 	"github.com/nico97118/git-ez-go/internal/resolver"
@@ -313,4 +314,67 @@ func TestRebaseMetadataIndependentOfFileLimit(t *testing.T) {
 	e := newEngine(t, g, f)
 	e.Config.MaxFileBytes = 128
 	run(t, e, engine.Request{Operation: "rebase", Target: "main", Rebase: options.Rebase{Autosquash: options.Enabled}})
+}
+
+func TestRebaseRejectsChangedStopBeforeAssistance(t *testing.T) {
+	for _, marker := range []string{"head-name", "orig-head", "onto", "msgnum"} {
+		t.Run(marker, func(t *testing.T) {
+			g, f := fixture(t)
+			before := testutil.Must(t, g, "rev-parse", "feature")
+			testutil.Must(t, g, "branch", "peer", before)
+			en := newEngine(t, g, f)
+			var index, head string
+			en.Report = terminal.New(progressMutation{progressPrefix(terminal.Resolving), func() {
+				head = testutil.Must(t, g, "rev-parse", "HEAD")
+				index = testutil.Must(t, g, "ls-files", "-u")
+				changed := map[string]string{"head-name": "refs/heads/peer", "orig-head": head, "onto": before, "msgnum": "2"}
+				testutil.Write(t, g, ".git/rebase-merge/"+marker, changed[marker]+"\n")
+			}}, terminal.Default, "")
+			r, err := en.Run(t.Context(), engine.Request{Operation: "rebase", Target: "main"})
+			if err == nil || r.Integrated || len(f.Calls) != 0 || index == "" ||
+				testutil.Must(t, g, "ls-files", "-u") != index || testutil.Must(t, g, "rev-parse", "HEAD") != head ||
+				testutil.Must(t, g, "rev-parse", "peer") != before || testutil.Must(t, g, "rev-parse", "feature") != before {
+				t.Fatal("accepted a different replay stop", err, r.Integrated, len(f.Calls))
+			}
+		})
+	}
+}
+
+func TestNativeContinuationRejectsReplacedReplayPosition(t *testing.T) {
+	g, f := fixture(t)
+	second := testutil.Commit(t, g, "file.txt", "second\n", "second")
+	if result, err := g.Run(t.Context(), "rebase", "--merge", "main"); err != nil || result.ExitCode != 1 {
+		t.Fatal(result, err)
+	}
+	testutil.Write(t, g, "file.txt", "manual\n")
+	testutil.Must(t, g, "add", "file.txt")
+	en := newEngine(t, g, f)
+	// Configuration is published after native continuation identified
+	// the second stop, before the engine starts resolving it.
+	en.OnConfig = func(config.Config) {
+		testutil.Write(t, g, ".git/rebase-merge/msgnum", "3\n")
+	}
+	r, err := en.Run(t.Context(), engine.Request{Operation: "rebase", Continue: true})
+	if err == nil || r.Integrated || len(f.Calls) != 0 || testutil.Must(t, g, "rev-parse", "REBASE_HEAD") != second ||
+		testutil.Must(t, g, "show", "HEAD:file.txt") != "manual" || testutil.Must(t, g, "ls-files", "-u") == "" {
+		t.Fatal("continued a different rebase step", err, r.Integrated, len(f.Calls))
+	}
+}
+
+func TestRebaseRejectsRedirectedBranchBeforeFirstStop(t *testing.T) {
+	g, f := fixture(t)
+	before := testutil.Must(t, g, "rev-parse", "feature")
+	testutil.Must(t, g, "branch", "peer", before)
+	// Detaching HEAD can run a hook before the engine sees its first stop.
+	hook := ".git/hooks/post-checkout"
+	testutil.Write(t, g, hook, "#!/bin/sh\necho refs/heads/peer > .git/rebase-merge/head-name\n")
+	if err := os.Chmod(filepath.Join(g.Dir, hook), 0700); err != nil {
+		t.Fatal(err)
+	}
+	r, err := newEngine(t, g, f).Run(t.Context(), engine.Request{Operation: "rebase", Target: "main"})
+	if err == nil || !strings.Contains(err.Error(), "Rebase branch") || len(f.Calls) != 0 || r.Integrated ||
+		testutil.Must(t, g, "rev-parse", "peer") != before || testutil.Must(t, g, "rev-parse", "feature") != before ||
+		testutil.Must(t, g, "ls-files", "-u") == "" {
+		t.Fatal("accepted a redirected rebase", err, r.Integrated, len(f.Calls))
+	}
 }

@@ -230,7 +230,7 @@ func (e Engine) Run(ctx context.Context, q Request) (result Result, err error) {
 	if er = s.startJournal(); er != nil {
 		return result, er
 	}
-	return s.execute(false)
+	return s.execute(nil)
 }
 func validateRequest(q Request) error {
 	if q.Validation != nil && len(q.Validation) == 0 {
@@ -406,7 +406,7 @@ func (s *session) lookupEnv(key string) (string, bool) {
 	}
 	return "", false
 }
-func (s *session) execute(resumed bool) (Result, error) {
+func (s *session) execute(resumed *position) (Result, error) {
 	return s.runJournaled(func() error {
 		if !s.result.Integrated {
 			if err := s.integrate(resumed); err != nil {

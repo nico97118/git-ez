@@ -200,12 +200,12 @@ func (s *session) verifyNoConflicts() error {
 
 func cleanupUncertain(err error) bool { return failure.IsKind(err, failure.Cleanup) }
 
-func (s *session) resolve(index git.IndexSnapshot) (err error) {
+func (s *session) resolve(index git.IndexSnapshot, identity *position) error {
 	started := time.Now()
 	s.result.ConflictSets++
 	s.result.ConflictFiles += len(index.Conflicts)
 	s.engine.Report.Resolving(s.result.ConflictSets, len(index.Conflicts), s.engine.Config.Model, s.engine.Config.Provider)
-	r, err := s.admitStop(index)
+	r, err := s.admitStop(index, identity)
 	if err == nil {
 		err = r.resolveOnce()
 	}
@@ -239,7 +239,7 @@ func (r *admittedStop) resolveOnce() error {
 	return loop.run()
 }
 
-func (s *session) admitStop(index git.IndexSnapshot) (*admittedStop, error) {
+func (s *session) admitStop(index git.IndexSnapshot, identity *position) (*admittedStop, error) {
 	g := s.engine.Git
 	var control conflictstate.Control
 	if s.manual != nil {
@@ -267,10 +267,8 @@ func (s *session) admitStop(index git.IndexSnapshot) (*admittedStop, error) {
 			return nil, e
 		}
 	}
-	var identity *position
 	symbolic := strings.TrimSpace(string(ref.Stdout))
 	if s.manual == nil {
-		identity = s.position()
 		if s.request.Operation != "rebase" && (head != s.before || symbolic != "refs/heads/"+s.branch) {
 			return nil, stopped("Native Git changed branch/head before the conflict stop")
 		}

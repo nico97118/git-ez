@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -62,6 +63,12 @@ func providerEndpoint(endpoint, provider string) (string, *url.URL, error) {
 	target, e := url.Parse(base + suffix)
 	if e != nil || target.Host == "" {
 		return "", nil, fail("Invalid provider endpoint")
+	}
+	// net/url accepts numeric ports outside the TCP range and empty ports.
+	if port := target.Port(); port != "" || strings.HasSuffix(target.Host, ":") {
+		if n, err := strconv.ParseUint(port, 10, 16); err != nil || n == 0 {
+			return "", nil, fail("Provider port must be between 1 and 65535")
+		}
 	}
 	return base, target, nil
 }

@@ -313,6 +313,12 @@ func TestOfflineProbeChecksEndpointBeforeReporting(t *testing.T) {
 	}
 	run("https://example.invalid/private/responses", 2)
 	run("https://example.invalid:bad/private", 2)
+	run("https://example.invalid:/private", 2)
+	run("https://example.invalid:0/private", 2)
+	run("https://example.invalid:1/private", 0)
+	run("http://[::1]:65535/private", 0)
+	run("http://[::1]:65536/private", 2)
+	run("https://example.invalid:99999/private", 2)
 }
 
 func TestProbeRejectsInvalidConfigurationBeforeDispatch(t *testing.T) {

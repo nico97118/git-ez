@@ -30,6 +30,7 @@ type Request struct {
 	Stdout, Stderr io.Writer     // nil captures the corresponding stream.
 	Timeout        time.Duration // zero has no independent deadline; context still applies.
 	Foreground     bool          // preserve native terminal/process-group ownership.
+	InterruptFirst bool          // give the foreground child a chance to release its locks.
 	ExtraFiles     []*os.File    // explicitly inherited files, starting at descriptor 3.
 }
 type Result struct {
@@ -106,9 +107,19 @@ func Run(ctx context.Context, r Request) (result Result, err error) {
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
 	var waited error
+wait:
 	select {
 	case waited = <-done:
 	case <-commandCtx.Done():
+		// Give the direct child time to run its signal handler. Never
+		// signal the terminal's process group or wait indefinitely.
+		if r.Foreground && r.InterruptFirst && cmd.Process.Signal(os.Interrupt) == nil {
+			select {
+			case waited = <-done:
+				break wait
+			case <-time.After(time.Second):
+			}
+		}
 		var killErr error
 		if r.Foreground {
 			killErr = cmd.Process.Kill()

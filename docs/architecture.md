@@ -23,7 +23,12 @@ proposal. On success it returns control with the resolution staged.
 Automatic and interactive approval share the same staging path. It checks
 the admitted Git state and captured proposal evidence before staging, then
 verifies the resulting index and operation metadata before continuation.
-The engine owns these checks. The active interaction selects the inspection
+On cancellation during `git add` or `git update-index`, the process runner
+sends SIGINT to the direct Git child so Git can release its own index lock.
+After one second it falls back to forced termination. This does not change
+process-group cleanup for managed checks or agent commands.
+
+The engine owns the staging checks. The active interaction selects the inspection
 data it needs. `internal/review` handles paging and rendering through a read
 handle supplied by the engine. `internal/terminal` formats progress and
 diagnostics. Both consume the result of the configured check directly.

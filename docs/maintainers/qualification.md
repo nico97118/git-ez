@@ -468,6 +468,14 @@ staging verification leaves the actual staged entries available for inspection.
 Verify that native Git can continue once the user has staged an intended
 resolution. Exercise revision resets separately from stopping assistance.
 
+`TestRepeatedSIGINTWaitsAndPreservesEdits` interrupts a clean filter while
+`git add` holds the index lock and again in a separate run during the
+verification hash. In the first case Git must release its lock and retain
+the conflict stages. In the second the staged entry must survive. Both
+runs must record interrupted, unverified staging and allow a manual merge
+to finish. `TestForegroundInterruptBeforeForcedExit` checks the graceful
+exit and the bounded fallback for a child that ignores SIGINT.
+
 ### Execution reports
 
 Outside a worktree, check that integration, resolution and local audit commands

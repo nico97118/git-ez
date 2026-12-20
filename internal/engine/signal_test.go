@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -19,6 +20,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/process"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/terminal"
+	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
 func TestInteractiveSIGINTHelper(t *testing.T) {
@@ -30,10 +32,29 @@ func TestInteractiveSIGINTHelper(t *testing.T) {
 	defer stopSignals()
 	g, f := fixture(t)
 	phase := os.Getenv("GIT_EZ_PHASE5_SIGNAL_PHASE")
+	staging := phase == "add" || phase == "verify"
+	if staging {
+		g.Env = testutil.SetEnv(g.Env, "SIGNAL_READY", ready)
+		g.Env = testutil.SetEnv(g.Env, "SIGNAL_PHASE", phase)
+	}
 	en := newEngine(t, g, resolverFunc(func(ctx context.Context, stop resolver.Stop) (resolver.Decision, error) {
 		d, e := f.Resolve(ctx, stop)
 		if e != nil {
 			return d, e
+		}
+		if staging {
+			// Block inside Git's clean filter while add owns index.lock or
+			// while the subsequent verification hash sees stage zero.
+			testutil.Write(t, g, ".git/info/attributes", "file.txt filter=pause\n")
+			testutil.Write(t, g, ".git/pause", `if test ! -f "$SIGNAL_READY"; then
+    case "$SIGNAL_PHASE" in
+        add) test -f .git/index.lock ;;
+        verify) test "$(git show :file.txt 2>/dev/null)" = combined ;;
+    esac && { printf ready > "$SIGNAL_READY"; sleep 1; }
+fi
+cat
+`)
+			testutil.Must(t, g, "config", "filter.pause.clean", "sh .git/pause")
 		}
 		if phase != "resolver" {
 			return d, e
@@ -57,6 +78,10 @@ func TestInteractiveSIGINTHelper(t *testing.T) {
 			}
 		}}
 	}
+	if staging {
+		en.In = strings.NewReader("a\n")
+	}
+	before := testutil.Must(t, g, "rev-parse", "HEAD")
 	result, e := en.Run(ctx, q)
 	if !errors.Is(e, context.Canceled) || result.Integrated {
 		t.Fatal(result, e)
@@ -66,9 +91,35 @@ func TestInteractiveSIGINTHelper(t *testing.T) {
 	if e != nil || string(raw) != "combined\n" {
 		t.Fatal("stop changed the proposal or allowed a late child write", string(raw), e)
 	}
+	if !staging {
+		return
+	}
+	manifest := view(t, result)
+	review := manifest["reviews"].([]any)[0].(map[string]any)
+	conflict := manifest["conflicts"].([]any)[0].(map[string]any)
+	if result.Status != "interrupted" || review["application"] != "staging_failed" ||
+		review["status"] != "interrupted" || conflict["index_verified"] == true ||
+		testutil.Must(t, g, "rev-parse", "HEAD") != before {
+		t.Fatal("incorrect interruption outcome", result, review)
+	}
+	if _, err := os.Stat(filepath.Join(g.Dir, ".git", "index.lock")); !os.IsNotExist(err) {
+		t.Fatal("interrupted Git left the index locked", err)
+	}
+	if phase == "add" {
+		if testutil.Must(t, g, "ls-files", "-u") == "" {
+			t.Fatal("lost unmerged entries")
+		}
+		testutil.Must(t, g, "add", "--", "file.txt")
+	} else if testutil.Must(t, g, "show", ":file.txt") != "combined" {
+		t.Fatal("lost staged proposal")
+	}
+	testutil.Must(t, g, "merge", "--continue")
+	if testutil.Must(t, g, "show", "HEAD:file.txt") != "combined" || testutil.Must(t, g, "status", "--porcelain") != "" {
+		t.Fatal("manual recovery failed")
+	}
 }
 func TestRepeatedSIGINTWaitsAndPreservesEdits(t *testing.T) {
-	for _, phase := range []string{"resolver", "check", "review"} {
+	for _, phase := range []string{"resolver", "check", "review", "add", "verify"} {
 		t.Run(phase, func(t *testing.T) {
 			ready := filepath.Join(t.TempDir(), "ready")
 			binary, e := os.Executable()

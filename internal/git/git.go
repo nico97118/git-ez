@@ -101,6 +101,8 @@ func (c Client) RunWithEditors(ctx context.Context, files []*os.File, sequenceEd
 	// Native Git retains its process-group semantics, including hooks. Owned
 	// agent/check subprocess groups are a separate explicit process.Run mode.
 	request := process.Request{Args: argv, Dir: c.Dir, Env: env, ExtraFiles: files, Foreground: true}
+	// Only the Git process that acquired index.lock can safely remove it.
+	request.InterruptFirst = len(args) > 0 && (args[0] == "add" || args[0] == "update-index")
 	if out == nil && diagnostics == nil {
 		return process.Run(ctx, request)
 	}

@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -45,6 +46,20 @@ func TestMain(m *testing.M) {
 			fmt.Fprint(os.Stderr, "diagnostic")
 		case "exit":
 			os.Exit(23)
+		case "interrupt", "ignore-interrupt":
+			interrupt := make(chan os.Signal, 1)
+			if os.Args[2] == "interrupt" {
+				signal.Notify(interrupt, os.Interrupt)
+			} else {
+				signal.Ignore(os.Interrupt)
+			}
+			fmt.Println("ready")
+			select {
+			case <-interrupt:
+				os.Exit(42)
+			case <-time.After(10 * time.Second):
+				os.Exit(2)
+			}
 		case "sleep":
 			fmt.Print("ready\n")
 			time.Sleep(time.Minute)
@@ -235,6 +250,30 @@ func TestCancellationIncludingStartupWindow(t *testing.T) {
 		}
 	}
 }
+
+type cancelOnOutput func()
+
+func (cancel cancelOnOutput) Write(p []byte) (int, error) {
+	cancel()
+	return len(p), nil
+}
+
+func TestForegroundInterruptBeforeForcedExit(t *testing.T) {
+	for mode, want := range map[string]int{"interrupt": 42, "ignore-interrupt": -int(syscall.SIGKILL)} {
+		t.Run(mode, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
+			defer cancel()
+			result, err := process.Run(ctx, process.Request{
+				Args: helper(mode), Foreground: true, InterruptFirst: true,
+				Stdout: cancelOnOutput(cancel),
+			})
+			if !errors.Is(err, context.Canceled) || result.ExitCode != want {
+				t.Fatal(result, err)
+			}
+		})
+	}
+}
+
 func TestForegroundPreservesNativeIOAndStatus(t *testing.T) {
 	r, e := process.Run(context.Background(), process.Request{Args: helper("exit"), Foreground: true})
 	if e != nil || r.ExitCode != 23 || !r.Started {

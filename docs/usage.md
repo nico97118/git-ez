@@ -215,6 +215,12 @@ are gone. If you interrupted a `--check`, run the check yourself on the
 reviewed files before staging. Continuing a manually resolved stop does
 not rerun that check.
 
+If you interrupt staging, `git ls-files -u` shows which paths still have
+unmerged entries. Git may already have written the resolution before
+git-ez could verify it. Review `git diff --cached` even if the audit says
+`staging_failed`. If Git reports `index.lock`, check for another running
+Git command first. Git-ez never removes the lock on your behalf.
+
 - To finish the operation, review the edits, stage the intended resolution
   and run the matching continuation, for example `git ez merge --continue`.
   This starts a new execution. The interrupted run keeps its own audit ID.

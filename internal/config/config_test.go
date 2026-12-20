@@ -403,7 +403,7 @@ func TestCABundleUsesExactWorktreeName(t *testing.T) {
 func TestSetupReadsTypedValuesFromBothGlobalFiles(t *testing.T) {
 	g := testutil.Repo(t)
 	home := t.TempDir()
-	g.Env = []string{"HOME=" + home, "GIT_CONFIG_NOSYSTEM=1"}
+	g.Env = []string{"PATH=" + os.Getenv("PATH"), "HOME=" + home, "GIT_CONFIG_NOSYSTEM=1"}
 	testutil.Write(t, git.Client{Dir: home}, ".config/git/config", "[ez]\nmodelContextTokens = 32k\ncommitTrailer = off\nmaxRounds = 2\n")
 	testutil.Must(t, g, "config", "--file", filepath.Join(home, ".gitconfig"), "ez.maxRounds", "5")
 	testutil.Must(t, g, "config", "--local", "ez.commitTrailer", "on")

@@ -291,8 +291,10 @@ Use
 for the structured live report, including on protocol failure.
 .B --format=text
 explicitly selects the default human format. Reports use stdout; diagnostics use
-stderr. Configuration errors may prevent any report.
-Exit codes remain unchanged.
+stderr. Both modes return 2 with empty stdout for invalid local settings,
+including unsupported endpoints, invalid CA bundles and invalid Ollama options.
+A failed live check returns 1 with a report. Success returns 0.
+Output failures return 2 and can leave incomplete output.
 .SH CONFIGURATION
 Use native Git configuration under
 .BR ez.* .

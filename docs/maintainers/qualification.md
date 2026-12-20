@@ -272,6 +272,8 @@ The [offline report](../usage.md#check-settings-offline) must never claim
 protocol compatibility.
 `TestProbeRejectsInvalidConfigurationBeforeDispatch` requires exit 2, empty
 stdout, a safe diagnostic and zero requests in both modes and formats.
+It covers invalid models, unknown keys, JSON syntax, endpoint paths and
+ports, unreadable certificate data and incompatible native Ollama options.
 `TestCLIProbeUsesNativeConfigurationAndJSONStdout` checks the live JSON
 fields and ordered results on success and at each protocol mismatch.
 

@@ -197,8 +197,12 @@ func runProbe(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 	if err != nil {
 		return 2, err
 	}
+	origin, err := agent.CheckProviderSettings(c)
+	if err != nil {
+		return 2, err
+	}
 	if q.Offline {
-		return offlineProbe(c, q.Format, streams.Out)
+		return offlineProbe(c, origin, q.Format, streams.Out)
 	}
 	return liveProbe(ctx, c, q.Format, streams)
 }

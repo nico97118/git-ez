@@ -46,6 +46,7 @@ type Request struct {
 	AuditOutput           string
 	Conflict, View        string
 	Latest                bool
+	Offline               bool
 	Verbose               bool
 	Quiet                 bool
 	Format                string
@@ -103,7 +104,7 @@ func specs(command, subcommand string) []flagSpec {
 		return s
 	}
 	if command == "probe" {
-		return append(s, flagSpec{"format", "", 1})
+		return append(s, flagSpec{"offline", "", 0}, flagSpec{"format", "", 1})
 	}
 	s = append(s, flagSpec{"quiet", "q", 0}, flagSpec{"verbose", "v", 0}, flagSpec{"assume-yes", "y", 0}, flagSpec{"check", "", 1}, flagSpec{"ui", "", 1}, flagSpec{"run-id-file", "", 1})
 	if command == "resolve" || command == "stash-pop" {
@@ -267,6 +268,8 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 		case "path":
 			value = pathArgument(value)
 			r.AuditPath = &value
+		case "offline":
+			r.Offline = true
 		case "format":
 			if value != "text" && value != "json" {
 				return usage("--format must be text or json")

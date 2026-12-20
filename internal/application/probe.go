@@ -5,8 +5,13 @@ package application
 import (
 	"encoding/json"
 	"fmt"
+	"io"
+	"regexp"
 	"strings"
 
+	"github.com/nico97118/git-ez-go/internal/agent"
+	"github.com/nico97118/git-ez-go/internal/config"
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/review"
 	"github.com/nico97118/git-ez-go/internal/termstyle"
 )
@@ -68,4 +73,47 @@ func probeText(raw []byte, color termstyle.Color, advice string) (string, error)
 	}
 	out.WriteString("Conflict-resolution quality was not tested.")
 	return out.String(), nil
+}
+
+var envName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+
+// Keep the offline report separate from the live protocol results. Only
+// include the server origin, as a configured URL path may contain a token.
+func offlineProbe(c config.Config, format string, out io.Writer) (int, error) {
+	origin, err := agent.CheckProviderSettings(c)
+	if err != nil {
+		return 2, err
+	}
+	model := c.Model
+	key := c.ResolvedAPIKey(nil)
+	source, detail := "none", "None found. Check ez.apiKeyEnv if the server requires a key."
+	if c.APIKey != nil {
+		source, detail = "git", "ez.apiKey overrides ez.apiKeyEnv. Check inherited Git settings before switching providers."
+	} else if key != "" {
+		source, detail = "environment", "Environment variable selected by ez.apiKeyEnv"
+		if envName.MatchString(c.APIKeyEnv) && !strings.Contains(c.APIKeyEnv, key) {
+			detail = "Environment variable " + c.APIKeyEnv
+		}
+	} else if envName.MatchString(c.APIKeyEnv) {
+		detail = "None found. " + c.APIKeyEnv + " is unset or empty."
+	}
+	if key != "" {
+		model = strings.ReplaceAll(model, key, "<redacted>")
+		origin = strings.ReplaceAll(origin, key, "<redacted>")
+	}
+	if format == "json" {
+		err = json.NewEncoder(out).Encode(map[string]any{
+			"schema_version": 1, "mode": "offline", "provider": c.Provider,
+			"model": model, "origin": origin, "credential_source": source,
+		})
+	} else {
+		color := termstyle.For(out)
+		_, err = fmt.Fprintf(out, "%s\nProvider: %s\nModel: %s\nServer: %s\nCredential: %s\n\nNo provider contacted. Run git ez probe to test tool calling. Charges may apply.\n",
+			color.Text(termstyle.Heading, "Offline configuration"), c.Provider,
+			review.SafeText(strings.ReplaceAll(model, "\n", `\n`)), review.SafeText(origin), detail)
+	}
+	if err != nil {
+		return 2, failure.Wrap(failure.Precondition, "Cannot write offline configuration report", err)
+	}
+	return 0, nil
 }

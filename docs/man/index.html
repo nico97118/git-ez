@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="a64c487fb8b5445377d668e11a25bac0b31337bf11596d7055e02782a4db9759" />
+    <meta name="source-sha256" content="daba04771af55c328990770a5c179fced4a45a3a013363c9780f62e44c4d7acd" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -276,6 +276,15 @@
 </section>
 <section class="Sh">
 <h2 class="Sh" id="PROBE"><a class="permalink" href="#PROBE">PROBE</a></h2>
+<p class="Pp"><b>git ez probe --offline</b> checks the effective Git settings,
+    endpoint syntax, custom CA bundle and Ollama request options without
+    contacting the provider. It reports the provider, model, server origin and
+    credential source. The text report names the selected environment variable
+    when safe and never prints its value. A missing key is allowed for anonymous
+    servers. Check the destination before sending a key, especially when an
+    inherited ez.apiKey overrides ez.apiKeyEnv. Use --format=json for the
+    versioned offline report. A successful offline check makes no claim about
+    connectivity, authentication or tool support.</p>
 <p class="Pp"><b>git ez probe</b> prints a readable provider/model and
     compatibility-check report. Checks not reached are marked NOT RUN. On a
     protocol mismatch, the text report suggests what to check for the failed
@@ -285,11 +294,10 @@
     settings, start a new invocation to use them. Compatibility does not
     establish conflict-resolution quality. The command invokes the configured
     model and can incur provider charges.</p>
-<p class="Pp">Use <b>--format=json</b> for the original structured JSON report,
-    including on protocol failure. <b>--format=text</b> explicitly selects the
-    default human format. Reports use stdout; diagnostics use stderr.
-    Configuration errors may prevent any report. Exit codes remain
-  unchanged.</p>
+<p class="Pp">Use <b>--format=json</b> for the structured live report, including
+    on protocol failure. <b>--format=text</b> explicitly selects the default
+    human format. Reports use stdout; diagnostics use stderr. Configuration
+    errors may prevent any report. Exit codes remain unchanged.</p>
 </section>
 <section class="Sh">
 <h2 class="Sh" id="CONFIGURATION"><a class="permalink" href="#CONFIGURATION">CONFIGURATION</a></h2>

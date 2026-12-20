@@ -1,6 +1,6 @@
 .\" SPDX-FileCopyrightText: 2026 git-ez contributors
 .\" SPDX-License-Identifier: GPL-3.0-only
-.TH GIT-EZ 1 "December 17, 2026" "git-ez" "Git Manual"
+.TH GIT-EZ 1 "December 20, 2026" "git-ez" "Git Manual"
 .SH NAME
 git-ez \- AI-assisted native Git integration
 .SH SYNOPSIS
@@ -226,6 +226,16 @@ the paused operation. Review the staged diff first. If the operation is
 unclear, inspect
 .BR "git status" .
 .SH PROBE
+.B git ez probe --offline
+checks the effective Git settings, endpoint syntax, custom CA bundle and
+Ollama request options without contacting the provider. It reports the
+provider, model, server origin and credential source. The text report
+names the selected environment variable when safe and never prints its value.
+A missing key is allowed for anonymous servers. Check the destination before
+sending a key, especially when an inherited ez.apiKey overrides ez.apiKeyEnv.
+Use --format=json for the versioned offline report. A successful offline
+check makes no claim about connectivity, authentication or tool support.
+.PP
 .B git ez probe
 prints a readable provider/model and compatibility-check report.
 Checks not reached are marked NOT RUN.
@@ -239,7 +249,7 @@ The command invokes the configured model and can incur provider charges.
 .PP
 Use
 .B --format=json
-for the original structured JSON report, including on protocol failure.
+for the structured live report, including on protocol failure.
 .B --format=text
 explicitly selects the default human format. Reports use stdout; diagnostics use
 stderr. Configuration errors may prevent any report.

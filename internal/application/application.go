@@ -195,6 +195,9 @@ func runProbe(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 	if err != nil {
 		return 2, err
 	}
+	if q.Offline {
+		return offlineProbe(c, q.Format, streams.Out)
+	}
 	body, problem := agent.Probe(ctx, c)
 	if q.Format != "json" {
 		readable, err := probeText(body, termstyle.For(streams.Out), terminal.ModelAdvice(problem))

@@ -92,6 +92,42 @@ func TestSchemaV4OfflineConsultation(t *testing.T) {
 		t.Fatal(e)
 	}
 }
+func TestListWarnsAboutUnreadableReport(t *testing.T) {
+	g, j := fixture(t) // A journal can be visible before its report is published.
+	gitdir, err := g.GitDir(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	damaged, old := journal.ID(), journal.ID()
+	for id, version := range map[string]int{damaged: journal.ExecutionReportVersion, old: 1} {
+		report := journal.ExecutionReport{
+			SchemaVersion: version,
+			Summary:       journal.Summary{SchemaVersion: 1, ExecutionID: id}, // missing outcome
+		}
+		if err := journal.PublishExecutionReport(gitdir, report); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, format := range []string{"text", "json"} {
+		t.Run(format, func(t *testing.T) {
+			var warnings, out strings.Builder
+			if format == "json" {
+				if err := ListJSON(t.Context(), g, &warnings, &out); err != nil || !json.Valid([]byte(out.String())) {
+					t.Fatal(err, out.String())
+				}
+			} else if err := ConsultTo(t.Context(), g, "list", nil, nil, false, &warnings, &out, &out); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.Contains(warnings.String(), damaged) || strings.Count(warnings.String(), "\n") != 1 {
+				t.Fatalf("expected one warning for %s, got %q", damaged, warnings.String())
+			}
+			if !strings.Contains(out.String(), filepath.Base(j.Directory)) || strings.Contains(out.String(), damaged) || strings.Contains(out.String(), old) {
+				t.Fatal(out.String())
+			}
+		})
+	}
+}
+
 func TestUnreadableMissingAndUnsafeEvidenceIsExplicit(t *testing.T) {
 	g, j := fixture(t)
 	j.View["reviews"] = []any{map[string]any{"attempt": 1, "status": "failed", "decision": "stop", "application": "not_staged", "artifacts": "proposal-0001"}}

@@ -266,6 +266,18 @@ func (f *Failure) status() string {
 	}
 }
 
+// Valid checks the same classification used when recording the outcome.
+// A successful standalone resolution can leave the integration unfinished.
+func (o OutcomeSummary) Valid() bool {
+	f := o.Failure
+	if f == nil {
+		return o.Status == "success" && o.ExitCode == 0
+	}
+	// A foreground Git process killed by a signal returns the negated signal number.
+	return o.ExitCode != 0 && o.Status == f.status() &&
+		f.Category != "" && f.Code != "" && f.Stage != ""
+}
+
 // setOutcome also handles late publication or lock errors without recording
 // a second duration or reprocessing usage totals.
 func (s *Summary) setOutcome(integrated bool, code int, err error) {

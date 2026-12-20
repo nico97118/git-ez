@@ -15,6 +15,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -137,6 +138,53 @@ func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
 	}
 }
 
+func TestSignaledNativeContinuationReport(t *testing.T) {
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", os.DevNull)
+	g := testutil.Conflicted(t)
+	t.Chdir(g.Dir)
+
+	// Signal only the foreground Git child. Keep git-ez and its context alive.
+	realGit, err := exec.LookPath("git")
+	if err != nil {
+		t.Fatal(err)
+	}
+	bin := t.TempDir()
+	const wrapper = `#!/bin/sh
+if [ "$1" = merge ] && [ "$2" = --continue ]; then
+	kill -TERM "$$"
+fi
+exec "$GIT_EZ_TEST_GIT" "$@"
+`
+	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(wrapper), 0700); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_EZ_TEST_GIT", realGit)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+
+	app := application.Application{Version: "test"}
+	var out, diag bytes.Buffer
+	want := -int(syscall.SIGTERM)
+	args := []string{"merge", "--continue", "--run-id-file", "id"}
+	if code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diag}, app); code != want {
+		t.Fatalf("native status %d, want %d: %s", code, want, diag.String())
+	}
+	raw, err := os.ReadFile("id")
+	if err != nil {
+		t.Fatal(err, diag.String())
+	}
+	id := strings.TrimSpace(string(raw))
+	local := readExecutionReport(t, app, "--latest")
+	archived := roundTripAuditArchive(t, app, id, false)
+	for _, report := range []journal.ExecutionReport{local, archived} {
+		s := report.Summary
+		if s.ExecutionID != id || !s.Operation.Continuation || s.Outcome.Status != "failed" ||
+			s.Outcome.ExitCode != want || s.Outcome.IntegrationCompleted {
+			t.Fatal(s.ExecutionID, s.Outcome)
+		}
+	}
+}
+
 func TestAuditPrefixSkipsUnsupportedReports(t *testing.T) {
 	g := testutil.Repo(t)
 	t.Chdir(g.Dir)
@@ -145,7 +193,7 @@ func TestAuditPrefixSkipsUnsupportedReports(t *testing.T) {
 	current := prefix + strings.Repeat("0", 24)
 	old := prefix + strings.Repeat("1", 24)
 	for id, version := range map[string]int{current: journal.ExecutionReportVersion, old: 1} {
-		report := journal.ExecutionReport{SchemaVersion: version, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: id}}
+		report := journal.ExecutionReport{SchemaVersion: version, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: id, Outcome: journal.OutcomeSummary{Status: "success"}}}
 		if err := journal.PublishExecutionReport(gitdir, report); err != nil {
 			t.Fatal(err)
 		}
@@ -498,5 +546,100 @@ func TestReviewQuitPreservesProposalCheckInExport(t *testing.T) {
 				t.Fatalf("report %+v, diagnostics %s", report, diagnostics.String())
 			}
 		})
+	}
+}
+
+func TestAuditRejectsIncompleteOutcomes(t *testing.T) {
+	g := setupRepo(t)
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	var out, diag bytes.Buffer
+	run := func(args ...string) int {
+		out.Reset()
+		diag.Reset()
+		return cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diag}, application.Application{})
+	}
+	if code := run("merge", "missing", "--run-id-file", "id"); code != 2 {
+		t.Fatal(code, diag.String())
+	}
+	raw, err := os.ReadFile("id")
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := strings.TrimSpace(string(raw))
+	path := filepath.Join(".git", "ez", "audits", id, "report.json")
+	original, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{
+		"exit_code", "null exit", "zero exit", "status", "integration_completed", "failure", "outcome",
+		"empty failure", "category", "code", "stage", "retryable", "wrong status", "wrong category", "extension",
+	} {
+		t.Run(field, func(t *testing.T) {
+			var report map[string]any
+			if err := json.Unmarshal(original, &report); err != nil {
+				t.Fatal(err)
+			}
+			summary := report["execution_summary"].(map[string]any)
+			outcome := summary["outcome"].(map[string]any)
+			switch field {
+			case "null exit":
+				outcome["exit_code"] = nil
+			case "zero exit":
+				outcome["exit_code"] = 0
+			case "outcome":
+				delete(summary, field)
+			case "empty failure":
+				outcome["failure"] = map[string]any{}
+			case "category", "code", "stage", "retryable":
+				delete(outcome["failure"].(map[string]any), field)
+			case "wrong status":
+				outcome["status"] = "arbitration_required"
+			case "wrong category":
+				outcome["failure"].(map[string]any)["category"] = "interruption"
+			case "extension":
+				outcome["future"] = true
+			default:
+				delete(outcome, field)
+			}
+			raw, err := json.Marshal(report)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, raw, 0600); err != nil {
+				t.Fatal(err)
+			}
+			writeReportArchive(t, "case.audit", raw)
+			for _, args := range [][]string{{"audit", id, "show"}, {"audit", "show", "--path", "case.audit"}} {
+				code := run(append(args, "--format=json")...)
+				if field == "extension" {
+					var result journal.ExecutionReport
+					if code != 0 || json.Unmarshal(out.Bytes(), &result) != nil || result.Summary.Outcome.ExitCode != 2 {
+						t.Fatal(args, code, diag.String())
+					}
+				} else if code != 2 || out.Len() != 0 || !strings.Contains(diag.String(), "outcome") {
+					t.Fatal(args, code, diag.String())
+				}
+			}
+		})
+	}
+}
+
+func writeReportArchive(t *testing.T, path string, raw []byte) {
+	t.Helper()
+	var buf bytes.Buffer
+	z := zip.NewWriter(&buf)
+	f, err := z.Create("report.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Write(raw); err != nil {
+		t.Fatal(err)
+	}
+	if err := z.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0600); err != nil {
+		t.Fatal(err)
 	}
 }

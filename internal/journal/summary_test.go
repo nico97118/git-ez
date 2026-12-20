@@ -80,6 +80,24 @@ func TestSummaryConcurrentObservations(t *testing.T) {
 		t.Fatal(s)
 	}
 }
+func TestRecordedOutcomesAreValid(t *testing.T) {
+	for _, tc := range []struct {
+		code int
+		err  error
+	}{
+		{0, nil},
+		{1, failure.New(failure.Arbitration, "decision needed")},
+		{130, context.Canceled},
+		{2, errors.New("unknown failure")},
+	} {
+		var s Summary
+		s.setOutcome(false, tc.code, tc.err)
+		if !s.Outcome.Valid() {
+			t.Errorf("rejected recorded outcome %+v", s.Outcome)
+		}
+	}
+}
+
 func TestSummaryClassificationPreservesExitCodes(t *testing.T) {
 	for _, tc := range []struct {
 		err      error

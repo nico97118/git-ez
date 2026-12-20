@@ -49,7 +49,7 @@ func prepareRun(t *testing.T) (string, string, journal.ExecutionReport) {
 		t.Fatal(err)
 	}
 	manifest := filepath.Join(j.Directory, "run.json")
-	return gitdir, j.Directory, journal.ExecutionReport{SchemaVersion: journal.ExecutionReportVersion, AuditPath: &manifest, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: filepath.Base(j.Directory)}}
+	return gitdir, j.Directory, journal.ExecutionReport{SchemaVersion: journal.ExecutionReportVersion, AuditPath: &manifest, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: filepath.Base(j.Directory), Outcome: journal.OutcomeSummary{Status: "success"}}}
 }
 
 func TestPublicationAndTargetedReads(t *testing.T) {
@@ -381,7 +381,7 @@ func TestLatestSkipsUnsupportedReportsWithoutHidingCorruption(t *testing.T) {
 	publish := func(version int) string {
 		t.Helper()
 		id := journal.ID()
-		report := journal.ExecutionReport{SchemaVersion: version, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: id}}
+		report := journal.ExecutionReport{SchemaVersion: version, Summary: journal.Summary{SchemaVersion: 1, ExecutionID: id, Outcome: journal.OutcomeSummary{Status: "success"}}}
 		if err := journal.PublishExecutionReport(gitdir, report); err != nil {
 			t.Fatal(err)
 		}

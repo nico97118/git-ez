@@ -64,9 +64,10 @@ Use `git ez audit list --format=json` for the [execution list](run-list-v1.schem
 Its `runs` array includes full IDs, the number of assisted file conflicts
 (`conflict_count`) and whether a detailed journal exists (`has_journal`).
 Repeated paths at different stops count separately. An empty worktree history
-returns an empty array. Warnings go to stderr. Runs are ordered by start time,
-whereas `--latest` uses completion time. To select a run for a script, prefer
-the ID captured with `--run-id-file`.
+returns an empty array. An unreadable execution report triggers a warning
+on stderr with its ID. A readable journal can still appear in the list.
+Runs are ordered by start time, whereas `--latest` uses completion time.
+To select a run for a script, prefer the ID captured with `--run-id-file`.
 
 ```sh
 git ez audit list --format=json | jq -r '.runs[] | select(.conflict_count > 0) | .id'
@@ -370,6 +371,18 @@ reports you need as JSON with the original executable before upgrading.
 Listing, latest-report lookup, prefix matching and shell completion skip
 unsupported report versions. Requesting one by full ID returns an error.
 Existing reports are left in place.
+
+For both local reports and archives, `audit show` rejects a missing or
+inconsistent outcome. In particular, a missing or null `exit_code` never
+means success. If a signal terminates only the native Git process during
+`--continue`, the report stores the negated signal number (for example,
+`-15` for SIGTERM). Test for a nonzero `exit_code` to detect a failure.
+
+A failure must include its category, code, stage and `retryable` (which
+can be null). Its category must agree with the recorded
+status. An unreadable outcome returns 2 with no JSON on stdout.
+A readable report can describe a failed operation even when `audit show`
+itself returns 0.
 
 Ignore unknown fields. `audit_path` is null when no detailed manifest is linked.
 When known, `result_oid`, `active_integration` and `unmerged_paths` describe the

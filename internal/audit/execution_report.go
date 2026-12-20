@@ -134,7 +134,25 @@ func readExecutionAt(root *os.Root, directory, id string) (journal.ExecutionRepo
 	if err != nil {
 		return report, err
 	}
-	if err = json.Unmarshal(raw, &report); err != nil {
+	report, err = decodeExecutionReport(raw, id)
+	if err != nil {
+		return report, err
+	}
+	if report.AuditPath != nil {
+		path := filepath.Join(directory, "run.json")
+		if archived(report) {
+			path = filepath.Join(directory, evidenceName)
+		}
+		report.AuditPath = &path
+	}
+	return report, nil
+}
+
+// A missing or null exit code decodes as zero in the public Go struct.
+// Check presence as well as consistency before returning a result to scripts.
+func decodeExecutionReport(raw []byte, id string) (journal.ExecutionReport, error) {
+	var report journal.ExecutionReport
+	if err := json.Unmarshal(raw, &report); err != nil {
 		return report, err
 	}
 	if id == "" {
@@ -146,12 +164,36 @@ func readExecutionAt(root *os.Root, directory, id string) (journal.ExecutionRepo
 	if report.SchemaVersion != journal.ExecutionReportVersion {
 		return report, fmt.Errorf("%w %d for %s", errReportVersion, report.SchemaVersion, id)
 	}
-	if report.AuditPath != nil {
-		path := filepath.Join(directory, "run.json")
-		if archived(report) {
-			path = filepath.Join(directory, evidenceName)
+	var required struct {
+		Summary struct {
+			Outcome struct {
+				ExitCode   *int            `json:"exit_code"`
+				Integrated *bool           `json:"integration_completed"`
+				Failure    json.RawMessage `json:"failure"`
+			} `json:"outcome"`
+		} `json:"execution_summary"`
+	}
+	if err := json.Unmarshal(raw, &required); err != nil {
+		return report, err
+	}
+	fields := required.Summary.Outcome
+	if fields.ExitCode == nil || fields.Integrated == nil || fields.Failure == nil {
+		return report, fmt.Errorf("Incomplete execution outcome for %s", id)
+	}
+	if !report.Summary.Outcome.Valid() {
+		return report, fmt.Errorf("Invalid execution outcome for %s", id)
+	}
+	if report.Summary.Outcome.Failure != nil {
+		// A null retryable value means unknown. The field is still required.
+		var failure struct {
+			Retryable json.RawMessage `json:"retryable"`
 		}
-		report.AuditPath = &path
+		if err := json.Unmarshal(fields.Failure, &failure); err != nil {
+			return report, err
+		}
+		if failure.Retryable == nil {
+			return report, fmt.Errorf("Incomplete execution outcome for %s", id)
+		}
 	}
 	return report, nil
 }

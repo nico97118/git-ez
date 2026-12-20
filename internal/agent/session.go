@@ -145,7 +145,7 @@ func (a *Adapter) run(ctx context.Context, stop resolver.Stop, analysis *resolve
 	}
 	if analysis != nil {
 		if s.analysis == nil {
-			return decision, fail("Model stopped without a valid conflict analysis")
+			return decision, journal.Attribute(fail("Model stopped without a valid conflict analysis"), "resolution", "no_valid_analysis", "resolution")
 		}
 		*analysis = *s.analysis
 		return decision, s.guard(ctx)

@@ -197,8 +197,10 @@ with real Git and deterministic resolvers. The scripted native adapter regressio
 checks verbose metadata, redaction and absence of unrestricted payloads; the probe
 regression checks JSON stdout on success and incompatibility.
 `TestProviderAdviceAcrossConflictAndProbe` checks both provider protocols
-with a local server, including rejected credentials, network failure,
+with a local server, including rejected credentials, malformed JSON, network failure,
 retained conflict stages and the separation of text advice from JSON.
+`TestProductionResolverAnalysisQuitAndRecovery` checks that an incomplete
+analysis offers recovery without printing the model's free-form reply.
 `TestProbeDistinguishesProviderTimeoutFromCancellation` covers timeouts
 before and after HTTP headers and cancellation by the caller. Engine regressions
 also assert multiple-stop statistics, continuation transfer, check retries and

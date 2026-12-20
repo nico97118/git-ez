@@ -452,6 +452,20 @@ use the same provider diagnostics. Check these settings before retrying.
 | Resource not found (404) | Check both the API path in `ez.endpoint` and the model identifier in `ez.model`. |
 | Rate or quota limit (429) | Check the provider quota or wait for the rate limit to reset. |
 | Service unavailable (503) | Check the provider status and retry later. |
+| Invalid JSON from the provider | Check that `ez.endpoint` serves the API selected by `ez.provider`. A proxy may have returned an HTML page. |
 
 Configuration changes take effect on the next invocation. A probe makes
 real model requests and can incur charges.
+
+### Incomplete model responses
+
+If the model stops without a valid analysis, choose **Retry analysis** or
+**Generate without analysis**. The second option skips the read-only step.
+It still requires a verified proposal. If the response format is invalid
+repeatedly, check that the model supports the requested format and native
+tool calls.
+
+A model can edit files and then stop without submitting a verified proposal.
+Inspect `git status` and `git diff` in the affected worktree before retrying.
+Git-ez leaves those edits in place. You can finish the resolution manually
+and stage the files you have reviewed.

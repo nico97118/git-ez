@@ -3,6 +3,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"github.com/nico97118/git-ez-go/internal/config"
@@ -258,7 +259,13 @@ func TestProductionResolverAnalysisQuitAndRecovery(t *testing.T) {
 				t.Fatal(err)
 			}
 			en.In = strings.NewReader(scenario.input)
+			var diagnostics bytes.Buffer
+			en.Err = &diagnostics
 			result, err := en.Run(context.Background(), engine.Request{Operation: "merge", Target: "feature", Interactive: true})
+			invalid := scenario.steps[0].text == "invalid analysis"
+			if strings.Contains(diagnostics.String(), "without a valid analysis") != invalid || strings.Contains(diagnostics.String(), "invalid analysis") {
+				t.Fatal(diagnostics.String())
+			}
 			if scenario.resolve != (err == nil && result.Integrated) || model.index != len(scenario.steps) {
 				t.Fatal(result, err, model.index)
 			}

@@ -50,7 +50,7 @@ func (s *session) guideResolution(analyzer resolver.Analyzer, stop resolver.Stop
 		if analysisErr == nil {
 			result = &analysis
 		} else {
-			advice = terminal.ProviderAdvice(journal.Classify(analysisErr))
+			advice = terminal.ModelAdvice(journal.Classify(analysisErr))
 		}
 		action, guidance, inputErr := s.interaction.ReviewAnalysis(s.ctx, out, result, advice, display)
 		if action == review.AnalysisArbitrate {

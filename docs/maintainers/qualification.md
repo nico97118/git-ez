@@ -252,9 +252,15 @@ animation cancellation/join, quiet/verbose behavior and unavailable writers.
 Installed interactive checks validate review streams and bindings for both native
 provider protocols. Installed signal checks exercise actual pseudo-terminal
 animation with `NO_COLOR`, unchanged terminal attributes and interruption during
-a managed check. These checks use synthetic local providers/processes, not real
-models. Cross-compilation alone does not establish native terminal behavior on a
-target platform; run the native suites and installed checks on each release target.
+a managed check. They send SIGINT and SIGTERM directly, signal the Git
+parent and send Ctrl+C through a pseudo-terminal. Each case checks that
+the child stops, the proposed edits and conflict stages survive, and a
+manual correction followed by `git ez merge --continue` commits the staged
+tree with the provider offline. The interrupted report must remain intact
+and the continuation must record a separate native execution. These checks
+use synthetic local providers and processes. Cross-compilation alone does
+not establish native terminal behavior on a target platform. Run the
+native suites and installed checks on each release target.
 
 The installed plain review fixture verifies the check outcome and failure
 excerpt before the approval controls. Returning from the diff or conflict

@@ -201,7 +201,9 @@ before accepting, including supporting files added in earlier attempts.
 Stopping assistance leaves the working tree and index in their current
 state. Inspect `git status`, `git diff` and `git diff --cached` before
 retrying. A file can contain partial edits even if the conflict markers
-are gone.
+are gone. If you interrupted a `--check`, run the check yourself on the
+reviewed files before staging. Continuing a manually resolved stop does
+not rerun that check.
 
 - To finish the operation, review the edits, stage the intended resolution
   and run the matching continuation, for example `git ez merge --continue`.

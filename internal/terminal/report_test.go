@@ -120,19 +120,29 @@ func TestCommandQuotingDoesNotExecuteShellSyntax(t *testing.T) {
 	}
 }
 
-func TestProviderAdviceUsesOnlyKnownProviderCodes(t *testing.T) {
+func TestModelAdviceUsesOnlyKnownCodes(t *testing.T) {
 	for code, want := range map[string]string{
 		"network_error": "ez.endpoint", "timeout": "ez.timeout",
 		"authentication_failed": "ez.apiKeyEnv", "authorization_failed": "permissions",
 		"resource_not_found": "ez.model", "rate_or_quota_limited": "quota",
 		"service_unavailable": "retry later",
+		"malformed_response":  "ez.provider",
 	} {
-		if got := ProviderAdvice(&journal.Failure{Category: "provider", Code: code}); !strings.Contains(got, want) {
+		if got := ModelAdvice(&journal.Failure{Category: "provider", Code: code}); !strings.Contains(got, want) {
 			t.Errorf("%s: %q", code, got)
 		}
 	}
-	for _, problem := range []*journal.Failure{nil, {Category: "validation", Code: "timeout"}, {Category: "provider", Code: "unknown\x1b[2J"}} {
-		if got := ProviderAdvice(problem); got != "" {
+	for code, want := range map[string]string{
+		"invalid_model_output": "invalid response",
+		"no_valid_analysis":    "without analysis",
+		"no_verified_proposal": "git diff",
+	} {
+		if got := ModelAdvice(&journal.Failure{Category: "resolution", Code: code}); !strings.Contains(got, want) {
+			t.Errorf("%s: %q", code, got)
+		}
+	}
+	for _, problem := range []*journal.Failure{nil, {Category: "validation", Code: "timeout"}, {Category: "provider", Code: "unknown\x1b[2J"}, {Category: "provider", Code: "no_valid_analysis"}, {Category: "resolution", Code: "timeout"}} {
+		if got := ModelAdvice(problem); got != "" {
 			t.Errorf("%+v: %q", problem, got)
 		}
 	}

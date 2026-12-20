@@ -22,6 +22,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/config"
 	"github.com/nico97118/git-ez-go/internal/engine"
 	"github.com/nico97118/git-ez-go/internal/git"
+	"github.com/nico97118/git-ez-go/internal/journal"
 
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/sequence"
@@ -277,6 +278,9 @@ func TestFinishErrorsAndFeedback(t *testing.T) {
 			}
 			if !good && (e == nil || r.Integrated) {
 				t.Fatal(r, e)
+			}
+			if name == "missing" && journal.Classify(e).Code != "no_verified_proposal" {
+				t.Fatal(journal.Classify(e))
 			}
 			if name == "low-confidence" && !strings.Contains(e.Error(), "Resolver confidence below threshold") {
 				t.Fatal("automatic acceptance should reject the proposal in the engine", e)

@@ -9,6 +9,7 @@ import (
 	"maps"
 
 	"github.com/nico97118/git-ez-go/internal/config"
+	"github.com/nico97118/git-ez-go/internal/journal"
 )
 
 type providerProtocol struct {
@@ -90,7 +91,7 @@ func (p providerProtocol) decode(data []byte, request map[string]any, index int)
 	decode := json.NewDecoder(bytes.NewReader(data))
 	decode.UseNumber()
 	if e := decode.Decode(&reply.value); e != nil {
-		return reply, fail("Malformed provider response")
+		return reply, journal.Attribute(fail("Malformed provider response"), "provider", "malformed_response", "resolution")
 	}
 	object, ok := reply.value.(map[string]any)
 	if !ok {

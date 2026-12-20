@@ -230,9 +230,14 @@ func TestProviderAdviceAcrossConflictAndProbe(t *testing.T) {
 	for _, provider := range []string{"openai", "ollama"} {
 		t.Run(provider, func(t *testing.T) {
 			var calls atomic.Int32
+			var malformed atomic.Bool
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls.Add(1)
 				w.Header().Set("Content-Type", "application/json")
+				if malformed.Load() {
+					_, _ = w.Write([]byte("private response"))
+					return
+				}
 				w.WriteHeader(http.StatusUnauthorized)
 				_, _ = w.Write([]byte(`{"error":{"message":"private response","type":"fixture"}}`))
 			}))
@@ -278,6 +283,15 @@ func TestProviderAdviceAcrossConflictAndProbe(t *testing.T) {
 			out, diag = run(1, "probe", "--format=json")
 			if !json.Valid([]byte(out)) || !strings.Contains(out, `"status_code":401`) || strings.Contains(out, advice) || diag != "" || calls.Load() != 4 {
 				t.Fatal(out, diag, calls.Load())
+			}
+			malformed.Store(true)
+			out, diag = run(1, "probe")
+			if !strings.Contains(out, "invalid JSON. Check ez.endpoint") || diag != "" {
+				t.Fatal(out, diag)
+			}
+			out, diag = run(1, "resolve", "-y")
+			if out != "" || !strings.Contains(diag, "invalid JSON. Check ez.endpoint") || testutil.Must(t, g, "ls-files", "-u") != unmerged {
+				t.Fatal(out, diag)
 			}
 			server.Close()
 			out, diag = run(1, "resolve")

@@ -49,7 +49,7 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 			report.Warning("git-ez: Conflict resolution interrupted.")
 		} else if problem.Code != "user_quit" {
 			report.DiagnosticStyle(termstyle.Failure, "git-ez: Unable to resolve conflicts.")
-			if advice := terminal.ProviderAdvice(problem); advice != "" {
+			if advice := terminal.ModelAdvice(problem); advice != "" {
 				report.Diagnostic("  %s", advice)
 			}
 		}

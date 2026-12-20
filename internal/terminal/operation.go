@@ -14,13 +14,29 @@ import (
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
-// ProviderAdvice only renders known classifications, including when a report
+// ModelAdvice only renders known classifications, including when a report
 // comes from an untrusted archive. Never interpolate provider error text.
-func ProviderAdvice(problem *journal.Failure) string {
-	if problem == nil || problem.Category != "provider" {
+func ModelAdvice(problem *journal.Failure) string {
+	if problem == nil {
+		return ""
+	}
+	if problem.Category == "resolution" {
+		switch problem.Code {
+		case "invalid_model_output":
+			return "The model returned an invalid response. Retry or choose a model that supports the requested format."
+		case "no_valid_analysis":
+			return "The model stopped without a valid analysis. Retry or generate a proposal without analysis."
+		case "no_verified_proposal":
+			return "The model stopped without a verified proposal. Review any edits with git diff before retrying."
+		}
+		return ""
+	}
+	if problem.Category != "provider" {
 		return ""
 	}
 	switch problem.Code {
+	case "malformed_response":
+		return "The provider returned invalid JSON. Check ez.endpoint and the API selected by ez.provider."
 	case "network_error":
 		return "Cannot reach the model provider. Check ez.endpoint and the network connection."
 	case "timeout":

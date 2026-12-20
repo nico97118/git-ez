@@ -230,7 +230,9 @@ that a detached `HEAD` or cleared resolve-undo data prevents a repeated
 tag in `MERGE_HEAD` and a missing `AUTO_MERGE` tree. It verifies the refusal,
 the native fallback and the exact tree committed after manual staging.
 `TestAssistedMergeReportsStagedChangesAfterHookFailure` verifies that the
-staged resolution remains available after a rejected commit. `TestStashPop`
+staged resolution remains available after a rejected commit. Once the hook
+accepts the commit, `git ez merge --continue` must record that exact tree
+with both original parents and no new resolver call. `TestStashPop`
 checks retained entries, including an untracked-file collision before
 assistance, without suggesting a continuation or abort command. After an
 interrupted pop of an older entry, it also verifies that `git ez resolve`

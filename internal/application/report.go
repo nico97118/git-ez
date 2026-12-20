@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io"
 	"strings"
+	"time"
 
 	"github.com/nico97118/git-ez-go/internal/cli"
 	"github.com/nico97118/git-ez-go/internal/config"
@@ -29,6 +30,15 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 			prefix := gitPrefix(g.Dir, c.ResolvedAPIKey(nil))
 			if prefix != "" {
 				report.Info("  Review staged changes with %s diff --cached.", prefix)
+				if q.Command == "resolve" && !q.Quiet && r.ActiveIntegration != nil && *r.ActiveIntegration && r.UnmergedPaths != nil && *r.UnmergedPaths == 0 {
+					state, cancel := context.WithTimeout(ctx, 2*time.Second)
+					defer cancel()
+					if op, _ := g.RecoveryOperation(state); op != "" {
+						report.Info("  After review, continue with %s %s --continue.", prefix, op)
+					} else {
+						report.Info("  Check %s status for the next step.", prefix)
+					}
+				}
 				if q.Command == "stash-pop" {
 					report.Info("  Git kept the stash entry. Inspect %s status and %s stash list before dropping it.", prefix, prefix)
 				}
@@ -61,7 +71,12 @@ func operationSummary(ctx context.Context, g git.Client, c config.Config, q cli.
 	if total := r.TokensInput + r.TokensOutput; total > 0 {
 		report.Detail("  Tokens used: %s (input %s, output %s)", terminal.FormatTokens(total), terminal.FormatTokens(r.TokensInput), terminal.FormatTokens(r.TokensOutput))
 	}
-	if err != nil && q.Command != "resolve" && q.Command != "stash-pop" && !r.Integrated && !failure.IsKind(err, failure.Cleanup) {
+	if err == nil || q.Command == "resolve" || q.Command == "stash-pop" || r.Integrated {
+		return
+	}
+	// Only suggest recovery for an operation observed under our checkout
+	// lock. Otherwise the markers can belong to another running invocation.
+	if r.ActiveIntegration != nil && *r.ActiveIntegration && !failure.IsKind(err, failure.Cleanup) {
 		continuationHint(ctx, g, c, q, diagnostics)
 	}
 }

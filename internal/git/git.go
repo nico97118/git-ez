@@ -368,9 +368,23 @@ func (c Client) HasMarker(ctx context.Context, name string) (bool, error) {
 	}
 	return e == nil, e
 }
+
+var operationMarkers = []struct {
+	path, operation string
+	directory       bool
+}{
+	{"rebase-merge", "rebase", true},
+	{"rebase-apply", "rebase", true},
+	{"MERGE_HEAD", "merge", false},
+	{"CHERRY_PICK_HEAD", "cherry-pick", false},
+	{"REVERT_HEAD", "revert", false},
+	{"sequencer", "", true},
+	{"BISECT_START", "", false},
+}
+
 func (c Client) Active(ctx context.Context) (bool, error) {
-	for _, name := range []string{"rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "sequencer", "BISECT_START"} {
-		yes, e := c.HasMarker(ctx, name)
+	for _, marker := range operationMarkers {
+		yes, e := c.HasMarker(ctx, marker.path)
 		if e != nil {
 			return false, e
 		}
@@ -380,6 +394,48 @@ func (c Client) Active(ctx context.Context) (bool, error) {
 	}
 	return false, nil
 }
+
+// RecoveryOperation identifies a native command for display only. Incomplete
+// or overlapping operation markers are not enough to recommend a command.
+func (c Client) RecoveryOperation(ctx context.Context) (operation string, sequence bool) {
+	for _, marker := range operationMarkers {
+		path, err := c.Path(ctx, marker.path)
+		if err != nil {
+			return "", false
+		}
+		info, err := os.Lstat(path)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil || (marker.directory && !info.IsDir()) || (!marker.directory && !info.Mode().IsRegular()) {
+			return "", false
+		}
+		if marker.path == "sequencer" {
+			sequence = true
+			continue
+		}
+		if operation != "" || marker.operation == "" {
+			return "", false
+		}
+		operation = marker.operation
+		if marker.path == "rebase-apply" {
+			// Git am and the apply backend share this directory.
+			applying, err := c.HasMarker(ctx, "rebase-apply/applying")
+			rebasing, otherErr := c.HasMarker(ctx, "rebase-apply/rebasing")
+			if err != nil || otherErr != nil || applying == rebasing {
+				return "", false
+			}
+			if applying {
+				operation = "am"
+			}
+		}
+	}
+	if sequence && operation != "cherry-pick" && operation != "revert" {
+		return "", false
+	}
+	return operation, sequence
+}
+
 func (c Client) IntegrationActive(ctx context.Context, operation string) (bool, error) {
 	var names []string
 	switch operation {

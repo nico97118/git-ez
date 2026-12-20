@@ -22,7 +22,9 @@ push, stash local changes or create worktrees automatically.
 ## When Git-ez cannot start
 
 Run `git status` in the affected worktree first. A refusal before integration
-exits with status 2. Git-ez leaves your changes in place.
+exits with status 2. Git-ez leaves your changes in place. If another git-ez
+invocation holds the checkout lock, wait for it to finish before deciding
+whether to continue or abort the operation.
 
 | State | Next step |
 | --- | --- |
@@ -54,6 +56,12 @@ to continue:
 
 For a merge, use `git merge --continue` after staging. If you stopped during
 review, inspect `git status` first. The worktree can contain partial edits.
+
+After staging, `git ez resolve` suggests a native continuation only when
+the worktree identifies a single paused operation. This includes
+`git cherry-pick --continue`, `git revert --continue` and `git am --continue`.
+Review the staged diff first. A conflict can also exist without any operation
+to continue, for example after a stash pop.
 
 ## Conflict analysis, review and checks
 

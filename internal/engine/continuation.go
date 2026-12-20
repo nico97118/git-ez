@@ -159,7 +159,7 @@ func (s *session) continueNative() (Result, error) {
 			return s.result, e
 		}
 		if seq {
-			return s.result, bad("Sequences require native Git continuation for " + q.Operation)
+			return s.result, bad("Sequences require native Git continuation. Check git status for the current operation")
 		}
 	}
 	var previous *position

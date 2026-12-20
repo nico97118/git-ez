@@ -4,7 +4,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="source-sha256" content="2701490efdd8cd56d5061530381a1f959f18cffbb541956428e27ef56847ca18" />
+    <meta name="source-sha256" content="384f6096ef007a05d20ed6f628f3f3664e970177245cbc98fb9a386bc820fb6f" />
     <title>git-ez(1) | Command manual</title>
     <link rel="icon" href="../assets/favicon.svg" />
     <link rel="stylesheet" href="../styles.css" />
@@ -268,6 +268,9 @@
     changes with <b>git diff --cached</b>. Stage any edits you make to the
     resolution and invoke <b>git rebase --continue</b>. Repeat at later stops if
     needed.</p>
+<p class="Pp">After staging, git-ez suggests a native continuation when it can
+    identify the paused operation. Review the staged diff first. If the
+    operation is unclear, inspect <b>git status</b>.</p>
 </section>
 <section class="Sh">
 <h2 class="Sh" id="PROBE"><a class="permalink" href="#PROBE">PROBE</a></h2>

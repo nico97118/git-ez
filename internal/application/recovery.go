@@ -21,8 +21,8 @@ import (
 func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.Request, out io.Writer) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
-	active, err := g.IntegrationActive(ctx, q.Command)
-	if err != nil || !active {
+	operation, sequence := g.RecoveryOperation(ctx)
+	if operation == "" || operation != q.Command {
 		return
 	}
 	secrets := recoverySecrets(ctx, g, c)
@@ -31,15 +31,9 @@ func continuationHint(ctx context.Context, g git.Client, c config.Config, q cli.
 		fmt.Fprintf(out, "%s is still in progress. Inspect the affected worktree before continuing or aborting there. Its path cannot be shown safely.\n", q.Command)
 		return
 	}
-	if q.Command == "cherry-pick" || q.Command == "revert" {
-		sequencer, err := g.HasMarker(ctx, "sequencer")
-		if err != nil {
-			return
-		}
-		if sequencer {
-			fmt.Fprintf(out, "A Git sequence is still in progress. To continue it:\n  %s %s --continue\nTo abort the sequence:\n  %s %s --abort\n", prefix, q.Command, prefix, q.Command)
-			return
-		}
+	if sequence {
+		fmt.Fprintf(out, "A Git sequence is still in progress. Review and stage any remaining resolutions, then continue with native Git:\n  %s %s --continue\nTo abort the sequence:\n  %s %s --abort\n", prefix, operation, prefix, operation)
+		return
 	}
 	if q.Command == "merge" && q.RecordConflict {
 		if _, found, err := g.AutoMergeTree(ctx); err != nil || !found {

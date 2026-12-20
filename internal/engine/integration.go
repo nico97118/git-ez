@@ -169,12 +169,12 @@ func (s *session) stepWithEditors(sequenceEditor, commitEditor string, files []*
 	return r, nil
 }
 
-func (s *session) integrate(resumed bool) error {
+func (s *session) integrate(resumed *position) error {
 	if err := s.setupRerere(); err != nil {
 		return err
 	}
-	needsResolution := resumed
-	if !resumed {
+	needsResolution := resumed != nil
+	if resumed == nil {
 		first, err := s.startIntegration()
 		if err != nil {
 			return err
@@ -203,7 +203,13 @@ func (s *session) integrate(resumed bool) error {
 			if p == nil {
 				return stopped("Git stopped without a verifiable rebase replay position")
 			}
-			if lastStop != nil && (p.Backend != lastStop.Backend || p.Step <= lastStop.Step || p.OID == lastStop.OID) {
+			if lastStop == nil && resumed != nil && *p != *resumed {
+				return stopped("Rebase position changed after native continuation")
+			}
+			if s.plan != nil && (p.Branch != "refs/heads/"+s.branch || p.Before != s.before || p.Onto != s.plan.BaseOID) {
+				return stopped("Rebase branch, original commit or base changed before resolution")
+			}
+			if lastStop != nil && !p.follows(*lastStop) {
 				return stopped("Native rebase did not reach a genuinely new replay conflict")
 			}
 			confirm()
@@ -224,7 +230,7 @@ func (s *session) integrate(resumed bool) error {
 			if s.result.ConflictSets >= s.engine.Config.MaxRounds {
 				return stopped("Maximum conflict rounds exceeded")
 			}
-			if err := s.resolve(index); err != nil {
+			if err := s.resolve(index, lastStop); err != nil {
 				return err
 			}
 			pendingLLM = true

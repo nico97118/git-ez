@@ -88,7 +88,7 @@ func (s *session) popStash() (Result, error) {
 		}
 		s.manual = &manualStop{head: s.before, symbolic: "refs/heads/" + s.branch, control: control}
 		s.observeConflictSet(len(index.Conflicts))
-		if err := s.resolve(index); err != nil {
+		if err := s.resolve(index, nil); err != nil {
 			return err
 		}
 		s.confirmResolution()

@@ -20,6 +20,11 @@ type position struct {
 	OID  string
 }
 
+func (p position) follows(previous position) bool {
+	return p.rebaseIdentity == previous.rebaseIdentity &&
+		p.Step > previous.Step && p.OID != previous.OID
+}
+
 func (s *session) metadata(name string) (string, error) {
 	b, e := s.engine.Git.ReadMetadata(s.ctx, name, 4096)
 	if e != nil {
@@ -229,13 +234,13 @@ func (s *session) continueNative() (Result, error) {
 		if e = s.completed(); e != nil {
 			return s.result, e
 		}
-		return s.execute(false)
+		return s.execute(nil)
 	}
 	if code == 0 || q.Operation != "rebase" {
 		return s.result, nil
 	}
 	following := s.position()
-	if previous == nil || following == nil || previous.rebaseIdentity != following.rebaseIdentity || following.Step <= previous.Step || following.OID == previous.OID || !strings.HasPrefix(previous.Branch, "refs/heads/") {
+	if previous == nil || following == nil || !following.follows(*previous) || !strings.HasPrefix(previous.Branch, "refs/heads/") {
 		return s.result, nil
 	}
 	s.pendingIndex, e = g.ReadIndex(s.ctx)
@@ -260,5 +265,5 @@ func (s *session) continueNative() (Result, error) {
 		return s.result, e
 	}
 	s.result.NativeStatus = nil
-	return s.execute(true)
+	return s.execute(following)
 }

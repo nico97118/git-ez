@@ -64,7 +64,7 @@ func (s *session) resolveExisting() (Result, error) {
 	}
 	return s.runJournaled(func() error {
 		s.observeConflictSet(len(index.Conflicts))
-		if err := s.resolve(index); err != nil {
+		if err := s.resolve(index, nil); err != nil {
 			return err
 		}
 		s.confirmResolution()

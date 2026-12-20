@@ -219,6 +219,10 @@ private paths, option names and values.
 outside a checkout and rejects malformed or unsupported endpoint URLs.
 The [offline report](../usage.md#check-settings-offline) must never claim
 protocol compatibility.
+`TestProbeRejectsInvalidConfigurationBeforeDispatch` requires exit 2, empty
+stdout, a safe diagnostic and zero requests in both modes and formats.
+`TestCLIProbeUsesNativeConfigurationAndJSONStdout` checks the live JSON
+fields and ordered results on success and at each protocol mismatch.
 
 ## Terminal presentation qualification
 

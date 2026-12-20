@@ -567,6 +567,17 @@ configuration/output-error handling (2). Configuration/admission errors can stop
 the command before a report is available. Diagnostics use stderr. Formatting does
 not change the three-check protocol or add model calls.
 
+The live JSON report is unversioned. Read `provider`, `model`, `base_url`,
+`model_calls` and `status` (`compatible` or `failed`). The `checks` array
+records completed checks in this order, `chat`, `tool_call`, then
+`tool_result_roundtrip`. Each entry has a `name` and a Boolean `ok`.
+A protocol mismatch records the failed check. A transport error can leave
+the array empty. On failure, `error.status_code` can be null when no HTTP
+error status was available. Treat raw responses and implementation-specific
+error types as diagnostic evidence. They can vary with the provider.
+The offline report has its own `mode` and `schema_version` and never
+reports a compatibility status.
+
 ### Provider errors
 
 The analysis prompt, proposal failure message and `git ez probe` text report

@@ -15,6 +15,13 @@ keys, defaults and limits. Git applies its normal scopes and includes.
 A local provider setting does not clear an inherited endpoint or key.
 Use `git ez probe --offline` to check the effective destination.
 
+[`git ez setup`](configuration.md#first-setup) writes repository settings by
+default. Spell out `--global` to edit user defaults. Cancellation or end of
+input before saving returns 130. A successful save returns 0 unless the
+user chooses a live probe, in which case its exit status applies.
+A successful save alone confirms neither authentication nor model compatibility.
+Use native `git config` for scripts. The prompts can change.
+
 For scripts, spell out long options. Abbreviations can become ambiguous
 when new options are added. Conflict resolution defaults to interactive
 review and `--ui=auto`. Pass `--assume-yes` (`-y`) for automatic approval.

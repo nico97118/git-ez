@@ -16,14 +16,29 @@ import (
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
+func TestModelOnlyGitDefaults(t *testing.T) {
+	g := testutil.Repo(t)
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	c, err := Load(t.Context(), g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Provider != "openai" || c.Model != "fixture" || c.Endpoint != "https://api.openai.com/v1/chat/completions" ||
+		c.APIKey != nil || c.APIKeyEnv != "OPENAI_API_KEY" || c.CABundle != nil || c.AllowInsecureHTTP || len(c.RequestOptions) != 0 {
+		t.Fatal("unexpected provider or credential defaults")
+	}
+	if !c.CommitTrailer || c.Timeout != 120 || c.MinConfidence != 0.8 || c.MaxFileBytes != 32<<20 ||
+		c.ValidationAttempts != 3 || c.MaxRounds != 100 || c.ModelContextTokens != 65536 || c.ModelMaxOutputTokens != 8192 ||
+		c.AgentMaxTurns != 40 || c.AgentMaxToolCalls != 100 || c.ToolOutputBytes != 32768 {
+		t.Fatal("unexpected integration or model limits")
+	}
+}
+
 func TestDefaultsAndBounds(t *testing.T) {
 	c := Defaults()
 	c.Model = "test"
 	if e := c.Validate(); e != nil {
 		t.Fatal(e)
-	}
-	if c.MaxFileBytes != 32<<20 || c.ModelContextTokens != 65536 || c.ToolOutputBytes != 32768 || c.ResolvedAPIKey(func(string) (string, bool) { return "token", true }) != "token" {
-		t.Fatal("default drift")
 	}
 	changes := []struct {
 		name   string
@@ -126,7 +141,13 @@ func TestNativeGitSettingsAndCABundle(t *testing.T) {
 	g := testutil.Repo(t)
 	testutil.Write(t, g, "ca.pem", "path validation only")
 	testutil.Must(t, g, "config", "ez.model", "generic-model")
-	for key, value := range map[string]string{"endpoint": "http://internal.example/v1", "allowInsecureHttp": "yes", "caBundle": "ca.pem", "timeout": "12.5", "minConfidence": "0.9", "maxFileBytes": "64m", "maxRounds": "500", "validationAttempts": "4", "modelContextTokens": "65536", "modelMaxOutputTokens": "4096", "agentMaxTurns": "41", "agentMaxToolCalls": "200", "toolOutputBytes": "64k", "requestOptions": `{"integer":9007199254740993,"chat_template_kwargs":{"enable_thinking":false}}`} {
+	for key, value := range map[string]string{
+		"endpoint": "http://internal.example/v1", "allowInsecureHttp": "yes", "caBundle": "ca.pem",
+		"commitTrailer": "no", "timeout": "12.5", "minConfidence": "0.9", "maxFileBytes": "64m",
+		"maxRounds": "500", "validationAttempts": "4", "modelContextTokens": "32768",
+		"modelMaxOutputTokens": "4096", "agentMaxTurns": "41", "agentMaxToolCalls": "200",
+		"toolOutputBytes": "64k", "requestOptions": `{"integer":9007199254740993,"chat_template_kwargs":{"enable_thinking":false}}`,
+	} {
 		testutil.Must(t, g, "config", "ez."+key, value)
 	}
 	dir := filepath.Join(g.Dir, "src")
@@ -136,7 +157,10 @@ func TestNativeGitSettingsAndCABundle(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	if c.CABundle == nil || *c.CABundle != filepath.Join(g.Dir, "ca.pem") || c.Timeout != 12.5 || c.MaxFileBytes != 64<<20 || !c.AllowInsecureHTTP {
+	if c.CABundle == nil || *c.CABundle != filepath.Join(g.Dir, "ca.pem") || c.Timeout != 12.5 || c.MaxFileBytes != 64<<20 ||
+		!c.AllowInsecureHTTP || c.CommitTrailer || c.MinConfidence != 0.9 || c.ValidationAttempts != 4 || c.MaxRounds != 500 ||
+		c.ModelContextTokens != 32768 || c.ModelMaxOutputTokens != 4096 || c.AgentMaxTurns != 41 ||
+		c.AgentMaxToolCalls != 200 || c.ToolOutputBytes != 64<<10 {
 		t.Fatalf("native parsing %+v", c)
 	}
 	b, e := json.Marshal(c.Redacted())

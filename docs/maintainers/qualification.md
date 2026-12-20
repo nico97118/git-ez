@@ -202,6 +202,15 @@ commands share one byte stream with exact, contiguous ranges and ordered JSONL
 records. Tests cover binary bytes, streaming credential filtering, empty
 streams and refusal to continue after evidence replacement.
 
+## CLI and configuration defaults
+
+`TestAssumeYesAlias` checks interactive review, automatic UI selection
+and both approval spellings across integration continuations, `resolve`
+and `stash pop`. `TestModelOnlyGitDefaults` loads a real repository with
+only `ez.model`. `TestNativeGitSettingsAndCABundle` exercises the documented
+limits, booleans and numeric conversions through Git. See the
+[public contracts](../compatibility.md#cli-and-configuration-contracts).
+
 ## Offline configuration checks
 
 `TestFirstModelSetup` follows the missing-model diagnostic to the local

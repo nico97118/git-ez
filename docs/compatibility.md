@@ -7,6 +7,30 @@ macOS and FreeBSD, each on amd64 and arm64. Choose the executable for your
 OS and architecture. The installer uses your existing Git and operating system.
 See [installation](installation.md) for distribution formats and setup.
 
+## CLI and configuration contracts
+
+Use the [manual](man/index.html) for command syntax and the
+[configuration table](configuration.md#all-settings) for supported `ez.*`
+keys, defaults and limits. Git applies its normal scopes and includes.
+A local provider setting does not clear an inherited endpoint or key.
+Use `git ez probe --offline` to check the effective destination.
+
+For scripts, spell out long options. Abbreviations can become ambiguous
+when new options are added. Conflict resolution defaults to interactive
+review and `--ui=auto`. Pass `--assume-yes` (`-y`) for automatic approval.
+`--quiet` only changes reporting. It does not approve proposals.
+
+- Usage errors, invalid configuration and unmet startup conditions normally
+  return 2. A stopped automatic integration returns 1. An interrupted
+  interactive resolution returns 130. Native continuation preserves Git's
+  exit status while Git retains control.
+- Git keeps its own output streams. Human messages, colors and progress
+  can change. Use `--run-id-file` and [audit JSON](audit/execution-summary.md#json-output)
+  to follow a specific integration. Diagnostics go to stderr.
+- A [live probe](usage.md#test-the-provider) can produce a failure report
+  with exit 1. An [offline check](usage.md#check-settings-offline) can
+  succeed without a key. Neither tests resolution quality.
+
 ## Git behavior
 
 Git-ez delegates integration to native Git and uses its configuration, hooks

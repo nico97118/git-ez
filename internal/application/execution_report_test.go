@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"flag"
 	"io/fs"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/journal"
 	"github.com/nico97118/git-ez-go/internal/resolver"
 	"github.com/nico97118/git-ez-go/internal/testutil"
+	"github.com/xeipuuv/gojsonschema"
 )
 
 func TestExecutionReportHandoffAcrossLinkedWorktrees(t *testing.T) {
@@ -324,6 +326,68 @@ func roundTripAuditArchive(t *testing.T, app application.Application, id string,
 		}
 	}
 	return report
+}
+
+func TestCLIJSONMatchesPublishedSchemas(t *testing.T) {
+	schemas, err := filepath.Abs("../../docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
+	g := testutil.Conflicted(t)
+	testutil.Must(t, g, "config", "ez.model", "fixture")
+	t.Chdir(g.Dir)
+	text := "combined\n"
+	app := application.Application{Version: "test", Resolver: &testutil.FakeResolver{
+		Edits:    map[string]*string{"file.txt": &text},
+		Decision: resolver.Decision{Rationale: "Combine both intentions", Confidence: .95},
+	}}
+	run := func(t *testing.T, args ...string) []byte {
+		t.Helper()
+		var out, diag bytes.Buffer
+		if code := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diag}, app); code != 0 {
+			t.Fatal(args, code, diag.String())
+		}
+		return out.Bytes()
+	}
+	run(t, "resolve", "-y")
+	for _, tc := range []struct {
+		schema string
+		args   []string
+	}{
+		{"probe-offline-v1", []string{"probe", "--offline"}},
+		{"audit/run-list-v1", []string{"audit", "list"}},
+		{"audit/execution-report-v2", []string{"audit", "show"}},
+		{"audit/conflict-view-v2", []string{"audit", "conflicts"}},
+		{"audit/conflict-view-v2", []string{"audit", "conflicts", "1"}},
+	} {
+		t.Run(strings.Join(tc.args, "-"), func(t *testing.T) {
+			raw := run(t, append(tc.args, "--format=json")...)
+			if !json.Valid(raw) {
+				t.Fatal("expected exactly one JSON document on stdout")
+			}
+			// The published contracts use the draft 7 subset supported by
+			// the existing validator. Resolve the summary reference locally.
+			loader := gojsonschema.NewSchemaLoader()
+			loader.AutoDetect = false
+			loader.Draft = gojsonschema.Draft7
+			file := url.URL{Scheme: "file", Path: filepath.Join(schemas, tc.schema+".schema.json")}
+			schema, err := loader.Compile(gojsonschema.NewReferenceLoader(file.String()))
+			if err != nil {
+				t.Fatal(err)
+			}
+			result, err := schema.Validate(gojsonschema.NewBytesLoader(raw))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !result.Valid() {
+				t.Fatal(result.Errors())
+			}
+		})
+	}
 }
 
 func TestResolveSuccessMatchesJournal(t *testing.T) {

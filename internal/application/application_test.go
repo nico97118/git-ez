@@ -5,7 +5,6 @@ package application_test
 import (
 	"bytes"
 	"context"
-	"fmt"
 	"github.com/nico97118/git-ez-go/internal/application"
 	"github.com/nico97118/git-ez-go/internal/cli"
 	"github.com/nico97118/git-ez-go/internal/config"
@@ -224,26 +223,26 @@ func TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy(t *tes
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_EDITOR", "true")
-	for _, op := range []string{"merge", "rebase", "cherry-pick"} {
-		for _, interactive := range []bool{false, true} {
-			t.Run(fmt.Sprintf("%s/%t", op, interactive), func(t *testing.T) {
+	for _, op := range []string{"merge", "rebase", "cherry-pick", "revert"} {
+		for _, scenario := range []string{"automatic-continue", "interactive-abort"} {
+			t.Run(op+"/"+scenario, func(t *testing.T) {
 				g := testutil.Conflicted(t)
 				testutil.Must(t, g, "merge", "--abort")
+				before := testutil.Must(t, g, "rev-parse", "HEAD")
 				testutil.Must(t, g, "config", "ez.model", "fixture")
 				secret := "synthetic'credential with spaces"
 				testutil.Must(t, g, "config", "ez.apiKey", secret)
 				t.Chdir(g.Dir)
 				args := []string{op, "feature"}
-				if !interactive {
+				expected := 130
+				if scenario == "automatic-continue" {
 					args = append(args, "--assume-yes")
+					expected = 1
 				}
 				args = append(args, "--check", "validation-tool --token "+secret)
 				var out, diag bytes.Buffer
-				code := cli.RunCLI(context.Background(), args, "test", cli.Streams{In: strings.NewReader(""), Out: &out, Err: &diag}, application.Application{Resolver: interruptedResolver{}})
-				expected := 1
-				if interactive {
-					expected = 130
-				}
+				app := application.Application{Resolver: interruptedResolver{}}
+				code := cli.RunCLI(t.Context(), args, "test", cli.Streams{In: strings.NewReader(""), Out: &out, Err: &diag}, app)
 				hints := diag.String()
 				if code != expected || !strings.Contains(hints, "1 unmerged path. Inspect with "+gitAt(g.Dir)+" status") ||
 					!strings.Contains(hints, gitAt(g.Dir)+" ez "+op+" --continue") ||
@@ -257,6 +256,38 @@ func TestCLIInterruptedIntegrationPreservesReferenceExitAndRecoveryPolicy(t *tes
 				}
 				if string(raw) != "partial proposal\n" || !strings.Contains(diag.String(), "left in their current state") {
 					t.Fatal("interruption did not preserve or report the current state", string(raw), diag.String())
+				}
+				stopped := readExecutionReport(t, app, "")
+				if stopped.Summary.Outcome.Status != "interrupted" || stopped.Summary.Outcome.ExitCode != code ||
+					stopped.Summary.Outcome.IntegrationCompleted || testutil.Must(t, g, "ls-files", "-u") == "" {
+					t.Fatal(stopped.Summary.Outcome)
+				}
+				if scenario == "interactive-abort" {
+					testutil.Must(t, g, op, "--abort")
+					if testutil.Must(t, g, "rev-parse", "HEAD") != before {
+						t.Fatal("abort did not restore the original commit")
+					}
+				} else {
+					testutil.Write(t, g, "file.txt", "reviewed manually\n")
+					testutil.Must(t, g, "add", "file.txt")
+					diag.Reset()
+					resumed := cli.RunCLI(t.Context(), []string{op, "--continue"}, "test", cli.Streams{Out: &out, Err: &diag}, app)
+					if resumed != 0 || testutil.Must(t, g, "show", "HEAD:file.txt") != "reviewed manually" {
+						t.Fatal(resumed, diag.String())
+					}
+					finished := readExecutionReport(t, app, "")
+					if !finished.Summary.Outcome.IntegrationCompleted || !finished.Summary.Operation.Continuation ||
+						finished.AuditPath != nil || finished.Summary.ExecutionID == stopped.Summary.ExecutionID {
+						t.Fatal(finished.Summary)
+					}
+				}
+				if active, err := g.Active(t.Context()); err != nil || active || testutil.Must(t, g, "status", "--porcelain") != "" ||
+					testutil.Must(t, g, "symbolic-ref", "--short", "HEAD") != "main" {
+					t.Fatal("recovery left the checkout in an unexpected state", active, err)
+				}
+				saved := readExecutionReport(t, app, stopped.Summary.ExecutionID)
+				if saved.Summary.Outcome.Status != "interrupted" || saved.UnmergedPaths == nil || *saved.UnmergedPaths != 1 {
+					t.Fatal("recovery changed the interrupted execution report", saved.Summary.Outcome)
 				}
 			})
 		}

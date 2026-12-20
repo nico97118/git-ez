@@ -194,10 +194,22 @@ you just reviewed, including any edits you saved in the review. The original
 conflict versions remain available in the index. Review the full file list
 before accepting, including supporting files added in earlier attempts.
 
-When assistance stops or fails, git-ez leaves the working tree and index
-in their current state. This can include partial edits or staged entries. Use
-`git status` to inspect the result, then continue or abort any active operation
-with native Git.
+### After an interruption
+
+Stopping assistance leaves the working tree and index in their current
+state. Inspect `git status`, `git diff` and `git diff --cached` before
+retrying. A file can contain partial edits even if the conflict markers
+are gone.
+
+- To finish the operation, review the edits, stage the intended resolution
+  and run the matching continuation, for example `git ez merge --continue`.
+  This starts a new execution. The interrupted run keeps its own audit ID.
+- To abandon the operation, save any edits you want to keep first. Use the
+  matching native command, for example `git merge --abort`. Aborting can
+  discard changes made during resolution.
+
+Only use these commands for an operation Git reports as active. A conflicted
+`stash pop` has no continuation or abort command.
 
 ### When does `--check` run?
 

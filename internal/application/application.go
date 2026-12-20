@@ -209,6 +209,9 @@ func runProbe(ctx context.Context, g git.Client, q cli.Request, streams cli.Stre
 
 func liveProbe(ctx context.Context, c config.Config, format string, streams cli.Streams) (int, error) {
 	body, problem := agent.Probe(ctx, c)
+	if len(body) == 0 {
+		return 2, failure.New(failure.Precondition, "Cannot encode provider probe report")
+	}
 	if format != "json" {
 		readable, err := probeText(body, termstyle.For(streams.Out), terminal.ModelAdvice(problem))
 		if err != nil {

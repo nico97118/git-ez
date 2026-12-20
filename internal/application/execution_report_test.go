@@ -376,11 +376,77 @@ func roundTripAuditArchive(t *testing.T, app application.Application, id string,
 	return report
 }
 
-func TestCLIJSONMatchesPublishedSchemas(t *testing.T) {
+// Resolve local schema references before tests change to a temporary repository.
+func schemaDirectory(t *testing.T) string {
+	t.Helper()
 	schemas, err := filepath.Abs("../../docs")
 	if err != nil {
 		t.Fatal(err)
 	}
+	return schemas
+}
+
+func publishedSchema(t *testing.T, schemas, name string) *gojsonschema.Schema {
+	t.Helper()
+	// The published contracts use the draft 7 subset supported by
+	// the existing validator. Resolve the summary reference locally.
+	loader := gojsonschema.NewSchemaLoader()
+	loader.AutoDetect = false
+	loader.Draft = gojsonschema.Draft7
+	file := url.URL{Scheme: "file", Path: filepath.Join(schemas, name+".schema.json")}
+	schema, err := loader.Compile(gojsonschema.NewReferenceLoader(file.String()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return schema
+}
+
+func checkPublishedJSON(t *testing.T, schemas, name string, raw []byte) {
+	t.Helper()
+	if !json.Valid(raw) {
+		t.Fatal("expected exactly one JSON document on stdout")
+	}
+	schema := publishedSchema(t, schemas, name)
+	result, err := schema.Validate(gojsonschema.NewBytesLoader(raw))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Valid() {
+		t.Fatal(result.Errors())
+	}
+}
+
+func TestLiveProbeSchemaRequiresDistinctChecks(t *testing.T) {
+	schema := publishedSchema(t, schemaDirectory(t), "probe-live-v1")
+	const success = `{
+		"schema_version":1, "provider":"ollama", "model":"fixture", "base_url":"http://localhost",
+		"status":"compatible", "model_calls":3, "checks":[
+			{"name":"chat","ok":true},
+			{"name":"tool_call","ok":true,"response":{}},
+			{"name":"tool_result_roundtrip","ok":true}
+		]
+	}`
+	if result, err := schema.Validate(gojsonschema.NewStringLoader(success)); err != nil || !result.Valid() {
+		t.Fatal("rejected a complete compatibility report", err)
+	}
+	for _, tc := range []struct{ missing, duplicate string }{
+		{"chat", "tool_call"},
+		{"tool_call", "chat"},
+		{"tool_result_roundtrip", "chat"},
+	} {
+		raw := strings.Replace(success, tc.missing, tc.duplicate, 1)
+		result, err := schema.Validate(gojsonschema.NewStringLoader(raw))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if result.Valid() {
+			t.Errorf("accepted compatibility without %s", tc.missing)
+		}
+	}
+}
+
+func TestCLIJSONMatchesPublishedSchemas(t *testing.T) {
+	schemas := schemaDirectory(t)
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_CONFIG_COUNT", "0")
@@ -414,26 +480,7 @@ func TestCLIJSONMatchesPublishedSchemas(t *testing.T) {
 	} {
 		t.Run(strings.Join(tc.args, "-"), func(t *testing.T) {
 			raw := run(t, append(tc.args, "--format=json")...)
-			if !json.Valid(raw) {
-				t.Fatal("expected exactly one JSON document on stdout")
-			}
-			// The published contracts use the draft 7 subset supported by
-			// the existing validator. Resolve the summary reference locally.
-			loader := gojsonschema.NewSchemaLoader()
-			loader.AutoDetect = false
-			loader.Draft = gojsonschema.Draft7
-			file := url.URL{Scheme: "file", Path: filepath.Join(schemas, tc.schema+".schema.json")}
-			schema, err := loader.Compile(gojsonschema.NewReferenceLoader(file.String()))
-			if err != nil {
-				t.Fatal(err)
-			}
-			result, err := schema.Validate(gojsonschema.NewBytesLoader(raw))
-			if err != nil {
-				t.Fatal(err)
-			}
-			if !result.Valid() {
-				t.Fatal(result.Errors())
-			}
+			checkPublishedJSON(t, schemas, tc.schema, raw)
 		})
 	}
 }

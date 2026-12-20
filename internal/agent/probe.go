@@ -19,8 +19,20 @@ import (
 // one harmless echo tool and never opens a Git repository or runs commands.
 // A nil failure means the probe passed. Keep advice separate from the JSON report.
 func Probe(ctx context.Context, c config.Config) (json.RawMessage, *journal.Failure) {
-	checks := []any{}
-	view := map[string]any{"created_at": time.Now().UTC().Format(time.RFC3339Nano), "provider": c.Provider, "model": c.Model, "base_url": baseURL(c.Endpoint, c.Provider), "status": "failed", "note": "Only protocol compatibility is tested; no Git or filesystem tools are exposed."}
+	// Only configuration values and provider responses can contain the key.
+	// Redacting the entire report could rewrite a status or a check name.
+	key := c.ResolvedAPIKey(nil)
+	model, base := c.Model, baseURL(c.Endpoint, c.Provider)
+	if key != "" {
+		model = strings.ReplaceAll(model, key, "<redacted>")
+		base = strings.ReplaceAll(base, key, "<redacted>")
+	}
+	checks := []map[string]any{}
+	view := map[string]any{
+		"schema_version": 1, "created_at": time.Now().UTC().Format(time.RFC3339Nano),
+		"provider": c.Provider, "model": model, "base_url": base, "status": "failed",
+		"note": "Only protocol compatibility is tested; no Git or filesystem tools are exposed.",
+	}
 	probeConfig := c
 	probeConfig.AgentMaxTurns = 3 // fixed reference probe protocol, independent of resolver turn limits
 	s := &session{config: probeConfig}
@@ -37,9 +49,16 @@ func Probe(ctx context.Context, c config.Config) (json.RawMessage, *journal.Fail
 			view["error"] = map[string]any{"type": fmt.Sprintf("%T", e), "status_code": statusCode, "message": "Provider protocol compatibility failed"}
 		}
 		view["model_calls"] = s.budget.models()
-		b, err := journal.FilterJSON(view, c.ResolvedAPIKey(nil))
+		for _, check := range checks {
+			response, err := journal.FilterJSON(check["response"], key)
+			if err != nil {
+				return nil, journal.Classify(err)
+			}
+			check["response"] = json.RawMessage(response)
+		}
+		b, err := json.Marshal(view)
 		if err != nil {
-			return json.RawMessage(`{"status":"failed","error":{"type":"capture_error"}}`), journal.Classify(err)
+			return nil, journal.Classify(err)
 		}
 		if e != nil {
 			if s.lengthLimited {

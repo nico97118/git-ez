@@ -86,9 +86,12 @@ options over to another operation already in progress.
 Avoid changing the same checkout from another terminal or IDE during
 assistance. The git-ez lock coordinates git-ez commands only. If another
 process resolves a conflict or stages an unrelated file after conflict
-discovery, git-ez stops when it detects the changed index. Check
-`git status` and `git diff --cached` before deciding which conflicts
-still need work.
+discovery, git-ez stops when it detects the changed index. It checks the
+staged entries, branch and operation metadata again before handing control
+back to Git. A change at that point can leave an approved resolution staged
+without a commit. Review `git status`, `git diff --cached` and the current
+branch before continuing. These checks cannot prevent another process
+from writing during a native Git command.
 
 ## Conflict analysis, review and checks
 

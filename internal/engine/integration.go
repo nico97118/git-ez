@@ -301,15 +301,19 @@ func (s *session) startIntegration() (process.Result, error) {
 
 func (s *session) continueIntegration(assisted bool) (process.Result, error) {
 	q, g := s.request, s.engine.Git
-	if err := s.verifyNoConflicts(); err != nil {
-		return process.Result{}, err
-	}
-	if err := s.verifyPins(); err != nil {
-		return process.Result{}, err
-	}
-	if s.capture != nil {
-		if err := sequence.Verify(*s.capture); err != nil {
+	// Assisted stops just verified the complete staged index, refs and
+	// sequence. Native rerere has no admitted proposal to verify.
+	if !assisted {
+		if err := s.verifyNoConflicts(); err != nil {
 			return process.Result{}, err
+		}
+		if err := s.verifyPins(); err != nil {
+			return process.Result{}, err
+		}
+		if s.capture != nil {
+			if err := sequence.Verify(*s.capture); err != nil {
+				return process.Result{}, err
+			}
 		}
 	}
 	var trailer []string

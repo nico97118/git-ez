@@ -39,7 +39,7 @@ func TestRebaseMultipleStopsAndEmptyResolution(t *testing.T) {
 			if err != nil || !r.Integrated || len(f.Calls) != 2 {
 				t.Fatal(r, err, len(f.Calls))
 			}
-			if r.ConflictSets != 2 || r.ConflictFiles != 2 || r.ResolutionTime <= 0 || strings.Count(progress.String(), "Conflict set resolved") != 2 {
+			if r.ConflictSets != 2 || r.ConflictFiles != 2 || r.ResolutionTime <= 0 || strings.Count(progress.String(), progressPrefix(terminal.Resolved)) != 2 {
 				t.Fatal(r, progress.String())
 			}
 			if policy == "keep" && testutil.Must(t, g, "rev-list", "--count", "main..HEAD") != "2" {

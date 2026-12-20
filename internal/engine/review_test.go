@@ -1084,3 +1084,54 @@ func TestReviewIncludesAdditionsFromEarlierRevisions(t *testing.T) {
 		})
 	}
 }
+
+func TestConcurrentChangeAfterVerifiedStaging(t *testing.T) {
+	for _, change := range []string{"extra entry", "replaced entry", "same tip branch", "merge message", "rebase position", "standalone index"} {
+		t.Run(change, func(t *testing.T) {
+			g, f := fixture(t)
+			q := engine.Request{Operation: "merge", Target: "main"}
+			switch change {
+			case "same tip branch":
+				testutil.Must(t, g, "branch", "peer")
+			case "rebase position":
+				q.Operation = "rebase"
+			case "standalone index":
+				if r, err := g.Run(t.Context(), "merge", "main"); err != nil || r.ExitCode != 1 {
+					t.Fatal(r, err)
+				}
+				q = engine.Request{Operation: "resolve", Interactive: true}
+			}
+			en := newEngine(t, g, f)
+			en.In = strings.NewReader("a\n")
+			var head, index string
+			en.Report = terminal.New(progressMutation{progressPrefix(terminal.Resolved), func() {
+				switch change {
+				case "extra entry", "standalone index":
+					testutil.Write(t, g, "extra.txt", "external addition\n")
+					testutil.Must(t, g, "add", "extra.txt")
+				case "replaced entry":
+					testutil.Write(t, g, "file.txt", "external replacement\n")
+					testutil.Must(t, g, "add", "file.txt")
+				case "same tip branch":
+					testutil.Must(t, g, "symbolic-ref", "HEAD", "refs/heads/peer")
+				case "merge message":
+					testutil.Write(t, g, ".git/MERGE_MSG", "external message\n")
+				case "rebase position":
+					testutil.Write(t, g, ".git/rebase-merge/stopped-sha", "invalid\n")
+				}
+				head = testutil.Must(t, g, "rev-parse", "HEAD")
+				index = testutil.Must(t, g, "ls-files", "--stage")
+			}}, terminal.Default, "")
+			r, err := en.Run(t.Context(), q)
+			if head == "" || err == nil || r.Integrated || testutil.Must(t, g, "rev-parse", "HEAD") != head ||
+				testutil.Must(t, g, "ls-files", "--stage") != index {
+				t.Fatal("continued or changed the checkout after concurrent mutation", err, r.Integrated)
+			}
+			metrics := summary(t, r)
+			if metrics.Resolution.AcceptedProposals != 1 || metrics.Conflicts.ResolvedByLLM != 0 ||
+				view(t, r)["reviews"].([]any)[0].(map[string]any)["application"] != "staged" {
+				t.Fatal("expected verified staging without integration", metrics)
+			}
+		})
+	}
+}

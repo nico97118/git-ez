@@ -136,7 +136,7 @@ func (s *session) guardControl(head, symbolic string, identity *position) error 
 		return e
 	}
 	if now != head || strings.TrimSpace(string(ref.Stdout)) != symbolic {
-		return stopped("Resolver changed Git control state or input refs")
+		return stopped("Git HEAD or branch changed during resolution")
 	}
 	if s.manual != nil {
 		return s.guardManualOperation(now, symbolic)
@@ -151,7 +151,7 @@ func (s *session) guardIntegration(identity *position) error {
 		return e
 	}
 	if branch != s.before {
-		return stopped("Resolver changed Git control state or input refs")
+		return stopped("Git HEAD or branch changed during resolution")
 	}
 	if e = s.verifyPins(); e != nil {
 		return e
@@ -161,12 +161,12 @@ func (s *session) guardIntegration(identity *position) error {
 		return e
 	}
 	if !active {
-		return stopped("Resolver changed Git operation metadata")
+		return stopped("Git operation metadata changed during resolution")
 	}
 	if s.request.Operation == "rebase" {
 		now := s.position()
 		if identity == nil || now == nil || *now != *identity {
-			return stopped("Resolver changed rebase identity or replay position")
+			return stopped("Git rebase identity or replay position changed during resolution")
 		}
 	} else {
 		marker := integrationTargetMarker(s.request.Operation)
@@ -181,7 +181,7 @@ func (s *session) guardIntegration(identity *position) error {
 		}
 		oid, e := g.CommitOID(s.ctx, marker)
 		if e != nil || oid != s.target.OID {
-			return stopped("Resolver changed Git operation target")
+			return stopped("Git operation target changed during resolution")
 		}
 	}
 	return nil
@@ -205,7 +205,10 @@ func (s *session) resolve(index git.IndexSnapshot) (err error) {
 	s.result.ConflictSets++
 	s.result.ConflictFiles += len(index.Conflicts)
 	s.engine.Report.Resolving(s.result.ConflictSets, len(index.Conflicts), s.engine.Config.Model, s.engine.Config.Provider)
-	err = s.resolveOnce(index)
+	r, err := s.admitStop(index)
+	if err == nil {
+		err = r.resolveOnce()
+	}
 	s.describeArbitration(err)
 	if s.logs != nil && !cleanupUncertain(err) && s.ctx.Err() == nil {
 		if packErr := s.logs.CommitStop(); packErr != nil && s.engine.Err != nil {
@@ -216,15 +219,15 @@ func (s *session) resolve(index git.IndexSnapshot) (err error) {
 	s.result.ResolutionTime += elapsed
 	if err == nil {
 		s.engine.Report.Success(terminal.Resolved, elapsed.Seconds())
+		// Saving evidence and reporting can take time. Recheck the staged
+		// snapshot before continuing Git or returning a standalone result.
+		return r.verify()
 	}
 	return err
 }
 
-func (s *session) resolveOnce(index git.IndexSnapshot) error {
-	r, err := s.admitStop(index)
-	if err != nil {
-		return err
-	}
+func (r *admittedStop) resolveOnce() error {
+	s := r.session
 	if err := s.startAssistance(); err != nil {
 		return err
 	}

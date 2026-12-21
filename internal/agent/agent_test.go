@@ -423,14 +423,19 @@ func TestForbiddenGitMutationAndManagedTimeout(t *testing.T) {
 		})
 	}
 }
+
+func compressionSteps() []step {
+	steps := []step{read("file.txt")}
+	for range 16 {
+		steps = append(steps, command("printf investigate"))
+	}
+	return append(steps, write("file.txt", "combined\n"), finish(.95))
+}
+
 func TestCompressionRetainsMissionAndCountsNestedRequests(t *testing.T) {
 	for _, provider := range []string{"openai", "ollama"} {
 		t.Run(provider, func(t *testing.T) {
-			steps := []step{read("file.txt")}
-			for i := 0; i < 16; i++ {
-				steps = append(steps, command("printf investigate"))
-			}
-			steps = append(steps, write("file.txt", "combined\n"), finish(.95))
+			steps := compressionSteps()
 			if provider == "ollama" {
 				steps[0].thinking = "Investigate evidence before resolving."
 			}
@@ -479,12 +484,7 @@ func TestCompressionRetainsMissionAndCountsNestedRequests(t *testing.T) {
 func TestProactiveCompressionIsAnnouncedInDefaultMode(t *testing.T) {
 	for _, provider := range []string{"openai", "ollama"} {
 		t.Run(provider, func(t *testing.T) {
-			steps := []step{read("file.txt")}
-			for i := 0; i < 16; i++ {
-				steps = append(steps, command("printf investigate"))
-			}
-			steps = append(steps, write("file.txt", "combined\n"), finish(.95))
-			c, g, f, closeServer := setup(t, provider, steps...)
+			c, g, f, closeServer := setup(t, provider, compressionSteps()...)
 			defer closeServer()
 			c.AgentMaxTurns = 60
 			f.tokenInput = c.ModelContextTokens - c.ModelMaxOutputTokens + 1

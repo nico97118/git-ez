@@ -41,22 +41,14 @@ unmerged index without invoking the resolver or advancing a branch.
 
 ## Material acceptance requirements still open
 
-* Successful representative semantic resolution with a sufficiently capable
-  model, preserving both branches' intent and passing independent checks.
-  The [OpenRouter benchmark](#openrouter-benchmark) covers synthetic cases and
-  two historical merges from one project. A single run per operation and model
-  cannot establish reliability across repositories.
-* Real-model long-context/summarization quality when genuinely needed. Native
-  framework compression and physical request accounting pass scripted regressions;
-  token-anchor metadata is not evidence that a real compression occurred.
-* Material replay/continuation fault observations in the partial matrix: malformed
-  or ambiguous replay identity, selection/topology races, and recovery under every
-  relevant staging or continuation fault. Existing safety tests are extensive; the entire
-  historical fault-injection matrix is not claimed closed.
-
-No confirmed material production defect is intentionally left unfixed here.
-The optional-validation-output policy is now implemented: lost diagnostics warn,
-retain actual status/available previews, and do not relax mandatory proposal evidence.
+* Verify that resolutions preserve both branches' intent and pass independent
+  checks across repositories and repeated runs. The [OpenRouter benchmark](#openrouter-benchmark)
+  reports one run per operation and model.
+* Check resolution quality with a real model on tasks that require context
+  compression. Confirm that summarization occurred.
+* Complete fault testing for ambiguous replay positions, concurrent changes
+  to the selected commits or topology, and recovery after staging or
+  continuation failures.
 
 ## Secondary or implementation-specific observations
 

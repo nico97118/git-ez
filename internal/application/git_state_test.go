@@ -19,6 +19,7 @@ import (
 func TestGitPreflightAdvice(t *testing.T) {
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
+	t.Setenv("LC_ALL", "C")
 	for _, tc := range []struct{ state, code, advice string }{
 		{"dirty", "dirty_worktree", "untracked files"},
 		{"detached", "detached_head", "switch to a local branch"},
@@ -26,6 +27,11 @@ func TestGitPreflightAdvice(t *testing.T) {
 		{"unmerged", "unmerged_index", "ez resolve"},
 		{"empty", "no_unmerged_entries", "staged changes"},
 		{"missing", "no_active_operation", "operation is active"},
+		{"revision", "invalid_revision", "Check the revision name"},
+		{"onto", "invalid_revision", "Check the revision name"},
+		{"reflog", "invalid_revision", "Check the revision name"},
+		{"upstream", "invalid_revision", "Check the revision name"},
+		{"secret", "invalid_revision", "Check the revision name"},
 	} {
 		t.Run(tc.state, func(t *testing.T) {
 			g := testutil.Conflicted(t)
@@ -33,6 +39,7 @@ func TestGitPreflightAdvice(t *testing.T) {
 			testutil.Must(t, g, "config", "ez.model", "fixture")
 			testutil.Must(t, g, "config", "ez.endpoint", "http://127.0.0.1:1")
 			args := []string{"merge", "feature", "--quiet"}
+			var invalidRevision, cause string
 			switch tc.state {
 			case "dirty":
 				testutil.Write(t, g, "local.txt", "keep me")
@@ -49,6 +56,23 @@ func TestGitPreflightAdvice(t *testing.T) {
 				args = []string{"resolve"}
 			case "missing":
 				args = []string{"revert", "--continue"}
+			case "revision":
+				invalidRevision = "missing-topic"
+				args = []string{"merge", invalidRevision, "--quiet"}
+			case "onto":
+				invalidRevision = "HEAD^{tree}"
+				args = []string{"rebase", "--onto", invalidRevision, "feature"}
+			case "reflog":
+				invalidRevision, cause = "HEAD@{300}", "log for 'HEAD' only has"
+				args = []string{"merge", invalidRevision}
+			case "upstream":
+				invalidRevision, cause = "@{upstream}", "no upstream configured"
+				args = []string{"merge", invalidRevision}
+			case "secret":
+				testutil.Must(t, g, "config", "ez.apiKey", "fixture-key")
+				invalidRevision = "<redacted>^{tree}"
+				testutil.Must(t, g, "branch", "fixture-key")
+				args = []string{"merge", "fixture-key^{tree}"}
 			}
 			t.Chdir(g.Dir)
 			head := testutil.Must(t, g, "rev-parse", "HEAD")
@@ -60,6 +84,12 @@ func TestGitPreflightAdvice(t *testing.T) {
 			exit := cli.RunCLI(t.Context(), args, "test", cli.Streams{Out: &out, Err: &diag}, app)
 			if exit != 2 || out.Len() != 0 || !strings.Contains(diag.String(), tc.advice) || len(f.Calls) != 0 {
 				t.Fatal(exit, out.String(), diag.String())
+			}
+			if !strings.Contains(diag.String(), invalidRevision) || !strings.Contains(diag.String(), cause) {
+				t.Fatal("missing revision or Git diagnostic", diag.String())
+			}
+			if strings.Contains(diag.String(), "fixture-key") {
+				t.Fatal("diagnostic exposed the configured key")
 			}
 			if testutil.Must(t, g, "rev-parse", "HEAD") != head || testutil.Must(t, g, "status", "--porcelain") != before || testutil.Must(t, g, "ls-files", "--stage") != index {
 				t.Fatal("preflight changed Git state")

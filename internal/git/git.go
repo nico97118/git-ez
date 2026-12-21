@@ -153,7 +153,10 @@ func (c Client) Checked(ctx context.Context, args ...string) (process.Result, er
 	return r, nil
 }
 func (c Client) Text(ctx context.Context, args ...string) (string, error) {
-	r, e := c.Checked(ctx, args...)
+	return checkedText(c.Checked(ctx, args...))
+}
+
+func checkedText(r process.Result, e error) (string, error) {
 	if e != nil {
 		return "", e
 	}
@@ -265,8 +268,36 @@ func (c Client) Path(ctx context.Context, name string) (string, error) {
 	return p, nil
 }
 func (c Client) CommitOID(ctx context.Context, revision string) (string, error) {
-	return c.Text(ctx, "rev-parse", "--verify", "--end-of-options", revision+"^{commit}")
+	return c.Text(ctx, commitArgs(revision)...)
 }
+
+func commitArgs(revision string, flags ...string) []string {
+	args := append([]string{"rev-parse", "--verify"}, flags...)
+	return append(args, "--end-of-options", revision+"^{commit}")
+}
+
+// ResolveCommit distinguishes an invalid user revision from a Git failure.
+func (c Client) ResolveCommit(ctx context.Context, revision string) (string, error) {
+	result, err := c.Checked(ctx, commitArgs(revision)...)
+	if result.ExitCode != 128 || len(result.Stderr) == 0 || !failure.IsKind(err, failure.Execution) {
+		return checkedText(result, err)
+	}
+	// Classify in the C locale and keep the original diagnostic for the user.
+	c.Env = append(c.environment(false), "LC_ALL=C")
+	r, probeErr := c.Run(ctx, commitArgs(revision, "--quiet")...)
+	if probeErr != nil {
+		return "", probeErr
+	}
+	// A reflog error exits 128 and disappears with --quiet, leaving any warnings.
+	suppressed := len(r.Stderr) < len(result.Stderr) && bytes.HasPrefix(result.Stderr, r.Stderr)
+	missingUpstream := bytes.Contains(r.Stderr, []byte("fatal: no upstream configured for branch"))
+	if r.ExitCode == 1 || (r.ExitCode == 128 && (suppressed || missingUpstream)) {
+		detail := strings.TrimSpace(strings.ToValidUTF8(string(result.Stderr), "�"))
+		return "", failure.New(failure.Precondition, detail)
+	}
+	return "", err
+}
+
 func (c Client) BranchOID(ctx context.Context, branch string) (string, error) {
 	r, e := c.Run(ctx, "check-ref-format", "--branch", branch)
 	if e != nil {

@@ -36,6 +36,7 @@ whether to continue or abort the operation.
 | Unmerged index | Review the conflicts, then resolve and stage them manually or use `git ez resolve` for supported text files. |
 | Detached `HEAD` outside an operation | Preserve any commits you want to keep on a branch, then switch to the intended local branch. |
 | Dirty checkout | Save staged, unstaged and untracked work before retrying. |
+| Invalid revision | Check that the target and any `--onto` revision name a commit in this repository. |
 | No unmerged entries | Review `git diff --cached`. A resolved operation can still be waiting for continuation. |
 | No matching operation | Check the worktree and operation name. Only use `--continue` for an operation Git has left in progress. |
 

@@ -456,6 +456,8 @@ unmerged paths.
   an incomplete reply with an explicit length stop (`response_truncated`) and
   a response exceeding the local 16 MiB limit (`response_too_large`).
   Git preflight failures use category `git` and stage `preflight`.
+  The code `invalid_revision` means the target or `--onto` revision could
+  not be resolved to a commit.
   The codes `operation_in_progress`, `unmerged_index`, `detached_head`,
   `dirty_worktree`, `no_unmerged_entries` and `no_active_operation` describe
   the [state at admission](../usage.md#when-git-ez-cannot-start). The last

@@ -21,6 +21,8 @@ func GitAdvice(problem *journal.Failure) string {
 		return ""
 	}
 	switch problem.Code {
+	case "invalid_revision":
+		return "Check the revision name and confirm that the commit exists in this repository."
 	case "dirty_worktree":
 		return "Check git status for staged, unstaged and untracked files. Save your changes before retrying."
 	case "detached_head":

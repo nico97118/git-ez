@@ -51,7 +51,7 @@ func (r *admittedStop) finishAttempt(a *proposalAttempt, err *error) {
 		status = "interrupted"
 	}
 	if !cleanupUncertain(*err) {
-		if captureErr := s.captureFailedAttempt(&a.capture, a.Artifacts, r.stages, r.baseline); captureErr != nil {
+		if captureErr := r.captureFailedAttempt(a); captureErr != nil {
 			a.CaptureError = "Failed proposal capture unavailable"
 			*err = errors.Join(*err, captureErr)
 		}
@@ -60,12 +60,12 @@ func (r *admittedStop) finishAttempt(a *proposalAttempt, err *error) {
 	*err = errors.Join(*err, s.journal.Save())
 }
 
-func (s *session) markApplied(a *proposalAttempt, paths []string, records map[string]*journal.Conflict) error {
-	if m := journal.ExecutionFrom(s.ctx); m != nil {
+func (r *admittedStop) markApplied(a *proposalAttempt, paths []string) error {
+	if m := journal.ExecutionFrom(r.session.ctx); m != nil {
 		m.Summary.Resolution.AcceptedProposals++
 	}
-	a.Applied(paths, records)
-	return s.journal.Save()
+	a.Applied(paths, r.records)
+	return r.session.journal.Save()
 }
 
 func (s *session) retainEvidence(stopID string, round, analysis int, review *journal.Review) func(resolver.Evidence) error {

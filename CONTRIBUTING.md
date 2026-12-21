@@ -64,11 +64,10 @@ python3 scripts/check-paths.py --binary /tmp/git-ez-builds/git-ez-linux-amd64 --
 ```
 
 Use the binary matching the actual host. These are deterministic local fixtures.
-Real-model evaluations are explicitly opt-in, separate from normal tests, CI and
-release builds, and require an intentional endpoint/cost decision. Do not repeat
-weak-model experiments merely to obtain a pass. Successful semantic resolution
-with a sufficiently capable model remains open. Historical evaluation tools and
-private traces are archived outside this repository, not product dependencies.
+Real-model evaluations require explicit approval of the endpoint and cost.
+Keep them separate from normal tests, CI and release builds. Do not repeat
+weak-model experiments merely to obtain a pass. See the
+[open qualification requirements](docs/maintainers/qualification.md#material-acceptance-requirements-still-open).
 
 Prepare changes with their behavior, rationale, regression results and limitations.
 Never include credentials, private repositories/model traces, local environment

@@ -19,9 +19,7 @@ type Streams struct {
 	Out, Err io.Writer
 }
 
-// Handler is the application boundary. It returns native Git status unchanged
-// where applicable. Domain errors use failure.ExitCode. No AI framework appears
-// in this contract; the Phase 3 engine will implement integration dispatch.
+// Handler dispatches parsed commands and preserves native Git exit codes.
 type Handler interface {
 	Execute(context.Context, Request, Streams) (int, error)
 }
@@ -69,8 +67,6 @@ func RunCLI(ctx context.Context, args []string, version string, streams Streams,
 	code, e := handler.Execute(ctx, r, streams)
 	if e != nil {
 		diagnostic(streams.Err, e)
-		// Python reports an interrupted assisted noninteractive integration as
-		// a failed run; interactive and foreground native interruption use 130.
 		return ExecutionExitCode(r, code, e)
 	}
 	return code

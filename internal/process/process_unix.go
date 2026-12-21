@@ -213,9 +213,7 @@ func stopGroup(pid int, limit time.Duration) error {
 	}
 }
 
-// Match native/Python execvpe lookup using the supplied child PATH and cwd,
-// including an explicitly configured relative PATH entry. exec.Command alone
-// searches the parent's PATH and rejects relative matches via ErrDot.
+// Search the child's PATH, resolving relative entries from its working directory.
 func executablePath(name, dir string, env []string) (string, error) {
 	if strings.ContainsRune(name, os.PathSeparator) {
 		return name, nil

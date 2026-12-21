@@ -56,8 +56,7 @@ func restoreOllamaThinking(ctx context.Context, messages []any) error {
 	return nil
 }
 
-// Genkit also joins batched tool outputs into one unnamed string. Ollama expects
-// independent named tool messages, as in the reference native provider.
+// Restore a separate named Ollama message for each tool result in a batch.
 func restoreOllamaTools(ctx context.Context, messages []any) ([]any, error) {
 	request, _ := ctx.Value(ollamaHistoryKey{}).(*ai.ModelRequest)
 	if request == nil {

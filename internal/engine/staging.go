@@ -61,7 +61,7 @@ func (r *admittedStop) applyApproved(a *proposalAttempt, files []fileEvidence) e
 	for i, f := range files {
 		paths[i] = f.Path
 	}
-	a.Application = "staging_failed"
+	a.Application = journal.ApplicationStagingFailed
 	if err := r.stageAndVerify(paths, files); err != nil {
 		return failure.Wrap(failure.Execution, err.Error()+". Inspect the index before continuing", err)
 	}

@@ -261,7 +261,7 @@ func (r *proposalLoop) prepare(a *proposalAttempt, edited *editedProposal) (revi
 		}
 	}
 	if !s.request.Interactive && decision.Confidence < s.engine.Config.MinConfidence {
-		record.Status = "low_confidence"
+		record.Status = journal.StatusLowConfidence
 		return revisionProposal{}, stopped("Resolver confidence below threshold; worktree preserved")
 	}
 	if e = r.verify(); e != nil {
@@ -354,7 +354,7 @@ func (r *proposalLoop) runRevision(a *proposalAttempt, edited *editedProposal, r
 			return "", failure.Wrap(failure.Audit, "Cannot verify proposal evidence before retry", err)
 		}
 		s.engine.Report.Warning("%s · Attempt %d of %d", terminal.Revising, r.automatic+1, s.engine.Config.ValidationAttempts)
-		record.Decide("automatic_retry")
+		record.Decide(journal.DecisionAutomaticRetry)
 		if m := journal.ExecutionFrom(s.ctx); m != nil {
 			m.Summary.Resolution.AutomaticRetries++
 			m.Summary.Resolution.ValidationDrivenRevisions++

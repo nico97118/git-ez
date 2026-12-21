@@ -13,6 +13,12 @@ import (
 	"github.com/nico97118/git-ez-go/internal/validation"
 )
 
+const (
+	ApplicationStagingFailed string = "staging_failed"
+	DecisionAutomaticRetry   string = "automatic_retry"
+	StatusLowConfidence      string = "low_confidence"
+)
+
 type Review struct {
 	artifactGroup
 	Artifacts        *Journal           `json:"-"`
@@ -132,18 +138,20 @@ func (r *Review) Check(check validation.Result) {
 	r.Validation = &check
 }
 
-func (r *Review) Staged() bool     { return r.Application == "staged" }
-func (r *Review) Incomplete() bool { return r.Application == "staging_failed" || r.CaptureError != "" }
+func (r *Review) Staged() bool { return r.Application == "staged" }
+func (r *Review) Incomplete() bool {
+	return r.Application == ApplicationStagingFailed || r.CaptureError != ""
+}
 
 func (r *Review) Decide(action string) {
 	r.Decision, r.DecidedAt = action, time.Now().UTC()
-	if action == "automatic_retry" {
+	if action == DecisionAutomaticRetry {
 		r.Status = "check_failed"
 	}
 }
 
 func (r *Review) Failed(status, message string) {
-	if r.Status != "low_confidence" || status != "failed" {
+	if r.Status != StatusLowConfidence || status != "failed" {
 		r.Status = status
 	}
 	r.Error = message

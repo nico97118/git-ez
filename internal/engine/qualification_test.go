@@ -20,8 +20,7 @@ import (
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
 
-// Exercise the reference's conflict shapes through the entire engine, including
-// the meanings of absent stages and deletion of the obsolete rename source.
+// Check absent stages and deletion of the rename source across Git operations.
 func TestNativeConflictShapesAndDeletion(t *testing.T) {
 	for _, op := range []string{"merge", "rebase", "cherry-pick"} {
 		for _, shape := range []string{"add-add", "modify-delete", "rename-rename", "delete-proposal"} {

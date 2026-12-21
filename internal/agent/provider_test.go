@@ -375,7 +375,7 @@ func TestReferenceTokenOptionsAreNotRestrictedByAdapter(t *testing.T) {
 						options = request["options"].(map[string]any)
 					}
 					value, exists := options[key]
-					// Native Ollama omits null generation fields, matching the reference.
+					// Ollama omits null generation fields.
 					if expected == nil && provider == "ollama" {
 						if exists {
 							t.Fatal("null not omitted", value)

@@ -424,8 +424,8 @@ func expandHome(ctx context.Context, g git.Client, p string) (string, error) {
 	return strings.TrimSuffix(string(r.Stdout), "\n"), nil
 }
 
-// Match Python Path.resolve(strict=False), resolving existing components before
-// simplifying parents. A missing suffix is retained for normal file validation.
+// Resolve existing symlinks before simplifying parent components.
+// Keep any missing suffix for file validation.
 func resolvePath(p string) (string, error) {
 	if !filepath.IsAbs(p) {
 		cwd, err := os.Getwd()
@@ -509,10 +509,8 @@ func finiteNumbers(v any) bool {
 	return true
 }
 
-// EndpointAllowed implements the reference admission policy, not an HTTP URL
-// validator. Python urlsplit does not validate ports or percent-encoded paths;
-// the provider must still reject unusable endpoints at connection time. Preserve
-// that boundary even for a clean integration that never calls a provider.
+// EndpointAllowed checks the URL policy. The provider adapter validates
+// the request URL and port.
 func EndpointAllowed(raw string, allowHTTP bool) bool {
 	for len(raw) > 0 && raw[0] <= 0x20 {
 		raw = raw[1:]

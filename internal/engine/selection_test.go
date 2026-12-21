@@ -54,9 +54,7 @@ func TestPinnedSelectionMatchesNativeGit(t *testing.T) {
 			} else {
 				args = append(args, "--no-fork-point")
 			}
-			// The pinned Python contract explicitly enables reapplication for
-			// keep-base when omitted. Git 2.38 has an older native default,
-			// so compare identical effective policies across Git versions.
+			// With --keep-base, git-ez reapplies cherry-picks by default.
 			if c.reapply == options.Enabled || (c.keep && c.reapply == options.Unspecified) {
 				args = append(args, "--reapply-cherry-picks")
 			} else if c.reapply == options.Disabled {

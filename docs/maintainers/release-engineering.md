@@ -33,10 +33,9 @@ No command here creates tags or publishes anything. Version selection, commit/tr
 Go SDK, build flags, hashes and unsigned provenance are recorded. Checksums detect
 corruption, not authenticity; obtain them from a trusted channel.
 
-The stdlib Python scripts are preferred over GoReleaser: six archives, checksums,
-source bundling and inventories remain in the existing scripts. nFPM adds only
-DEB/RPM serialization; native pkg creates FreeBSD packages. GoReleaser is not needed. Source
-selection uses `git archive`; unrelated working-tree changes are excluded.
+The Python scripts build archives, checksums and inventories from the selected
+Git tree using `git archive`. nFPM writes DEB and RPM packages. FreeBSD uses
+native `pkg`.
 Production builds disable CGO and VCS auto-stamping, use trimpath, an empty build ID
 and linker `-s -w`. Development builds keep their default debug information.
 `-s` omits the symbol table and debug information (and implies `-w`); the explicit
@@ -177,8 +176,7 @@ Allow `main` in the `release` environment and configure reviewers if needed.
 This protects the upload and automatic publication job. Maintainers with
 write access can publish an unfinished draft in the UI. Wait for successful
 qualification, the source notice and all verified assets before publishing.
-Set the repository variable `RELEASE_MODE` before merging the workflow
-change. It replaces `RELEASE_STAGING_ENABLED` and `RELEASE_PUBLICATION_ENABLED`.
+The repository variable `RELEASE_MODE` controls what happens at merge time.
 
 | Value | After a release PR lands on main |
 |---|---|
@@ -273,7 +271,6 @@ eight native packages and writes `distribution-inventory.json`, which hashes eve
 other distributed file except SHA256SUMS. SHA256SUMS hashes that inventory and all
 other assets; it excludes itself. Per-target `build.json` associates the executable
 with source provenance; the release SBOM associates all six target binary hashes.
-No JSON schema migration or archive format version is introduced.
 
 Final verification requires the complete inventory, exact native package paths,
 permissions, documentation/licenses, byte-identical executable/manual payloads

@@ -537,10 +537,10 @@ native evidence or publish an unqualified pkg ABI as supported. See the
 [release qualification procedure](release-engineering.md#integrity-and-qualification-phases).
 Packaging qualification uses deterministic fixtures.
 
-The release packaging matrix now requires four FreeBSD package results: major 14
-and 15, each on amd64/arm64. The same two tarball executables must be reused; all
-four manifests, native manager installs/removals and conflict-free Git smoke tests
-must pass. Current release gates execute macOS tests and install archives on
+Qualify FreeBSD 14 and 15 on both amd64 and arm64. Reuse each architecture's
+tarball executable on both releases. Check all four manifests, native package
+installs and removals, and conflict-free Git operations.
+Release jobs run macOS tests and install archives on
 Apple silicon. Intel macOS archives are cross-compiled and statically verified.
 Homebrew uses local archives on Linux amd64/arm64 and macOS arm64 without
 publishing a release or formula. Verify the native jobs and consolidated

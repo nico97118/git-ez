@@ -281,10 +281,9 @@ func TestDispatchStatusAndPreparationBoundary(t *testing.T) {
 			t.Fatalf("status %d want %d", code, tc.code)
 		}
 	}
-	// The milestone binary fails before touching a repository; no placeholder
-	// command reports success while the engine/provider/audit services are absent.
-	if code := RunCLI(context.Background(), []string{"merge", "main"}, "test", s, nil); code != 2 || !strings.Contains(err.String(), "foundation build") {
-		t.Fatal("missing backend misrepresented")
+	err.Reset()
+	if code := RunCLI(context.Background(), []string{"merge", "main"}, "test", s, nil); code != 2 || !strings.Contains(err.String(), "No command handler is available") {
+		t.Fatal(code, err.String())
 	}
 }
 

@@ -64,7 +64,7 @@ func RunCLI(ctx context.Context, args []string, version string, streams Streams,
 		return diagnostic(streams.Err, e)
 	}
 	if handler == nil {
-		return diagnostic(streams.Err, failure.New(failure.Precondition, "This foundation build has no integration, probe or audit service yet; see the Phase 2 milestone report"))
+		return diagnostic(streams.Err, failure.New(failure.Precondition, "No command handler is available"))
 	}
 	code, e := handler.Execute(ctx, r, streams)
 	if e != nil {

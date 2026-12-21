@@ -438,27 +438,29 @@ func parse(args []string, optionsEnded *bool) (Request, error) {
 		*optionsEnded = literal
 		return r, nil
 	}
-	if r.Command == "completion" {
+	return r.prepareCommand(paragraphs)
+}
+
+func (r Request) prepareCommand(paragraphs []string) (Request, error) {
+	switch r.Command {
+	case "completion":
 		if r.Target == nil || !slices.Contains(completionShells, *r.Target) {
 			return r, usage("completion requires one of: " + strings.Join(completionShells, ", "))
 		}
 		return r, nil
-	}
-	if r.Command == "man" {
+	case "man":
 		if r.Target != nil {
 			return r, usage("man takes no arguments")
 		}
 		return r, nil
-	}
-	if r.Command == "audit" {
+	case "audit":
 		return r.prepareAudit()
-	}
-	if r.Command == "stash" {
+	case "stash":
 		return r, usage("stash requires the pop subcommand")
-	}
-	if r.Command == "setup" || r.Command == "probe" || r.Command == "resolve" || r.Command == "stash-pop" {
+	case "setup", "probe", "resolve", "stash-pop":
 		return r, nil
 	}
+
 	if r.Continue {
 		if r.Target != nil {
 			return r, usage("--continue cannot be combined with a target")

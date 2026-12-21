@@ -2,6 +2,14 @@
 
 Release Please generates new entries from Conventional Commits.
 
+## [0.5.1](https://github.com/nico97118/git-ez/compare/v0.5.0...v0.5.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **cli:** identify invalid revisions in Git diagnostics and audits ([87d95be](https://github.com/nico97118/git-ez/commit/87d95be136e5c951f243d9a578a88f3e1dd28f85))
+* **cli:** report a missing command handler directly ([08129bf](https://github.com/nico97118/git-ez/commit/08129bf0dccd29bd05228b66ce3d92f5be4b84ee))
+
 ## [0.5.0](https://github.com/nico97118/git-ez/compare/v0.4.0...v0.5.0) (2026-12-20)
 
 

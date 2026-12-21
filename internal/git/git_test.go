@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/nico97118/git-ez-go/internal/failure"
 	"github.com/nico97118/git-ez-go/internal/git"
 	"github.com/nico97118/git-ez-go/internal/testutil"
 )
@@ -49,6 +50,17 @@ func TestAutoMergeTreeUsesTheRootRef(t *testing.T) {
 	testutil.Must(t, g, "merge", "--abort")
 	if got, found, err := g.AutoMergeTree(ctx); err != nil || found || got != "" {
 		t.Fatalf("Unexpected result with only homonyms: %q, found=%v, err=%v", got, found, err)
+	}
+}
+
+func TestResolveCommitPreservesGitFailure(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "git"), []byte("#!/bin/sh\necho 'cannot read object' >&2\nexit 128\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	g := git.Client{Dir: dir, Env: testutil.SetEnv(testutil.Environment(), "PATH", dir)}
+	if _, err := g.ResolveCommit(t.Context(), "topic"); !failure.IsKind(err, failure.Execution) || !strings.Contains(err.Error(), "cannot read object") {
+		t.Fatal(err)
 	}
 }
 

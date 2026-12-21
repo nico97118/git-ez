@@ -10,6 +10,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -330,7 +331,19 @@ func (s *session) admit(requireCleanCheckout bool) (string, error) {
 	return strings.TrimPrefix(ref, "refs/heads/"), nil
 }
 func (s *session) pin(revision string, includeCurrent bool) (resolver.Pin, error) {
-	oid, e := s.engine.Git.CommitOID(s.ctx, revision)
+	oid, e := s.engine.Git.ResolveCommit(s.ctx, revision)
+	if failure.IsKind(e, failure.Precondition) {
+		detail := strings.TrimSpace(strings.TrimSuffix(e.Error(), "fatal: Needed a single revision"))
+		if key := s.engine.Config.ResolvedAPIKey(s.lookupEnv); key != "" {
+			revision = strings.ReplaceAll(revision, key, "<redacted>")
+			detail = strings.ReplaceAll(detail, key, "<redacted>")
+		}
+		message := "Cannot resolve " + strconv.Quote(revision) + " to a commit"
+		if detail != "" {
+			message += ": " + detail
+		}
+		return resolver.Pin{}, gitPrecondition("invalid_revision", message)
+	}
 	if e != nil {
 		return resolver.Pin{}, e
 	}

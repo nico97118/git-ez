@@ -168,18 +168,18 @@ func verifyReviewEvidence(j *journal.Journal, hashes map[string]reviewDigest) er
 
 // captureFailedAttempt preserves safe, bounded current evidence without treating
 // invalid content or an incomplete resolver decision as an approvable proposal.
-func (s *session) captureFailedAttempt(capture *proposalCapture, j *journal.Journal, stages git.Conflicts, baseline map[string]*git.Fingerprint) error {
-	copy := *s
+func (r *admittedStop) captureFailedAttempt(a *proposalAttempt) error {
+	j := a.Artifacts
+	s := *r.session
 	diagnosticCtx, cancel := context.WithTimeout(context.WithoutCancel(s.ctx), min(s.engine.Config.TimeoutDuration(), 5*time.Second))
 	defer cancel()
-	copy.ctx = diagnosticCtx
-	s = &copy
+	s.ctx = diagnosticCtx
 
 	if _, e := os.Lstat(filepath.Join(j.Directory, "files.json")); e == nil {
 		return nil
 	}
-	names := slices.Collect(maps.Keys(stages))
-	names = slices.AppendSeq(names, maps.Keys(baseline))
+	names := slices.Collect(maps.Keys(r.stages))
+	names = slices.AppendSeq(names, maps.Keys(r.baseline))
 	if changed, e := s.engine.Git.ProposalPaths(s.ctx); e == nil {
 		names = append(names, changed...)
 	}
@@ -187,8 +187,8 @@ func (s *session) captureFailedAttempt(capture *proposalCapture, j *journal.Jour
 	artifacts := []string{"files.json", "worktree.diff"}
 	names = unique(names)
 	for i, name := range names {
-		if _, conflict := stages[name]; !conflict {
-			if before, ok := baseline[name]; ok {
+		if _, conflict := r.stages[name]; !conflict {
+			if before, ok := r.baseline[name]; ok {
 				after, err := s.engine.Git.Fingerprint(name)
 				if err == nil && git.SameFingerprint(before, after) {
 					continue
@@ -239,7 +239,7 @@ func (s *session) captureFailedAttempt(capture *proposalCapture, j *journal.Jour
 	}
 	// Failed attempts may lack a diff. Leave the working evidence in place
 	// when it cannot be sealed for compaction.
-	_ = capture.seal(j, records, artifacts)
+	_ = a.capture.seal(j, records, artifacts)
 	return nil
 }
 

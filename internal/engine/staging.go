@@ -65,7 +65,7 @@ func (r *admittedStop) applyApproved(a *proposalAttempt, files []fileEvidence) e
 	if err := r.stageAndVerify(paths, files); err != nil {
 		return failure.Wrap(failure.Execution, err.Error()+". Inspect the index before continuing", err)
 	}
-	return s.markApplied(a, paths, r.records)
+	return r.markApplied(a, paths)
 }
 
 func (r *admittedStop) stageAndVerify(paths []string, files []fileEvidence) error {
